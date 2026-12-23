@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
 import { makeGround } from '../assets/ground';
-import { glow, mergeModels, textPlane } from '../assets/kit';
+import { glow, makePaint, mergeModels, textPlane } from '../assets/kit';
 import { makeBuilding, makeItem, makeProp } from '../assets/props';
 import type { BuildingDef } from '../data/level';
 import { ITEMS } from '../data/pickups';
@@ -97,7 +97,7 @@ export class SceneView {
     const { level } = this.world, rng = makeRng(5);
     this.scene.add(makeGround(level, rng));
     for (const def of level.buildings) {
-      const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+      const material = makePaint();
       const group = makeBuilding(def, rng, material);
       group.position.set((def.x0 + def.x1) / 2, 0, (def.z0 + def.z1) / 2);
       this.scene.add(group);
@@ -301,6 +301,7 @@ export class SceneView {
     m.hand.rotation.set(-this.kick * 0.12 + reloading * 0.7, 0, reloading * 0.5);
     m.armL.rotation.x = -1.45 + reloading * 0.5 + Math.sin(this.time * 14) * 0.12 * reloading;
     for (const id of WEAPON_ORDER) this.weapons[id].root.visible = id === this.world.weapon.id;
+    m.grip(this.world.weapon.id);
 
     this.deadFor = p.dead ? this.deadFor + dt : 0;
     m.root.rotation.x = p.dead ? -(Math.min(1, this.deadFor * 2.4) ** 2) * (Math.PI / 2) : 0;

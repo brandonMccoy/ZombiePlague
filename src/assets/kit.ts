@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { getModel, hasModels } from './models';
 
+/** Blender models carry their own smooth and sharp edges. Shapes built in code look best faceted. */
+export const makePaint = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !hasModels });
 /** Shared by everything that never flashes or fades. */
-export const paint = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+export const paint = makePaint();
 export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 interface Pose { rx?: number; ry?: number; rz?: number }
+interface Placement extends Pose { sx?: number; sy?: number; sz?: number; /** Colour for the model's tint surfaces. */ tint?: number }
 
 /**
  * Builds low poly models from coloured boxes and cylinders, merged into one mesh
@@ -16,7 +20,9 @@ export class Kit {
   private lit: THREE.BufferGeometry[] = [];
 
   private add(geo: THREE.BufferGeometry, x: number, y: number, z: number, color: number, pose: Pose, lit: boolean): this {
-    const g = geo.index ? geo.toNonIndexed() : geo;
+    const g = geo;
+    // Merging needs every shape to have an index.
+    if (!g.index) g.setIndex([...Array(g.getAttribute('position').count).keys()]);
     g.deleteAttribute('uv');
     g.applyMatrix4(new THREE.Matrix4().compose(
       new THREE.Vector3(x, y, z),
@@ -46,6 +52,25 @@ export class Kit {
 
   ball(r: number, x: number, y: number, z: number, color: number, detail = 0): this {
     return this.add(new THREE.IcosahedronGeometry(r, detail), x, y, z, color, {}, false);
+  }
+
+  /** Adds a Blender model. */
+  model(name: string, x = 0, y = 0, z = 0, place: Placement = {}): this {
+    const at = new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(place.rx ?? 0, place.ry ?? 0, place.rz ?? 0)),
+      new THREE.Vector3(place.sx ?? 1, place.sy ?? 1, place.sz ?? 1),
+    );
+    const tint = new THREE.Color(place.tint ?? 0xffffff);
+    for (const { surface, geometry } of getModel(name).parts) {
+      const g = geometry.clone().applyMatrix4(at);
+      if (surface === 'tint') {
+        const c = g.getAttribute('color');
+        for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * tint.r, c.getY(i) * tint.g, c.getZ(i) * tint.b);
+      }
+      (surface === 'glow' ? this.lit : this.solid).push(g);
+    }
+    return this;
   }
 
   build(material: THREE.Material = paint): THREE.Group {

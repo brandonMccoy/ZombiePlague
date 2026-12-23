@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { WeaponId } from '../data/weapons';
 import type { ZombieId } from '../data/zombies';
 import type { Rng } from '../sim/math';
-import { Kit } from './kit';
+import { Kit, makePaint } from './kit';
+import { getModel, hasModels, variants } from './models';
 
 /** Characters stand on y = 0 and face +z. Limbs pivot at the shoulder or hip. */
 export interface Rig {
@@ -30,9 +31,38 @@ function assemble(parts: { torso: Kit; head: Kit; armL: Kit; armR: Kit; leg: () 
   return { root, torso, head, armL, armR, legL, legR };
 }
 
-export interface PlayerModel extends Rig { /** Attach weapon models here. */ hand: THREE.Group }
+/** Puts a Blender character together from its parts, each placed at its own joint. */
+function rigFromModel(name: string, material?: THREE.Material, tint?: number): Rig {
+  const root = new THREE.Group();
+  const make = (part: string) => {
+    const group = new Kit().model(`${name}.${part}`, 0, 0, 0, { tint }).build(material);
+    group.name = part;
+    group.position.copy(getModel(`${name}.${part}`).origin);
+    return group;
+  };
+  const torso = make('torso'), head = make('head'), armL = make('armL'), armR = make('armR'), legL = make('legL'), legR = make('legR');
+  for (const part of [head, armL, armR]) { part.position.sub(torso.position); torso.add(part); }
+  root.add(torso, legL, legR);
+  return { root, torso, head, armL, armR, legL, legR };
+}
+
+export interface PlayerModel extends Rig {
+  /** Attach weapon models here. */
+  hand: THREE.Group;
+  /** Moves the left hand to where this weapon is held. */
+  grip(id: WeaponId): void;
+}
 
 export function makePlayer(): PlayerModel {
+  if (hasModels) {
+    const rig = rigFromModel('player');
+    const near = new THREE.Group().add(...rig.armL.children), far = new Kit().model('player.armLong').build();
+    rig.armL.add(near, far);
+    return {
+      ...rig, hand: addHand(rig),
+      grip: (id) => { far.visible = id === 'shotgun' || id === 'rifle'; near.visible = !far.visible; },
+    };
+  }
   const jacket = 0xc9682c, dark = 0x2b3038, skin = 0xd9a27c, pants = 0x3d4a63;
   const arm = () => new Kit().box(0.17, 0.36, 0.18, 0, -0.14, 0, jacket).box(0.14, 0.34, 0.14, 0, -0.45, 0, jacket).box(0.13, 0.12, 0.13, 0, -0.66, 0, dark);
   const rig = assemble({
@@ -46,13 +76,17 @@ export function makePlayer(): PlayerModel {
     armL: arm(), armR: arm(),
     leg: () => new Kit().box(0.2, 0.42, 0.22, 0, -0.2, 0, pants).box(0.17, 0.36, 0.18, 0, -0.55, 0, pants).box(0.19, 0.14, 0.3, 0, -0.78, 0.05, dark),
   }, { hip: 0.86, shoulder: 1.4, neck: 1.5, armX: 0.34, legX: 0.13 });
+  return { ...rig, hand: addHand(rig), grip: () => {} };
+}
+
+function addHand(rig: Rig): THREE.Group {
   const hand = new THREE.Group();
   hand.position.set(0, 0.42, 0.5);
   rig.torso.add(hand);
-  // Both arms reach forward to the weapon.
+  // Both arms reach forward to the weapon. art/characters.py uses the same angles.
   rig.armR.rotation.set(-1.45, 0.42, 0);
   rig.armL.rotation.set(-1.45, -0.42, 0);
-  return { ...rig, hand };
+  return hand;
 }
 
 const SKINS = [0x8ea877, 0x7f9a80, 0x9aa382, 0x86a08f];
@@ -68,7 +102,9 @@ const looks = new Map<ZombieId, ZombieModel[]>();
 /** Builds every zombie look up front, so one appearing mid fight only needs a cheap copy. */
 export function prepareZombies(rng: Rng): void {
   for (const kind of ['walker', 'runner', 'brute'] as const) {
-    if (!looks.has(kind)) looks.set(kind, Array.from({ length: kind === 'brute' ? 3 : LOOKS }, () => buildZombie(kind, rng)));
+    if (looks.has(kind)) continue;
+    if (hasModels) looks.set(kind, variants(kind, '.torso').flatMap((name) => zombieFromModel(name, rng)));
+    else looks.set(kind, Array.from({ length: kind === 'brute' ? 3 : LOOKS }, () => buildZombie(kind, rng)));
   }
 }
 
@@ -82,9 +118,18 @@ export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
   return { root, material, torso: part('torso'), head: part('head'), armL: part('armL'), armR: part('armR'), legL: part('legL'), legR: part('legR') };
 }
 
+/** Two shirt colours for each Blender zombie. Those with a fixed outfit ignore it. */
+function zombieFromModel(name: string, rng: Rng): ZombieModel[] {
+  const first = Math.floor(rng() * SHIRTS.length);
+  return [0, 3].map((step) => {
+    const material = makePaint();
+    return { ...rigFromModel(name, material, SHIRTS[(first + step) % SHIRTS.length]), material };
+  });
+}
+
 function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
   const pick = (list: number[]) => list[Math.floor(rng() * list.length)];
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const material = makePaint();
   const skin = pick(SKINS), shirt = kind === 'runner' ? 0xa8322c : pick(SHIRTS), pants = pick(TROUSERS);
   const thin = kind === 'runner' ? 0.82 : 1;
 
@@ -122,7 +167,11 @@ function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
 
 export interface WeaponModel { root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number }
 
+/** Matches where each Blender barrel ends. */
+const MUZZLE: Record<WeaponId, number> = { pistol: 0.32, shotgun: 0.84, smg: 0.52, rifle: 0.8 };
+
 export function makeWeapon(id: WeaponId): WeaponModel {
+  if (hasModels) return { root: new Kit().model(id).build(), muzzle: MUZZLE[id] };
   const steel = 0x3a4048, black = 0x22262b, wood = 0x7a4a28;
   const k = new Kit();
   switch (id) {

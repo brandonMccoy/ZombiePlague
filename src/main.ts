@@ -1,5 +1,6 @@
 import './style.css';
 import { LEVEL } from './data/level';
+import { loadModels } from './assets/models';
 import { Input } from './input/input';
 import { World } from './sim/world';
 import { Sound } from './view/audio';
@@ -13,6 +14,7 @@ const input = new Input(canvas);
 const hud = new Hud();
 const sound = new Sound();
 let world = new World(LEVEL, Date.now());
+await loadModels();
 const view = new SceneView(canvas, world);
 const perf = new PerfMonitor(view.renderer.getContext());
 const governor = new ResolutionGovernor();
@@ -69,6 +71,9 @@ function react(): void {
   }
   if (flesh) sound.flesh();
 }
+
+// For trying things from the browser console with `npm run dev`. Left out of builds.
+if (import.meta.env.DEV) Object.assign(window, { game: { view, world: () => world, play: () => go('playing') } });
 
 let last = performance.now();
 let deadFor = 0;

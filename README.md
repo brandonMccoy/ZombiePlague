@@ -1,6 +1,6 @@
 # ZombiePlague
 
-A 3/4 view twin stick zombie shooter that runs in the browser. Everything you see and hear is made in code, with no asset files.
+A 3/4 view twin stick zombie shooter that runs in the browser. The 3D models are made in Blender by scripts. Everything else you see and hear is made in code.
 
 ## Play
 
@@ -30,10 +30,29 @@ Press a button on the controller once so the browser notices it. Pages that embe
 |---|---|
 | `src/data` | All numbers: weapons, zombies, items, XP curve, player stats, and the street layout |
 | `src/sim` | Game rules. No graphics, so tests run it directly |
-| `src/assets` | Models, ground and signs, built in code |
+| `src/assets` | Loads the Blender models, places them, and builds the ground, signs and stand-in models |
 | `src/view` | Camera, lighting, effects, sound and the on-screen display |
 | `src/input` | Controller, keyboard and mouse |
 | `tests` | Rule tests, plus checks that the street can be walked |
+
+## 3D models
+
+The models are not in this repository, because of their size. `.gitignore` leaves out the Blender file, the exported `src/assets/models/city.glb`, the renders and `dist`. The scripts in `art` that make them are here, so anyone with Blender 5.2 can rebuild them:
+
+```
+blender --background --python art/build.py
+npm run build
+```
+
+Without `city.glb` the game still runs, and uses simpler models built in code. Every build packs the models into `dist/index.html`, so it opens with a double click.
+
+| File | Holds |
+|---|---|
+| `art/characters.py` | The player, 6 walkers, 3 runners and 3 brutes, in parts that `src/view/scene.ts` moves |
+| `art/weapons.py` | The four guns |
+| `art/props.py` | Vehicles, street furniture, pickups and the pieces buildings are made from |
+| `art/lib.py` | Shapes, colours and the shadows baked into them |
+| `art/preview.py` | Test renders |
 
 ## Level up choices
 
