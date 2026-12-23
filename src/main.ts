@@ -4,6 +4,7 @@ import { Input } from './input/input';
 import { World } from './sim/world';
 import { Sound } from './view/audio';
 import { Hud, type Screen } from './view/hud';
+import { LevelUpScreen } from './view/levelup';
 import { PerfMonitor, ResolutionGovernor } from './view/perf';
 import { SceneView } from './view/scene';
 
@@ -17,12 +18,22 @@ const perf = new PerfMonitor(view.renderer.getContext());
 const governor = new ResolutionGovernor();
 let screen: Screen = 'title';
 
+const levelUp = new LevelUpScreen(() => sound.cardMove());
+
 const go = (next: Screen) => { screen = next; hud.show(screen, world); };
 
 function restart(): void {
   world = new World(LEVEL, Date.now());
   view.reset(world);
   go('playing');
+}
+
+/** Freezes the street and shows the next three cards, if a level up is waiting. */
+function offerCards(): boolean {
+  if (!world.openOffer()) return false;
+  levelUp.open(world);
+  go('levelup');
+  return true;
 }
 
 function react(): void {
@@ -48,7 +59,10 @@ function react(): void {
         sound.pickup();
         if ('weapon' in e.kind) hud.toast(`${e.label} found`);
         break;
-      case 'levelUp': sound.levelUp(); hud.toast(`Level ${e.level}`); break;
+      case 'levelUp': sound.levelUp(); break;
+      case 'explosion': sound.explosion(); input.rumble(0.7, 160); break;
+      case 'shove': sound.shove(); break;
+      case 'lastStand': hud.toast('Last Stand'); sound.levelUp(); break;
       case 'playerHurt': sound.hurt(); hud.flashHurt(); input.rumble(0.9, 180); break;
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
@@ -65,7 +79,8 @@ function frame(now: number): void {
   const dt = Math.min(0.05, elapsed / 1000);
   last = now;
 
-  const { player, confirm, pause, togglePerf } = input.poll(() => view.aimAt(input.pointer));
+  const controls = input.poll(() => view.aimAt(input.pointer));
+  const { player, confirm, pause, togglePerf } = controls;
   if (screen === 'playing') {
     if (pause) go('paused');
     else {
@@ -80,7 +95,17 @@ function frame(now: number): void {
         deadFor += dt;
         // Leave time to see the fall, and to let go of the trigger.
         if (deadFor > 1.3) go('dead');
-      } else deadFor = 0;
+      } else {
+        deadFor = 0;
+        offerCards();
+      }
+    }
+  } else if (screen === 'levelup') {
+    const card = levelUp.update(dt, controls);
+    if (card !== null) {
+      world.chooseCard(card);
+      sound.cardPick();
+      if (!offerCards()) go('playing');
     }
   } else if (screen === 'paused') {
     if (pause || confirm) go('playing');
@@ -93,7 +118,7 @@ function frame(now: number): void {
   hud.update(world, dt);
   hud.prompts(input.device, input.gamepadBlocked, sound.waiting);
   hud.crosshair(input.pointer.x, input.pointer.y);
-  view.render(screen === 'paused' ? 0 : dt, input.device === 'gamepad');
+  view.render(screen === 'paused' || screen === 'levelup' ? 0 : dt, input.device === 'gamepad');
 
   if (togglePerf) perf.toggle();
   // A longer gap means the tab was in the background, not that the game was slow.

@@ -228,6 +228,18 @@ export class SceneView {
         case 'levelUp':
           this.effects.spray(player.x, 1.4, player.z, 0, 30, 0xffd84a, 6, Math.PI);
           break;
+        case 'explosion':
+          this.effects.ring(e.x, e.z, e.radius, 0xff8a2c);
+          this.effects.spray(e.x, 0.8, e.z, 0, 26, 0xffb040, 8, Math.PI);
+          this.shake = Math.max(this.shake, 0.35);
+          break;
+        case 'shove': this.effects.ring(e.x, e.z, e.radius, 0x8cc4ff); break;
+        case 'burn':
+          for (let i = 0; i < 4; i++) this.effects.ember(e.x, 0.8 + i * 0.3, e.z);
+          break;
+        case 'lastStand':
+          this.effects.ring(player.x, player.z, 4, 0xffd84a);
+          break;
         case 'playerHurt':
           this.shake = Math.max(this.shake, 0.4);
           this.effects.spray(player.x, 1.2, player.z, 0, 8, 0xa01c18, 3, Math.PI);

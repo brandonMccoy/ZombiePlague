@@ -2,10 +2,12 @@ import type { LevelDef } from '../data/level';
 import { DROPS, DROP_LIFETIME, ITEMS, type PickupKind } from '../data/pickups';
 import { PLAYER } from '../data/player';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
+import { OFFER, type Upgrade } from '../data/upgrades';
 import { DIRECTOR, ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
 import { buildColliders, rayCircle, raycast, resolveCircle, type Collider } from './collision';
 import { angleDelta, clamp, headingOf, makeRng, rad, turnToward, type Rng } from './math';
 import { NavGrid } from './navgrid';
+import { makeOffer } from './offers';
 import { Progression } from './progression';
 
 /** What the player wants this step, whatever device it came from. */
@@ -40,6 +42,8 @@ export interface Player {
   reloadTotal: number;
   invulnerable: number;
   dead: boolean;
+  /** Last Stand works once per run. */
+  lastStandUsed: boolean;
 }
 
 export type ZombieState = 'idle' | 'chase' | 'windup' | 'recover';
@@ -54,7 +58,17 @@ export interface Zombie {
   kx: number; kz: number;
   /** Per-zombie speed variation, so crowds spread out. */
   pace: number;
+  /** Seconds of slowness left. */
+  slowed: number;
+  /** Burn ticks left, and seconds until the next one. */
+  burnTicks: number; burnTimer: number;
 }
+
+/** What one trigger pull does to the zombies it hits. */
+interface Shot { weapon: WeaponId; damage: number; pierce: number; knockback: number; range: number; ignites: boolean }
+
+/** Seconds between burn ticks. */
+const BURN_TICK = 0.5;
 
 export interface Pickup { id: number; kind: PickupKind; x: number; z: number; /** Seconds left. */ life: number }
 
@@ -71,7 +85,11 @@ export type GameEvent =
   | { type: 'playerHurt'; damage: number }
   | { type: 'playerDied' }
   | { type: 'pickup'; kind: PickupKind; label: string }
-  | { type: 'levelUp'; level: number };
+  | { type: 'levelUp'; level: number }
+  | { type: 'explosion'; x: number; z: number; radius: number }
+  | { type: 'shove'; x: number; z: number; radius: number }
+  | { type: 'burn'; x: number; z: number }
+  | { type: 'lastStand' };
 
 export class World {
   readonly player: Player;
@@ -81,6 +99,9 @@ export class World {
   zombies: Zombie[] = [];
   pickups: Pickup[] = [];
   events: GameEvent[] = [];
+  /** The cards on offer while the player chooses. Null inside it is a supply drop. */
+  offer: (Upgrade | null)[] | null = null;
+  private declined = new Set<string>();
   time = 0;
   kills = 0;
   private nextId = 1;
@@ -94,7 +115,7 @@ export class World {
     this.player = {
       x: level.start.x, z: level.start.z, heading: rad(level.start.facing), vx: 0, vz: 0,
       health: this.progression.stats.maxHealth, armor: 0,
-      weapons: [], current: 0, cooldown: 0, reloading: 0, reloadTotal: 1, invulnerable: 0, dead: false,
+      weapons: [], current: 0, cooldown: 0, reloading: 0, reloadTotal: 1, invulnerable: 0, dead: false, lastStandUsed: false,
     };
     this.giveWeapon(PLAYER.startingWeapon);
     for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
@@ -134,6 +155,7 @@ export class World {
     const zombie: Zombie = {
       id: this.nextId++, kind, x, z, heading: this.rng() * Math.PI * 2, health: ZOMBIES[kind].health,
       state, timer: 0, kx: 0, kz: 0, pace: 0.88 + this.rng() * 0.24,
+      slowed: 0, burnTicks: 0, burnTimer: 0,
     };
     this.zombies.push(zombie);
     return zombie;
@@ -141,6 +163,43 @@ export class World {
 
   addPickup(kind: PickupKind, x: number, z: number, life = Infinity): void {
     this.pickups.push({ id: this.nextId++, kind, x, z, life });
+  }
+
+  // ---- level up
+
+  /** Deals the next cards when a level up is waiting. The caller stops stepping until one is chosen. */
+  openOffer(): boolean {
+    const xp = this.progression;
+    if (this.player.dead || xp.pendingChoices <= 0) return false;
+    this.offer ??= makeOffer({
+      level: xp.choiceLevel, stacks: (id) => xp.stacks(id), weapons: this.player.weapons.map((w) => w.id), declined: this.declined,
+    }, this.rng);
+    return true;
+  }
+
+  chooseCard(index: number): void {
+    const cards = this.offer;
+    if (!cards || index < 0 || index >= cards.length) return;
+    const chosen = cards[index];
+    this.offer = null;
+    this.progression.pendingChoices--;
+    this.declined = new Set(cards.flatMap((c) => (c && c !== chosen ? [c.id] : [])));
+    if (!chosen) {
+      this.heal(OFFER.filler.heal);
+      for (let i = 0; i < OFFER.filler.ammoBoxes; i++) this.addAmmo();
+      return;
+    }
+    this.progression.take(chosen);
+    const p = this.player, { maxHealth, maxArmor } = this.progression.stats;
+    p.health = Math.min(p.health, maxHealth);
+    this.heal(chosen.onTake?.heal ?? 0);
+    p.armor = Math.min(maxArmor, p.armor + (chosen.onTake?.armor ?? 0));
+  }
+
+  private heal(amount: number): number {
+    const p = this.player, gain = Math.max(0, Math.min(amount, this.progression.stats.maxHealth - p.health));
+    p.health += gain;
+    return gain;
   }
 
   // ---- player
@@ -197,6 +256,20 @@ export class World {
     }
     p.reloadTotal = p.reloading = WEAPONS[w.id].reloadTime / this.progression.stats.reloadSpeed;
     this.events.push({ type: 'reload', weapon: w.id });
+    this.shove();
+  }
+
+  /** Shove: starting a reload pushes nearby zombies away. */
+  private shove(): void {
+    const p = this.player, push = this.progression.effect('reloadKnockback');
+    if (!push) return;
+    for (const z of this.zombies) {
+      const dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz) || 0.01;
+      if (d > push.radius) continue;
+      const force = push.knockback * ZOMBIES[z.kind].pushability / d;
+      z.kx += dx * force; z.kz += dz * force;
+    }
+    this.events.push({ type: 'shove', x: p.x, z: p.z, radius: push.radius });
   }
 
   private switchTo(index: number): void {
@@ -209,15 +282,25 @@ export class World {
   }
 
   private fire(assist: boolean): void {
-    const p = this.player, w = this.weapon, stats = this.progression.stats;
+    const p = this.player, w = this.weapon, xp = this.progression, { stats } = xp;
     const def: WeaponDef = WEAPONS[w.id];
     w.mag--;
     p.cooldown = 1 / (def.fireRate * stats.fireRate);
+    const crit = xp.effect('critical'), burn = xp.effect('burnOnHit'), last = xp.effect('lastShotDamage');
+    // Chances roll once per trigger pull, not once per pellet.
+    let damage = def.damage * stats.damage * (1 + (xp.effect('weaponDamage', w.id)?.bonus ?? 0));
+    if (last && w.mag === 0) damage *= 1 + last.bonus;
+    if (crit && this.rng() < crit.chance) damage *= crit.multiplier;
+    const pellets = def.pellets + (xp.effect('extraPellets', w.id)?.count ?? 0);
+    const shot: Shot = {
+      weapon: w.id, damage, pierce: def.pierce + stats.pierce, range: def.range,
+      knockback: def.knockback / def.pellets ** 0.5, ignites: !!burn && this.rng() < burn.chance,
+    };
     const aim = assist ? this.assistedHeading(def.range) : p.heading;
     const rays = [];
-    for (let i = 0; i < def.pellets; i++) {
+    for (let i = 0; i < pellets; i++) {
       const heading = aim + rad(def.spread * stats.spread) * (this.rng() + this.rng() - 1);
-      rays.push(this.shootRay(heading, def, def.damage * stats.damage, def.pierce + stats.pierce));
+      rays.push(this.shootRay(heading, shot));
     }
     this.events.push({ type: 'shot', weapon: w.id, x: p.x, z: p.z, heading: aim, rays });
     for (const z of this.zombies) {
@@ -225,17 +308,27 @@ export class World {
     }
   }
 
-  private shootRay(heading: number, def: WeaponDef, damage: number, pierce: number) {
-    const p = this.player, dx = Math.sin(heading), dz = Math.cos(heading);
-    const wall = raycast(this.colliders, p.x, p.z, dx, dz, def.range);
+  private shootRay(heading: number, shot: Shot) {
+    const p = this.player, xp = this.progression, dx = Math.sin(heading), dz = Math.cos(heading), { pierce } = shot;
+    const wall = raycast(this.colliders, p.x, p.z, dx, dz, shot.range);
     const hits = this.zombies
       .map((z) => ({ z, t: rayCircle(p.x, p.z, dx, dz, z.x, z.z, ZOMBIES[z.kind].radius + 0.08) }))
       .filter((h) => h.t < wall)
       .sort((a, b) => a.t - b.t)
       .slice(0, pierce + 1);
-    for (const h of hits) this.damageZombie(h.z, damage, heading, def.knockback / def.pellets ** 0.5);
+    const hunter = xp.effect('damageVsZombie'), slow = xp.effect('slowOnHit'), burn = xp.effect('burnOnHit');
+    const ramp = xp.effect('pierceRamp', shot.weapon)?.bonus ?? 0;
+    hits.forEach(({ z }, passed) => {
+      if (slow) z.slowed = slow.seconds;
+      if (burn && shot.ignites) {
+        if (z.burnTicks === 0) z.burnTimer = BURN_TICK;
+        z.burnTicks = Math.round(burn.seconds / BURN_TICK);
+      }
+      const damage = shot.damage * (1 + ramp * passed) * (hunter?.zombie === z.kind ? 1 + hunter.bonus : 1);
+      this.damageZombie(z, damage, heading, shot.knockback, shot.weapon);
+    });
     const stopped = hits.length > pierce;
-    return { heading, length: stopped ? hits[pierce].t : wall, hitWall: !stopped && wall < def.range };
+    return { heading, length: stopped ? hits[pierce].t : wall, hitWall: !stopped && wall < shot.range };
   }
 
   /** Bends the shot to the best visible zombie inside a narrow cone. */
@@ -262,7 +355,13 @@ export class World {
     p.health = Math.max(0, p.health - (damage - soaked));
     p.invulnerable = PLAYER.hurtInvulnerability;
     this.events.push({ type: 'playerHurt', damage });
-    if (p.health <= 0) {
+    const rescue = p.health <= 0 && !p.lastStandUsed ? this.progression.effect('surviveDeath') : null;
+    if (rescue) {
+      p.lastStandUsed = true;
+      p.health = Math.min(rescue.health, this.progression.stats.maxHealth);
+      p.invulnerable = rescue.safeSeconds;
+      this.events.push({ type: 'lastStand' });
+    } else if (p.health <= 0) {
       p.dead = true;
       p.vx = p.vz = 0;
       this.events.push({ type: 'playerDied' });
@@ -304,8 +403,7 @@ export class World {
     }
     if (kind.item === 'medkit') {
       if (p.health >= stats.maxHealth) return null;
-      const gain = Math.min(ITEMS.medkit.heal, stats.maxHealth - p.health);
-      p.health += gain;
+      const gain = this.heal(ITEMS.medkit.heal + (this.progression.effect('medkitBonus')?.heal ?? 0));
       return `+${Math.round(gain)} health`;
     }
     if (kind.item === 'armor') {
@@ -313,14 +411,19 @@ export class World {
       p.armor = Math.min(stats.maxArmor, p.armor + ITEMS.armor.armor);
       return ITEMS.armor.name;
     }
+    return this.addAmmo() ? ITEMS.ammo.name : null;
+  }
+
+  /** One ammo box for every weapon. Returns false when all of them are full. */
+  private addAmmo(): boolean {
     let filled = false;
-    for (const w of p.weapons) {
+    for (const w of this.player.weapons) {
       const def: WeaponDef = WEAPONS[w.id];
       if (w.reserve >= def.maxReserve) continue;
       w.reserve = Math.min(def.maxReserve, w.reserve + def.ammoPerBox);
       filled = true;
     }
-    return filled ? ITEMS.ammo.name : null;
+    return filled;
   }
 
   // ---- zombies
@@ -330,7 +433,8 @@ export class World {
     this.events.push({ type: 'zombieAlert', id: z.id, x: z.x, z: z.z });
   }
 
-  private damageZombie(z: Zombie, damage: number, heading: number, knockback: number): void {
+  /** `weapon` is the gun that did it, or null for fire and explosions. */
+  private damageZombie(z: Zombie, damage: number, heading: number, knockback: number, weapon: WeaponId | null): void {
     if (z.health <= 0) return;
     const def: ZombieDef = ZOMBIES[z.kind];
     z.health -= damage;
@@ -345,21 +449,59 @@ export class World {
     const xp = Math.round(def.xp * this.progression.stats.xpGain);
     this.events.push({ type: 'zombieDied', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, push: Math.hypot(z.kx, z.kz), xp });
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
+    const luck = 1 + (this.progression.effect('dropChance')?.bonus ?? 0);
     for (const drop of DROPS) {
-      if (this.rng() < drop.chance) {
+      if (this.rng() < drop.chance * luck) {
         this.addPickup({ item: drop.item }, z.x, z.z, DROP_LIFETIME);
         break;
       }
+    }
+    this.afterKill(z, weapon);
+  }
+
+  /** Upgrades that react to a kill. */
+  private afterKill(z: Zombie, weapon: WeaponId | null): void {
+    const p = this.player, xp = this.progression;
+    if (!p.dead) this.heal(xp.effect('healOnKill')?.heal ?? 0);
+    const rounds = xp.effect('roundsOnKill', weapon);
+    const gun = p.weapons.find((w) => w.id === weapon);
+    if (rounds && gun) {
+      const moved = Math.max(0, Math.min(rounds.rounds, this.magCapacity(gun.id) - gun.mag, gun.reserve));
+      gun.mag += moved; gun.reserve -= moved;
+    }
+    const blast = xp.effect('explodeOnDeath');
+    if (blast && this.rng() < blast.chance) {
+      this.events.push({ type: 'explosion', x: z.x, z: z.z, radius: blast.radius });
+      // Walk a copy, because each kill in here can set off another blast.
+      for (const o of [...this.zombies]) {
+        const dx = o.x - z.x, dz = o.z - z.z, d = Math.hypot(dx, dz) || 0.01;
+        if (d > blast.radius || raycast(this.colliders, z.x, z.z, dx / d, dz / d, d) < d) continue;
+        this.damageZombie(o, blast.damage, headingOf(dx, dz), 5, null);
+      }
+    }
+  }
+
+  private burnZombies(dt: number): void {
+    const burn = this.progression.effect('burnOnHit');
+    if (!burn) return;
+    for (const z of [...this.zombies]) {
+      if (z.burnTicks <= 0 || z.health <= 0 || (z.burnTimer -= dt) > 0) continue;
+      z.burnTicks--;
+      z.burnTimer += BURN_TICK;
+      this.events.push({ type: 'burn', x: z.x, z: z.z });
+      this.damageZombie(z, (burn.damage * BURN_TICK) / burn.seconds, z.heading, 0, null);
     }
   }
 
   private updateZombies(dt: number): void {
     const p = this.player;
+    this.burnZombies(dt);
     for (const z of this.zombies) {
       const def: ZombieDef = ZOMBIES[z.kind];
       const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz);
       const gap = d - def.radius - PLAYER.radius;
       z.timer -= dt;
+      z.slowed = Math.max(0, z.slowed - dt);
 
       if (z.state === 'idle' || p.dead) {
         // Shuffle on the spot, turning now and then.
@@ -400,7 +542,8 @@ export class World {
       if (step) { tx = step.x - z.x; tz = step.z - z.z; }
     }
     z.heading = turnToward(z.heading, headingOf(tx, tz), 7 * dt);
-    const speed = def.speed * z.pace;
+    const slow = z.slowed > 0 ? this.progression.effect('slowOnHit')?.slow ?? 0 : 0;
+    const speed = def.speed * z.pace * (1 - slow);
     z.x += Math.sin(z.heading) * speed * dt;
     z.z += Math.cos(z.heading) * speed * dt;
   }

@@ -17,7 +17,11 @@ export function deadzone(x: number, y: number, dead: number): [number, number] {
   return [x * scale, y * scale];
 }
 
-export interface FrameInput { player: PlayerInput; confirm: boolean; pause: boolean; togglePerf: boolean }
+export interface FrameInput {
+  player: PlayerInput; confirm: boolean; pause: boolean; togglePerf: boolean;
+  /** Choosing between cards: a step left or right, and a card picked by its number key, from 0. */
+  menuStep: number; menuPick: number | null;
+}
 
 /** Merges controller, keyboard and mouse. The device used last decides aiming and button prompts. */
 export class Input {
@@ -32,6 +36,8 @@ export class Input {
   private readonly padHeld = new Map<number, boolean[]>();
   private padIndex = -1;
   private wheel = 0;
+  /** Which way the sticks lean, so one push moves one card. */
+  private lean = 0;
 
   constructor(target: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -68,7 +74,15 @@ export class Input {
       confirm: tap('Enter', 'Space', 'Mouse0') || !!pad?.tapped(PAD.a),
       pause: tap('Escape', 'KeyP') || !!pad?.tapped(PAD.start),
       togglePerf: tap('F3') || !!pad?.tapped(PAD.view),
+      menuStep: Number(tap('KeyD', 'ArrowRight') || !!pad?.tapped(PAD.right)) - Number(tap('KeyA', 'ArrowLeft') || !!pad?.tapped(PAD.left)),
+      menuPick: null,
     };
+    const digit = [1, 2, 3].find((n) => tap(`Digit${n}`, `Numpad${n}`));
+    if (digit) out.menuPick = digit - 1;
+    const push = pad ? [pad.move[0], pad.aim[0]].find((x) => Math.abs(x) > 0.5) ?? 0 : 0;
+    const settled = !pad || Math.max(Math.abs(pad.move[0]), Math.abs(pad.aim[0])) < 0.3;
+    if (push && Math.sign(push) !== this.lean) out.menuStep = this.lean = Math.sign(push);
+    else if (settled) this.lean = 0;
 
     if (this.device === 'gamepad' && pad) {
       [player.moveX, player.moveZ] = pad.move;

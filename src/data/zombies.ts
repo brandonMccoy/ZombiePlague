@@ -1,3 +1,7 @@
+import { XP } from './upgrades';
+
+export type ZombieId = 'walker' | 'runner' | 'brute';
+
 export interface ZombieDef {
   name: string;
   health: number;
@@ -18,19 +22,17 @@ export interface ZombieDef {
 export const ZOMBIES = {
   walker: {
     name: 'Walker', health: 54, speed: 1.9, radius: 0.42, damage: 12, reach: 0.55,
-    windup: 0.45, recover: 0.7, xp: 10, pushability: 1, senseRadius: 12,
+    windup: 0.45, recover: 0.7, xp: XP.perZombie.walker, pushability: 1, senseRadius: 12,
   },
   runner: {
     name: 'Runner', health: 32, speed: 4.3, radius: 0.36, damage: 8, reach: 0.5,
-    windup: 0.28, recover: 0.6, xp: 15, pushability: 1.2, senseRadius: 15,
+    windup: 0.28, recover: 0.6, xp: XP.perZombie.runner, pushability: 1.2, senseRadius: 15,
   },
   brute: {
     name: 'Brute', health: 260, speed: 1.55, radius: 0.62, damage: 30, reach: 0.8,
-    windup: 0.75, recover: 1.1, xp: 60, pushability: 0.2, senseRadius: 14,
+    windup: 0.75, recover: 1.1, xp: XP.perZombie.brute, pushability: 0.2, senseRadius: 14,
   },
-} satisfies Record<string, ZombieDef>;
-
-export type ZombieId = keyof typeof ZOMBIES;
+} satisfies Record<ZombieId, ZombieDef>;
 
 /** How many zombies the street sends after the player, and which kinds. */
 export const DIRECTOR = {

@@ -18,6 +18,7 @@ Open the address it prints. `npm run build` writes the whole game to one file, `
 | Shoot | Right trigger | Left button |
 | Reload | X | R |
 | Change weapon | LB / RB | 1 to 4, or wheel |
+| Choose an upgrade | Left stick or D-pad, then A | Click, or 1 to 3 |
 | Pause | Menu | Esc |
 | Show or hide the frame rate | View | F3 |
 
@@ -34,6 +35,10 @@ Press a button on the controller once so the browser notices it. Pages that embe
 | `src/input` | Controller, keyboard and mouse |
 | `tests` | Rule tests, plus checks that the street can be walked |
 
-## Adding the level up choices
+## Level up choices
 
-Each level gained adds one to `world.progression.pendingChoices`. An upgrade screen should offer three upgrades while that is above zero, then call `world.progression.takeUpgrade([...])` with a list of stat changes such as `{ stat: 'damage', op: 'mul', value: 1.15 }`. The stats are listed in `src/data/player.ts`.
+Each level up freezes the street and offers three cards. `src/data/upgrades.json` holds the XP per zombie, the level curve, every upgrade, its rarity and limit, and the rules for which cards are offered.
+
+- A stat upgrade is a list of `modifiers` on the stats in `src/data/player.ts`. Adding one needs only the JSON and an icon.
+- A performance upgrade has an `effect`. Its numbers are in the JSON, and `src/sim/world.ts` does the work. `adds` names the number that grows with each repeat pick.
+- Icons are SVG drawings in `src/assets/icons.ts`, keyed by upgrade id. A test fails if one is missing.

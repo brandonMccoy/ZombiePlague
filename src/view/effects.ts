@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { textPlane } from '../assets/kit';
 
-const MAX_BITS = 320, MAX_TRACERS = 48, MAX_STAINS = 90;
+const MAX_BITS = 320, MAX_TRACERS = 48, MAX_STAINS = 90, MAX_RINGS = 6;
 
 interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; size: number; gravity: number }
 interface Tracer { mesh: THREE.Mesh; life: number }
+interface Ring { mesh: THREE.Mesh; life: number; radius: number }
 interface Label { mesh: THREE.Mesh; life: number }
 
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -18,6 +19,8 @@ export class Effects {
   private nextTracer = 0;
   private readonly stains: THREE.InstancedMesh;
   private nextStain = 0;
+  private readonly rings: Ring[] = [];
+  private nextRing = 0;
   private labels: Label[] = [];
   private readonly flash = new THREE.PointLight(0xffc873, 0, 9, 1.5);
   private readonly flashMesh: THREE.Mesh;
@@ -39,6 +42,13 @@ export class Effects {
       scene.add(mesh);
       this.tracers.push({ mesh, life: 0 });
     }
+    const hoop = new THREE.RingGeometry(0.72, 1, 32).rotateX(-Math.PI / 2);
+    for (let i = 0; i < MAX_RINGS; i++) {
+      const mesh = new THREE.Mesh(hoop, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      mesh.visible = false;
+      scene.add(mesh);
+      this.rings.push({ mesh, life: 0, radius: 1 });
+    }
     this.flashMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), new THREE.MeshBasicMaterial({ color: 0xfff0b8 }));
     scene.add(this.flash, this.flashMesh);
     this.clear();
@@ -50,6 +60,7 @@ export class Effects {
     for (let i = 0; i < MAX_STAINS; i++) this.stains.setMatrixAt(i, HIDDEN);
     this.bitMesh.instanceMatrix.needsUpdate = this.stains.instanceMatrix.needsUpdate = true;
     for (const t of this.tracers) { t.life = 0; t.mesh.visible = false; }
+    for (const r of this.rings) { r.life = 0; r.mesh.visible = false; }
     for (const l of this.labels) this.dropLabel(l);
     this.labels = [];
     this.flash.intensity = 0;
@@ -103,6 +114,16 @@ export class Effects {
     this.stains.instanceMatrix.needsUpdate = true;
   }
 
+  /** A flat ring that grows from a point, for blasts and shoves. */
+  ring(x: number, z: number, radius: number, color: number): void {
+    const r = this.rings[this.nextRing];
+    this.nextRing = (this.nextRing + 1) % MAX_RINGS;
+    r.life = 1; r.radius = radius;
+    r.mesh.visible = true;
+    r.mesh.position.set(x, 0.25, z);
+    (r.mesh.material as THREE.MeshBasicMaterial).color.setHex(color);
+  }
+
   label(text: string, x: number, y: number, z: number, color: string): void {
     const mesh = textPlane(text, 0.55, color);
     mesh.position.set(x, y, z);
@@ -136,6 +157,13 @@ export class Effects {
       t.life -= dt * 13;
       t.mesh.visible = t.life > 0;
       (t.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, t.life) * 0.9;
+    }
+    for (const r of this.rings) {
+      if (r.life <= 0) continue;
+      r.life -= dt * 3;
+      r.mesh.visible = r.life > 0;
+      r.mesh.scale.setScalar(r.radius * (1 - Math.max(0, r.life) ** 2 * 0.85));
+      (r.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, r.life) * 0.8;
     }
     this.flash.intensity = Math.max(0, this.flash.intensity - dt * 650);
     if (this.flash.intensity < 15) this.flashMesh.visible = false;

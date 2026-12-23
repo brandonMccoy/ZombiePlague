@@ -77,7 +77,7 @@
     { "id": "scavenger", "name": "Scavenger", "kind": "performance", "rarity": "common", "maxStacks": 3,
       "text": "Zombies drop items 25% more often", "effect": { "type": "dropChance", "adds": "bonus", "bonus": 0.25 } },
     { "id": "shove", "name": "Shove", "kind": "performance", "rarity": "common", "maxStacks": 2,
-      "text": "Starting a reload pushes zombies within 2.5 m away from you", "effect": { "type": "reloadKnockback", "adds": "knockback", "radius": 2.5, "knockback": 6 } },
+      "text": "Starting a reload pushes zombies within 2.5 m away from you", "effect": { "type": "reloadKnockback", "adds": "knockback", "radius": 2.5, "knockback": 14 } },
     { "id": "last_round", "name": "Last Round", "kind": "performance", "rarity": "common", "maxStacks": 2,
       "text": "The last shot in each magazine deals +100% damage", "effect": { "type": "lastShotDamage", "adds": "bonus", "bonus": 1 } },
     { "id": "gunslinger", "name": "Gunslinger", "kind": "performance", "rarity": "common", "maxStacks": 3, "weapon": "pistol",

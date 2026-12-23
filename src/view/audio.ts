@@ -82,5 +82,9 @@ export class Sound {
   fall(): void { this.burst(260, 0.4, 0.25); this.groan(0.7); }
   pickup(): void { this.tone(520, 540, 0.12, 0.09); this.tone(780, 800, 0.12, 0.14, 'square', 0.08); }
   levelUp(): void { [392, 494, 587, 784].forEach((f, i) => this.tone(f, f, 0.16, 0.35, 'triangle', i * 0.09)); }
+  cardMove(): void { this.tone(620, 600, 0.07, 0.05, 'triangle'); }
+  cardPick(): void { [523, 784, 1047].forEach((f, i) => this.tone(f, f, 0.14, 0.22, 'triangle', i * 0.06)); }
+  explosion(): void { this.burst(900, 0.9, 0.5); this.tone(110, 32, 0.7, 0.45, 'sine'); }
+  shove(): void { this.burst(420, 0.35, 0.22, 'bandpass'); }
   death(): void { this.tone(220, 40, 0.4, 1.6, 'sawtooth', 0, 500); }
 }

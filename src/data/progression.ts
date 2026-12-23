@@ -1,4 +1,7 @@
+import { XP } from './upgrades';
+
 /** XP needed to go from `level` to the next one. */
 export function xpForNextLevel(level: number): number {
-  return Math.round(50 + (level - 1) * 35 + (level - 1) ** 2 * 5);
+  const { base, linear, quadratic } = XP.curve, n = level - 1;
+  return Math.round(base + linear * n + quadratic * n ** 2);
 }

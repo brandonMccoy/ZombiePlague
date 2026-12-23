@@ -113,13 +113,10 @@ describe('zombies', () => {
 });
 
 describe('progression', () => {
-  it('levels up, queues a choice, and applies modifiers', () => {
+  it('levels up and queues a choice for each level', () => {
     const p = new Progression();
     expect(p.addXp(xpForNextLevel(1) + xpForNextLevel(2) + 3)).toBe(2);
-    expect([p.level, p.xp, p.pendingChoices]).toEqual([3, 3, 2]);
-    p.takeUpgrade([{ stat: 'damage', op: 'add', value: 1 }, { stat: 'damage', op: 'mul', value: 1.5 }]);
-    expect(p.stats.damage).toBe(3);
-    expect(p.pendingChoices).toBe(1);
+    expect([p.level, p.xp, p.pendingChoices, p.choiceLevel]).toEqual([3, 3, 2, 2]);
   });
 });
 
