@@ -4,6 +4,7 @@ import { Input } from './input/input';
 import { World } from './sim/world';
 import { Sound } from './view/audio';
 import { Hud, type Screen } from './view/hud';
+import { PerfMonitor, ResolutionGovernor } from './view/perf';
 import { SceneView } from './view/scene';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -12,6 +13,8 @@ const hud = new Hud();
 const sound = new Sound();
 let world = new World(LEVEL, Date.now());
 const view = new SceneView(canvas, world);
+const perf = new PerfMonitor(view.renderer.getContext());
+const governor = new ResolutionGovernor();
 let screen: Screen = 'title';
 
 const go = (next: Screen) => { screen = next; hud.show(screen, world); };
@@ -58,10 +61,11 @@ let deadFor = 0;
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const elapsed = now - last, started = performance.now();
+  const dt = Math.min(0.05, elapsed / 1000);
   last = now;
 
-  const { player, confirm, pause } = input.poll(() => view.aimAt(input.pointer));
+  const { player, confirm, pause, togglePerf } = input.poll(() => view.aimAt(input.pointer));
   if (screen === 'playing') {
     if (pause) go('paused');
     else {
@@ -90,6 +94,13 @@ function frame(now: number): void {
   hud.prompts(input.device, input.gamepadBlocked, sound.waiting);
   hud.crosshair(input.pointer.x, input.pointer.y);
   view.render(screen === 'paused' ? 0 : dt, input.device === 'gamepad');
+
+  if (togglePerf) perf.toggle();
+  // A longer gap means the tab was in the background, not that the game was slow.
+  if (elapsed > 0 && elapsed < 400) {
+    perf.update(elapsed, performance.now() - started, canvas.width, canvas.height);
+    if (screen === 'playing' && governor.update(elapsed, elapsed / 1000)) view.setQuality(governor.scale);
+  }
 }
 
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => sound.unlock());
@@ -99,4 +110,4 @@ go('title');
 requestAnimationFrame(frame);
 
 // Handle for browser tests and for poking at the game from the console.
-Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input } });
+Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view } });

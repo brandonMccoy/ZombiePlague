@@ -12,7 +12,7 @@ import { Progression } from './progression';
 export interface PlayerInput {
   /** Length 0 to 1. */
   moveX: number; moveZ: number;
-  /** Any length; zero means "face where I walk". */
+  /** Any length; zero keeps the current aim. Moving never turns it. */
   aimX: number; aimZ: number;
   fire: boolean;
   aimAssist: boolean;
@@ -157,8 +157,6 @@ export class World {
 
     if (Math.hypot(input.aimX, input.aimZ) > 0.01) {
       p.heading = turnToward(p.heading, headingOf(input.aimX, input.aimZ), 26 * dt);
-    } else if (len > 0.1) {
-      p.heading = turnToward(p.heading, headingOf(input.moveX, input.moveZ), 12 * dt);
     }
   }
 

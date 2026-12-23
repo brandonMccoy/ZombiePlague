@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { makeZombie, makePlayer, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
+import { makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
 import { makeGround } from '../assets/ground';
-import { glow, textPlane } from '../assets/kit';
+import { glow, mergeModels, textPlane } from '../assets/kit';
 import { makeBuilding, makeItem, makeProp } from '../assets/props';
 import type { BuildingDef } from '../data/level';
 import { ITEMS } from '../data/pickups';
 import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../data/weapons';
 import { ZOMBIES } from '../data/zombies';
-import { clamp, lerp, makeRng, rad } from '../sim/math';
+import { angleDelta, clamp, lerp, makeRng, rad } from '../sim/math';
 import type { GameEvent, Pickup, World, Zombie } from '../sim/world';
 import { Effects } from './effects';
 
@@ -15,6 +15,12 @@ import { Effects } from './effects';
 export const CAMERA = { pitch: 54, fov: 34, distance: 27, lookAhead: 2.4 };
 const GUN_HEIGHT = 1.28;
 const CORPSE_SECONDS = 9;
+/** Every light is paid for on every pixel, so only the nearest fires get one. */
+const FIRE_LIGHTS = 2;
+/** Metres. */
+const SCENERY_BLOCK = 20;
+/** Upper limit on pixels drawn, about 1440p. Bigger windows are scaled up from it. */
+const MAX_PIXELS = 2560 * 1440;
 
 interface ZombieView { model: ZombieModel; stride: number; flash: number; lastX: number; lastZ: number }
 interface Corpse { model: ZombieModel; age: number; vx: number; vz: number; spin: number }
@@ -22,13 +28,16 @@ interface Corpse { model: ZombieModel; age: number; vx: number; vz: number; spin
 /** Draws a World. It reads the simulation and never changes it. */
 export class SceneView {
   readonly renderer: THREE.WebGLRenderer;
+  /** Share of full resolution to draw at, 1 = sharpest. */
+  private quality = 1;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 1, 120);
   private readonly focus = new THREE.Vector3();
   private readonly raycaster = new THREE.Raycaster();
   private readonly moon = new THREE.DirectionalLight(0xffc890, 2.5);
   private readonly torch = new THREE.SpotLight(0xffedc8, 130, 24, 0.5, 0.65, 1.5);
-  private readonly fires: THREE.PointLight[] = [];
+  private readonly fires: { x: number; z: number }[] = [];
+  private readonly fireLights: THREE.PointLight[] = [];
   private readonly buildings: { def: BuildingDef; material: THREE.MeshLambertMaterial; group: THREE.Group }[] = [];
   private readonly player: PlayerModel;
   private readonly weapons = {} as Record<WeaponId, WeaponModel>;
@@ -42,6 +51,7 @@ export class SceneView {
   private shake = 0;
   private kick = 0;
   private stride = 0;
+  private legTurn = 0;
   private deadFor = 0;
   private time = 0;
 
@@ -77,8 +87,10 @@ export class SceneView {
     );
     this.scene.add(this.laser);
     this.effects = new Effects(this.scene);
+    prepareZombies(this.rng);
     this.resize();
     this.reset(world);
+    this.warmUp();
   }
 
   private buildStreet(): void {
@@ -95,28 +107,48 @@ export class SceneView {
       new THREE.CircleGeometry(3.6, 24).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ map: softDisc(), color: 0xffc56e, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
+    const scenery: THREE.Object3D[] = [];
     for (const p of level.props) {
       const model = makeProp(p.prop, rng);
       model.position.set(p.x, 0, p.z);
       // Lamps always lean over the road they stand beside.
       const lampTurn = Math.abs(p.x) < 9 ? (p.x < 0 ? 90 : -90) : p.z < 0 ? 0 : 180;
       model.rotation.y = rad(p.prop === 'lamp' ? lampTurn : p.rot ?? 0);
-      this.scene.add(model);
+      scenery.push(model);
       if (p.prop === 'lamp') {
         const light = pool.clone();
         light.position.set(p.x + Math.sin(rad(lampTurn)) * 1.4, 0.03, p.z + Math.cos(rad(lampTurn)) * 1.4);
         this.scene.add(light);
       }
       if (p.prop === 'firebarrel') {
-        const fire = new THREE.PointLight(0xff8a3a, 30, 11, 1.6);
-        fire.position.set(p.x, 1.7, p.z);
-        this.scene.add(fire);
-        this.fires.push(fire);
+        this.fires.push({ x: p.x, z: p.z });
       }
+    }
+    // One merged group per block of street, so whole blocks off screen are skipped.
+    const blocks = new Map<string, THREE.Object3D[]>();
+    for (const model of scenery) {
+      const key = `${Math.floor(model.position.x / SCENERY_BLOCK)},${Math.floor(model.position.z / SCENERY_BLOCK)}`;
+      blocks.set(key, [...(blocks.get(key) ?? []), model]);
+    }
+    for (const models of blocks.values()) this.scene.add(mergeModels(models));
+    for (let i = 0; i < FIRE_LIGHTS; i++) {
+      const light = new THREE.PointLight(0xff8a3a, 0, 11, 1.6);
+      this.fireLights.push(light);
+      this.scene.add(light);
     }
     // The street never changes, so skip recomputing its matrices.
     this.scene.updateMatrixWorld();
     for (const o of this.scene.children) if (o instanceof THREE.Group) o.traverse((c) => { c.matrixAutoUpdate = false; });
+  }
+
+  /** Compiles every material before play, including see-through walls, so none does it mid fight. */
+  private warmUp(): void {
+    const { material } = this.buildings[0];
+    this.renderer.compile(this.scene, this.camera);
+    material.transparent = true;
+    this.renderer.compile(this.scene, this.camera);
+    material.transparent = false;
+    material.needsUpdate = true;
   }
 
   /** Points the view at a fresh World after a restart. */
@@ -134,10 +166,16 @@ export class SceneView {
 
   resize(): void {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    const ratio = Math.min(devicePixelRatio, 1.75, Math.sqrt(MAX_PIXELS / (w * h)));
+    this.renderer.setPixelRatio(ratio * this.quality);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  setQuality(quality: number): void {
+    this.quality = quality;
+    this.resize();
   }
 
   /** Direction from the player to the pointer, measured at gun height. */
@@ -209,13 +247,25 @@ export class SceneView {
     this.updateCorpses(dt);
     this.updatePickups();
     this.effects.update(dt, this.camera);
-    this.fires.forEach((f, i) => { f.intensity = 26 + Math.sin(this.time * 13 + i * 2) * 5 + Math.sin(this.time * 31 + i) * 5; });
-    for (const p of this.world.level.props) {
-      if (p.prop === 'firebarrel' && this.rng() < dt * 9 && Math.abs(p.x - this.focus.x) < 20) this.effects.ember(p.x, 1, p.z);
+    this.lightFires();
+    for (const p of this.fires) {
+      if (this.rng() < dt * 9 && Math.abs(p.x - this.focus.x) < 20) this.effects.ember(p.x, 1, p.z);
     }
     this.updateCamera(dt);
     this.fadeBuildings(dt);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private lightFires(): void {
+    const { x, z } = this.focus, away = (f: { x: number; z: number }) => Math.hypot(f.x - x, f.z - z);
+    const nearest = [...this.fires].sort((a, b) => away(a) - away(b));
+    this.fireLights.forEach((light, i) => {
+      const f = nearest[i];
+      // Dim with distance, so a light has faded out before it moves to another fire.
+      const strength = clamp((30 - away(f)) / 8, 0, 1);
+      light.position.set(f.x, 1.7, f.z);
+      light.intensity = strength * (26 + Math.sin(this.time * 13 + f.x) * 5 + Math.sin(this.time * 31 + f.z) * 5);
+    });
   }
 
   private updatePlayer(dt: number, showLaser: boolean): void {
@@ -223,9 +273,13 @@ export class SceneView {
     m.root.position.set(p.x, 0, p.z);
     m.root.rotation.y = p.heading;
     const speed = Math.hypot(p.vx, p.vz), top = this.world.progression.stats.moveSpeed;
-    // Run the legs backward when walking away from where the player aims.
-    const forward = (p.vx * Math.sin(p.heading) + p.vz * Math.cos(p.heading)) / Math.max(speed, 0.001);
-    this.stride += speed * dt * 2.3 * (forward < -0.3 ? -1 : 1);
+    // The body faces the aim while the legs step the way the player walks, forward or backward.
+    let walk = speed > 0.3 ? angleDelta(p.heading, Math.atan2(p.vx, p.vz)) : 0, way = 1;
+    if (Math.abs(walk) > Math.PI / 2 + 0.1) { walk = angleDelta(Math.PI, walk); way = -1; }
+    this.legTurn += (walk - this.legTurn) * (1 - Math.exp(-14 * dt));
+    m.legL.rotation.order = m.legR.rotation.order = 'YXZ';
+    m.legL.rotation.y = m.legR.rotation.y = this.legTurn;
+    this.stride += speed * dt * 2.3 * way;
     const swing = Math.sin(this.stride) * 0.75 * Math.min(1, speed / top);
     m.legL.rotation.x = swing; m.legR.rotation.x = -swing;
     m.torso.position.y = 0.86 + Math.abs(Math.cos(this.stride)) * 0.05 * Math.min(1, speed / top);
@@ -241,7 +295,8 @@ export class SceneView {
     if (p.dead) m.root.position.y = Math.min(1, this.deadFor * 2.4) * 0.22;
 
     const sx = Math.sin(p.heading), sz = Math.cos(p.heading);
-    this.torch.visible = !p.dead;
+    // Hiding a light would recompile every material, so it is dimmed instead.
+    this.torch.intensity = p.dead ? 0 : 130;
     this.torch.position.set(p.x + sx * 0.4, 1.9, p.z + sz * 0.4);
     this.torch.target.position.set(p.x + sx * 9, 0.4, p.z + sz * 9);
     this.laser.visible = showLaser && !p.dead;
@@ -315,7 +370,6 @@ export class SceneView {
 
   private discard(model: ZombieModel): void {
     this.dynamic.remove(model.root);
-    model.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
     model.material.dispose();
   }
 
