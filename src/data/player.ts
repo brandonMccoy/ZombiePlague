@@ -1,0 +1,46 @@
+/** Base player stats. Upgrades change these through StatModifier, never directly. */
+export interface PlayerStats {
+  maxHealth: number;
+  maxArmor: number;
+  moveSpeed: number;
+  /** Multipliers, 1 = unchanged. */
+  damage: number;
+  fireRate: number;
+  reloadSpeed: number;
+  magSize: number;
+  spread: number;
+  xpGain: number;
+  damageTaken: number;
+  /** Metres. */
+  pickupRadius: number;
+  /** Extra zombies each bullet passes through. */
+  pierce: number;
+}
+
+export type StatName = keyof PlayerStats;
+
+export const BASE_STATS: Readonly<PlayerStats> = {
+  maxHealth: 100,
+  maxArmor: 50,
+  moveSpeed: 5.2,
+  damage: 1,
+  fireRate: 1,
+  reloadSpeed: 1,
+  magSize: 1,
+  spread: 1,
+  xpGain: 1,
+  damageTaken: 1,
+  pickupRadius: 1.2,
+  pierce: 0,
+};
+
+export const PLAYER = {
+  radius: 0.42,
+  /** Seconds of safety after a hit, so a crowd cannot kill in one frame. */
+  hurtInvulnerability: 0.35,
+  /** Share of each hit that armor soaks up while it lasts. */
+  armorAbsorb: 0.7,
+  startingWeapon: 'pistol',
+  /** Shots bend this many degrees toward a zombie when aiming with a stick. */
+  stickAimAssistDegrees: 6,
+} as const;

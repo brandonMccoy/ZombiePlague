@@ -1,0 +1,125 @@
+import * as THREE from 'three';
+import type { WeaponId } from '../data/weapons';
+import type { ZombieId } from '../data/zombies';
+import type { Rng } from '../sim/math';
+import { Kit } from './kit';
+
+/** Characters stand on y = 0 and face +z. Limbs pivot at the shoulder or hip. */
+export interface Rig {
+  root: THREE.Group;
+  /** Everything above the hips, for leaning and turning. */
+  torso: THREE.Group;
+  head: THREE.Group;
+  armL: THREE.Group; armR: THREE.Group;
+  legL: THREE.Group; legR: THREE.Group;
+}
+
+function assemble(parts: { torso: Kit; head: Kit; armL: Kit; armR: Kit; leg: () => Kit }, dims: { hip: number; shoulder: number; neck: number; armX: number; legX: number }, material?: THREE.Material): Rig {
+  const root = new THREE.Group(), torso = parts.torso.build(material), head = parts.head.build(material);
+  const armL = parts.armL.build(material), armR = parts.armR.build(material);
+  const legL = parts.leg().build(material), legR = parts.leg().build(material);
+  torso.position.y = dims.hip;
+  head.position.y = dims.neck - dims.hip;
+  armL.position.set(dims.armX, dims.shoulder - dims.hip, 0);
+  armR.position.set(-dims.armX, dims.shoulder - dims.hip, 0);
+  legL.position.set(dims.legX, dims.hip, 0);
+  legR.position.set(-dims.legX, dims.hip, 0);
+  torso.add(head, armL, armR);
+  root.add(torso, legL, legR);
+  return { root, torso, head, armL, armR, legL, legR };
+}
+
+export interface PlayerModel extends Rig { /** Attach weapon models here. */ hand: THREE.Group }
+
+export function makePlayer(): PlayerModel {
+  const jacket = 0xc9682c, dark = 0x2b3038, skin = 0xd9a27c, pants = 0x3d4a63;
+  const arm = () => new Kit().box(0.17, 0.36, 0.18, 0, -0.14, 0, jacket).box(0.14, 0.34, 0.14, 0, -0.45, 0, jacket).box(0.13, 0.12, 0.13, 0, -0.66, 0, dark);
+  const rig = assemble({
+    torso: new Kit()
+      .box(0.52, 0.6, 0.3, 0, 0.32, 0, jacket).box(0.46, 0.1, 0.28, 0, 0.03, 0, dark)
+      .box(0.42, 0.36, 0.06, 0, 0.36, 0.16, 0x39424d)
+      .box(0.4, 0.46, 0.2, 0, 0.36, -0.24, 0x5a6238).box(0.42, 0.12, 0.16, 0, 0.64, -0.24, 0x8c7a4e),
+    head: new Kit()
+      .box(0.28, 0.3, 0.28, 0, 0.16, 0, skin).box(0.32, 0.12, 0.32, 0, 0.3, 0, 0x7e2f2a)
+      .box(0.28, 0.04, 0.16, 0, 0.26, 0.2, 0x7e2f2a).box(0.3, 0.16, 0.08, 0, 0.16, -0.13, 0x3a2a20),
+    armL: arm(), armR: arm(),
+    leg: () => new Kit().box(0.2, 0.42, 0.22, 0, -0.2, 0, pants).box(0.17, 0.36, 0.18, 0, -0.55, 0, pants).box(0.19, 0.14, 0.3, 0, -0.78, 0.05, dark),
+  }, { hip: 0.86, shoulder: 1.4, neck: 1.5, armX: 0.34, legX: 0.13 });
+  const hand = new THREE.Group();
+  hand.position.set(0, 0.42, 0.5);
+  rig.torso.add(hand);
+  // Both arms reach forward to the weapon.
+  rig.armR.rotation.set(-1.45, 0.42, 0);
+  rig.armL.rotation.set(-1.45, -0.42, 0);
+  return { ...rig, hand };
+}
+
+const SKINS = [0x8ea877, 0x7f9a80, 0x9aa382, 0x86a08f];
+const SHIRTS = [0x6d3f3f, 0x46586b, 0x70654a, 0x5a4a63, 0x8a8474, 0x3f5c50];
+const TROUSERS = [0x2f3440, 0x4a4238, 0x39424a];
+const BLOOD = 0x6b1212;
+
+export interface ZombieModel extends Rig { material: THREE.MeshLambertMaterial }
+
+export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
+  const pick = (list: number[]) => list[Math.floor(rng() * list.length)];
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const skin = pick(SKINS), shirt = kind === 'runner' ? 0xa8322c : pick(SHIRTS), pants = pick(TROUSERS);
+  const thin = kind === 'runner' ? 0.82 : 1;
+
+  const face = (k: Kit, s: number) => k
+    .glowBox(0.055 * s, 0.045 * s, 0.02, 0.07 * s, 0.18 * s, 0.146 * s, 0xffd84a)
+    .glowBox(0.055 * s, 0.045 * s, 0.02, -0.07 * s, 0.18 * s, 0.146 * s, 0xffd84a)
+    .box(0.16 * s, 0.07 * s, 0.03, 0, 0.06 * s, 0.14 * s, BLOOD);
+
+  if (kind === 'brute') {
+    const arm = () => new Kit().box(0.36, 0.5, 0.36, 0, -0.2, 0, skin).box(0.32, 0.5, 0.32, 0, -0.66, 0, skin).box(0.38, 0.26, 0.38, 0, -0.98, 0, BLOOD);
+    const rig = assemble({
+      torso: new Kit()
+        .box(1.05, 0.9, 0.72, 0, 0.46, 0, 0x5b5348, {}, 1.12).box(0.9, 0.3, 0.76, 0, 0.12, 0.03, skin)
+        .box(0.3, 0.4, 0.05, 0.2, 0.5, 0.4, BLOOD).box(0.9, 0.24, 0.5, 0, 0.98, -0.1, skin),
+      head: face(new Kit().box(0.36, 0.36, 0.34, 0, 0.18, 0, skin).box(0.38, 0.1, 0.3, 0, 0.36, -0.03, 0x2a2620), 1.2),
+      armL: arm(), armR: arm(),
+      leg: () => new Kit().box(0.36, 0.46, 0.38, 0, -0.2, 0, pants).box(0.32, 0.4, 0.34, 0, -0.6, 0, pants).box(0.34, 0.14, 0.44, 0, -0.82, 0.05, 0x2a2622),
+    }, { hip: 0.9, shoulder: 1.78, neck: 1.92, armX: 0.72, legX: 0.27 }, material);
+    return { ...rig, material };
+  }
+
+  const arm = (bare: boolean) => new Kit()
+    .box(0.16 * thin, 0.32, 0.17 * thin, 0, -0.12, 0, shirt).box(0.12 * thin, 0.36, 0.12 * thin, 0, -0.42, 0, bare ? skin : shirt).box(0.13, 0.16, 0.08, 0, -0.66, 0, rng() < 0.5 ? BLOOD : skin);
+  const torso = new Kit()
+    .box(0.5 * thin, 0.58, 0.28 * thin, 0, 0.31, 0, shirt).box(0.42 * thin, 0.12, 0.27 * thin, 0, 0.02, 0, pants)
+    .box(0.18, 0.22, 0.03, 0.06, 0.34, 0.15 * thin, BLOOD).box(0.12, 0.14, 0.03, -0.13, 0.2, 0.15 * thin, skin);
+  const head = face(new Kit().box(0.28, 0.32, 0.28, 0, 0.15, 0, skin), 1);
+  if (rng() < 0.75) head.box(0.3, 0.1, 0.3, 0, 0.31, -0.01, pick([0x2a2320, 0x57452f, 0x6e6a62]));
+  const rig = assemble({
+    torso, head, armL: arm(true), armR: arm(rng() < 0.6),
+    leg: () => new Kit().box(0.19 * thin, 0.42, 0.2 * thin, 0, -0.2, 0, pants).box(0.16 * thin, 0.36, 0.16 * thin, 0, -0.55, 0, pants).box(0.17, 0.13, 0.28, 0, -0.78, 0.05, 0x26221f),
+  }, { hip: 0.86, shoulder: 1.4, neck: 1.46, armX: 0.32 * thin, legX: 0.13 }, material);
+  return { ...rig, material };
+}
+
+export interface WeaponModel { root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number }
+
+export function makeWeapon(id: WeaponId): WeaponModel {
+  const steel = 0x3a4048, black = 0x22262b, wood = 0x7a4a28;
+  const k = new Kit();
+  switch (id) {
+    case 'pistol':
+      k.box(0.08, 0.09, 0.36, 0, 0.05, 0.12, steel).box(0.07, 0.2, 0.09, 0, -0.06, 0, black).box(0.03, 0.03, 0.03, 0, 0.11, 0.27, 0xd8d8d8);
+      return { root: k.build(), muzzle: 0.32 };
+    case 'shotgun':
+      k.cyl(0.035, 0.035, 0.8, 0, 0.08, 0.42, steel, { rx: Math.PI / 2 }).cyl(0.03, 0.03, 0.6, 0, 0.01, 0.36, black, { rx: Math.PI / 2 })
+        .box(0.1, 0.1, 0.24, 0, 0, 0.36, wood).box(0.09, 0.13, 0.3, 0, 0.03, 0, steel).box(0.08, 0.13, 0.36, 0, -0.04, -0.3, wood, { rx: 0.15 });
+      return { root: k.build(), muzzle: 0.84 };
+    case 'smg':
+      k.box(0.1, 0.13, 0.44, 0, 0.04, 0.1, black).cyl(0.03, 0.03, 0.2, 0, 0.05, 0.4, steel, { rx: Math.PI / 2 })
+        .box(0.06, 0.3, 0.09, 0, -0.14, 0.18, steel).box(0.07, 0.17, 0.08, 0, -0.09, -0.06, black).box(0.05, 0.08, 0.24, 0, 0.02, -0.24, steel);
+      return { root: k.build(), muzzle: 0.52 };
+    case 'rifle':
+      k.box(0.1, 0.14, 0.5, 0, 0.04, 0.08, 0x4d5638).cyl(0.026, 0.026, 0.46, 0, 0.06, 0.54, steel, { rx: Math.PI / 2 })
+        .box(0.1, 0.1, 0.28, 0, 0.05, 0.4, 0x4d5638).box(0.06, 0.24, 0.12, 0, -0.12, 0.16, black, { rx: -0.2 })
+        .box(0.08, 0.15, 0.32, 0, 0, -0.3, black).box(0.05, 0.07, 0.2, 0, 0.16, 0.06, black);
+      return { root: k.build(), muzzle: 0.8 };
+  }
+}

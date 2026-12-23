@@ -1,0 +1,102 @@
+import './style.css';
+import { LEVEL } from './data/level';
+import { Input } from './input/input';
+import { World } from './sim/world';
+import { Sound } from './view/audio';
+import { Hud, type Screen } from './view/hud';
+import { SceneView } from './view/scene';
+
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+const input = new Input(canvas);
+const hud = new Hud();
+const sound = new Sound();
+let world = new World(LEVEL, Date.now());
+const view = new SceneView(canvas, world);
+let screen: Screen = 'title';
+
+const go = (next: Screen) => { screen = next; hud.show(screen, world); };
+
+function restart(): void {
+  world = new World(LEVEL, Date.now());
+  view.reset(world);
+  go('playing');
+}
+
+function react(): void {
+  const events = world.drainEvents();
+  view.handle(events);
+  let flesh = false;
+  for (const e of events) {
+    switch (e.type) {
+      case 'shot': {
+        sound.shot(e.weapon);
+        const heavy = e.weapon === 'shotgun';
+        input.rumble(heavy ? 0.8 : 0.3, heavy ? 140 : 60);
+        break;
+      }
+      case 'zombieHit': flesh = true; break;
+      case 'zombieDied': sound.fall(); break;
+      case 'zombieAlert': sound.groan(); break;
+      case 'zombieSwing': sound.swing(); break;
+      case 'reload': sound.reload(); break;
+      case 'empty': hud.toast('Out of ammo'); sound.click(); break;
+      case 'switch': sound.click(); break;
+      case 'pickup':
+        sound.pickup();
+        if ('weapon' in e.kind) hud.toast(`${e.label} found`);
+        break;
+      case 'levelUp': sound.levelUp(); hud.toast(`Level ${e.level}`); break;
+      case 'playerHurt': sound.hurt(); hud.flashHurt(); input.rumble(0.9, 180); break;
+      case 'playerDied': sound.death(); input.rumble(1, 500); break;
+    }
+  }
+  if (flesh) sound.flesh();
+}
+
+let last = performance.now();
+let deadFor = 0;
+
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  const { player, confirm, pause } = input.poll(() => view.aimAt(input.pointer));
+  if (screen === 'playing') {
+    if (pause) go('paused');
+    else {
+      const steps = Math.max(1, Math.ceil(dt * 60));
+      for (let i = 0; i < steps; i++) {
+        world.step(player, dt / steps);
+        // Button taps count once, not once per step.
+        player.reload = false; player.cycleWeapon = 0; player.selectWeapon = null;
+      }
+      react();
+      if (world.player.dead) {
+        deadFor += dt;
+        // Leave time to see the fall, and to let go of the trigger.
+        if (deadFor > 1.3) go('dead');
+      } else deadFor = 0;
+    }
+  } else if (screen === 'paused') {
+    if (pause || confirm) go('playing');
+  } else if (confirm) {
+    sound.unlock();
+    if (screen === 'dead') restart();
+    else go('playing');
+  }
+
+  hud.update(world, dt);
+  hud.prompts(input.device, input.gamepadBlocked, sound.waiting);
+  hud.crosshair(input.pointer.x, input.pointer.y);
+  view.render(screen === 'paused' ? 0 : dt, input.device === 'gamepad');
+}
+
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => sound.unlock());
+addEventListener('resize', () => view.resize());
+addEventListener('blur', () => { if (screen === 'playing') go('paused'); });
+go('title');
+requestAnimationFrame(frame);
+
+// Handle for browser tests and for poking at the game from the console.
+Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input } });

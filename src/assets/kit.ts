@@ -1,0 +1,91 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/** Shared by everything that never flashes or fades. */
+export const paint = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+
+interface Pose { rx?: number; ry?: number; rz?: number }
+
+/**
+ * Builds low poly models from coloured boxes and cylinders, merged into one mesh
+ * (plus one more for parts that glow in the dark).
+ */
+export class Kit {
+  private solid: THREE.BufferGeometry[] = [];
+  private lit: THREE.BufferGeometry[] = [];
+
+  private add(geo: THREE.BufferGeometry, x: number, y: number, z: number, color: number, pose: Pose, lit: boolean): this {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    g.deleteAttribute('uv');
+    g.applyMatrix4(new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(pose.rx ?? 0, pose.ry ?? 0, pose.rz ?? 0)),
+      new THREE.Vector3(1, 1, 1),
+    ));
+    const c = new THREE.Color(color), n = g.getAttribute('position').count, colors = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    (lit ? this.lit : this.solid).push(g);
+    return this;
+  }
+
+  /** Box centred on x, y, z. `taper` scales the top face. */
+  box(w: number, h: number, d: number, x: number, y: number, z: number, color: number, pose: Pose = {}, taper = 1): this {
+    return this.add(taperedBox(w, h, d, taper), x, y, z, color, pose, false);
+  }
+
+  glowBox(w: number, h: number, d: number, x: number, y: number, z: number, color: number, pose: Pose = {}): this {
+    return this.add(taperedBox(w, h, d, 1), x, y, z, color, pose, true);
+  }
+
+  /** Upright cylinder, or cone when the radii differ. */
+  cyl(rTop: number, rBottom: number, h: number, x: number, y: number, z: number, color: number, pose: Pose = {}, sides = 8): this {
+    return this.add(new THREE.CylinderGeometry(rTop, rBottom, h, sides), x, y, z, color, pose, false);
+  }
+
+  ball(r: number, x: number, y: number, z: number, color: number, detail = 0): this {
+    return this.add(new THREE.IcosahedronGeometry(r, detail), x, y, z, color, {}, false);
+  }
+
+  build(material: THREE.Material = paint): THREE.Group {
+    const group = new THREE.Group();
+    if (this.solid.length) {
+      const mesh = new THREE.Mesh(mergeGeometries(this.solid), material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    if (this.lit.length) group.add(new THREE.Mesh(mergeGeometries(this.lit), glow));
+    return group;
+  }
+}
+
+function taperedBox(w: number, h: number, d: number, taper: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d);
+  if (taper !== 1) {
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * taper, p.getY(i), p.getZ(i) * taper);
+    g.computeVertexNormals();
+  }
+  return g;
+}
+
+/** Text on a transparent plane, for shop signs and floating labels. */
+export function textPlane(text: string, height: number, color: string, background?: string): THREE.Mesh {
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d')!;
+  const font = '700 96px "Bahnschrift", "DIN Condensed", "Arial Narrow", Arial, sans-serif';
+  g.font = font;
+  c.width = Math.ceil(g.measureText(text).width) + 56;
+  c.height = 128;
+  if (background) { g.fillStyle = background; g.fillRect(0, 0, c.width, c.height); }
+  g.font = font; g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, c.width / 2, 70);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry((height * c.width) / c.height, height),
+    new THREE.MeshBasicMaterial({ map, transparent: !background }),
+  );
+}

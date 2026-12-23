@@ -1,0 +1,144 @@
+import type { WeaponId } from '../data/weapons';
+import { WEAPON_ORDER } from '../data/weapons';
+import { NO_INPUT, type PlayerInput } from '../sim/world';
+
+export type Device = 'gamepad' | 'keyboard';
+
+/** Button numbers of the browser's "standard" layout, which Xbox and PlayStation pads use. */
+const PAD = { a: 0, x: 2, y: 3, lb: 4, rb: 5, rt: 7, start: 9, left: 14, right: 15 } as const;
+const MOVE_DEADZONE = 0.18;
+const AIM_DEADZONE = 0.28;
+
+/** Round deadzone, rescaled so movement starts smoothly from zero at its edge. */
+export function deadzone(x: number, y: number, dead: number): [number, number] {
+  const len = Math.hypot(x, y);
+  if (len <= dead) return [0, 0];
+  const scale = Math.min(1, (len - dead) / (0.95 - dead)) / len;
+  return [x * scale, y * scale];
+}
+
+export interface FrameInput { player: PlayerInput; confirm: boolean; pause: boolean }
+
+/** Merges controller, keyboard and mouse. The device used last decides aiming and button prompts. */
+export class Input {
+  device: Device = 'keyboard';
+  /** Set when the page that embeds the game blocks controllers. */
+  gamepadBlocked = false;
+  padName = '';
+  /** Pointer in clip space, -1 to 1. */
+  readonly pointer = { x: 0, y: 0 };
+  private readonly keys = new Set<string>();
+  private readonly tapped = new Set<string>();
+  private readonly padHeld = new Map<number, boolean[]>();
+  private padIndex = -1;
+  private wheel = 0;
+
+  constructor(target: HTMLElement) {
+    addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
+      if (!e.repeat) this.tapped.add(e.code);
+      this.keys.add(e.code);
+      this.device = 'keyboard';
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => this.keys.clear());
+    addEventListener('pointermove', (e) => {
+      this.pointer.x = (e.clientX / innerWidth) * 2 - 1;
+      this.pointer.y = 1 - (e.clientY / innerHeight) * 2;
+      // Ignore tiny bumps of the desk while a controller is in use.
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) this.device = 'keyboard';
+    });
+    target.addEventListener('pointerdown', (e) => {
+      this.keys.add(`Mouse${e.button}`); this.tapped.add(`Mouse${e.button}`);
+      this.device = 'keyboard';
+    });
+    addEventListener('pointerup', (e) => this.keys.delete(`Mouse${e.button}`));
+    addEventListener('wheel', (e) => { this.wheel = Math.sign(e.deltaY); }, { passive: true });
+    addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  /** `mouseAim` turns the pointer into a direction from the player on the ground. */
+  poll(mouseAim: () => { x: number; z: number }): FrameInput {
+    const pad = this.readPad();
+    const down = (...codes: string[]) => codes.some((c) => this.keys.has(c));
+    const tap = (...codes: string[]) => codes.some((c) => this.tapped.has(c));
+    const player: PlayerInput = { ...NO_INPUT };
+    const out: FrameInput = {
+      player,
+      confirm: tap('Enter', 'Space', 'Mouse0') || !!pad?.tapped(PAD.a),
+      pause: tap('Escape', 'KeyP') || !!pad?.tapped(PAD.start),
+    };
+
+    if (this.device === 'gamepad' && pad) {
+      [player.moveX, player.moveZ] = pad.move;
+      [player.aimX, player.aimZ] = pad.aim;
+      player.aimAssist = true;
+      player.fire = pad.held(PAD.rt);
+      player.reload = pad.tapped(PAD.x);
+      player.cycleWeapon = pad.tapped(PAD.rb) || pad.tapped(PAD.y) || pad.tapped(PAD.right) ? 1
+        : pad.tapped(PAD.lb) || pad.tapped(PAD.left) ? -1 : 0;
+    } else {
+      player.moveX = Number(down('KeyD', 'ArrowRight')) - Number(down('KeyA', 'ArrowLeft'));
+      player.moveZ = Number(down('KeyS', 'ArrowDown')) - Number(down('KeyW', 'ArrowUp'));
+      const aim = mouseAim();
+      player.aimX = aim.x; player.aimZ = aim.z;
+      player.fire = down('Mouse0');
+      player.reload = tap('KeyR');
+      player.cycleWeapon = this.wheel || (tap('KeyE') ? 1 : tap('KeyQ') ? -1 : 0);
+      const slot = WEAPON_ORDER.findIndex((_, i) => tap(`Digit${i + 1}`));
+      player.selectWeapon = slot >= 0 ? (WEAPON_ORDER[slot] as WeaponId) : null;
+    }
+    this.tapped.clear();
+    this.wheel = 0;
+    return out;
+  }
+
+  rumble(strength: number, ms: number): void {
+    if (this.device !== 'gamepad') return;
+    const pad = this.pads()[this.padIndex];
+    pad?.vibrationActuator?.playEffect?.('dual-rumble', {
+      duration: ms, strongMagnitude: Math.min(1, strength), weakMagnitude: Math.min(1, strength * 0.7),
+    }).catch(() => {});
+  }
+
+  private pads(): (Gamepad | null)[] {
+    if (this.gamepadBlocked) return [];
+    try {
+      return navigator.getGamepads?.() ?? [];
+    } catch {
+      this.gamepadBlocked = true;
+      return [];
+    }
+  }
+
+  private readPad() {
+    let active: Gamepad | null = null;
+    const pads = this.pads();
+    const before = new Map(this.padHeld);
+    for (const pad of pads) {
+      if (!pad?.connected) continue;
+      const held = pad.buttons.map((b) => b.pressed || b.value > 0.35);
+      this.padHeld.set(pad.index, held);
+      const moved = Math.hypot(pad.axes[0] ?? 0, pad.axes[1] ?? 0) > 0.35 || Math.hypot(pad.axes[2] ?? 0, pad.axes[3] ?? 0) > 0.35;
+      // Windows can list several pads, some of them virtual. Use the one being touched.
+      if (moved || held.some(Boolean)) {
+        this.padIndex = pad.index;
+        this.device = 'gamepad';
+      }
+      if (pad.index === this.padIndex) active = pad;
+    }
+    this.padName = active?.id ?? '';
+    if (!active) {
+      if (this.device === 'gamepad') this.device = 'keyboard';
+      return null;
+    }
+    const held = this.padHeld.get(active.index)!, prev = before.get(active.index) ?? [];
+    const [lx = 0, ly = 0, rx = 0, ry = 0] = active.axes;
+    return {
+      move: deadzone(lx, ly, MOVE_DEADZONE),
+      aim: deadzone(rx, ry, AIM_DEADZONE),
+      held: (b: number) => !!held[b],
+      tapped: (b: number) => !!held[b] && !prev[b],
+    };
+  }
+}

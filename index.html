@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZombiePlague</title>
+  <link rel="icon" href="data:,">
+</head>
+<body data-screen="title" data-device="keyboard">
+  <canvas id="game"></canvas>
+  <div id="hurt"></div>
+
+  <div id="hud">
+    <section id="vitals">
+      <div class="bar" id="health"><i id="health-fill"></i><b id="health-text">100</b></div>
+      <div class="bar" id="armor" hidden><i id="armor-fill"></i></div>
+    </section>
+    <section id="progress">
+      <div class="row"><span id="level">Level 1</span><span id="xp-text"></span></div>
+      <div class="bar" id="xp"><i id="xp-fill"></i></div>
+    </section>
+    <section id="score"><b id="kills">0</b><span>kills</span></section>
+    <section id="weapon">
+      <div id="slots"></div>
+      <div id="ammo"><b id="mag">12</b><span id="reserve">∞</span></div>
+      <div class="bar" id="reload"><i id="reload-fill"></i></div>
+    </section>
+    <div id="toast" role="status"></div>
+  </div>
+  <div id="crosshair"></div>
+
+  <main class="menu" id="menu-title">
+    <h1>Zombie<br>Plague</h1>
+    <p class="start pad">Press A to start</p>
+    <p class="start keys">Click or press Enter to start</p>
+    <dl class="pad">
+      <dt>Left stick</dt><dd>Move</dd><dt>Right stick</dt><dd>Aim</dd><dt>Right trigger</dt><dd>Shoot</dd>
+      <dt>X</dt><dd>Reload</dd><dt>LB / RB</dt><dd>Change weapon</dd><dt>Menu</dt><dd>Pause</dd>
+    </dl>
+    <dl class="keys">
+      <dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Aim</dd><dt>Left button</dt><dd>Shoot</dd>
+      <dt>R</dt><dd>Reload</dd><dt>1 to 4, or wheel</dt><dd>Change weapon</dd><dt>Esc</dt><dd>Pause</dd>
+    </dl>
+    <p class="note keys">Using a controller? Press any button on it.</p>
+    <p class="note" id="blocked" hidden>This page blocks controllers. Open the game in its own browser tab to use one.</p>
+    <p class="note" id="silent">Sound starts after a click or a key press.</p>
+  </main>
+  <main class="menu" id="menu-paused">
+    <h1>Paused</h1>
+    <p class="start pad">Press A to continue</p><p class="start keys">Click or press Esc to continue</p>
+  </main>
+  <main class="menu" id="menu-dead">
+    <h1>You died</h1>
+    <p id="result"></p>
+    <p class="start pad">Press A to try again</p><p class="start keys">Click or press Enter to try again</p>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
