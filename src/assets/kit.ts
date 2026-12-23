@@ -70,8 +70,43 @@ function taperedBox(w: number, h: number, d: number, taper: number): THREE.Buffe
   return g;
 }
 
+/** Bakes many placed models into one group, so scenery costs a draw call or two in total. */
+export function mergeModels(models: THREE.Object3D[]): THREE.Group {
+  const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  for (const model of models) {
+    model.updateMatrixWorld(true);
+    model.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const list = parts.get(o.material) ?? [];
+      list.push((o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld));
+      parts.set(o.material, list);
+    });
+  }
+  const group = new THREE.Group();
+  for (const [material, list] of parts) {
+    const mesh = new THREE.Mesh(mergeGeometries(list), material);
+    mesh.castShadow = mesh.receiveShadow = material === paint;
+    group.add(mesh);
+  }
+  return group;
+}
+
+const textTextures = new Map<string, THREE.CanvasTexture>();
+
 /** Text on a transparent plane, for shop signs and floating labels. */
 export function textPlane(text: string, height: number, color: string, background?: string): THREE.Mesh {
+  const key = `${text}|${color}|${background}`;
+  let map = textTextures.get(key);
+  if (!map) textTextures.set(key, (map = drawText(text, color, background)));
+  const { width, height: h } = map.image as HTMLCanvasElement;
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry((height * width) / h, height),
+    new THREE.MeshBasicMaterial({ map, transparent: !background }),
+  );
+}
+
+/** Drawn once per text and kept, because making a texture mid fight costs a visible hitch. */
+function drawText(text: string, color: string, background?: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   const g = c.getContext('2d')!;
   const font = '700 96px "Bahnschrift", "DIN Condensed", "Arial Narrow", Arial, sans-serif';
@@ -84,8 +119,5 @@ export function textPlane(text: string, height: number, color: string, backgroun
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  return new THREE.Mesh(
-    new THREE.PlaneGeometry((height * c.width) / c.height, height),
-    new THREE.MeshBasicMaterial({ map, transparent: !background }),
-  );
+  return map;
 }

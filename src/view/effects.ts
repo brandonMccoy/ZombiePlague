@@ -115,7 +115,8 @@ export class Effects {
   private dropLabel(l: Label): void {
     const material = l.mesh.material as THREE.MeshBasicMaterial;
     this.scene.remove(l.mesh);
-    material.map?.dispose(); material.dispose(); l.mesh.geometry.dispose();
+    material.dispose(); // The text texture is shared.
+    l.mesh.geometry.dispose();
   }
 
   update(dt: number, camera: THREE.Camera): void {

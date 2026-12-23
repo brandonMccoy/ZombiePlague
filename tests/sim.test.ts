@@ -3,6 +3,7 @@ import { LEVEL, type LevelDef } from '../src/data/level';
 import { xpForNextLevel } from '../src/data/progression';
 import { distanceTo } from '../src/sim/collision';
 import { Progression } from '../src/sim/progression';
+import { ResolutionGovernor } from '../src/view/perf';
 import { NO_INPUT, World, type PlayerInput } from '../src/sim/world';
 
 const EMPTY: LevelDef = {
@@ -20,6 +21,14 @@ describe('player', () => {
     expect(w.player.x).toBeGreaterThan(4);
     expect(Math.abs(w.player.z)).toBeLessThan(0.01);
     expect(Math.cos(w.player.heading)).toBeCloseTo(-1, 3);
+  });
+
+  it('keeps its aim while only the movement stick is used', () => {
+    const w = new World(EMPTY);
+    run(w, { aimZ: -1 }, 0.5);
+    const aim = w.player.heading;
+    run(w, { moveX: 1, moveZ: 1 }, 1);
+    expect(w.player.heading).toBe(aim);
   });
 
   it('is stopped by walls', () => {
@@ -112,6 +121,21 @@ describe('progression', () => {
     expect(p.stats.damage).toBe(3);
     expect(p.pendingChoices).toBe(1);
   });
+});
+
+describe('resolution governor', () => {
+  const settle = (cost: (scale: number) => number) => {
+    const g = new ResolutionGovernor();
+    for (let i = 0; i < 3000; i++) { const ms = cost(g.scale); g.update(ms, ms / 1000); }
+    return g.scale;
+  };
+  it('leaves a fast machine alone', () => expect(settle(() => 16.7)).toBe(1));
+  it('lowers the resolution until the graphics card keeps up', () => {
+    const scale = settle((s) => Math.max(16.7, 30 * s * s));
+    expect(scale).toBeLessThan(0.8);
+    expect(30 * scale * scale).toBeLessThan(18.5);
+  });
+  it('restores the picture when resolution is not the limit', () => expect(settle(() => 33)).toBeCloseTo(1));
 });
 
 describe('street level', () => {

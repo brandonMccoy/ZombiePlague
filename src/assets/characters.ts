@@ -18,6 +18,7 @@ function assemble(parts: { torso: Kit; head: Kit; armL: Kit; armR: Kit; leg: () 
   const root = new THREE.Group(), torso = parts.torso.build(material), head = parts.head.build(material);
   const armL = parts.armL.build(material), armR = parts.armR.build(material);
   const legL = parts.leg().build(material), legR = parts.leg().build(material);
+  Object.entries({ torso, head, armL, armR, legL, legR }).forEach(([name, part]) => { part.name = name; });
   torso.position.y = dims.hip;
   head.position.y = dims.neck - dims.hip;
   armL.position.set(dims.armX, dims.shoulder - dims.hip, 0);
@@ -61,7 +62,27 @@ const BLOOD = 0x6b1212;
 
 export interface ZombieModel extends Rig { material: THREE.MeshLambertMaterial }
 
+const LOOKS = 6;
+const looks = new Map<ZombieId, ZombieModel[]>();
+
+/** Builds every zombie look up front, so one appearing mid fight only needs a cheap copy. */
+export function prepareZombies(rng: Rng): void {
+  for (const kind of ['walker', 'runner', 'brute'] as const) {
+    if (!looks.has(kind)) looks.set(kind, Array.from({ length: kind === 'brute' ? 3 : LOOKS }, () => buildZombie(kind, rng)));
+  }
+}
+
+/** A copy that shares geometry with its look but has its own material, for the hit flash. */
 export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
+  prepareZombies(rng);
+  const options = looks.get(kind)!, look = options[Math.floor(rng() * options.length)];
+  const material = look.material.clone(), root = look.root.clone(true);
+  root.traverse((o) => { if (o instanceof THREE.Mesh && o.material === look.material) o.material = material; });
+  const part = (name: string) => root.getObjectByName(name) as THREE.Group;
+  return { root, material, torso: part('torso'), head: part('head'), armL: part('armL'), armR: part('armR'), legL: part('legL'), legR: part('legR') };
+}
+
+function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
   const pick = (list: number[]) => list[Math.floor(rng() * list.length)];
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const skin = pick(SKINS), shirt = kind === 'runner' ? 0xa8322c : pick(SHIRTS), pants = pick(TROUSERS);

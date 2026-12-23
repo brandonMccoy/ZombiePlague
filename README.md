@@ -19,6 +19,7 @@ Open the address it prints. `npm run build` writes the whole game to one file, `
 | Reload | X | R |
 | Change weapon | LB / RB | 1 to 4, or wheel |
 | Pause | Menu | Esc |
+| Show or hide the frame rate | View | F3 |
 
 Press a button on the controller once so the browser notices it. Pages that embed the game can block controllers, so play it in its own tab.
 

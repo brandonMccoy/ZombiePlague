@@ -2,7 +2,22 @@ import type { Device } from '../input/input';
 import { WEAPONS } from '../data/weapons';
 import type { World } from '../sim/world';
 
-const $ = (id: string) => document.getElementById(id)!;
+const elements = new Map<string, HTMLElement>();
+function $(id: string): HTMLElement {
+  let el = elements.get(id);
+  if (!el) elements.set(id, (el = document.getElementById(id)!));
+  return el;
+}
+
+const written = new Map<string, string>();
+/** Runs `write` only when the value differs from last time, so the browser has less to lay out. */
+function changed(key: string, value: string, write: (value: string) => void): void {
+  if (written.get(key) === value) return;
+  written.set(key, value);
+  write(value);
+}
+const text = (id: string, value: string) => changed(id, value, (v) => { $(id).textContent = v; });
+const width = (id: string, share: number) => changed(id, `${(share * 100).toFixed(1)}%`, (v) => { $(id).style.width = v; });
 
 export type Screen = 'title' | 'playing' | 'paused' | 'dead';
 
@@ -14,17 +29,17 @@ export class Hud {
 
   update(world: World, dt: number): void {
     const { player: p, progression: xp } = world, w = world.weapon;
-    ($('health-fill') as HTMLElement).style.width = `${(p.health / xp.stats.maxHealth) * 100}%`;
-    ($('armor-fill') as HTMLElement).style.width = `${(p.armor / xp.stats.maxArmor) * 100}%`;
+    width('health-fill', p.health / xp.stats.maxHealth);
+    width('armor-fill', p.armor / xp.stats.maxArmor);
     $('armor').hidden = p.armor <= 0;
-    $('health-text').textContent = String(Math.ceil(p.health));
-    ($('xp-fill') as HTMLElement).style.width = `${(xp.xp / xp.xpNeeded) * 100}%`;
-    $('level').textContent = `Level ${xp.level}`;
-    $('xp-text').textContent = `${xp.xp} / ${xp.xpNeeded} XP`;
-    $('kills').textContent = String(world.kills);
-    $('mag').textContent = p.reloading > 0 ? '…' : String(w.mag);
-    $('reserve').textContent = w.reserve === Infinity ? '∞' : String(w.reserve);
-    ($('reload-fill') as HTMLElement).style.width = p.reloading > 0 ? `${world.reloadProgress * 100}%` : '0';
+    text('health-text', String(Math.ceil(p.health)));
+    width('xp-fill', xp.xp / xp.xpNeeded);
+    text('level', `Level ${xp.level}`);
+    text('xp-text', `${xp.xp} / ${xp.xpNeeded} XP`);
+    text('kills', String(world.kills));
+    text('mag', p.reloading > 0 ? '…' : String(w.mag));
+    text('reserve', w.reserve === Infinity ? '∞' : String(w.reserve));
+    width('reload-fill', p.reloading > 0 ? world.reloadProgress : 0);
     $('mag').classList.toggle('low', p.reloading === 0 && w.mag <= world.magCapacity(w.id) * 0.25);
 
     const key = p.weapons.map((o) => o.id).join() + p.current;
@@ -40,7 +55,7 @@ export class Hud {
 
     this.hurt = Math.max(0, this.hurt - dt * 2.2);
     const danger = p.health < xp.stats.maxHealth * 0.3 && !p.dead ? 0.35 : 0;
-    $('hurt').style.opacity = String(Math.max(this.hurt, danger));
+    changed('hurt', Math.max(this.hurt, danger).toFixed(2), (v) => { $('hurt').style.opacity = v; });
     if (this.toastTimer > 0 && (this.toastTimer -= dt) <= 0) $('toast').classList.remove('on');
   }
 
@@ -61,7 +76,7 @@ export class Hud {
   }
 
   prompts(device: Device, blocked: boolean, silent: boolean): void {
-    document.body.dataset.device = device;
+    changed('device', device, (v) => { document.body.dataset.device = v; });
     $('blocked').hidden = !blocked;
     $('silent').hidden = !silent;
   }

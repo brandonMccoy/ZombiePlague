@@ -5,7 +5,7 @@ import { NO_INPUT, type PlayerInput } from '../sim/world';
 export type Device = 'gamepad' | 'keyboard';
 
 /** Button numbers of the browser's "standard" layout, which Xbox and PlayStation pads use. */
-const PAD = { a: 0, x: 2, y: 3, lb: 4, rb: 5, rt: 7, start: 9, left: 14, right: 15 } as const;
+const PAD = { a: 0, x: 2, y: 3, lb: 4, rb: 5, rt: 7, view: 8, start: 9, left: 14, right: 15 } as const;
 const MOVE_DEADZONE = 0.18;
 const AIM_DEADZONE = 0.28;
 
@@ -17,7 +17,7 @@ export function deadzone(x: number, y: number, dead: number): [number, number] {
   return [x * scale, y * scale];
 }
 
-export interface FrameInput { player: PlayerInput; confirm: boolean; pause: boolean }
+export interface FrameInput { player: PlayerInput; confirm: boolean; pause: boolean; togglePerf: boolean }
 
 /** Merges controller, keyboard and mouse. The device used last decides aiming and button prompts. */
 export class Input {
@@ -35,7 +35,7 @@ export class Input {
 
   constructor(target: HTMLElement) {
     addEventListener('keydown', (e) => {
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'F3'].includes(e.code)) e.preventDefault();
       if (!e.repeat) this.tapped.add(e.code);
       this.keys.add(e.code);
       this.device = 'keyboard';
@@ -67,6 +67,7 @@ export class Input {
       player,
       confirm: tap('Enter', 'Space', 'Mouse0') || !!pad?.tapped(PAD.a),
       pause: tap('Escape', 'KeyP') || !!pad?.tapped(PAD.start),
+      togglePerf: tap('F3') || !!pad?.tapped(PAD.view),
     };
 
     if (this.device === 'gamepad' && pad) {
