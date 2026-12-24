@@ -228,6 +228,45 @@ describe('performance upgrades', () => {
     expect(w.progression.level).toBeGreaterThan(1);
   });
 
+  describe('Cactus', () => {
+    /** Lets one zombie land one hit, and returns the health it lost. */
+    const thorns = (stacks: number, armor: number, kind: 'walker' | 'brute' = 'brute') => {
+      const w = withUpgrades({ cactus: stacks });
+      w.player.armor = armor;
+      const z = w.addZombie(kind, 1.2, 0), before = z.health;
+      for (let t = 0; t < 3 && w.player.health === 100; t += STEP) w.step(NO_INPUT, STEP);
+      expect(w.player.health).toBeLessThan(100);
+      return { lost: before - z.health, w };
+    };
+
+    it('hurts a zombie that hits armor, more with each pick', () => {
+      expect(thorns(1, 50).lost).toBe(40);
+      expect(thorns(3, 50).lost).toBe(120);
+    });
+
+    it('does nothing without armor or without the upgrade', () => {
+      expect(thorns(3, 0).lost).toBe(0);
+      expect(thorns(0, 50).lost).toBe(0);
+    });
+
+    it('works on the hit that breaks the armor, then stops', () => {
+      const { lost, w } = thorns(1, 1);
+      expect([lost, w.player.armor]).toEqual([40, 0]);
+      run(w, {}, 2.5);
+      expect(w.player.health).toBeLessThan(75);
+      expect(w.zombies[0].health).toBe(220);
+    });
+
+    it('kills count, and acid does not set it off', () => {
+      const { w } = thorns(2, 50, 'walker');
+      expect([w.kills, w.zombies.length, w.progression.xp]).toEqual([1, 0, 10]);
+      const z = w.addZombie('brute', 5, 0, 'idle');
+      w.player.invulnerable = 0;
+      expect(w.damagePlayer(6, true)).toBe(true);
+      expect(z.health).toBe(260);
+    });
+  });
+
   it('Last Stand saves the player once', () => {
     const w = withUpgrades({ last_stand: 1 });
     w.damagePlayer(500);

@@ -75,6 +75,7 @@ export interface Zombie {
 interface Shot { weapon: WeaponId; damage: number; pierce: number; knockback: number; range: number; ignites: boolean }
 
 /** Seconds between burn ticks. */
+const THORN_KNOCKBACK = 5;
 const BURN_TICK = 0.5;
 
 export interface Pickup { id: number; kind: PickupKind; x: number; z: number; /** Seconds left. */ life: number }
@@ -376,10 +377,13 @@ export class World {
     return best;
   }
 
-  /** Acid gives no safety afterwards, or standing in it would shield the player from bites. */
-  damagePlayer(amount: number, acid = false): void {
+  /**
+   * Acid gives no safety afterwards, or standing in it would shield the player from bites.
+   * Returns whether the hit landed on armor and the player lived through it.
+   */
+  damagePlayer(amount: number, acid = false): boolean {
     const p = this.player;
-    if (p.dead || p.invulnerable > 0) return;
+    if (p.dead || p.invulnerable > 0) return false;
     const damage = amount * this.progression.stats.damageTaken;
     const soaked = Math.min(p.armor, damage * PLAYER.armorAbsorb);
     p.armor -= soaked;
@@ -397,6 +401,15 @@ export class World {
       p.vx = p.vz = 0;
       this.events.push({ type: 'playerDied' });
     }
+    return soaked > 0 && !p.dead;
+  }
+
+  /** A zombie's own blow. Armor with thorns hurts it back. */
+  private strikePlayer(z: Zombie): void {
+    const p = this.player;
+    if (!this.damagePlayer(ZOMBIES[z.kind].damage)) return;
+    const thorns = this.progression.effect('armorThorns');
+    if (thorns) this.damageZombie(z, thorns.damage, headingOf(z.x - p.x, z.z - p.z), THORN_KNOCKBACK, null);
   }
 
   // ---- pickups
@@ -603,7 +616,7 @@ export class World {
       } else if (z.timer <= 0) {
         if (z.state === 'windup') {
           // Stepping back during the windup dodges the hit.
-          if (gap < def.reach + 0.25) this.damagePlayer(def.damage);
+          if (gap < def.reach + 0.25) this.strikePlayer(z);
           z.state = 'recover';
           z.timer = def.recover;
         } else {

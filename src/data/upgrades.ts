@@ -19,6 +19,7 @@ export interface EffectNumbers {
   pierceRamp: { bonus: number };
   critical: { chance: number; multiplier: number };
   healOnKill: { heal: number };
+  armorThorns: { damage: number };
   slowOnHit: { slow: number; seconds: number };
   explodeOnDeath: { chance: number; damage: number; radius: number };
   burnOnHit: { chance: number; damage: number; seconds: number };
