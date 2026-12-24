@@ -847,7 +847,7 @@ export class SceneView {
     if (this.rng() < 0.5) this.effects.splash(z.x, m.root.position.y + 0.2, z.z, z.heading, Math.PI, 1, 1.5);
   }
 
-  /** A bloater or matron about to go off: it jerks, swells and lights up from inside. `k` runs from 0 to 1. */
+  /** A bloater or matron about to go off: it jerks and swells, and a bloater lights up from inside. `k` runs from 0 to 1. */
   private spasm(m: ZombieModel, k: number, z: Zombie): void {
     const t = this.time * 38 + z.id, force = 0.35 + k * 0.65;
     // Fits come in waves until they run together.
@@ -859,8 +859,7 @@ export class SceneView {
     m.root.position.x += jerk(1.7, 0) * 0.035; m.root.position.z += jerk(1.5, 2) * 0.035;
     const swell = 1 + k * k * 0.22 + jerk(0.5, 0) * 0.03, glow = k * (0.55 + 0.45 * Math.sin(k * k * 46));
     m.root.scale.set(swell, 1 + (swell - 1) * 0.3, swell);
-    if (z.kind === 'matron') m.material.emissive.r += glow * 0.07;
-    else { m.material.emissive.g += glow * 0.1; m.material.emissive.r += glow * 0.06; }
+    if (z.kind === 'bloater') { m.material.emissive.g += glow * 0.1; m.material.emissive.r += glow * 0.06; }
   }
 
   private updateCorpses(dt: number): void {
