@@ -59,6 +59,7 @@ export class Sound {
   constructor() { void this.loadGuns(); }
 
   private async loadGuns(): Promise<void> {
+    await this.score.loadMenu();
     // Decoding needs a context, and this kind works before the first click.
     const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
     for (const [kind, file] of streetClips()) {
@@ -83,6 +84,11 @@ export class Sound {
 
   /** Browsers keep sound off until the first click or key press. */
   get waiting(): boolean { return this.ctx?.state !== 'running'; }
+
+  /** Where the splash screen plays, behind the player's own levels. Null while the browser keeps sound off. */
+  get outputs(): { ctx: AudioContext; sfx: AudioNode; music: AudioNode } | null {
+    return this.ctx && !this.waiting ? { ctx: this.ctx, sfx: this.levels.sfx, music: this.levels.music } : null;
+  }
 
   unlock(): void {
     if (!this.ctx) {

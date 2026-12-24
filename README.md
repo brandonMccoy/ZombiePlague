@@ -23,7 +23,8 @@ Open the address it prints. `npm run build` writes the whole game to one file, `
 | Change weapon | LB / RB | 1 to 6, or wheel |
 | Choose an upgrade | Left stick or D-pad, then A | Click, or 1 to 3 |
 | Pause | Menu | Esc |
-| Settings, from the title or pause screen | Y | O, or click |
+| Menus | Left stick or D-pad, A to choose, B to go back | Mouse, or arrow keys, Enter and Esc |
+| Settings, from the main menu or pause screen | Y | O, or click |
 | Show or hide the frame rate | View | F3 |
 
 Press a button on the controller once so the browser notices it. Pages that embed the game can block controllers, so play it in its own tab.
@@ -80,7 +81,7 @@ Without these files the game still runs, and uses simpler models built in code. 
 
 ## Movement
 
-Walks, runs and blows are recordings of real people, cut into loops and laid on the game's bodies by `tools/moves.mjs`. `src/assets/moves.ts` plays them and `src/view/acting.ts` blends them. Without them, bodies move by the sums in `src/view/motion.ts`. Both sets may be used in a game that is sold, but these credits have to stay with it (they are also on the start screen):
+Walks, runs and blows are recordings of real people, cut into loops and laid on the game's bodies by `tools/moves.mjs`. `src/assets/moves.ts` plays them and `src/view/acting.ts` blends them. Without them, bodies move by the sums in `src/view/motion.ts`. Both sets may be used in a game that is sold, but these credits have to stay with it (they are also on the main menu):
 
 - [100STYLE](https://zenodo.org/records/8127870) by Ian Mason, Sebastian Starke and Taku Komura, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed for this game.
 - [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, in the BVH version by Bruce Hahne. The recordings themselves may not be resold.
@@ -103,6 +104,24 @@ The voices and impacts in `src/assets/sounds/street` are CC0 recordings from fre
 ## Music
 
 The music is written for this game by `art/music.py`, so it needs no licence. It is three layers of two minutes on the same beat and chords: `calm`, `tension` and `fight`. All three always run, and `src/view/music.ts` decides how much of each is heard. `threat` adds up the zombies that are awake and near and the last few kills and wounds, drums and guitars come in on the next bar once that is high enough, and the music dips while guns or zombies are loud. `MIX`, `FIGHT` and `DUCK` there set the balance.
+
+The main menu has a piece of its own, `menu`, also two minutes long. `python art/music.py "folder" menu` composes only that one.
+
+## Version
+
+The version stands at the bottom left of the main menu and comes from `package.json`. The first number stays 0 while the game is in beta.
+
+- A new feature raises the second number: run `npm run feature` once for each.
+- `npm run build` raises the last number by itself. Commit the changed `package.json` and `package-lock.json`.
+
+## Menus, levels and saving
+
+`src/main.ts` fills the menus and moves between screens, and `src/view/menu.ts` is the list they all share. The first press starts the sound, then comes the splash screen, then the main menu.
+
+- `src/data/levels.ts` lists the levels in order, and sets the picture behind the main menu. To add a level, add it there.
+- A level is beaten when something calls `World.beatLevel()`. Nothing in the game does yet.
+- `src/data/save.ts` is the save, which the browser keeps. It is written only when a level is beaten, and holds weapons, ammo, throwables, armor, XP and upgrades. Continue starts the first level the saved game has not beaten.
+- Replaying a level uses the saved gear and changes nothing in the save.
 
 ## Settings
 

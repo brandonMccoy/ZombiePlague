@@ -1,11 +1,12 @@
 {
   "name": "zombieplague",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && node tools/version.mjs build && vite build",
+    "feature": "node tools/version.mjs feature",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

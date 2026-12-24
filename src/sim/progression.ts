@@ -36,6 +36,15 @@ export class Progression {
 
   stacks(id: string): number { return this.taken.get(id) ?? 0; }
 
+  /** How many of each upgrade were taken, by id. */
+  get upgrades(): Record<string, number> { return Object.fromEntries(this.taken); }
+
+  /** Goes on from a saved game. */
+  restore(level: number, xp: number, pending: number, upgrades: Record<string, number>): void {
+    this.level = level; this.xp = xp; this.pendingChoices = pending;
+    for (const u of UPGRADES) for (let i = 0; i < (upgrades[u.id] ?? 0); i++) this.take(u);
+  }
+
   take(upgrade: Upgrade): void {
     this.taken.set(upgrade.id, this.stacks(upgrade.id) + 1);
     if (upgrade.effect) this.effects.set(upgrade.effect.type, upgrade);

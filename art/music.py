@@ -1,10 +1,11 @@
 """Composes the music in src/assets/sounds/music. Every note is made here with sums, so nothing in it belongs to anyone else.
 
     python art/music.py "scratch folder" [layer...]                       composes the layers (needs numpy)
-    blender --background --python art/music.py -- "scratch folder"        packs them into the game as ogg
+    blender --background --python art/music.py -- "scratch folder" [layer...]   packs them into the game as ogg
 
 Three layers, all two minutes long and all on the same beat and chords, so any of them can play together:
 calm is the dead city, tension is them coming, fight is the drums and guitars. src/view/music.ts mixes them.
+menu is a piece of its own for the main menu: as long, but slower and in E minor.
 """
 import sys, wave
 from pathlib import Path
@@ -15,11 +16,12 @@ SR, BPM, SECONDS = 32000, 96, 120
 # The start is repeated after the end and the end before the start, so packing cannot leave a click where it loops.
 WRAP = 0.25
 N, BEAT, BAR = SR * SECONDS, 60 / BPM, 240 / BPM
-LAYERS = ('calm', 'tension', 'fight')
+LAYERS = ('calm', 'tension', 'fight', 'menu')
 OUT = Path(__file__).resolve().parent.parent / 'src/assets/sounds/music'
 
 NOTE = {n: i for i, n in enumerate('C Db D Eb E F Gb G Ab A Bb B'.split())}
-CHORD = {'Dm': 'D F A', 'Bb': 'Bb D F', 'Gm': 'G Bb D', 'Eb': 'Eb G Bb', 'A': 'A Db E', 'C': 'C E G', 'F': 'F A C'}
+CHORD = {'Dm': 'D F A', 'Bb': 'Bb D F', 'Gm': 'G Bb D', 'Eb': 'Eb G Bb', 'A': 'A Db E', 'C': 'C E G', 'F': 'F A C',
+         'Em': 'E G B', 'Am': 'A C E', 'B': 'B Eb Gb', 'G': 'G B D'}
 # Three verses of 40 seconds, two bars to a chord. D minor, with the E flat that never sounds safe.
 CHORDS = 'Dm Dm Bb Gm Dm Bb Eb A  Dm C Bb Gm F C Eb A  Dm Eb Dm Bb Gm Dm Eb A'.split()
 HOLD = 2 * BAR
@@ -243,6 +245,52 @@ def fight():
     return drums.hall(1.1, .3, 90, 5000).x + iron.hall(1.8, .45).x + axes.hall(.7, .15).x + brass.hall(2.5, .4).x + bows.hall(1.5, .4).x
 
 
+def menu():
+    """What is left after everyone has gone: a clock, an old piano and one cello, and for a moment the anger underneath."""
+    beat = 60 / 64; bar = 4 * beat; hold = 2 * bar  # 32 slow bars are two minutes.
+    low, pad, solo, keys, far, drums, axes = (Track() for _ in range(7))
+    t = np.arange(N) / SR
+    whole = lambda f: round(f * SECONDS) / SECONDS
+    low.add(sum(np.sin(2 * np.pi * whole(f) * t) * g for f, g in ((41.2, .8), (41.5, .5), (82.4, .4), (82.8, .3), (123.5, .1))) * (.7 + .3 * np.sin(2 * np.pi * whole(.04) * t)), 0, .22)
+    low.add(band(rng.standard_normal(N), 90, 420) * (.5 + .5 * np.sin(2 * np.pi * whole(.075) * t) ** 2), 0, .035)  # Wind down the avenue.
+    # Two bars each. The loud part is the third line.
+    changes = 'Em C Am B  Em G Am B  Em F C B  Am Em F B'.split()
+    for i, name in enumerate(changes):
+        c, s, line = tones(name), i * hold, i // 4
+        full = (.55, .8, 1, .6)[line]
+        low.add(strings(c[0] + '1', hold + 1.6, 30, 160, 1.2, 1.4, 3, .003), s - .6, .45 * full)
+        for n, (note, g) in enumerate(((c[0] + '2', .8), (c[2] + '2', .6), (c[1] + '3', .55), (c[2] + '3', .35))):
+            pad.add(strings(note, hold + 2.4, 60, 480 + 260 * line * (line < 3), 2.2, 2.2), s - 1.1, .24 * g * full, (-.5, .4, -.2, .6)[n])
+        # The piano turns the same three notes over and over, and leaves the last beat empty.
+        for b in range(2):
+            for q, (note, g) in enumerate(((c[0] + '3', .8), (c[2] + '3', .55), (c[1] + '4', .7), (c[2] + '3', .45), (c[0] + '4', .6), (c[1] + '4', .4))):
+                if line == 0 and q in (3, 5): continue
+                keys.add(piano(note, 4, 1.3), s + b * bar + q * beat / 2 + rng.normal(0, .014), .2 * g, -.2)
+        if line in (1, 2) or i == 3: keys.add(piano(c[0] + '2', 6), s, .3, -.3)
+        if line == 2:
+            axes.add(guitar(c[0] + ('1' if NOTE[c[0]] >= NOTE['A'] else '2'), hold - .1, .35), s, .3)
+            for b in range(2):
+                drums.add(drum(48, 1.1, 1.2, 4.5, .8, 1800), s + b * bar, .75)
+                drums.add(drum(64, .8, .8, 6, .7), s + (b * 4 + 2.5) * beat, .45, .3)
+                drums.add(drum(80, .8, .8, 6, .7), s + (b * 4 + 3) * beat, .4, -.3)
+        elif i > 1: drums.add(drum(41, 1.8, 1, 2.6, .5, 700), s, .5)
+        if i in (8, 12): drums.add(clang(1.6), s, .16, .5)
+    for i in range(int(SECONDS / beat)): drums.add(tick(3400 if i % 2 else 2700, 90), i * beat, .1 if i % 2 else .13, .55)
+    # The cello's song. Bar, beat, note, beats held, loudness.
+    song = [(6, 2, 'B2', 2, .5), (7, 0, 'Eb3', 4, .6),
+            (8, 0, 'E3', 3, .8), (8, 3, 'Gb3', 1, .7), (9, 0, 'G3', 4, .9), (10, 0, 'B3', 3, .9), (10, 3, 'A3', 1, .7), (11, 0, 'G3', 4, .8), (12, 0, 'E3', 2, .8), (12, 2, 'A3', 2, .8), (13, 0, 'C4', 4, .9), (14, 0, 'B3', 6, .9),
+            (16, 0, 'E4', 3, 1), (16, 3, 'D4', 1, .9), (17, 0, 'B3', 4, 1), (18, 0, 'C4', 3, 1), (18, 3, 'A3', 1, .8), (19, 0, 'F3', 4, .9), (20, 0, 'G3', 2, .9), (20, 2, 'C4', 2, 1), (21, 0, 'E4', 4, 1), (22, 0, 'Eb4', 4, 1), (23, 0, 'B3', 4, .8),
+            (24, 0, 'C4', 4, .7), (25, 0, 'A3', 4, .7), (26, 0, 'B3', 3, .7), (26, 3, 'G3', 1, .5), (27, 0, 'E3', 4, .6), (28, 0, 'F3', 6, .6), (30, 0, 'Eb3', 6, .45)]
+    for b, q, note, beats, g in song:
+        d = beats * beat + .5; s = T(d); f = hz(note)
+        bend = f * (1 + .0045 * np.sin(2 * np.pi * 5.1 * s) * np.clip((s - .35) / .6, 0, 1))
+        turns = np.cumsum(bend) / SR
+        voice = sum(2 * ((turns * k + rng.random()) % 1) - 1 for k in (1, 1.0015)) + noise(d) * .1
+        solo.add(band(voice, 110, 1500) * swell(s, .28, .45), b * bar + q * beat - .06, .3 * g, .2)
+    for s, f, p, d in ((3, 330, -.8, 10), (24, 247, .8, 12), (50, 294, -.6, 9), (92, 330, .8, 11), (108, 233, -.8, 12)): far.add(bowed_metal(f, d), s, .05, p)
+    return low.x + pad.hall(3.5, .5).x + solo.hall(3.2, .55).x + keys.hall(4.5, .6, dry=.8).x + far.hall(6, .9, dry=.4).x + drums.hall(2.6, .45).x + axes.hall(1.4, .3).x
+
+
 def finish(x):
     """Leaves a dip where groans and growls live, evens out the peaks and matches the loudness of the layers. The game sets the balance."""
     f = np.fft.rfftfreq(N, 1 / SR)
@@ -259,7 +307,7 @@ def finish(x):
 def compose(name, folder):
     global rng
     rng = np.random.default_rng(LAYERS.index(name) + 11)
-    x = finish({'calm': calm, 'tension': tension, 'fight': fight}[name]())
+    x = finish({'calm': calm, 'tension': tension, 'fight': fight, 'menu': menu}[name]())
     f = np.fft.rfftfreq(N, 1 / SR); p = sum(np.abs(np.fft.rfft(side)) ** 2 for side in x)
     edges = (0, 60, 120, 250, 500, 1000, 2000, 4000, 16000)
     shares = ' '.join(f'{b}:{10 * np.log10(p[(f >= a) & (f < b)].sum() / p.sum()):.0f}' for a, b in zip(edges, edges[1:]))
@@ -272,16 +320,16 @@ def compose(name, folder):
         w.writeframes((x.T * 32767).astype('<i2').tobytes())
 
 
-def pack(folder):
+def pack(folder, *names):
     import aud
     OUT.mkdir(parents=True, exist_ok=True)
-    for name in LAYERS:
+    for name in names or LAYERS:
         aud.Sound(str(Path(folder) / f'{name}.wav')).write(str(OUT / f'{name}.ogg'), SR, 2, aud.FORMAT_S16, aud.CONTAINER_OGG, aud.CODEC_VORBIS, 96000)
         print('packed', name, (OUT / f'{name}.ogg').stat().st_size // 1024, 'KB', aud.Sound(str(OUT / f'{name}.ogg')).length / SR, 's')
 
 
 if __name__ == '__main__':
-    if '--' in sys.argv: pack(sys.argv[-1])
+    if '--' in sys.argv: pack(*sys.argv[sys.argv.index('--') + 1:])
     else:
         from multiprocessing import Process
         jobs = [Process(target=compose, args=(name, sys.argv[1])) for name in sys.argv[2:] or LAYERS]

@@ -6,7 +6,7 @@
   <title>ZombiePlague</title>
   <link rel="icon" href="data:,">
 </head>
-<body data-loading data-screen="title" data-device="keyboard">
+<body data-loading data-screen="start" data-device="keyboard">
   <canvas id="game"></canvas>
   <div id="hurt"></div>
 
@@ -37,12 +37,11 @@
     <p id="perf-software" hidden>Graphics acceleration is off in this browser, so the game will be slow. Turn it on in the browser's system settings.</p>
   </aside>
 
-  <main class="menu" id="menu-title">
+  <main class="menu" id="menu-start">
     <h1>Zombie<br>Plague</h1>
     <p class="loading">Loading…</p>
     <p class="start pad">Press A to start</p>
     <p class="start keys">Click or press Enter to start</p>
-    <p class="more"><button type="button" class="open-settings" tabindex="-1"><span class="pad">Press Y for settings</span><span class="keys">Settings (O)</span></button></p>
     <dl class="pad">
       <dt>Left stick</dt><dd>Move</dd><dt>Right stick</dt><dd>Aim</dd><dt>Right trigger</dt><dd>Shoot</dd>
       <dt>Hold left trigger</dt><dd>Aim a throwable, right trigger throws</dd><dt>Y</dt><dd>Change throwable</dd>
@@ -55,13 +54,24 @@
     </dl>
     <p class="note keys">Using a controller? Press any button on it.</p>
     <p class="note" id="blocked" hidden>This page blocks controllers. Open the game in its own browser tab to use one.</p>
-    <p class="note" id="silent">Sound starts after a click or a key press.</p>
+    <p class="note" id="silent" hidden>Your browser wants a click or a key press on the keyboard before it plays sound. You can also press A again to go on without it.</p>
+  </main>
+  <main class="menu choices" id="menu-main" aria-label="Main menu">
+    <h1>Zombie<br>Plague</h1>
+    <div class="list"></div>
+    <p class="hint"></p>
     <p class="note credit">Movement: 100STYLE by Ian Mason, Sebastian Starke and Taku Komura (CC BY 4.0, changed), and the CMU Graphics Lab Motion Capture Database, funded by NSF EIA-0196217</p>
   </main>
-  <main class="menu" id="menu-paused">
+  <main class="menu choices" id="menu-levels" aria-label="Level selection">
+    <h2>Level selection</h2>
+    <div class="list"></div>
+    <p class="hint"></p>
+    <p class="note pad">Press B to go back</p><p class="note keys">Press Esc to go back</p>
+  </main>
+  <main class="menu choices" id="menu-paused" aria-label="Paused">
     <h1>Paused</h1>
-    <p class="start pad">Press A to continue</p><p class="start keys">Click or press Esc to continue</p>
-    <p class="more"><button type="button" class="open-settings" tabindex="-1"><span class="pad">Press Y for settings</span><span class="keys">Settings (O)</span></button></p>
+    <div class="list"></div>
+    <p class="hint"></p>
   </main>
   <main id="menu-levelup" aria-label="Choose an upgrade">
     <h2 id="levelup-title"></h2>
@@ -75,11 +85,24 @@
     <p id="settings-hint"></p>
     <p class="start pad">Left stick to move and change, A to choose, B to go back</p><p class="start keys">Mouse or arrow keys to change, Esc to go back</p>
   </main>
-  <main class="menu" id="menu-dead">
+  <main class="menu choices" id="menu-dead" aria-label="You died">
     <h1>You died</h1>
-    <p id="result"></p>
-    <p class="start pad">Press A to try again</p><p class="start keys">Click or press Enter to try again</p>
+    <p class="result"></p>
+    <div class="list"></div>
+    <p class="hint"></p>
   </main>
+  <main class="menu choices" id="menu-beaten" aria-label="Level beaten">
+    <h1>Level<br>beaten</h1>
+    <p class="result"></p>
+    <div class="list"></div>
+    <p class="hint"></p>
+  </main>
+  <main class="menu" id="menu-quit">
+    <h1>Goodbye</h1>
+    <p class="result">Your browser does not let the game close this tab. You can close it now.</p>
+    <p class="start pad">Press A to return to the menu</p><p class="start keys">Click or press Enter to return to the menu</p>
+  </main>
+  <p id="version"></p>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

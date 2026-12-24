@@ -22,7 +22,7 @@ function changed(key: string, value: string, write: (value: string) => void): vo
 const text = (id: string, value: string) => changed(id, value, (v) => { $(id).textContent = v; });
 const width = (id: string, share: number) => changed(id, `${(share * 100).toFixed(1)}%`, (v) => { $(id).style.width = v; });
 
-export type Screen = 'title' | 'playing' | 'paused' | 'levelup' | 'dead' | 'settings';
+export type Screen = 'start' | 'splash' | 'menu' | 'levels' | 'playing' | 'paused' | 'levelup' | 'beaten' | 'dead' | 'settings' | 'quit';
 
 /** Health, ammo, XP and menus, drawn as HTML over the game. */
 export class Hud {
@@ -111,12 +111,14 @@ export class Hud {
 
   show(screen: Screen, world: World): void {
     document.body.dataset.screen = screen;
-    if (screen === 'dead') {
+    if (screen === 'dead' || screen === 'beaten') {
       const m = Math.floor(world.time / 60), s = String(Math.floor(world.time % 60)).padStart(2, '0');
-      $('result').textContent = `You lasted ${m}:${s}, put down ${world.kills} ${world.kills === 1 ? 'zombie' : 'zombies'} and reached level ${world.progression.level}.`;
+      const took = screen === 'dead' ? 'You lasted' : 'It took you';
+      document.querySelector(`#menu-${screen} .result`)!.textContent = `${took} ${m}:${s}. You put down ${world.kills} ${world.kills === 1 ? 'zombie' : 'zombies'} and reached level ${world.progression.level}.`;
     }
   }
 
+  /** `silent` is when the browser refused to play sound at the first press. */
   prompts(device: Device, blocked: boolean, silent: boolean): void {
     changed('device', device, (v) => { document.body.dataset.device = v; });
     $('blocked').hidden = !blocked;

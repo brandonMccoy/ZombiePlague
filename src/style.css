@@ -58,9 +58,28 @@ body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-event
 body[data-loading] .start, body:not([data-loading]) .loading { display: none !important; }
 .menu dl { display: grid; grid-template-columns: max-content max-content; gap: 6px 26px; }
 .menu dt { color: var(--dim); } .menu .note { color: var(--dim); font-size: 16px; }
-#result { font-size: 22px; max-width: 26ch; }
-body[data-screen="title"] #menu-title, body[data-screen="paused"] #menu-paused, body[data-screen="dead"] #menu-dead { display: flex; }
-body[data-screen="title"] #hud, body[data-screen="dead"] #hud, body[data-screen="settings"] #hud { display: none; }
+.menu .result { font-size: 22px; max-width: 30ch; }
+/* Catches clicks beside the list, which would otherwise choose whatever is selected. */
+.menu.choices { pointer-events: auto; }
+.menu h2 { font-size: clamp(40px, 8vmin, 84px); line-height: .9; text-transform: uppercase; }
+.list { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: min(460px, 100%); }
+.item { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; width: 100%; padding: 7px 16px; border: 0; border-left: 4px solid transparent; background: none;
+  font: inherit; font-stretch: inherit; font-size: clamp(24px, 3.7vmin, 36px); line-height: 1.1; text-align: left; color: #d8ccb6; text-shadow: 0 1px 4px #000; cursor: pointer; }
+.item.on { color: var(--amber); border-color: var(--amber); background: linear-gradient(90deg, rgba(246, 234, 210, .13), transparent); }
+.item.off { color: #6f675b; cursor: default; }
+.item .aside { font-size: 18px; color: var(--dim); white-space: nowrap; } .item.off .aside { color: inherit; }
+.menu .hint { min-height: 2.5em; max-width: 44ch; padding-left: 20px; font-size: 18px; color: #d8ccb6; }
+#menu-main h1 { margin-bottom: 1vh; }
+#menu-main .credit { position: absolute; right: 28px; bottom: 22px; max-width: 58ch; text-align: right; text-shadow: 0 0 3px #000; opacity: .7; }
+#version { position: fixed; z-index: 1; left: 28px; bottom: 22px; display: none; font-size: 16px; color: var(--dim); pointer-events: none; text-shadow: 0 0 3px #000; }
+body:is([data-screen="start"], [data-screen="splash"], [data-screen="menu"], [data-screen="levels"]) #version { display: block; }
+/* The menu already waits under the splash film, which uncovers it. */
+body[data-screen="start"] #menu-start, body:is([data-screen="splash"], [data-screen="menu"]) #menu-main, body[data-screen="levels"] #menu-levels, body[data-screen="paused"] #menu-paused,
+body[data-screen="dead"] #menu-dead, body[data-screen="beaten"] #menu-beaten, body[data-screen="quit"] #menu-quit { display: flex; }
+body:not([data-screen="playing"], [data-screen="paused"], [data-screen="levelup"]) #hud { display: none; }
+body[data-screen="splash"] { cursor: none; }
+body:is([data-screen="start"], [data-screen="splash"], [data-screen="menu"], [data-screen="levels"], [data-screen="quit"]) #perf { display: none; }
+body:not([data-screen="playing"], [data-screen="paused"], [data-screen="levelup"], [data-screen="dead"]) #hurt { display: none; }
 body[data-device="gamepad"] :is(.keys, #crosshair), body[data-device="keyboard"] .pad { display: none; }
 body[data-screen="playing"][data-device="keyboard"] { cursor: none; }
 body[data-device="gamepad"] { cursor: none; }
@@ -95,9 +114,6 @@ body[data-screen="levelup"] #menu-levelup { display: flex; }
 @media (prefers-reduced-motion: reduce) { .card, .card .icon { animation: none; transition: none; } }
 .credit { font-size: 11px; opacity: 0.55; max-width: 60ch; }
 
-.open-settings { pointer-events: auto; padding: 0; border: 0; background: none; font: inherit; font-size: 22px; color: var(--bone); cursor: pointer; }
-.open-settings:hover { color: var(--amber); }
-body[data-loading] .more { display: none; }
 #menu-settings { position: fixed; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 1.4vh;
   padding: 2vh 2vw; background: radial-gradient(ellipse at center, rgba(6, 6, 8, .66), rgba(4, 4, 6, .93) 80%); text-shadow: 0 1px 4px #000; }
 body[data-screen="settings"] #menu-settings { display: flex; }

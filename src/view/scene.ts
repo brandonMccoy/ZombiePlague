@@ -34,6 +34,8 @@ THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replac
   `max( pow( lightDistance, decayExponent ), abs( decayExponent - ${TORCH_DECAY} ) < 0.01 ? 7.0 : 0.01 )`);
 
 /** The 3/4 view. Change these to reframe the whole game. */
+/** Metres and degrees for the picture behind the main menu. */
+const PORTRAIT = { distance: 5.2, height: 1.35, eye: 1.25, aside: 1.15, side: 32, sway: 7 };
 export const CAMERA = { pitch: 54, fov: 34, distance: 22, lookAhead: 2.4 };
 const GUN_HEIGHT = 1.28;
 /** Seconds the arm takes to swing through a throw and come down again. */
@@ -179,8 +181,16 @@ export class SceneView {
 
   private floor(x: number, z: number): number { return groundAt(this.world.level, x, z); }
 
+  /** Everything that belongs to one level, so another can take its place. */
+  private street: THREE.Object3D[] = [];
+
+  private clearStreet(): void {
+    this.scene.remove(...this.street);
+    for (const list of [this.buildings, this.lamps, this.fires, this.patrolCars, this.scenery, this.fireLights, this.lampLights]) list.length = 0;
+  }
+
   private buildStreet(): void {
-    const { level } = this.world, rng = makeRng(5);
+    const { level } = this.world, rng = makeRng(5), before = new Set(this.scene.children);
     this.scene.add(makeGround(level, rng));
     for (const def of level.buildings) {
       const material = makePaint();
@@ -227,7 +237,8 @@ export class SceneView {
     this.oldBlood(rng);
     // The street never changes, so skip recomputing its matrices.
     this.scene.updateMatrixWorld();
-    for (const o of this.scene.children) if (o instanceof THREE.Group) o.traverse((c) => { c.matrixAutoUpdate = false; });
+    this.street = this.scene.children.filter((o) => !before.has(o));
+    for (const o of this.street) if (o instanceof THREE.Group) o.traverse((c) => { c.matrixAutoUpdate = false; });
   }
 
   /** What the first days of the outbreak left on the street. */
@@ -262,7 +273,9 @@ export class SceneView {
 
   /** Points the view at a fresh World after a restart. */
   reset(world: World): void {
+    const moved = world.level !== this.world.level;
     this.world = world;
+    if (moved) { this.clearStreet(); this.buildStreet(); }
     this.dynamic.clear();
     this.zombies.clear();
     this.pickups.clear();
@@ -964,7 +977,11 @@ export class SceneView {
     return group;
   }
 
+  /** The main menu looks the player in the face instead of down on them. */
+  portrait = false;
+
   private updateCamera(dt: number): void {
+    if (this.portrait) { this.posePortrait(); return; }
     const p = this.world.player, ahead = p.dead ? 0 : CAMERA.lookAhead, ease = 1 - Math.exp(-5 * dt);
     // Leaning toward the marker keeps far throws on the screen.
     this.focus.x += (p.x + (p.aiming ? p.aiming.x * LEAN : Math.sin(p.heading) * ahead) - this.focus.x) * ease;
@@ -981,6 +998,16 @@ export class SceneView {
     this.moon.target.position.set(this.focus.x, 0, this.focus.z);
   }
 
+  private posePortrait(): void {
+    const p = this.world.player, turn = p.heading + rad(PORTRAIT.side + PORTRAIT.sway * Math.sin(this.time * 0.13)), wide = clamp(this.camera.aspect / 1.78, 0.6, 1.2);
+    this.focus.set(p.x, 0, p.z);
+    this.camera.position.set(p.x + Math.sin(turn) * PORTRAIT.distance, PORTRAIT.height + 0.06 * Math.sin(this.time * 0.21), p.z + Math.cos(turn) * PORTRAIT.distance);
+    // Looks past them, so they stand to the right of the menu.
+    this.camera.lookAt(p.x - Math.cos(turn) * PORTRAIT.aside * wide, PORTRAIT.eye, p.z + Math.sin(turn) * PORTRAIT.aside * wide);
+    this.moon.position.set(p.x - 14, 30, p.z + 15);
+    this.moon.target.position.set(p.x, 0, p.z);
+  }
+
   /** Makes a building see-through while it hides the player or a nearby zombie. */
   private fadeBuildings(dt: number): void {
     const p = this.world.player, slope = 1 / Math.tan(rad(CAMERA.pitch));
@@ -988,7 +1015,7 @@ export class SceneView {
     for (const b of this.buildings) {
       const { def, material, group } = b, reach = def.h * slope;
       const hides = (o: { x: number; z: number }) => o.x > def.x0 - 1 && o.x < def.x1 + 1 && o.z < def.z0 + 0.5 && o.z > def.z0 - reach - 0.5;
-      const target = hides(p) || near.some(hides) ? 0.16 : 1;
+      const target = this.portrait ? 1 : hides(p) || near.some(hides) ? 0.16 : 1;
       material.opacity += (target - material.opacity) * (1 - Math.exp(-9 * dt));
       const solid = material.opacity > 0.985;
       if (material.transparent === solid) { material.transparent = !solid; material.depthWrite = solid; material.needsUpdate = true; }

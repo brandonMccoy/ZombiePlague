@@ -1,5 +1,6 @@
 import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, type ExplosiveId, type Harm, type PropDef, type PropId, type Surface } from '../data/props';
 import type { LevelDef } from '../data/level';
+import type { Carried } from '../data/save';
 import { elementalDamage, scaleElemental, type Affinity, type ElementId, type Elemental } from '../data/elements';
 import { DROPS, DROP_LIFETIME, ITEMS, type PickupKind } from '../data/pickups';
 import { PLAYER } from '../data/player';
@@ -190,11 +191,14 @@ export class World {
   private declined = new Set<string>();
   time = 0;
   kills = 0;
+  /** The level is won. Whatever decides that calls `beatLevel`, and the game saves. */
+  beaten = false;
   private nextId = 1;
   private spawnTimer = 0;
   private readonly rng: Rng;
 
-  constructor(readonly level: LevelDef, seed = 1) {
+  /** `carried` is what the player brings from the level before. */
+  constructor(readonly level: LevelDef, seed = 1, carried: Carried | null = null) {
     this.rng = makeRng(seed);
     this.colliders = buildColliders(level);
     this.walls = buildColliders({ ...level, props: [] });
@@ -210,12 +214,35 @@ export class World {
       const { harm }: PropDef = PROPS[o.prop];
       if (harm) this.objects.push({ id: this.nextId++, prop: o.prop, x: o.x, z: o.z, shape: (explosive(o.prop) && this.colliders.find((c) => c.kind === 'circle' && c.x === o.x && c.z === o.z)) || propCollider(o), harm, health: harm.health, ailing: healthy() });
     }
-    this.giveWeapon(PLAYER.startingWeapon);
+    if (carried) this.unpack(carried);
+    else this.giveWeapon(PLAYER.startingWeapon);
     for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
     for (const t of level.throwables) this.addPickup({ throwable: t.throwable }, t.x, t.z);
     for (const i of level.items) this.addPickup({ item: i.item }, i.x, i.z);
     for (const z of level.zombies) this.addZombie(z.zombie, z.x, z.z, 'idle');
   }
+
+  private unpack(c: Carried): void {
+    const p = this.player;
+    this.progression.restore(c.level, c.xp, c.pending, c.upgrades);
+    p.weapons = c.weapons.map((w) => ({ ...w }));
+    p.current = Math.max(0, p.weapons.findIndex((w) => w.id === c.weapon));
+    p.throwables = { ...c.throwables };
+    p.throwable = c.throwable;
+    p.health = this.progression.stats.maxHealth;
+    p.armor = Math.min(this.progression.stats.maxArmor, c.armor);
+  }
+
+  /** What the player would take into the next level. */
+  carry(): Carried {
+    const p = this.player, xp = this.progression;
+    return {
+      weapons: p.weapons.map((w) => ({ ...w })), weapon: this.weapon.id, throwables: { ...p.throwables }, throwable: p.throwable, armor: p.armor,
+      level: xp.level, xp: xp.xp, pending: xp.pendingChoices, upgrades: xp.upgrades,
+    };
+  }
+
+  beatLevel(): void { if (!this.player.dead) this.beaten = true; }
 
   get weapon(): CarriedWeapon { return this.player.weapons[this.player.current]; }
 

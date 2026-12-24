@@ -2,11 +2,11 @@ import type { ZombieId } from '../data/zombies';
 import type { World } from '../sim/world';
 import { unpack } from './gunfire';
 
-/** Composed by art/music.py. */
+/** Composed by art/music.py. `menu` is a piece of its own, and the others are layers of one. */
 const files = import.meta.glob<string>('../assets/sounds/music/*.ogg', { query: '?inline', import: 'default', eager: true });
 
-/** `play` follows the fight, `held` is a pause or a choice of cards, `quiet` is the title and the end. */
-export type Mood = 'play' | 'held' | 'quiet';
+/** `play` follows the fight, `held` is a pause or a choice of cards, `quiet` is the end, `menu` is the main menu with its own piece, `off` is silence. */
+export type Mood = 'play' | 'held' | 'quiet' | 'menu' | 'off';
 export const LAYERS = ['calm', 'tension', 'fight'] as const;
 export type Layer = (typeof LAYERS)[number];
 
@@ -17,6 +17,7 @@ const LEAD = 0.25, LOOP = 120, BAR = 2.5, VERSE = 40;
 
 /** Loudness of each layer when it is fully in. */
 const MIX: Record<Layer, number> = { calm: 0.34, tension: 0.36, fight: 0.44 };
+const THEME_GAIN = 0.4;
 /** Drums and guitars come in above `on` and leave below `off`, so they do not flicker. */
 export const FIGHT = { on: 0.62, off: 0.4 };
 /** Effects quieter than `from` leave the music alone, and at `full` it has lost `most` of its loudness. */
@@ -84,13 +85,16 @@ export class Music {
   private began = 0;
   private drummed = false;
 
-  async load(): Promise<void> {
-    const decoder = new OfflineAudioContext(2, 1, RATE);
-    for (const [path, packed] of Object.entries(files)) {
-      const name = path.slice(path.lastIndexOf('/') + 1, -4) as Layer;
-      this.buffers.set(name, await decoder.decodeAudioData(unpack(packed).buffer));
-    }
+  private bed!: GainNode;
+  private menu?: AudioBuffer;
+  private theme: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+
+  private decode(name: string): Promise<AudioBuffer> {
+    return new OfflineAudioContext(2, 1, RATE).decodeAudioData(unpack(files[`../assets/sounds/music/${name}.ogg`]).buffer);
   }
+  /** The menu comes first, so its music is loaded apart. */
+  async loadMenu(): Promise<void> { this.menu = await this.decode('menu'); }
+  async load(): Promise<void> { for (const name of LAYERS) this.buffers.set(name, await this.decode(name)); }
 
   /** `effects` is listened to, so the music can step back for it. */
   connect(ctx: AudioContext, out: AudioNode, effects: AudioNode): void {
@@ -101,7 +105,9 @@ export class Music {
     this.ear.fftSize = 2048;
     this.heard = new Float32Array(this.ear.fftSize);
     effects.connect(this.ear);
-    this.muffle.connect(this.duck).connect(this.hush).connect(out);
+    this.bed = ctx.createGain();
+    this.bed.gain.value = 0;
+    this.muffle.connect(this.duck).connect(this.bed).connect(this.hush).connect(out);
     // The page is not drawn while it is hidden, so `update` cannot do this. It brings the music back.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.hush.gain.setTargetAtTime(0, ctx.currentTime, 0.15); });
   }
@@ -121,10 +127,33 @@ export class Music {
     }
   }
 
+  /** The menu's piece starts from its beginning each time, and rings out when the game begins. */
+  private playTheme(on: boolean): void {
+    const now = this.ctx.currentTime;
+    if (on && !this.theme && this.menu) {
+      const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+      src.buffer = this.menu;
+      src.loop = true; src.loopStart = LEAD; src.loopEnd = LEAD + LOOP;
+      gain.gain.value = 0;
+      gain.gain.setTargetAtTime(THEME_GAIN, now, 0.4);
+      src.connect(gain).connect(this.hush);
+      src.start(now, LEAD);
+      this.theme = { src, gain };
+    } else if (!on && this.theme) {
+      this.theme.gain.gain.cancelScheduledValues(now);
+      this.theme.gain.gain.setTargetAtTime(0, now, 0.6);
+      this.theme.src.stop(now + 4);
+      this.theme = null;
+    }
+  }
+
   update(world: World, mood: Mood, dt: number): void {
+    const now = this.ctx.currentTime, own = mood !== 'menu' && mood !== 'off';
+    this.playTheme(mood === 'menu');
+    this.bed.gain.setTargetAtTime(own ? 1 : 0, now, own ? 0.8 : 0.3);
+    this.hush.gain.setTargetAtTime(mood === 'held' ? 0.7 : mood === 'off' ? 0 : 1, now, 0.2);
     if (this.buffers.size < LAYERS.length) return;
     if (!this.gains.size) this.start();
-    const now = this.ctx.currentTime;
     // While the street is frozen, so is the music's idea of it.
     const passed = mood === 'held' ? 0 : dt, heat = this.heat.step(passed, world.kills, world.player.health);
     const want = this.tide.step(passed, mood === 'play' && !world.player.dead ? threat(world, heat) : 0);
@@ -147,6 +176,5 @@ export class Music {
     this.duck.gain.setTargetAtTime(ducked, now, ducked < this.duck.gain.value ? 0.03 : 0.4);
     // As if heard through a wall.
     this.muffle.frequency.setTargetAtTime(mood === 'held' ? 420 : 16000, now, mood === 'held' ? 0.08 : 0.15);
-    this.hush.gain.setTargetAtTime(mood === 'held' ? 0.7 : 1, now, 0.2);
   }
 }
