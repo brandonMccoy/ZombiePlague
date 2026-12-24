@@ -103,19 +103,23 @@ const outfits = new Map<ZombieId, { name: string; tint: number }[]>();
 
 /** Builds every zombie look up front, so one appearing mid fight only needs a cheap copy. */
 export function prepareZombies(rng: Rng): void {
-  for (const kind of ['walker', 'runner', 'brute'] as const) {
+  for (const kind of ['walker', 'runner', 'brute', 'bloater'] as const) {
     if (looks.has(kind)) continue;
-    if (hasModels) dress(kind, rng);
-    else looks.set(kind, Array.from({ length: kind === 'brute' ? 3 : LOOKS }, () => buildZombie(kind, rng)));
+    // Models built before a kind was added lack it.
+    if (variants(kind).length) dress(kind, rng);
+    else looks.set(kind, Array.from({ length: kind === 'brute' || kind === 'bloater' ? 3 : LOOKS }, () => buildZombie(kind, rng)));
   }
 }
 
 /** A copy that shares geometry with its look but has its own material, for the hit flash. */
 export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
   prepareZombies(rng);
-  if (hasModels) {
-    const wear = outfits.get(kind)!, { name, tint } = wear[Math.floor(rng() * wear.length)];
+  const wear = outfits.get(kind);
+  if (wear) {
+    const { name, tint } = wear[Math.floor(rng() * wear.length)];
     const material = makePaint(), body = makeBody(name, material, tint);
+    // Soaked in their own bile. Weathering and torchlight would leave them grey.
+    if (kind === 'bloater') material.color.setRGB(0.6, 1, 0.25);
     return { ...body, body, material };
   }
   const options = looks.get(kind)!, look = options[Math.floor(rng() * options.length)];
@@ -157,6 +161,21 @@ function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
       armL: arm(), armR: arm(),
       leg: () => new Kit().box(0.36, 0.46, 0.38, 0, -0.2, 0, pants).box(0.32, 0.4, 0.34, 0, -0.6, 0, pants).box(0.34, 0.14, 0.44, 0, -0.82, 0.05, 0x2a2622),
     }, { hip: 0.9, shoulder: 1.78, neck: 1.92, armX: 0.72, legX: 0.27 }, material);
+    return { ...rig, material };
+  }
+
+  if (kind === 'bloater') {
+    const green = pick([0x6f9a34, 0x7fa03c, 0x5f8a3a]), boil = 0xb8d040;
+    const arm = () => new Kit().box(0.24, 0.36, 0.24, 0, -0.14, 0, green).box(0.2, 0.36, 0.2, 0, -0.46, 0, green).box(0.2, 0.16, 0.12, 0, -0.7, 0, BLOOD);
+    const rig = assemble({
+      torso: new Kit()
+        .box(0.94, 0.62, 0.88, 0, 0.24, 0.12, green).box(0.72, 0.3, 0.6, 0, 0.62, 0, shirt)
+        .glowBox(0.1, 0.1, 0.04, 0.24, 0.34, 0.57, boil).glowBox(0.08, 0.08, 0.04, -0.2, 0.14, 0.57, boil).glowBox(0.07, 0.07, 0.04, -0.3, 0.42, 0.57, boil)
+        .box(0.24, 0.2, 0.03, 0.04, 0.16, 0.57, BLOOD),
+      head: face(new Kit().box(0.34, 0.3, 0.3, 0, 0.14, 0, green).box(0.42, 0.14, 0.34, 0, 0, 0.03, green), 1.05),
+      armL: arm(), armR: arm(),
+      leg: () => new Kit().box(0.32, 0.42, 0.34, 0, -0.18, 0, pants).box(0.26, 0.36, 0.28, 0, -0.55, 0, pants).box(0.24, 0.13, 0.34, 0, -0.8, 0.05, 0x26221f),
+    }, { hip: 0.88, shoulder: 1.56, neck: 1.66, armX: 0.56, legX: 0.2 }, material);
     return { ...rig, material };
   }
 

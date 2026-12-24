@@ -385,5 +385,69 @@ def brutes():
     zombie('brute3', 33, BRUTE_SKIN, 0x2c2a26, 0x1c1814, bare=True, hair=None, bulk=1.45, belly=.08, extra=butcher, size=1.3, jaw=.024, tris=9000, boots=True)
 
 
+# ---------------------------------------------------------------- bloaters
+
+PUS = 0xa8c038
+
+
+def bloaters():
+    """Fat, green and full of gas, about 2 m tall. The torch bleaches them, so the greens are deeper than they look in the game."""
+    def swell(b, skin, pants, lean=0.0):
+        for m, s in ((1, 'L'), (-1, 'R')):  # thighs that rub
+            b.on('leg' + s, 'skin' if pants == skin else 'cloth').limb([(m * .115, .93, 0, .135), (m * .125, .78, .005, .13), (m * .125, .62, .008, .1)], pants, sides=14)
+        p = b.on('torso', 'skin')
+        p.ball(.3, lean, 1.1, .13, skin, scale=(1.08, .98, 1.02), sub=4)                     # the belly, tight as a drum
+        p.ball(.21, -lean, 1.14, -.09, skin, scale=(1.25, .9, .8), sub=3)
+        for m in (-1, 1):
+            p.ball(.13, m * .12, 1.31, .13, skin, scale=(1.05, .8, .85), sub=3)               # sagging chest
+            p.ball(.12, m * .22, 1.0, .02, skin, scale=(.8, .8, 1.15), sub=3)                 # rolls over the belt
+            p.limb([(m * .03, 1.58, -.03, .065), (m * .09, 1.5, -.035, .085), (m * .17, 1.42, -.03, .09)], skin, sides=12)
+        b.on('root', 'skin').ball(.27, lean, .97, .1, skin, scale=(1.05, .55, 1), sub=3)      # the part that hangs
+        h = b.on('head', 'skin')
+        h.ball(.088, 0, 1.565, .035, skin, scale=(1.12, .55, .85), sub=3)                      # chins
+        for m in (-1, 1):
+            h.ball(.042, m * .058, 1.625, .042, skin, sub=2)
+        # Boils, thickest where the skin is stretched most. Some are lit from inside.
+        for i in range(26):
+            front = i < 19
+            a, y = rnd.uniform(-1.5, 1.5) if front else rnd.uniform(1.7, 4.5), rnd.uniform(.95, 1.33)
+            r = math.sqrt(max(.1, 1 - ((y - 1.1) / .3) ** 2 * .8))
+            at = (lean + math.sin(a) * .315 * r, y, .13 + math.cos(a) * .295 * r) if front else (math.sin(a) * .25 * r, y, -.09 + math.cos(a) * .15 * r)
+            lit = i % 3 == 0
+            b.on('torso', 'glass' if lit else 'skin', 'glow' if lit else 'paint').ball(rnd.uniform(.016, .036), *at, PUS if lit else 0x5a6a14, sub=2)
+        # Skin split by the pressure, wet inside.
+        for x, y, r in ((.1, 1.2, .07), (-.12, 1.04, .085), (.02, 1.0, .06)):
+            z = .13 + .3 * math.sqrt(max(0, 1 - (x / .32) ** 2 - ((y - 1.1) / .3) ** 2))
+            b.carve.append((x + lean, y, z, r, .03))
+            b.blood.append((x + lean, y, z, r * .7))
+
+    def shirt(b):
+        """Pulled up by the belly, and torn open over it."""
+        swell(b, 0x33620a, 0x2a2c32)
+        p = b.on('torso', 'cloth', 'tint')
+        p.rings([(1.2, .315, .27, 0, .06), (1.3, .29, .25, 0, .045), (1.4, .23, .15, 0, -.01), (1.455, .13, .1, 0, -.02)], 0xffffff, sides=20)
+        for i in range(11):
+            a = i * .571
+            p.limb([(math.sin(a) * .31, 1.23, .06 + math.cos(a) * .27, .02), (math.sin(a) * .335, rnd.uniform(1.1, 1.18), .08 + math.cos(a) * .3, .008)], 0xffffff, sides=5)
+    zombie('bloater1', 41, 0x33620a, 0x2a2c32, 0x1c1814, sleeve='short', bulk=1.3, belly=.1, hair=None, extra=shirt, size=1.12, jaw=.026, tris=9000)
+
+    def braces(b):
+        swell(b, 0x42680e, 0x34302a, .02)
+        h = b.on('torso', 'leather')
+        for m in (-1, 1):
+            h.limb([(m * .17, 1.0, .37, .016), (m * .17, 1.16, .4, .016), (m * .14, 1.36, .25, .016), (m * .13, 1.475, .02, .016), (m * .12, 1.38, -.18, .016), (m * .1, 1.05, -.27, .016)], 0x3a2018, sides=6)
+    zombie('bloater2', 42, 0x42680e, 0x34302a, 0x241c16, bare=True, bulk=1.34, belly=.1, hair=0x1c1a12, extra=braces, size=1.1, jaw=.03, tris=9000, boots=True, torn=-1)
+
+    def gown(b):
+        """A hospital gown that no longer closes."""
+        swell(b, 0x2c5a12, 0x2c5a12, -.02)
+        p = b.on('torso', 'cloth')
+        p.rings([(1.08, .34, .3, 0, .04), (1.22, .325, .285, 0, .045), (1.33, .28, .225, 0, .03), (1.42, .21, .13, 0, -.015), (1.46, .12, .09, 0, -.02)], 0x4e5a56, sides=20)
+        q = b.on('root', 'cloth')
+        q.rings([(.62, .3, .28, 0, .03), (.8, .315, .3, 0, .04), (1.0, .33, .31, 0, .045), (1.1, .335, .3, 0, .042)], 0x4e5a56, sides=20)
+        b.blood += [(.05, 1.12, .34, .16), (-.12, .8, .3, .12)]
+    zombie('bloater3', 43, 0x2c5a12, 0x2c5a12, 0x2c5a12, bare=True, legs='short', bulk=1.3, belly=.1, hair=None, extra=gown, size=1.12, jaw=.022, tris=9000, bite=-1)
+
+
 def everything():
-    player(); walkers(); runners(); brutes()
+    player(); walkers(); runners(); brutes(); bloaters()

@@ -1,16 +1,17 @@
 import type { Surface } from '../data/props';
-import { ZOMBIES, type ZombieId } from '../data/zombies';
+import { ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
 import type { GameEvent, World } from '../sim/world';
 import { unpack } from './gunfire';
 import { heardFrom, Horde, PITCH, VOICES, type Voice } from './horde';
 
-/** Recordings cut by art/street.py and art/effects.py. */
-const files = import.meta.glob<string>('../assets/sounds/{street,effects}/*.ogg', { query: '?inline', import: 'default', eager: true });
+/** Recordings cut by art/street.py, art/effects.py and art/bloater.py. */
+const files = import.meta.glob<string>('../assets/sounds/{street,effects,bloater}/*.ogg', { query: '?inline', import: 'default', eager: true });
 
-export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion';
+export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch';
 const IMPACT_GAIN: Record<Impact, number> = {
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
+  gurgle: 0.34, burst: 0.62, sizzle: 0.24, scorch: 0.2,
 };
 
 /** Kind and file of every take, such as `roam` for roam3.ogg. */
@@ -63,6 +64,7 @@ export class Street {
         }
         case 'zombieDied': {
           const dx = e.x - ear.x, dz = e.z - ear.z;
+          if ((ZOMBIES[e.kind] as ZombieDef).bursts) break; // Heard as a burst.
           this.voice(e.id, e.kind, 'die', dx, dz);
           if (e.push > TEARS || Math.random() < 0.2) this.impact('gore', dx, dz, 0.03);
           this.impact('fall', dx, dz, FALL, e.kind === 'brute' ? 0.8 : 1);
@@ -71,14 +73,29 @@ export class Street {
         case 'zombieAlert':
         case 'zombieSwing': {
           const z = find(e.id);
+          if (z && e.type === 'zombieSwing' && (ZOMBIES[z.kind] as ZombieDef).bursts) {
+            this.voice(z.id, z.kind, 'attack', z.x - ear.x, z.z - ear.z);
+            this.impact('gurgle', z.x - ear.x, z.z - ear.z, 0);
+            break;
+          }
           if (z) this.voice(z.id, z.kind, e.type === 'zombieAlert' ? 'alert' : 'attack', z.x - ear.x, z.z - ear.z);
           if (z && e.type === 'zombieSwing') this.impact('swing', z.x - ear.x, z.z - ear.z, ZOMBIES[z.kind].windup * 0.6);
           break;
         }
         // One kill can set off a chain, so the blasts follow each other.
         case 'explosion': if (blasts < 3) this.impact('explosion', e.x - ear.x, e.z - ear.z, blasts++ * 0.09); break;
+        case 'burst': {
+          const dx = e.x - ear.x, dz = e.z - ear.z;
+          this.hush(e.id);
+          this.impact('burst', dx, dz, 0);
+          this.impact('gore', dx, dz, 0.05, 0.8);
+          this.impact('sizzle', dx, dz, 0.15);
+          break;
+        }
         case 'shove': this.impact('shove', 0, 0, 0); break;
-        case 'playerHurt': this.impact('flesh', 0, 0, 0, 0.85); this.impact('gore', 0, 0, 0.02, 1.15); break;
+        case 'playerHurt':
+          if (e.acid) { this.impact('scorch', 0, 0, 0); break; }
+          this.impact('flesh', 0, 0, 0, 0.85); this.impact('gore', 0, 0, 0.02, 1.15); break;
       }
     }
     const cry = this.horde.step(dt, world.zombies, ear), z = cry && find(cry.id);

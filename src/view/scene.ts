@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
 import { makeGround } from '../assets/ground';
-import { glow, makePaint, mergeModels, textPlane, type Paint } from '../assets/kit';
+import { glow, makePaint, mergeModels, softDisc, textPlane, type Paint } from '../assets/kit';
 import { hasModels } from '../assets/models';
 import { nightSky } from '../assets/surface';
 import { makeBuilding, makeItem, makeProp } from '../assets/props';
 import type { BuildingDef } from '../data/level';
 import { ITEMS } from '../data/pickups';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
-import { ZOMBIES } from '../data/zombies';
+import { ZOMBIES, type ZombieDef } from '../data/zombies';
 import { angleDelta, clamp, lerp, makeRng, rad } from '../sim/math';
 import type { GameEvent, Pickup, World, Zombie } from '../sim/world';
+import { Acid } from './acid';
 import { Effects } from './effects';
 
 /** The 3/4 view. Change these to reframe the whole game. */
@@ -61,6 +62,7 @@ export class SceneView {
   private readonly pickups = new Map<number, THREE.Group>();
   private corpses: Corpse[] = [];
   private readonly effects: Effects;
+  private readonly acid: Acid;
   private readonly rng = makeRng(77);
   private shake = 0;
   private kick = 0;
@@ -111,6 +113,7 @@ export class SceneView {
     );
     this.scene.add(this.laser);
     this.effects = new Effects(this.scene);
+    this.acid = new Acid(this.scene);
     prepareZombies(this.rng);
     this.resize();
     this.reset(world);
@@ -187,6 +190,7 @@ export class SceneView {
     this.pickups.clear();
     this.corpses = [];
     this.effects.clear();
+    this.acid.clear();
     this.deadFor = this.shake = this.kick = 0;
     this.player.root.rotation.set(0, 0, 0);
     this.focus.set(world.player.x, 0, world.player.z);
@@ -239,6 +243,9 @@ export class SceneView {
           break;
         }
         case 'zombieDied': {
+          this.effects.label(`+${e.xp} XP`, e.x, 2.1, e.z, '#ffd84a');
+          // Nothing is left to fall over. The burst that follows does the rest.
+          if ((ZOMBIES[e.kind] as ZombieDef).bursts) break;
           const view = this.zombies.get(e.id);
           if (view) {
             this.zombies.delete(e.id);
@@ -247,7 +254,17 @@ export class SceneView {
           }
           this.effects.spray(e.x, 1, e.z, e.heading, 14, 0x4a0a08, 5);
           this.effects.stain(e.x + Math.sin(e.heading) * 0.5, e.z + Math.cos(e.heading) * 0.5, ZOMBIES[e.kind].radius * (2.2 + this.rng()));
-          this.effects.label(`+${e.xp} XP`, e.x, 2.1, e.z, '#ffd84a');
+          break;
+        }
+        case 'burst': {
+          const view = this.zombies.get(e.id);
+          if (view) { this.discard(view.model); this.zombies.delete(e.id); }
+          this.effects.ring(e.x, e.z, e.radius, 0x3c4a1c);
+          this.effects.spray(e.x, 1.1, e.z, 0, 60, 0x46581a, 7, Math.PI, 1.2);
+          this.effects.spray(e.x, 1.1, e.z, 0, 34, 0x360806, 6, Math.PI, 1.4);
+          this.effects.spray(e.x, 1.1, e.z, 0, 18, 0x28300f, 5, Math.PI, 1.9);
+          for (let i = 0; i < 2; i++) this.effects.stain(e.x + (this.rng() - 0.5) * 3.4, e.z + (this.rng() - 0.5) * 3.4, 0.7 + this.rng() * 0.6);
+          this.shake = Math.max(this.shake, 0.45);
           break;
         }
         case 'pickup':
@@ -270,8 +287,9 @@ export class SceneView {
           this.effects.ring(player.x, player.z, 4, 0xffd84a);
           break;
         case 'playerHurt':
-          this.shake = Math.max(this.shake, 0.4);
-          this.effects.spray(player.x, 1.2, player.z, 0, 8, 0x5a0e0a, 3, Math.PI);
+          this.shake = Math.max(this.shake, e.acid ? 0.15 : 0.4);
+          if (e.acid) this.effects.spray(player.x, 0.2, player.z, 0, 6, 0x5a6c1c, 2, Math.PI);
+          else this.effects.spray(player.x, 1.2, player.z, 0, 8, 0x5a0e0a, 3, Math.PI);
           break;
         case 'playerDied':
           this.effects.stain(player.x, player.z, 1.5);
@@ -288,6 +306,7 @@ export class SceneView {
     this.updateCorpses(dt);
     this.updatePickups();
     this.effects.update(dt, this.camera);
+    this.acid.update(this.world.puddles, this.time, dt, (x, z) => this.effects.bubble(x, z));
     this.lightFires();
     this.lightStreet();
     for (const p of this.fires) {
@@ -400,12 +419,12 @@ export class SceneView {
   }
 
   private poseZombie(z: Zombie, view: ZombieView, dt: number): void {
-    const { model: m } = view, def = ZOMBIES[z.kind], t = this.time + z.id;
+    const { model: m } = view, def: ZombieDef = ZOMBIES[z.kind], t = this.time + z.id;
     m.root.position.set(z.x, 0, z.z);
     m.root.rotation.y = z.heading;
     view.stride += Math.min(0.2, Math.hypot(z.x - view.lastX, z.z - view.lastZ)) * 2.6;
     view.lastX = z.x; view.lastZ = z.z;
-    const swing = Math.sin(view.stride) * (z.kind === 'runner' ? 0.68 : z.kind === 'brute' ? 0.3 : 0.4) * (z.state === 'chase' ? 1 : 0.15);
+    const swing = Math.sin(view.stride) * (z.kind === 'runner' ? 0.68 : z.kind === 'brute' || z.kind === 'bloater' ? 0.3 : 0.4) * (z.state === 'chase' ? 1 : 0.15);
     m.legL.rotation.x = swing; m.legR.rotation.x = -swing;
 
     // Arms hang while idle, reach out in a chase, rise and slam down in an attack.
@@ -438,6 +457,27 @@ export class SceneView {
     }
     view.flash = Math.max(0, view.flash - dt * 9);
     m.material.emissive.setRGB(view.flash * 0.3, view.flash * 0.16, view.flash * 0.12);
+    if (!def.bursts) return;
+    if (m.body) {
+      // Arms rest on the belly instead of inside it.
+      m.armL.rotation.z = 0.5; m.armR.rotation.z = -0.5;
+    }
+    if (z.state === 'windup') this.spasm(m, 1 - clamp(z.timer / def.windup, 0, 1), z.id);
+  }
+
+  /** A bloater about to go off: it jerks, swells and lights up from inside. `k` runs from 0 to 1. */
+  private spasm(m: ZombieModel, k: number, id: number): void {
+    const t = this.time * 38 + id, force = 0.35 + k * 0.65;
+    // Fits come in waves until they run together.
+    const fit = force * lerp(Math.max(0, Math.sin(this.time * 15)), 1, k), jerk = (speed: number, phase: number) => Math.sin(t * speed + phase) * fit;
+    m.torso.rotation.set(-0.15 + jerk(1, 0) * 0.24, jerk(0.7, 2) * 0.3, jerk(1.3, 1) * 0.24);
+    m.head.rotation.set(-0.35 + jerk(1.4, 3) * 0.5, jerk(1.1, 1) * 0.4, jerk(0.9, 0) * 0.5);
+    m.armL.rotation.set(-0.7 + jerk(1.2, 0) * 0.8, 0, 0.8 + jerk(0.8, 2) * 0.5);
+    m.armR.rotation.set(-0.7 + jerk(1.1, 4) * 0.8, 0, -0.8 + jerk(0.9, 5) * 0.5);
+    m.root.position.x += jerk(1.7, 0) * 0.035; m.root.position.z += jerk(1.5, 2) * 0.035;
+    const swell = 1 + k * k * 0.22 + jerk(0.5, 0) * 0.03, glow = k * (0.55 + 0.45 * Math.sin(k * k * 46));
+    m.root.scale.set(swell, 1 + (swell - 1) * 0.3, swell);
+    m.material.emissive.g += glow * 0.1; m.material.emissive.r += glow * 0.06;
   }
 
   private updateCorpses(dt: number): void {
@@ -559,18 +599,6 @@ function lampHaze(): THREE.Mesh {
   for (let i = 0; i < p.count; i++) c.fill((1 + p.getY(i) / 4.8) ** 1.6, i * 3, i * 3 + 3);
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x5a3c1e, vertexColors: true, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-}
-
-let disc: THREE.Texture | undefined;
-/** White circle that fades to nothing at its edge. */
-function softDisc(): THREE.Texture {
-  if (disc) return disc;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!, grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
-  return (disc = new THREE.CanvasTexture(c));
 }
 
 glow.toneMapped = false;

@@ -156,3 +156,15 @@ function drawText(text: string, color: string, background?: string): THREE.Canva
   map.anisotropy = 4;
   return map;
 }
+
+let disc: THREE.Texture | undefined;
+/** White circle that fades to nothing at its edge. */
+export function softDisc(): THREE.Texture {
+  if (disc) return disc;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!, grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  return (disc = new THREE.CanvasTexture(c));
+}

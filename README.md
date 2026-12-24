@@ -50,7 +50,7 @@ Without these files the game still runs, and uses simpler models built in code. 
 
 | File | Holds |
 |---|---|
-| `art/characters.py` | The player, 6 walkers, 3 runners and 3 brutes, each one mesh with joints that `src/assets/body.ts` bends |
+| `art/characters.py` | The player, 6 walkers, 3 runners, 3 brutes and 3 bloaters, each one mesh with joints that `src/assets/body.ts` bends |
 | `art/weapons.py` | The four guns |
 | `art/vehicles.py` | Cars, ambulance, bus and shipping container, lofted from cross-sections |
 | `art/props.py` | Street furniture, trees, pickups and the pieces buildings are made from |
@@ -67,10 +67,14 @@ The reloads and the shotgun pump in `src/assets/sounds/reload` are real guns too
 
 ## Zombies and impacts
 
-The voices and impacts in `src/assets/sounds/street` are CC0 recordings from freesound.org. `art/street.py` lists each one and cuts them. `art/effects.py` does the same for pickups, blasts, menus, wind and the player in `src/assets/sounds/effects`.
+The voices and impacts in `src/assets/sounds/street` are CC0 recordings from freesound.org. `art/street.py` lists each one and cuts them. `art/effects.py` does the same for pickups, blasts, menus, wind and the player in `src/assets/sounds/effects`. `art/bloater.py` cuts the bursts and acid in `src/assets/sounds/bloater`.
 
 - `src/view/horde.ts` decides which zombies are heard: how many at once, who cuts off whom, how long they rest, and the pitch of each kind.
 - `src/view/street.ts` plays each sound from where it happens. `surface` in `src/data/props.ts` says what a prop sounds like when shot.
+
+## Bloaters
+
+A bloater walks up, spasms, bursts and leaves acid. It bursts the same way when shot dead, so distance is the answer. `BURST` and `PUDDLE` in `src/data/zombies.ts` hold the numbers. `src/view/acid.ts` draws each puddle exactly as wide as it is dangerous.
 
 ## Level up choices
 

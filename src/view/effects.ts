@@ -48,6 +48,7 @@ export class Effects {
     this.bitMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), MAX_BITS);
     const blob = new THREE.PlaneGeometry(2.6, 2.6);
     this.stains = new THREE.InstancedMesh(blob.rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: splatter(), roughness: 0.22, transparent: true, depthWrite: false }), MAX_STAINS);
+    this.stains.renderOrder = -2;
     for (const mesh of [this.bitMesh, this.stains]) { mesh.frustumCulled = false; scene.add(mesh); }
     const beam = new THREE.BoxGeometry(0.045, 0.045, 1).translate(0, 0, 0.5);
     for (let i = 0; i < MAX_TRACERS; i++) {
@@ -90,11 +91,16 @@ export class Effects {
   }
 
   /** Throws small chunks in a cone around a heading. */
-  spray(x: number, y: number, z: number, heading: number, count: number, color: number, speed: number, cone = 0.55): void {
+  spray(x: number, y: number, z: number, heading: number, count: number, color: number, speed: number, cone = 0.55, chunk = 1): void {
     for (let i = 0; i < count; i++) {
       const a = heading + (Math.random() * 2 - 1) * cone, v = speed * (0.4 + Math.random());
-      this.bit({ x, y, z, vx: Math.sin(a) * v, vy: 1 + Math.random() * 3.5, vz: Math.cos(a) * v, life: 0.35 + Math.random() * 0.4, size: 0.02 + Math.random() * 0.05, gravity: 14 }, color);
+      this.bit({ x, y, z, vx: Math.sin(a) * v, vy: 1 + Math.random() * 3.5, vz: Math.cos(a) * v, life: 0.35 + Math.random() * 0.4, size: (0.02 + Math.random() * 0.05) * chunk, gravity: 14 }, color);
     }
+  }
+
+  /** A drop thrown up by boiling acid. */
+  bubble(x: number, z: number): void {
+    this.bit({ x, y: 0.05, z, vx: 0, vy: 0.9 + Math.random() * 0.9, vz: 0, life: 0.3 + Math.random() * 0.2, size: 0.03 + Math.random() * 0.05, gravity: 6 }, Math.random() < 0.5 ? 0x5a6c1c : 0x36460f);
   }
 
   ember(x: number, y: number, z: number): void {

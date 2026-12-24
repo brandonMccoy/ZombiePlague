@@ -29,6 +29,7 @@ export class Sound {
   private street: Street | null = null;
   private blowing = false;
   private grunt: AudioBufferSourceNode | null = null;
+  private lastGrunt = -9;
   private progress = 1;
   private pump: AudioBufferSourceNode | null = null;
   private readonly turns = new Map<string, number>();
@@ -153,7 +154,13 @@ export class Sound {
   clear(): void { this.street?.clear(); }
 
   /** The blow itself comes from the street. */
-  hurt(): void { this.grunt = this.play('hurt', 0.04); }
+  hurt(acid = false): void {
+    // Acid hurts twice a second, too often to grunt each time.
+    const now = this.ctx?.currentTime ?? 0;
+    if (acid && now - this.lastGrunt < 1.4) return;
+    this.lastGrunt = now;
+    this.grunt = this.play('hurt', 0.04);
+  }
   death(): void { this.grunt?.stop(); this.play('death'); this.play('laststand', 0.5); }
   lastStand(): void { this.play('laststand'); this.play('heart', 0.4); }
 

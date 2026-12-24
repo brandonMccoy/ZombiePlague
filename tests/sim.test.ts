@@ -207,7 +207,7 @@ describe('street level', () => {
 
   it('lets every kind of zombie walk from every spawn to the crossroads', () => {
     const stuck: string[] = [];
-    for (const kind of ['walker', 'runner', 'brute'] as const) {
+    for (const kind of ['walker', 'runner', 'brute', 'bloater'] as const) {
       const w = new World({ ...LEVEL, start: { x: 0, z: 0, facing: 0 }, zombies: [], spawns: [] });
       for (const s of LEVEL.spawns) w.addZombie(kind, s.x, s.z);
       for (let t = 0; t < 75; t += 1 / 60) { w.player.health = 100; w.step(NO_INPUT, 1 / 60); }

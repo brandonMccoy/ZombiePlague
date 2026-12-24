@@ -61,7 +61,8 @@ function react(dt: number): void {
       case 'levelUp': sound.levelUp(); break;
       case 'explosion': input.rumble(0.7, 160); break;
       case 'lastStand': hud.toast('Last Stand'); sound.lastStand(); break;
-      case 'playerHurt': sound.hurt(); hud.flashHurt(); input.rumble(0.9, 180); break;
+      case 'burst': input.rumble(0.6, 200); break;
+      case 'playerHurt': sound.hurt(e.acid); hud.flashHurt(); input.rumble(e.acid ? 0.4 : 0.9, e.acid ? 90 : 180); break;
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
   }
