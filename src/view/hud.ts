@@ -63,6 +63,7 @@ export class Hud {
     text('level', `Level ${xp.level}`);
     text('xp-text', `${xp.xp} / ${xp.xpNeeded} XP`);
     text('kills', String(world.kills));
+    text('kills-goal', `/ ${world.level.goal.kills} kills`);
     // A gun loaded shell by shell can fire at any point, so its count stays on show.
     const { shells }: WeaponDef = WEAPONS[w.id], reloading = p.reloading > 0;
     text('mag', reloading && !shells ? '…' : String(w.mag));

@@ -12,7 +12,11 @@ export interface Rect { x0: number; z0: number; x1: number; z1: number }
 export interface BuildingDef extends Rect { h: number; color: number; sign?: string; trim?: number }
 export interface PropPlacement { prop: PropId; x: number; z: number; rot?: number }
 
+/** What beats a level. A boss will be another kind of goal here. */
+export interface Goal { kills: number }
+
 export interface LevelDef {
+  goal: Goal;
   bounds: Rect;
   start: { x: number; z: number; facing: number };
   roads: Rect[];
@@ -33,6 +37,7 @@ const b = (x0: number, z0: number, x1: number, z1: number, h: number, color: num
 const p = (prop: PropId, x: number, z: number, rot = 0): PropPlacement => ({ prop, x, z, rot });
 
 export const LEVEL: LevelDef = {
+  goal: { kills: 500 },
   bounds: { x0: -62, z0: -46, x1: 62, z1: 46 },
   start: { x: -52, z: 2, facing: 90 },
 

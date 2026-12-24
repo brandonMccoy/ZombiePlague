@@ -103,6 +103,7 @@ function play(next: Session): void {
   session = next;
   stage(new World(session.level.def, Date.now(), session.carried));
   go('playing');
+  hud.toast(`Put down ${world.level.goal.kills} zombies`);
 }
 
 function fillMain(selected?: number): void {

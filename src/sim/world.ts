@@ -191,7 +191,7 @@ export class World {
   private declined = new Set<string>();
   time = 0;
   kills = 0;
-  /** The level is won. Whatever decides that calls `beatLevel`, and the game saves. */
+  /** The level is won, by its `goal`. Whatever decides that calls `beatLevel`, and the game saves. */
   beaten = false;
   private nextId = 1;
   private spawnTimer = 0;
@@ -751,6 +751,7 @@ export class World {
 
     this.zombies = this.zombies.filter((o) => o !== z);
     this.kills++;
+    if (this.kills >= this.level.goal.kills) this.beatLevel();
     const xp = Math.round(def.xp * this.progression.stats.xpGain);
     this.events.push({ type: 'zombieDied', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, push: Math.hypot(z.kx, z.kz), xp });
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });

@@ -3,7 +3,7 @@ import { LEVEL } from '../src/data/level';
 import { LEVELS, type LevelEntry } from '../src/data/levels';
 import { continued, EMPTY_SAVE, levelAfter, newGame, parseSave, replayed, won, type Save } from '../src/data/save';
 import { UPGRADES } from '../src/data/upgrades';
-import { World } from '../src/sim/world';
+import { NO_INPUT, World } from '../src/sim/world';
 
 const levels: LevelEntry[] = ['a', 'b', 'c'].map((id) => ({ id, name: id, def: LEVEL }));
 const [a, b] = levels;
@@ -66,6 +66,15 @@ describe('going through the levels', () => {
     expect(won(save, replayed(save, a), { ...carried, level: 50 })).toEqual(save);
   });
   it('gives every level its own id', () => expect(new Set(LEVELS.map((l) => l.id)).size).toBe(LEVELS.length));
+});
+
+it('the last kill of the goal beats the level', () => {
+  const w = new World({ ...LEVEL, goal: { kills: 2 }, props: [], zombies: [], spawns: [], start: { x: 0, z: 0, facing: 90 } });
+  const shoot = () => { w.addZombie('walker', 4, 0).health = 1; for (let i = 0; i < 40; i++) w.step({ ...NO_INPUT, aimX: 1, fire: i % 20 < 10 }, 1 / 60); };
+  shoot();
+  expect([w.kills, w.beaten]).toEqual([1, false]);
+  shoot();
+  expect([w.kills, w.beaten]).toEqual([2, true]);
 });
 
 it('only the living beat a level', () => {

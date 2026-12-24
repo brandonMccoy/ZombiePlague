@@ -119,7 +119,7 @@ The version stands at the bottom left of the main menu and comes from `package.j
 `src/main.ts` fills the menus and moves between screens, and `src/view/menu.ts` is the list they all share. The first press starts the sound, then comes the splash screen, then the main menu.
 
 - `src/data/levels.ts` lists the levels in order, and sets the picture behind the main menu. To add a level, add it there.
-- A level is beaten when something calls `World.beatLevel()`. Nothing in the game does yet.
+- `goal` in `src/data/level.ts` says what beats a level: for now, 500 kills. `World.beatLevel()` ends it, so a boss only has to call that when it dies.
 - `src/data/save.ts` is the save, which the browser keeps. It is written only when a level is beaten, and holds weapons, ammo, throwables, armor, XP and upgrades. Continue starts the first level the saved game has not beaten.
 - Replaying a level uses the saved gear and changes nothing in the save.
 
