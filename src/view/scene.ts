@@ -7,7 +7,7 @@ import { nightSky } from '../assets/surface';
 import { makeBuilding, makeItem, makeProp } from '../assets/props';
 import type { BuildingDef } from '../data/level';
 import { ITEMS } from '../data/pickups';
-import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../data/weapons';
+import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
 import { ZOMBIES } from '../data/zombies';
 import { angleDelta, clamp, lerp, makeRng, rad } from '../sim/math';
 import type { GameEvent, Pickup, World, Zombie } from '../sim/world';
@@ -331,6 +331,8 @@ export class SceneView {
     });
   }
 
+  private tilt = 0;
+
   private updatePlayer(dt: number, showLaser: boolean): void {
     const p = this.world.player, m = this.player;
     m.root.position.set(p.x, 0, p.z);
@@ -350,7 +352,10 @@ export class SceneView {
     const reloading = p.reloading > 0 ? Math.sin(this.world.reloadProgress * Math.PI) : 0;
     const gun = this.world.weapon.id, shouldered = hasModels && (gun === 'rifle' || gun === 'shotgun');
     m.hand.position.set(shouldered ? -0.07 : 0, hasModels ? GUN_HEIGHT + 0.03 - m.hip : 0.42, this.weapons[gun].hold - this.kick * 0.09);
-    m.hand.rotation.set(-this.kick * 0.12 + reloading * 0.7, 0, reloading * 0.5);
+    // Loading shell by shell, the gun stays tilted while the left hand goes back and forth.
+    const { shells }: WeaponDef = WEAPONS[gun], tilt = shells ? Number(p.reloading > 0) : reloading;
+    this.tilt += (tilt - this.tilt) * (shells ? 1 - Math.exp(-16 * dt) : 1);
+    m.hand.rotation.set(-this.kick * 0.12 + this.tilt * 0.7, 0, this.tilt * 0.5);
     if (m.body) {
       m.hold(gun, reloading);
       const moving = Math.min(1, speed / top);

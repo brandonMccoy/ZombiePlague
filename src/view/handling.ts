@@ -8,11 +8,11 @@ const files = import.meta.glob<string>('../assets/sounds/reload/*.wav', { query:
 export const clips = (): [string, Uint8Array<ArrayBuffer>][] =>
   Object.entries(files).map(([path, packed]) => [path.slice(path.lastIndexOf('/') + 1, -4), unpack(packed)]);
 
-/** What is heard during each reload, and how far through it, from 0 to 1. Faster reloads close the gaps. */
+/** What is heard during each reload, and how far through it, from 0 to 1. Faster reloads close the gaps. The shotgun runs through its list once per shell. */
 export const RELOADS: Record<WeaponId, readonly (readonly [at: number, clip: string])[]> = {
   pistol: [[0.02, 'pistol-out'], [0.4, 'pistol-in'], [0.68, 'pistol-rack'], [0.85, 'pistol-slide']],
   smg: [[0.03, 'smg-out'], [0.42, 'smg-in'], [0.65, 'smg-pull'], [0.83, 'smg-bolt']],
-  shotgun: [[0.02, 'shotgun-shell1'], [0.2, 'shotgun-shell2'], [0.38, 'shotgun-shell1'], [0.56, 'shotgun-shell2'], [0.74, 'shotgun-pump1']],
+  shotgun: [[0.5, 'shotgun-shell']],
   rifle: [[0.03, 'rifle-out'], [0.48, 'rifle-in'], [0.82, 'rifle-bolt']],
 };
 

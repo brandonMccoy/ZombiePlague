@@ -4,8 +4,10 @@ export interface WeaponDef {
   /** Shots per second while the trigger is held. */
   fireRate: number;
   magSize: number;
-  /** Seconds. */
+  /** Seconds for a full magazine, or for one shell when `shells` is set. */
   reloadTime: number;
+  /** Loads one round at a time, and can fire as soon as the first is in. */
+  shells?: boolean;
   /** Ammo carried outside the magazine when first picked up. Infinity never runs out. */
   startReserve: number;
   maxReserve: number;
@@ -30,7 +32,7 @@ export const WEAPONS = {
     pellets: 1, spread: 1.5, range: 26, knockback: 2.2, pierce: 0, kick: 0.25, noise: 16,
   },
   shotgun: {
-    name: 'Shotgun', damage: 15, fireRate: 1.35, magSize: 6, reloadTime: 1.9,
+    name: 'Shotgun', damage: 15, fireRate: 1.35, magSize: 6, reloadTime: 0.4, shells: true,
     startReserve: 24, maxReserve: 60, ammoPerBox: 12,
     pellets: 8, spread: 11, range: 14, knockback: 5, pierce: 1, kick: 0.8, noise: 26,
   },

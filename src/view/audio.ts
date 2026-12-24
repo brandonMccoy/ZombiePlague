@@ -17,9 +17,9 @@ export class Sound {
   private readonly takes: Record<WeaponId, AudioBuffer[]> = { pistol: [], smg: [], shotgun: [], rifle: [] };
   private lastTake = -1;
   private readonly handling = new Map<string, AudioBuffer>();
-  private reloaded = 1;
+  private progress = 1;
   private pump: AudioBufferSourceNode | null = null;
-  private pumps = 0;
+  private readonly turns = new Map<string, number>();
 
   constructor() { void this.loadGuns(); }
 
@@ -101,9 +101,11 @@ export class Sound {
     src.start(); lfo.start();
   }
 
-  /** Plays one hand on the gun: a magazine, a shell, a slide. */
+  /** Plays one hand on the gun: a magazine, a shell, a slide. Clips numbered from 1 take turns. */
   private handle(name: string, delay = 0): AudioBufferSourceNode | null {
-    const buffer = this.handling.get(name);
+    const turn = (this.turns.get(name) ?? 0) + 1, next = this.handling.has(name + (turn + 1)) ? turn : 0;
+    const buffer = this.handling.get(name) ?? this.handling.get(name + turn);
+    this.turns.set(name, next);
     if (this.waiting || !buffer) return null;
     const ctx = this.ctx!, src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = buffer;
@@ -116,9 +118,12 @@ export class Sound {
 
   /** Call every frame. `progress` runs from 0 to 1 over a reload and is 1 otherwise, so a pause or a weapon swap also stops the sound. */
   reload(id: WeaponId, progress: number): void {
-    for (const name of dueSounds(id, this.reloaded, progress)) this.handle(name);
-    this.reloaded = progress;
+    for (const name of dueSounds(id, this.progress, progress)) this.handle(name);
+    this.progress = progress;
   }
+
+  /** A shotgun is pumped once its last shell is in. */
+  reloaded(id: WeaponId): void { if (id === 'shotgun') this.pump = this.handle('shotgun-pump', 0.12); }
 
   /** The gun in hand changed, so its pump will not be heard. */
   swap(): void { this.pump?.stop(); this.pump = null; this.click(); }
@@ -138,7 +143,7 @@ export class Sound {
     src.connect(g).connect(this.guns);
     src.start();
     this.pump?.stop();
-    this.pump = id === 'shotgun' ? this.handle(`shotgun-pump${1 + (this.pumps++ % 2)}`, PUMP_AT / fireRate) : null;
+    this.pump = id === 'shotgun' ? this.handle('shotgun-pump', PUMP_AT / fireRate) : null;
   }
 
   click(): void { this.burst(3000, 0.2, 0.04, 'highpass'); }

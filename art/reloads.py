@@ -6,7 +6,7 @@ All are CC0, from freesound.org. Save each one as <number>.ogg, .wav or .flac:
     842729  Glock 17 magazine       Stoniac             https://freesound.org/s/842729/
     842731  Glock 17 slide          Stoniac             https://freesound.org/s/842731/
     842736  Remington 870 pump      Stoniac             https://freesound.org/s/842736/
-    660975  Shotgun shell going in  mchrpt              https://freesound.org/s/660975/
+    508746  Weatherby PA-08 shells  AugustSandberg      https://freesound.org/s/508746/
     263513  AR-15 magazine, bolt    wadaltmon           https://freesound.org/s/263513/
     567612  M&P 40 magazine         e9118586020         https://freesound.org/s/567612/
     142892  AK-47 chambering        ceremonialchapstick   https://freesound.org/s/142892/
@@ -27,8 +27,9 @@ CLIPS = {
     'pistol-in': (842729, 39.87, .26, 1),
     'pistol-rack': (842731, 24.38, .2, 1),
     'pistol-slide': (842731, 26.32, .14, 1),
-    'shotgun-shell1': (660975, .66, .34, 1),
-    'shotgun-shell2': (660975, 3.64, .34, 1),
+    'shotgun-shell1': (508746, 10.24, .25, 1),
+    'shotgun-shell2': (508746, 12.45, .25, 1),
+    'shotgun-shell3': (508746, 14.4, .25, 1),
     'shotgun-pump1': (842736, 62.67, .5, 1),
     'shotgun-pump2': (842736, 71.23, .5, 1),
     'rifle-out': (263513, 2.27, .24, 1),

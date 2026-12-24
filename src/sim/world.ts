@@ -40,6 +40,9 @@ export interface Player {
   /** Seconds left, 0 when not reloading. */
   reloading: number;
   reloadTotal: number;
+  /** The trigger was pulled during a reload that can be cut short. A trigger held since before it does not count. */
+  wantsShot: boolean;
+  triggerHeld: boolean;
   invulnerable: number;
   dead: boolean;
   /** Last Stand works once per run. */
@@ -76,6 +79,8 @@ export interface Pickup { id: number; kind: PickupKind; x: number; z: number; /*
 export type GameEvent =
   | { type: 'shot'; weapon: WeaponId; x: number; z: number; heading: number; rays: { heading: number; length: number; hitWall: boolean }[] }
   | { type: 'reload'; weapon: WeaponId }
+  /** The magazine is full, or the reserve ran out. Not sent when a reload is cut short. */
+  | { type: 'reloaded'; weapon: WeaponId }
   | { type: 'empty' }
   | { type: 'switch'; weapon: WeaponId }
   | { type: 'zombieHit'; id: number; x: number; z: number; heading: number; damage: number }
@@ -115,7 +120,7 @@ export class World {
     this.player = {
       x: level.start.x, z: level.start.z, heading: rad(level.start.facing), vx: 0, vz: 0,
       health: this.progression.stats.maxHealth, armor: 0,
-      weapons: [], current: 0, cooldown: 0, reloading: 0, reloadTotal: 1, invulnerable: 0, dead: false, lastStandUsed: false,
+      weapons: [], current: 0, cooldown: 0, reloading: 0, reloadTotal: 1, wantsShot: false, triggerHeld: false, invulnerable: 0, dead: false, lastStandUsed: false,
     };
     this.giveWeapon(PLAYER.startingWeapon);
     for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
@@ -222,6 +227,8 @@ export class World {
   private updateWeapon(input: PlayerInput, dt: number): void {
     const p = this.player;
     p.cooldown = Math.max(0, p.cooldown - dt);
+    const pulled = input.fire && !p.triggerHeld;
+    p.triggerHeld = input.fire;
 
     if (input.selectWeapon) {
       const at = p.weapons.findIndex((w) => w.id === input.selectWeapon);
@@ -231,12 +238,17 @@ export class World {
     }
 
     if (p.reloading > 0) {
+      const w = this.weapon, { shells }: WeaponDef = WEAPONS[w.id];
+      p.wantsShot = input.fire && (p.wantsShot || pulled);
       p.reloading = Math.max(0, p.reloading - dt);
       if (p.reloading === 0) {
-        const w = this.weapon, take = Math.min(this.magCapacity(w.id) - w.mag, w.reserve);
+        const space = this.magCapacity(w.id) - w.mag, take = Math.min(shells ? 1 : space, space, w.reserve);
         w.mag += take; w.reserve -= take;
+        if (shells && take < space && w.reserve > 0) p.reloading = p.reloadTotal;
+        else this.events.push({ type: 'reloaded', weapon: w.id });
       }
-      return;
+      if (!shells || !p.wantsShot || w.mag === 0) return;
+      p.reloading = 0;
     }
     if (input.reload || (this.weapon.mag === 0 && p.cooldown === 0)) this.startReload(input.fire);
     if (input.fire && p.reloading === 0 && p.cooldown === 0 && this.weapon.mag > 0) this.fire(input.aimAssist);
@@ -255,6 +267,7 @@ export class World {
       return;
     }
     p.reloadTotal = p.reloading = WEAPONS[w.id].reloadTime / this.progression.stats.reloadSpeed;
+    p.wantsShot = false;
     this.events.push({ type: 'reload', weapon: w.id });
     this.shove();
   }
@@ -608,7 +621,7 @@ export class World {
     );
   }
 
-  /** 0 to 1, for the HUD. */
+  /** 0 to 1. Starts over for each shell of a gun that loads them one at a time. */
   get reloadProgress(): number {
     const p = this.player;
     return p.reloading > 0 ? clamp(1 - p.reloading / p.reloadTotal, 0, 1) : 1;

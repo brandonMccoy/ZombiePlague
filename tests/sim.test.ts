@@ -64,6 +64,65 @@ describe('player', () => {
     expect(w.weapon.reserve).toBe(Infinity);
   });
 
+  describe('the shotgun', () => {
+    const empty = () => {
+      const w = new World(EMPTY);
+      w.giveWeapon('shotgun');
+      w.weapon.mag = 0;
+      return w;
+    };
+
+    it('loads one shell at a time, up to a full magazine', () => {
+      const w = empty(), counts: number[] = [];
+      for (let i = 0; i < 6; i++) { run(w, {}, i ? 0.4 : 0.45); counts.push(w.weapon.mag); }
+      expect(counts).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(w.player.reloading).toBe(0);
+      expect(w.weapon.reserve).toBe(18);
+      expect(w.drainEvents().filter((e) => e.type === 'reload' || e.type === 'reloaded').map((e) => e.type)).toEqual(['reload', 'reloaded']);
+    });
+
+    it('fires at once when the trigger is pulled partway, and loses no shells', () => {
+      const w = empty();
+      run(w, {}, 1.7);
+      expect(w.weapon.mag).toBe(4);
+      run(w, { fire: true }, 0.03);
+      expect(w.weapon.mag).toBe(3);
+      expect(w.player.reloading).toBe(0);
+      expect(w.weapon.mag + w.weapon.reserve).toBe(23);
+    });
+
+    it('fires as soon as the first shell is in when the trigger is pulled while empty', () => {
+      const w = empty();
+      run(w, {}, 0.1);
+      run(w, { fire: true }, 0.4);
+      expect(w.drainEvents().filter((e) => e.type === 'shot')).toHaveLength(1);
+    });
+
+    it('loads fully when the trigger is simply held down', () => {
+      const w = new World(EMPTY);
+      w.giveWeapon('shotgun');
+      w.weapon.mag = 1;
+      run(w, { fire: true }, 0.8 + 6 * 0.4);
+      expect(w.weapon.mag).toBeGreaterThanOrEqual(5);
+    });
+
+    it('stops when the reserve runs out', () => {
+      const w = empty();
+      w.weapon.reserve = 2;
+      run(w, {}, 3);
+      expect(w.weapon.mag).toBe(2);
+      expect(w.player.reloading).toBe(0);
+    });
+  });
+
+  it('other guns still finish a reload before firing', () => {
+    const w = new World(EMPTY);
+    w.weapon.mag = 5;
+    run(w, { reload: true }, 0.05);
+    run(w, { fire: true }, 0.5);
+    expect(w.weapon.mag).toBe(5);
+  });
+
   it('falls back to the pistol when a found weapon is empty', () => {
     const w = new World(EMPTY);
     w.giveWeapon('shotgun');

@@ -1,5 +1,5 @@
 import type { Device } from '../input/input';
-import { WEAPONS } from '../data/weapons';
+import { WEAPONS, type WeaponDef } from '../data/weapons';
 import type { World } from '../sim/world';
 
 const elements = new Map<string, HTMLElement>();
@@ -37,10 +37,12 @@ export class Hud {
     text('level', `Level ${xp.level}`);
     text('xp-text', `${xp.xp} / ${xp.xpNeeded} XP`);
     text('kills', String(world.kills));
-    text('mag', p.reloading > 0 ? '…' : String(w.mag));
+    // A gun loaded shell by shell can fire at any point, so its count stays on show.
+    const { shells }: WeaponDef = WEAPONS[w.id], reloading = p.reloading > 0;
+    text('mag', reloading && !shells ? '…' : String(w.mag));
     text('reserve', w.reserve === Infinity ? '∞' : String(w.reserve));
-    width('reload-fill', p.reloading > 0 ? world.reloadProgress : 0);
-    $('mag').classList.toggle('low', p.reloading === 0 && w.mag <= world.magCapacity(w.id) * 0.25);
+    width('reload-fill', !reloading ? 0 : shells ? (w.mag + world.reloadProgress) / world.magCapacity(w.id) : world.reloadProgress);
+    $('mag').classList.toggle('low', (!reloading || !!shells) && w.mag <= world.magCapacity(w.id) * 0.25);
 
     const key = p.weapons.map((o) => o.id).join() + p.current;
     if (key !== this.slotsKey) {

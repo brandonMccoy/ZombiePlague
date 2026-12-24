@@ -56,6 +56,7 @@ function react(): void {
       case 'zombieAlert': sound.groan(); break;
       case 'zombieSwing': sound.swing(); break;
       case 'empty': hud.toast('Out of ammo'); sound.click(); break;
+      case 'reloaded': sound.reloaded(e.weapon); break;
       case 'switch': sound.swap(); break;
       case 'pickup':
         sound.pickup();
