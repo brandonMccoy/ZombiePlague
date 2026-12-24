@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import type { World, Zombie } from '../src/sim/world';
+import { FIGHT, Heat, threat, Tide } from '../src/view/music';
+
+const street = (...zombies: Partial<Zombie>[]) => threat({ player: { x: 0, z: 0 }, zombies: zombies.map((z) => ({ kind: 'walker', state: 'chase', x: 4, z: 0, ...z })) } as unknown as World);
+const after = (tide: Tide, seconds: number, danger: number) => { let out = tide.step(0, danger); for (let i = 0; i < seconds * 60; i++) out = tide.step(1 / 60, danger); return out; };
+
+describe('threat', () => {
+  it('ignores zombies that sleep or are far away', () => {
+    expect(street()).toBe(0);
+    expect(street({ state: 'idle' }, { x: 40 })).toBe(0);
+  });
+  it('grows with numbers, nearness and size, and never passes 1', () => {
+    expect(street({}, {})).toBeGreaterThan(street({}));
+    expect(street({})).toBeGreaterThan(street({ x: 15 }));
+    expect(street({ kind: 'brute' })).toBeGreaterThan(street({}));
+    expect(street(...Array.from({ length: 60 }, () => ({})))).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('heat', () => {
+  it('rises with kills and wounds and fades', () => {
+    const heat = new Heat();
+    heat.step(0, 0, 100);
+    expect(heat.step(0, 3, 100)).toBe(3);
+    expect(heat.step(0, 3, 70)).toBe(5);
+    expect(heat.step(40, 3, 70)).toBeLessThan(0.1);
+  });
+  it('does not mind a new game', () => {
+    const heat = new Heat();
+    heat.step(0, 0, 100); heat.step(0, 4, 10);
+    expect(heat.step(60, 0, 100)).toBeLessThan(0.1);
+  });
+});
+
+describe('layers', () => {
+  it('only play the calm one while nothing is near', () => expect(after(new Tide(), 5, 0)).toEqual({ calm: 1, tension: 0, fight: 0 }));
+  it('build up to a fight and die down again', () => {
+    const tide = new Tide();
+    const full = after(tide, 6, 0.95);
+    expect(full.fight).toBeGreaterThan(0.9);
+    expect(full.tension).toBe(1);
+    expect(after(tide, 1, 0).fight).toBeGreaterThan(0);
+    expect(after(tide, 30, 0).fight).toBe(0);
+  });
+  it('do not flicker around the point where drums come in', () => {
+    const tide = new Tide();
+    after(tide, 20, FIGHT.on + 0.02);
+    expect(tide.fighting).toBe(true);
+    after(tide, 20, FIGHT.on - 0.05);
+    expect(tide.fighting).toBe(true);
+  });
+  it('hold still while the game does', () => {
+    const tide = new Tide();
+    after(tide, 6, 0.9);
+    const was = tide.level;
+    tide.step(0, 0);
+    expect(tide.level).toBe(was);
+  });
+});

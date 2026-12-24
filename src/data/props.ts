@@ -1,0 +1,85 @@
+import type { Affinity, Elemental } from './elements';
+import type { GroundDef } from './throwables';
+
+/** What a bullet can hit besides zombies. Buildings are brick. */
+export type Surface = 'brick' | 'car' | 'metal' | 'pole' | 'wood';
+
+/**
+ * Street furniture. `size` is the footprint [x, z] in metres before rotation.
+ * `low` props stop bodies but bullets fly over them.
+ */
+export interface PropDef { size: [number, number]; round?: boolean; low?: boolean; solid?: false; /** What bullets hit. Only matters for tall props. */ surface?: Surface; /** Left out for things that no element can harm. Bullets do them no damage. */ harm?: Harm; /** It goes off when shot, caught in a blast, or once the elements have used up its health. */ explodes?: Explosive }
+
+/** What a barrel or tank does when it goes off. */
+export interface Explosive {
+  /** Physical damage in the middle. */
+  damage: number;
+  elemental?: Elemental;
+  /** Metres it reaches. */
+  radius: number;
+  knockback: number;
+  /** Share of the damage the player takes. */
+  own: number;
+  /** What is left burning. */
+  ground?: GroundDef;
+}
+
+/** Seconds until a blast sets off the next barrel: at least this much, and up to this much more. */
+export const CHAIN = { least: 0.09, most: 0.16 };
+
+/** `health` is the elemental damage that ruins it. `tolerance` and `affinity` work as they do for zombies. */
+export interface Harm { health: number; tolerance: number; affinity?: Affinity }
+
+/** Ailments last this many times longer on objects than on bodies. */
+export const OBJECT_AILMENTS_LAST = 3;
+
+/** What a burning object does to whoever stands this close to its edge, metres, each time its fire flares. */
+export const HEAT = { reach: 0.7, damage: 4 };
+
+const CAR: Harm = { health: 450, tolerance: 90, affinity: { ice: 0.5, acid: 1.5, electric: 1.5 } };
+const WOOD = (health: number, tolerance: number): Harm => ({ health, tolerance, affinity: { fire: 1.5, ice: 0.5, electric: 0 } });
+
+/** Fire has to heat it up first, so it burns a moment before it goes. Ice and acid do nothing. */
+const VOLATILE = (health: number): Harm => ({ health, tolerance: 15, affinity: { ice: 0, acid: 0 } });
+
+export const PROPS = {
+  sedan: { harm: CAR, size: [4.3, 1.9], surface: 'car' },
+  taxi: { harm: CAR, size: [4.3, 1.9], surface: 'car' },
+  police: { harm: CAR, size: [4.5, 1.9], surface: 'car' },
+  burntcar: { size: [4.3, 1.9], surface: 'metal' },
+  ambulance: { harm: CAR, size: [5.8, 2.3], surface: 'car' },
+  bus: { harm: CAR, size: [10.5, 2.7], surface: 'car' },
+  container: { size: [6, 2.5], surface: 'metal' },
+  barrier: { size: [2.4, 0.6], low: true },
+  sandbags: { size: [2.4, 0.8], low: true },
+  dumpster: { harm: { health: 300, tolerance: 60, affinity: { acid: 1.5 } }, size: [2.2, 1.3], surface: 'metal' },
+  bench: { harm: WOOD(120, 25), size: [2, 0.6], low: true },
+  crate: { harm: WOOD(120, 25), size: [1.2, 1.2], surface: 'wood' },
+  lamp: { size: [0.36, 0.36], round: true, surface: 'pole' },
+  hydrant: { size: [0.5, 0.5], round: true, low: true },
+  tree: { harm: WOOD(300, 50), size: [0.7, 0.7], round: true, surface: 'wood' },
+  firebarrel: { size: [0.8, 0.8], round: true, low: true },
+  fence: { size: [6, 0.2], low: true },
+  trash: { harm: WOOD(60, 12), size: [1, 1], solid: false },
+  barrel: {
+    harm: VOLATILE(45), size: [0.62, 0.62], round: true, surface: 'metal',
+    explodes: { damage: 120, radius: 4.2, knockback: 11, own: 0.4 },
+  },
+  // Small, and the hardest hitting of the three.
+  propane: {
+    harm: VOLATILE(30), size: [0.54, 0.54], round: true, surface: 'metal',
+    explodes: { damage: 190, radius: 5.4, knockback: 16, own: 0.36 },
+  },
+  // A weaker blast, but the fuel burns on.
+  fueldrum: {
+    harm: VOLATILE(45), size: [0.68, 0.68], round: true, surface: 'metal',
+    explodes: {
+      damage: 70, elemental: { fire: 30 }, radius: 4.2, knockback: 7, own: 0.4,
+      ground: { radius: 3.8, lasts: 10, fades: 3, elemental: { fire: 3 }, buildup: 1, hurtsPlayer: true },
+    },
+  },
+} satisfies Record<string, PropDef>;
+
+export type PropId = keyof typeof PROPS;
+export type ExplosiveId = 'barrel' | 'propane' | 'fueldrum';
+export const explosive = (id: PropId): Explosive | undefined => (PROPS[id] as PropDef).explodes;

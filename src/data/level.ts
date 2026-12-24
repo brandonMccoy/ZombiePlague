@@ -1,0 +1,168 @@
+import type { ItemId } from './pickups';
+import type { PropId } from './props';
+import type { ThrowableId } from './throwables';
+import type { WeaponId } from './weapons';
+import type { ZombieId } from './zombies';
+
+/**
+ * One city block around a crossroads. +x is right on screen, +z is toward the camera.
+ * All positions are in metres, rotations in degrees.
+ */
+export interface Rect { x0: number; z0: number; x1: number; z1: number }
+export interface BuildingDef extends Rect { h: number; color: number; sign?: string; trim?: number }
+export interface PropPlacement { prop: PropId; x: number; z: number; rot?: number }
+
+export interface LevelDef {
+  bounds: Rect;
+  start: { x: number; z: number; facing: number };
+  roads: Rect[];
+  sidewalks: Rect[];
+  lots: Rect[];
+  parks: Rect[];
+  buildings: BuildingDef[];
+  props: PropPlacement[];
+  weapons: { weapon: WeaponId; x: number; z: number }[];
+  throwables: { throwable: ThrowableId; x: number; z: number }[];
+  items: { item: ItemId; x: number; z: number }[];
+  zombies: { zombie: ZombieId; x: number; z: number }[];
+  spawns: { x: number; z: number }[];
+}
+
+const b = (x0: number, z0: number, x1: number, z1: number, h: number, color: number, sign?: string, trim?: number): BuildingDef =>
+  ({ x0, z0, x1, z1, h, color, sign, trim });
+const p = (prop: PropId, x: number, z: number, rot = 0): PropPlacement => ({ prop, x, z, rot });
+
+export const LEVEL: LevelDef = {
+  bounds: { x0: -62, z0: -46, x1: 62, z1: 46 },
+  start: { x: -52, z: 2, facing: 90 },
+
+  roads: [
+    { x0: -70, z0: -6, x1: 70, z1: 6 },
+    { x0: -5, z0: -54, x1: 5, z1: 54 },
+  ],
+  sidewalks: [
+    { x0: -70, z0: -10, x1: 70, z1: -6 },
+    { x0: -70, z0: 6, x1: 70, z1: 10 },
+    { x0: -9, z0: -54, x1: -5, z1: 54 },
+    { x0: 5, z0: -54, x1: 9, z1: 54 },
+  ],
+  lots: [{ x0: 44, z0: 12, x1: 62, z1: 34 }],
+  parks: [{ x0: -44, z0: 11, x1: -10, z1: 46 }],
+
+  buildings: [
+    // North side of the main street, left to right.
+    b(-62, -23, -47, -10, 11, 0x8a5a48, 'HOTEL', 0xd8a13c),
+    b(-44, -23, -29, -10, 8, 0x6f7a80, 'PHARMACY', 0x4fbf6b),
+    b(-26, -23, -9.5, -10, 14, 0x9a7b5c, 'DINER', 0xd8503c),
+    b(9.5, -23, 24, -10, 12, 0x7b4a42, 'POLICE', 0x4a86d8),
+    b(27, -23, 43, -10, 9, 0x8c8571, 'LIQUOR', 0xc85ab0),
+    b(46, -23, 62, -10, 15, 0x5f6b74, 'BANK', 0xd8b84a),
+    // Behind them, across the back lane.
+    b(-62, -46, -29, -26, 10, 0x6b5f58),
+    b(-26, -46, -9.5, -26, 13, 0x7d6a58),
+    b(9.5, -46, 24, -26, 10, 0x66707a),
+    b(27, -46, 62, -26, 12, 0x75604f),
+    // South side is low so it does not hide the street.
+    b(-62, 12.5, -47, 27, 3.6, 0x7f6652),
+    b(-62, 30, -47, 46, 4, 0x5e666c),
+    b(9.5, 12.5, 25, 26, 3.4, 0x86604c),
+    b(28, 12.5, 41.5, 26, 3.8, 0x6c7466),
+    b(9.5, 29, 41.5, 46, 4, 0x74675c),
+    b(44, 36, 62, 46, 4, 0x666a72),
+  ],
+
+  props: [
+    // West end barricade.
+    p('bus', -60.4, 0, 88), p('container', -60.2, 7.2, 90), p('container', -60.2, -7.2, 90),
+    // First stretch.
+    p('sedan', -44, -3.6, 8), p('taxi', -38.5, 3.2, -24), p('burntcar', -30, -1.2, 70),
+    p('barrier', -34, 5.2), p('dumpster', -46.3, -13, 90), p('crate', -28.4, -12),
+    p('sedan', -20, 4.2, 4), p('trash', -40, -8.4), p('trash', -23, 7.8),
+    // Crossroads checkpoint.
+    p('police', -3.2, -9, 100), p('police', 3.6, -11.5, 65),
+    p('barrier', -8.2, -3.4, 90), p('barrier', -8.2, 0.2, 86), p('barrier', 8, 2.6, 92), p('barrier', 8.2, -1.2, 88),
+    p('sandbags', -1.8, -14.6), p('sandbags', 1, -14.8, 4), p('ambulance', -4, 12.5, 78),
+    p('firebarrel', 6.6, -8), p('firebarrel', -6.7, 8.2),
+    // North street and its barricade.
+    p('taxi', 2.6, -24, 96), p('burntcar', -2.4, -33, 60),
+    p('container', -4.6, -44.6), p('container', 2, -44.4, 4), p('container', 7.2, -44.8),
+    p('trash', -7.6, -20), p('dumpster', 24.7, -21.4, 90),
+    // South street and its barricade.
+    p('sedan', 2.8, 24, 84), p('burntcar', -2.8, 33, 110), p('barrier', 3.6, 14.5, 20),
+    p('container', -5, 44.6), p('container', 1.4, 44.4, -4), p('container', 7.2, 44.8),
+    // Second stretch.
+    p('sedan', 17, -3.8, -6), p('burntcar', 25, 2.4, 32), p('taxi', 35, -3, 12),
+    p('ambulance', 43, 3.4, -14), p('barrier', 30, -5.2, 6), p('barrier', 21, 5.4, -4),
+    p('police', 52, -2.4, -40), p('sandbags', 49.4, 3.8, 75), p('sandbags', 49, -5, 100),
+    p('dumpster', 43.7, -21, 90), p('trash', 32, 7.8), p('trash', 47.4, -8.2), p('firebarrel', 54, 6.8),
+    // East end barricade.
+    p('bus', 60.4, 0, 92), p('container', 60.2, 7.2, 90), p('container', 60.2, -7.2, 90),
+    // Parking lot.
+    p('sedan', 48, 17, 90), p('burntcar', 52, 17.4, 88), p('sedan', 58, 16.8, 92),
+    p('taxi', 48, 28, 90), p('sedan', 55, 28.4, 86), p('crate', 59.8, 33), p('crate', 58.4, 33.2, 20),
+    // Park.
+    p('fence', -40.5, 11), p('fence', -34, 11), p('fence', -20, 11), p('fence', -13.6, 11),
+    p('tree', -39, 16), p('tree', -31.5, 21), p('tree', -40, 28), p('tree', -22, 17), p('tree', -14.5, 22),
+    p('tree', -17, 33), p('tree', -28, 36), p('tree', -37, 40), p('tree', -13.5, 41),
+    p('bench', -30, 14.4), p('bench', -24, 26, 90), p('bench', -34, 30), p('firebarrel', -27.4, 29),
+    // Lamps and hydrants.
+    p('lamp', -49, -7), p('lamp', -33, 7), p('lamp', -16, -7), p('lamp', 14, 7), p('lamp', 31, -7), p('lamp', 47, 7),
+    p('lamp', -6, -28), p('lamp', 6, -38), p('lamp', 6, 18), p('lamp', -6, 30),
+    p('hydrant', -42, 7), p('hydrant', 11, -7), p('hydrant', 39, 7), p('bench', -20, -9.2), p('bench', 36, -9.2),
+    // What explodes, mostly where a crowd gathers. None stands near the start.
+    p('barrel', -34.4, -6.6), p('fueldrum', -26.6, 1.2), p('barrel', -25.9, 1.7), p('propane', -23.8, -8.8), p('barrel', -17.2, 4.6),
+    p('fueldrum', -7.9, -5.7), p('propane', 3.1, -14.9), p('barrel', 7.6, 4.6),
+    p('fueldrum', -4.3, -30.4), p('barrel', 4.6, -26.8), p('propane', 8.4, -33.6),
+    p('barrel', -4.4, 19.6), p('fueldrum', 4.4, 27.3), p('propane', -7.8, 27),
+    p('fueldrum', 21.8, 2.8), p('barrel', 28.4, -4.7), p('propane', 30.4, 9.2), p('barrel', 45.6, -2.1), p('barrel', 46.1, -1.5), p('fueldrum', 53.6, 1.4),
+    p('fueldrum', 51.4, 26.6), p('barrel', 59.2, 20.6), p('propane', 46.4, 22),
+    p('propane', -34.6, 27.4), p('fueldrum', -25.2, 31.4), p('barrel', -17.5, 27),
+  ],
+
+  weapons: [
+    { weapon: 'shotgun', x: -27, z: 16 },
+    { weapon: 'smg', x: 0, z: -17.5 },
+    { weapon: 'rifle', x: 55.5, z: -4.5 },
+    { weapon: 'minigun', x: -32, z: 38 },
+    { weapon: 'flamethrower', x: 3, z: -36 },
+  ],
+  throwables: [
+    { throwable: 'frag', x: -47, z: 2 }, { throwable: 'molotov', x: -43, z: -1.5 }, { throwable: 'ice', x: -41.5, z: 1.5 },
+    { throwable: 'frag', x: 3.4, z: -20 }, { throwable: 'molotov', x: 27, z: 8.2 }, { throwable: 'ice', x: 3, z: 20.5 },
+    { throwable: 'frag', x: 52, z: 30 }, { throwable: 'molotov', x: -36, z: 18 }, { throwable: 'ice', x: 40, z: -8.2 },
+  ],
+  items: [
+    { item: 'medkit', x: -36.5, z: -8.4 },
+    { item: 'ammo', x: -14, z: 8 },
+    { item: 'medkit', x: -7.2, z: 13 },
+    { item: 'armor', x: 16.5, z: -8.2 },
+    { item: 'ammo', x: 7, z: -30 },
+    { item: 'ammo', x: 34, z: 8.2 },
+    { item: 'medkit', x: 46, z: 6 },
+    { item: 'medkit', x: 58, z: 24 },
+    { item: 'ammo', x: 50.5, z: 23 },
+    { item: 'armor', x: -36, z: 34 },
+    { item: 'medkit', x: 0, z: 40 },
+    { item: 'ammo', x: -45.5, z: -20 },
+  ],
+
+  zombies: [
+    { zombie: 'walker', x: -36, z: -1 }, { zombie: 'walker', x: -33, z: 1.8 },
+    { zombie: 'walker', x: -24, z: -6 }, { zombie: 'walker', x: -28, z: 19 }, { zombie: 'walker', x: -25, z: 21 },
+    { zombie: 'runner', x: -14, z: 0 }, { zombie: 'walker', x: -11, z: 4 },
+    { zombie: 'walker', x: 2, z: -21 }, { zombie: 'walker', x: -3, z: -24 }, { zombie: 'runner', x: 0, z: -30 },
+    { zombie: 'walker', x: 1, z: 18 }, { zombie: 'walker', x: 4, z: 29 },
+    { zombie: 'walker', x: 20, z: 0 }, { zombie: 'walker', x: 28, z: -2 }, { zombie: 'runner', x: 31, z: 4 },
+    { zombie: 'brute', x: 49, z: -1 }, { zombie: 'walker', x: 53, z: 22 }, { zombie: 'runner', x: 50, z: 25 },
+    { zombie: 'brute', x: -30, z: 33 },
+    { zombie: 'bloater', x: -16, z: -4 }, { zombie: 'bloater', x: 6, z: -28 }, { zombie: 'bloater', x: 38, z: 1 }, { zombie: 'bloater', x: -20, z: 26 },
+    { zombie: 'matron', x: -21, z: -1 }, { zombie: 'matron', x: 2, z: 33 }, { zombie: 'matron', x: 44, z: -7 }, { zombie: 'matron', x: -35, z: 24 },
+    { zombie: 'dog', x: -1, z: -12 }, { zombie: 'dog', x: 0.5, z: -13.5 }, { zombie: 'dog', x: 23, z: -4 }, { zombie: 'dog', x: 24.5, z: -3 }, { zombie: 'dog', x: -1, z: 26 },
+  ],
+
+  spawns: [
+    { x: -45.5, z: -24.5 }, { x: -27.5, z: -21 }, { x: 25.5, z: -24.5 }, { x: 44.5, z: -24.5 },
+    { x: -57, z: 2 }, { x: 57, z: 3 }, { x: 0, z: -41 }, { x: 0, z: 42 }, { x: -45.5, z: 20 },
+    { x: 26.5, z: 20 }, { x: 42.8, z: 32 }, { x: -20, z: 43 }, { x: -58, z: -24.5 }, { x: 58, z: -24.5 }, { x: 30, z: 27.5 },
+  ],
+};

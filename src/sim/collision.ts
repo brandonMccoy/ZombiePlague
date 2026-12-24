@@ -1,0 +1,126 @@
+import type { LevelDef } from '../data/level';
+import { PROPS, type PropDef, type Surface } from '../data/props';
+import { rad } from './math';
+
+interface Shape { x: number; z: number; /** Bullets pass over low shapes. */ low: boolean; surface: Surface }
+export interface BoxCollider extends Shape { kind: 'box'; hx: number; hz: number; cos: number; sin: number }
+export interface CircleCollider extends Shape { kind: 'circle'; r: number }
+export type Collider = BoxCollider | CircleCollider;
+
+function box(x: number, z: number, hx: number, hz: number, rot = 0, low = false, surface: Surface = 'brick'): BoxCollider {
+  return { kind: 'box', x, z, hx, hz, cos: Math.cos(rot), sin: Math.sin(rot), low, surface };
+}
+
+export function propCollider(p: LevelDef['props'][number]): Collider {
+  const def: PropDef = PROPS[p.prop], surface = def.surface ?? 'brick';
+  if (def.round) return { kind: 'circle', x: p.x, z: p.z, r: def.size[0] / 2, low: !!def.low, surface };
+  return box(p.x, p.z, def.size[0] / 2, def.size[1] / 2, rad(p.rot ?? 0), !!def.low, surface);
+}
+
+export function buildColliders(level: LevelDef): Collider[] {
+  const out: Collider[] = [];
+  for (const b of level.buildings) {
+    out.push(box((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2));
+  }
+  for (const p of level.props) {
+    if ((PROPS[p.prop] as PropDef).solid !== false) out.push(propCollider(p));
+  }
+  const { x0, z0, x1, z1 } = level.bounds;
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, t = 2;
+  out.push(
+    box(x0 - t, cz, t, z1 - z0), box(x1 + t, cz, t, z1 - z0),
+    box(cx, z0 - t, x1 - x0, t), box(cx, z1 + t, x1 - x0, t),
+  );
+  return out;
+}
+
+// World offset -> box space. Uses the same rotation direction as three.js rotation.y.
+const localX = (b: BoxCollider, dx: number, dz: number) => dx * b.cos - dz * b.sin;
+const localZ = (b: BoxCollider, dx: number, dz: number) => dx * b.sin + dz * b.cos;
+
+/** Distance from a point to the shape edge. Zero or less means inside. */
+export function distanceTo(c: Collider, x: number, z: number): number {
+  const dx = x - c.x, dz = z - c.z;
+  if (c.kind === 'circle') return Math.hypot(dx, dz) - c.r;
+  const ox = Math.abs(localX(c, dx, dz)) - c.hx, oz = Math.abs(localZ(c, dx, dz)) - c.hz;
+  if (ox <= 0 && oz <= 0) return Math.max(ox, oz);
+  return Math.hypot(Math.max(ox, 0), Math.max(oz, 0));
+}
+
+/** Pushes a circle out of everything it overlaps, so bodies slide along walls. */
+export function resolveCircle(colliders: readonly Collider[], pos: { x: number; z: number }, r: number): void {
+  for (let pass = 0; pass < 2; pass++) {
+    for (const c of colliders) {
+      const dx = pos.x - c.x, dz = pos.z - c.z;
+      if (c.kind === 'circle') {
+        const d = Math.hypot(dx, dz), min = r + c.r;
+        if (d >= min) continue;
+        const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0;
+        pos.x = c.x + nx * min; pos.z = c.z + nz * min;
+        continue;
+      }
+      const lx = localX(c, dx, dz), lz = localZ(c, dx, dz);
+      if (Math.abs(lx) >= c.hx + r || Math.abs(lz) >= c.hz + r) continue;
+      let nx = lx, nz = lz;
+      if (Math.abs(lx) <= c.hx && Math.abs(lz) <= c.hz) {
+        // Centre is inside: leave by the nearest side.
+        if (c.hx - Math.abs(lx) < c.hz - Math.abs(lz)) nx = Math.sign(lx || 1) * (c.hx + r);
+        else nz = Math.sign(lz || 1) * (c.hz + r);
+      } else {
+        const qx = Math.max(-c.hx, Math.min(c.hx, lx)), qz = Math.max(-c.hz, Math.min(c.hz, lz));
+        const d = Math.hypot(lx - qx, lz - qz);
+        if (d >= r) continue;
+        nx = qx + ((lx - qx) / d) * r; nz = qz + ((lz - qz) / d) * r;
+      }
+      pos.x = c.x + nx * c.cos + nz * c.sin;
+      pos.z = c.z - nx * c.sin + nz * c.cos;
+    }
+  }
+}
+
+/** Distance along a unit ray to a circle, or Infinity. */
+export function rayCircle(ox: number, oz: number, dx: number, dz: number, cx: number, cz: number, r: number): number {
+  const fx = cx - ox, fz = cz - oz;
+  const along = fx * dx + fz * dz;
+  const gap2 = fx * fx + fz * fz - along * along;
+  if (gap2 > r * r) return Infinity;
+  const half = Math.sqrt(r * r - gap2);
+  if (along + half < 0) return Infinity;
+  return Math.max(0, along - half);
+}
+
+function rayBox(b: BoxCollider, ox: number, oz: number, dx: number, dz: number): number {
+  const px = localX(b, ox - b.x, oz - b.z), pz = localZ(b, ox - b.x, oz - b.z);
+  const vx = localX(b, dx, dz), vz = localZ(b, dx, dz);
+  let near = 0, far = Infinity;
+  for (const [p, v, h] of [[px, vx, b.hx], [pz, vz, b.hz]]) {
+    if (Math.abs(v) < 1e-9) {
+      if (Math.abs(p) > h) return Infinity;
+      continue;
+    }
+    const a = (-h - p) / v, c = (h - p) / v;
+    near = Math.max(near, Math.min(a, c));
+    far = Math.min(far, Math.max(a, c));
+  }
+  return near <= far ? near : Infinity;
+}
+
+/** Distance along a unit ray to a shape, or Infinity. */
+export const rayShape = (c: Collider, ox: number, oz: number, dx: number, dz: number): number =>
+  (c.kind === 'circle' ? rayCircle(ox, oz, dx, dz, c.x, c.z, c.r) : rayBox(c, ox, oz, dx, dz));
+
+/** Distance a bullet travels before hitting something tall, up to `max`. */
+export function raycast(colliders: readonly Collider[], ox: number, oz: number, dx: number, dz: number, max: number): number {
+  return firstHit(colliders, ox, oz, dx, dz, max).distance;
+}
+
+/** Like `raycast`, and also says what was hit. Null means nothing was in the way. */
+export function firstHit(colliders: readonly Collider[], ox: number, oz: number, dx: number, dz: number, max: number): { distance: number; surface: Surface | null } {
+  let distance = max, surface: Surface | null = null;
+  for (const c of colliders) {
+    if (c.low) continue;
+    const t = rayShape(c, ox, oz, dx, dz);
+    if (t < distance) { distance = t; surface = c.surface; }
+  }
+  return { distance, surface };
+}

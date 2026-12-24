@@ -1,0 +1,261 @@
+import * as THREE from 'three';
+import { clip, hasMoves, legOf, movesOf, Pose } from '../assets/moves';
+import type { Joint, Person } from '../assets/people';
+import type { WeaponId } from '../data/weapons';
+import type { ZombieDef, ZombieId } from '../data/zombies';
+import { angleDelta, clamp, lerp } from '../sim/math';
+import type { Zombie } from '../sim/world';
+import { armAt, armTo, chestOf, chestTo, head, Jolt, Legs, spine, type Stance } from './motion';
+
+const legs = new Legs(), q = new THREE.Quaternion(), look = new THREE.Quaternion(), at = new THREE.Vector3(), euler = new THREE.Euler();
+const turn = (out: THREE.Quaternion, x: number, y: number, z: number) => out.setFromEuler(euler.set(x, y, z, 'YXZ'));
+const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
+/** The nearest way to face for hips that walk toward `way`, forward or backward. */
+const fold = (way: number) => (Math.abs(way) > Math.PI / 2 + 0.1 ? angleDelta(Math.PI, way) : way);
+
+const main = new Pose(), other = new Pose();
+const toss = new THREE.Vector3(), elbowOut = new THREE.Vector3(), spun = new THREE.Quaternion();
+
+// ---- the player
+
+const HERO = 'hero1', LEGS = ['hips', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const, still = LEGS.map(() => new THREE.Quaternion());
+
+/** Where each hand's wrist goes, measured from the grip, and how that hand is turned. */
+const GRIP = { wrist: new THREE.Vector3(-0.018, -0.055, -0.09), turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.45, 0, 0)) };
+/** The left hand from the place its palm touches, the way its fingers point and the way its palm faces. */
+function holdAt(x: number, y: number, z: number, fingers: THREE.Vector3, palm: THREE.Vector3, curl: number): { wrist: THREE.Vector3; turn: THREE.Quaternion; curl: number } {
+  fingers.normalize(); palm.addScaledVector(fingers, -palm.dot(fingers)).normalize();
+  const wrist = new THREE.Vector3(x, y, z).addScaledVector(fingers, -0.085).addScaledVector(palm, -0.022);
+  // At rest the left hand hangs down with its palm toward the leg.
+  const thumb = palm.clone().cross(fingers), turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(palm.clone().negate(), fingers.clone().negate(), thumb));
+  return { wrist, turn, curl };
+}
+const FORE: Record<WeaponId, ReturnType<typeof holdAt>> = {
+  pistol: { wrist: new THREE.Vector3(0.055, -0.085, -0.085), turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.4, 0.35, -0.5, 'YXZ')), curl: 1.2 },
+  // Around the front of the magazine, and under the pump or the handguard.
+  smg: holdAt(0.025, -0.07, 0.2, new THREE.Vector3(-0.2, 0.1, 1), new THREE.Vector3(-1, 0.1, 0), 1.35),
+  shotgun: holdAt(0.012, -0.027, 0.32, new THREE.Vector3(-0.75, 0.05, 0.65), new THREE.Vector3(-0.35, 1, 0), 1.25),
+  // Round the upright handle under the shroud.
+  flamethrower: holdAt(0.02, -0.035, 0.53, new THREE.Vector3(-0.2, 0.1, 1), new THREE.Vector3(-1, 0.1, 0), 1.45),
+  // On the carry handle over the housing.
+  minigun: holdAt(0.0, 0.236, 0.235, new THREE.Vector3(-0.85, -0.25, 0.45), new THREE.Vector3(0, -1, 0), 1.5),
+  rifle: holdAt(0.012, -0.025, 0.33, new THREE.Vector3(-0.75, 0.05, 0.65), new THREE.Vector3(-0.35, 1, 0), 1.25),
+};
+const RIGHT = new THREE.Vector3(-0.8, -1, -0.35), LEFT = new THREE.Vector3(0.75, -1, 0), POUCH = new THREE.Vector3(0.17, 1.02, 0.16);
+
+/** The throwing arm drawn back behind the head, and at full stretch. The other arm points the way. */
+function rightAt(x: number, y: number, z: number, fingers: THREE.Vector3, palm: THREE.Vector3): { wrist: THREE.Vector3; turn: THREE.Quaternion } {
+  fingers.normalize(); palm.addScaledVector(fingers, -palm.dot(fingers)).normalize();
+  const back = fingers.clone().negate();
+  return { wrist: new THREE.Vector3(x, y, z), turn: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(palm, back, palm.clone().cross(back))) };
+}
+const DRAWN = rightAt(-0.36, 1.6, -0.16, new THREE.Vector3(-0.1, 1, -0.25), new THREE.Vector3(0.15, 0.1, 1)), FLUNG = rightAt(-0.08, 1.42, 0.56, new THREE.Vector3(0.1, -0.25, 1), new THREE.Vector3(0.2, -1, -0.2));
+const POINT = holdAt(0.16, 1.4, 0.62, new THREE.Vector3(-0.1, 0.05, 1), new THREE.Vector3(0, -1, 0), 0.35), BEHIND = new THREE.Vector3(-1, -0.5, -0.5);
+
+export interface PlayerActs { x: number; z: number; heading: number; vx: number; vz: number; top: number; weapon: WeaponId; /** 0 to 1 and back while a magazine is changed. */ reload: number; kick: number; time: number; /** Share of the way from holding a gun to being ready to throw, and how far the arm has swung, 0 to 1. */ aim: number; swing: number }
+
+/** Runs, strafes and shoots. Holds the gun wherever `gun` is, in the space of the root. */
+export class PlayerBody {
+  private readonly pace = new THREE.Vector2();
+  private step = 0;
+  private lastHeading = 0;
+  private bend = 0;
+  private round = 0;
+  private face = 0;
+  readonly jolt = new Jolt();
+  constructor(readonly person: Person) {}
+
+  /** Swaps the legs for those of someone running. Backward is the same run played in reverse, sideways it is turned under the chest. */
+  private run(dt: number, speed: number, way: number, top: number): void {
+    const p = this.person, { travel, seconds } = clip(HERO), size = legOf(p) * p.root.scale.y, back = Math.abs(way) > Math.PI / 2 + 0.1, going = clamp((speed - 0.2) / 1.4, 0, 1);
+    const warp = lerp(0.55, clamp(Math.sqrt((top * seconds) / (travel * size)), 1, 1.35), clamp(speed / top, 0, 1)) * (back ? 0.85 : 1);
+    this.round += ((back ? -1 : 1) * speed * dt) / (travel * size * warp);
+    this.face += (fold(way) - this.face) * ease(12, dt);
+    if (going <= 0) return;
+    main.sample(HERO, this.round);
+    main.widen(HERO, warp);
+    // The hips turn part of the way and the legs the rest.
+    main.add('hips', turn(q, 0, this.face * 0.6, 0));
+    for (const S of ['L', 'R'] as const) main.add(`thigh${S}`, turn(q, 0, this.face * 0.4, 0));
+    LEGS.forEach((j, i) => still[i].copy(p.bones[j].quaternion));
+    at.copy(p.bones.hips.position);
+    main.apply(p);
+    LEGS.forEach((j, i) => p.bones[j].quaternion.slerp(still[i], 1 - going));
+    p.bones.hips.position.lerp(at, 1 - going);
+    legs.turn.copy(p.bones.hips.quaternion);
+  }
+
+  pose(dt: number, s: PlayerActs, gun: THREE.Object3D): void {
+    const p = this.person, k = ease(13, dt);
+    this.pace.x += (s.vx - this.pace.x) * k; this.pace.y += (s.vz - this.pace.y) * k;
+    const speed = this.pace.length(), go = clamp(speed / s.top, 0, 1.2), way = speed > 0.15 ? angleDelta(s.heading, Math.atan2(this.pace.x, this.pace.y)) : 0;
+    const stride = lerp(1.1, 2.5, Math.min(1, go));
+    // Turning on the spot takes small steps too.
+    const spin = Math.abs(angleDelta(this.lastHeading, s.heading)); this.lastHeading = s.heading;
+    this.step += (speed * dt) / stride + (speed < 0.5 ? Math.min(0.06, spin * 0.35) : 0);
+    const back = Math.cos(way) < -0.3;
+    const stance: Stance = {
+      way, face: fold(way), step: this.step, going: clamp(speed / 1.2, 0, 1), stride: back ? stride * 0.9 : stride, ground: lerp(0.62, 0.43, Math.min(1, go)), lift: 0.1 + 0.16 * go, crouch: 0.045 + 0.03 * go, lean: 0.1 + 0.12 * go * Math.cos(way), wide: 1.25, lame: 0, lameSide: 'L', sway: 0.7, bow: 0.1,
+    };
+    legs.pose(p, stance);
+    if (hasMoves) this.run(dt, speed, way, s.top);
+    this.jolt.update(dt);
+    const j = this.jolt.now, long = s.weapon !== 'pistol', breath = Math.sin(s.time * 1.9) * 0.012;
+    // Side on to throw, and round with the arm.
+    this.bend += (lerp(long ? -0.5 : -0.18, lerp(-0.6, 0.35, s.swing), s.aim) - this.bend) * ease(s.aim > 0.5 ? 22 : 10, dt);
+    turn(q, 0.16 + 0.1 * go + breath - s.kick * 0.05 + j.x, this.bend + j.y - s.kick * 0.05, Math.sin(this.step * Math.PI * 2) * 0.03 * go + j.z);
+    chestTo(p, legs.turn, q);
+    // The eyes stay on the sights.
+    q.invert().multiply(turn(look, 0.14, long ? -0.06 : 0, long ? -0.14 : 0));
+    euler.setFromQuaternion(q, 'YXZ');
+    head(p, euler.x, euler.y, euler.z);
+    chestOf(p);
+    gun.updateMatrix();
+    q.setFromRotationMatrix(gun.matrix);
+    const flung = s.swing * s.swing * (3 - 2 * s.swing);
+    armTo(p, 'R', at.copy(GRIP.wrist).applyMatrix4(gun.matrix).lerp(toss.copy(DRAWN.wrist).lerp(FLUNG.wrist, flung), s.aim), elbowOut.copy(RIGHT).lerp(BEHIND, s.aim), look.copy(q).multiply(GRIP.turn).slerp(spun.copy(DRAWN.turn).slerp(FLUNG.turn, flung), s.aim), lerp(2.25, s.swing > 0.3 ? 0.4 : 1.5, s.aim));
+    const fore = FORE[s.weapon];
+    armTo(p, 'L', at.copy(fore.wrist).applyMatrix4(gun.matrix).lerp(POUCH, s.reload).lerp(toss.copy(POINT.wrist).setZ(POINT.wrist.z - flung * 0.3), s.aim), LEFT, look.copy(q).multiply(fore.turn).slerp(POINT.turn, s.aim), lerp(fore.curl, POINT.curl, s.aim));
+  }
+}
+
+// ---- the dead
+
+/** What sets one zombie's walk apart from the next. */
+interface Habit { lame: number; side: 'L' | 'R'; hunch: number; tilt: number; loll: number; raise: number; droop: number; wide: number; rush: number }
+
+const ARMS: ReadonlySet<Joint> = new Set<Joint>(['clavL', 'armL', 'foreL', 'handL', 'clavR', 'armR', 'foreR', 'handR']);
+
+export class ZombieBody {
+  step: number;
+  readonly jolt = new Jolt();
+  private readonly habit: Habit;
+  private readonly mood = { raiseL: 0.1, raiseR: 0.1, bendL: 0.3, bendR: 0.3, lean: 0.1, twist: 0, nod: 0.3, going: 0 };
+  private lunge = 0;
+  /** The recordings this one moves by, and how much longer than recorded it steps. */
+  private readonly takes?: { walk: string; stand: string; blow: string; arms: number; warp: number; stride: number };
+  private striking = 0;
+  private blowAt = 0;
+
+  constructor(readonly person: Person, private readonly kind: ZombieId, private readonly id: number, speed: number) {
+    const r = (n: number) => { const v = Math.sin(id * 91.7 + n * 47.3) * 43758.5453; return v - Math.floor(v); }, slow = kind === 'walker';
+    this.step = r(0);
+    this.habit = {
+      lame: slow ? Math.max(0, r(1) * 1.5 - 0.5) : 0, side: r(2) < 0.5 ? 'L' : 'R', hunch: (slow ? 0.12 : 0.05) + r(3) * 0.28, tilt: (r(4) - 0.5) * (slow ? 0.34 : 0.14),
+      loll: (r(5) - 0.5) * 0.9, raise: r(6), droop: r(7), wide: 0.9 + r(8) * 0.5, rush: 0.92 + r(9) * 0.16,
+    };
+    const one = (sort: string, n: number) => { const l = movesOf(sort); return l[Math.floor(r(n) * l.length)]; };
+    if (hasMoves && movesOf(kind).length) {
+      const walk = one(kind, 10), { travel, seconds } = clip(walk), size = legOf(person) * person.root.scale.y;
+      // Too slow a recording is made up for half by quicker steps and half by longer ones.
+      const warp = clamp(Math.sqrt((speed * seconds) / (travel * size)), 0.9, kind === 'runner' ? 1.35 : 1.28);
+      this.takes = { walk, stand: one('stand', 11), blow: one(kind === 'brute' ? 'slam' : 'swipe', 12), arms: kind === 'runner' ? 0.25 + r(6) * 0.5 : slow && r(6) > 0.5 ? r(7) * 0.9 : 0, warp, stride: travel * size * warp };
+    }
+  }
+
+  /** Thrown back by a bullet that flies toward `heading`. */
+  struck(heading: number, force: number): void {
+    const from = heading - this.person.root.rotation.y, sideways = Math.random() - 0.5;
+    this.jolt.hit(Math.cos(from) * force * 7, (sideways * 9 + Math.sin(from) * 3) * force, -Math.sin(from) * force * 6);
+  }
+
+  /** Moves the way someone was recorded moving, then adds what the moment asks for. */
+  private act(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number, takes: NonNullable<ZombieBody['takes']>): void {
+    const { person: p, habit: h, mood: m, kind } = this, t = time * h.rush + this.id * 1.7, chase = z.state !== 'idle', bursts = !!def.bursts;
+    this.step += moved / takes.stride;
+    m.going += (clamp((dt > 0 ? moved / dt : 0) / 0.7, 0, 1) - m.going) * ease(9, dt);
+    main.sample(takes.walk, this.step);
+    main.widen(takes.walk, takes.warp);
+    if (m.going < 0.99) main.blend(other.sample(takes.stand, t / clip(takes.stand).seconds), 1 - m.going);
+    if (takes.arms) { m.raiseL += ((chase ? takes.arms : 0) - m.raiseL) * ease(3, dt); main.blend(other.sample('walker1', this.step), m.raiseL, ARMS); }
+
+    const blow = clip(takes.blow), hit = blow.hit! / blow.seconds, swings = !bursts && (z.state === 'windup' || z.state === 'recover');
+    // The blow lands as the windup ends, however long the recording took over it.
+    if (swings) this.blowAt = z.state === 'windup' ? hit * (1 - clamp(z.timer / def.windup, 0, 1)) ** 1.4 : lerp(1, hit, clamp(z.timer / def.recover, 0, 1));
+    this.striking += ((swings && this.blowAt < 0.85 ? 1 : 0) - this.striking) * ease(swings ? 16 : 7, dt);
+    if (this.striking > 0.01) main.blend(other.sample(takes.blow, this.blowAt, false), this.striking);
+
+    this.jolt.update(dt, 95, 10);
+    const j = this.jolt.now, runner = kind === 'runner';
+    let lean = runner ? 0.12 : kind === 'walker' ? h.hunch * 0.6 : 0, twist = 0, nod = 0;
+    // The whole weight goes in behind a slam.
+    if (kind === 'brute') lean += 0.5 * this.striking * Math.exp(-(((this.blowAt - hit - 0.06) / 0.17) ** 2));
+    if (kind === 'bloater') {
+      // The arms ride on top of the belly. Before it bursts, fits run through the whole body.
+      let out = 0.28;
+      if (z.state === 'windup') {
+        const k = 1 - clamp(z.timer / def.windup, 0, 1), fit = (0.35 + 0.65 * k) * lerp(Math.max(0, Math.sin(time * 15)), 1, k), jerk = (rate: number, phase: number) => Math.sin(time * 38 * rate + phase) * fit;
+        lean = -0.25 * k + jerk(1, 0) * 0.16; twist = jerk(0.7, 2) * 0.3; nod = -0.4 * k + jerk(1.4, 3) * 0.4; out = 0.6;
+        for (const [S, n] of [['L', 0], ['R', 4]] as const) { main.add(`arm${S}`, turn(q, -0.5 + jerk(1.2, n) * 0.6, 0, 0)); main.add(`fore${S}`, turn(q, jerk(0.8, n + 2) * 0.6, 0, 0)); }
+      }
+      main.add('armL', turn(q, 0, 0, out)); main.add('armR', turn(q, 0, 0, -out));
+    }
+    main.add('spine', turn(q, (lean + j.x) * 0.45, (twist + j.y) * 0.4, (h.tilt + j.z) * 0.45));
+    main.add('chest', turn(q, (lean + j.x) * 0.55, (twist + j.y) * 0.6, (h.tilt + j.z) * 0.55));
+    // Whatever the back does, the face comes up toward its prey. Now and then the head snaps.
+    m.nod += ((chase ? 0.75 : 0) - m.nod) * ease(4, dt);
+    const twitch = Math.max(0, Math.sin(t * 1.1) * Math.sin(t * 2.9) - 0.75) * 2.4, up = clamp((0.1 - main.nod()) * m.nod, -0.9, 0.6) + nod + j.x * 0.3 + twitch * 0.4;
+    const roll = h.loll * (runner ? 0.35 : 0.8) * (1 - Math.min(1, twitch));
+    main.add('neck', turn(q, up * 0.4, twitch * 0.4 - j.y * 0.3, roll * 0.5)); main.add('head', turn(q, up * 0.6, twitch * 0.6 - j.y * 0.3, roll * 0.5));
+    for (const S of ['L', 'R'] as const) main.add(`arm${S}`, turn(q, j.x * 0.8, 0, (S === 'L' ? 1 : -1) * Math.abs(j.y) * 0.4));
+    main.apply(p);
+    const curl = 0.55 + 0.3 * Math.sin(t * 2.1) + this.striking * 0.4;
+    p.turn('gripL', turn(q, 0, 0, -curl)); p.turn('gripR', turn(q, 0, 0, curl));
+  }
+
+  pose(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number): void {
+    if (this.takes) return this.act(dt, z, def, moved, time, this.takes);
+    const { person: p, habit: h, mood: m, kind } = this, t = time * h.rush + this.id * 1.7, runner = kind === 'runner', brute = kind === 'brute', chase = z.state !== 'idle';
+    const speed = dt > 0 ? moved / dt : 0, fast = clamp(speed / def.speed, 0, 1.3);
+    const stride = runner ? 2.3 : brute ? 1.75 : lerp(0.95, 1.25, h.raise);
+    this.step += moved / stride;
+    m.going += (clamp(speed / 0.7, 0, 1) - m.going) * ease(9, dt);
+
+    let raiseL = 0.06, raiseR = 0.02, bendL = 0.25 + h.droop * 0.3, bendR = 0.2, lean = h.hunch + 0.05, twist = 0, nod = 0.42, quick = 7, drop = 0, spreadL = 0.1, spreadR = 0.12, grab = 0.5;
+    const swing = Math.sin(this.step * Math.PI * 2);
+    if (chase) {
+      nod = -0.05 - h.hunch * 0.8;
+      if (runner) { raiseL = 0.65 - swing * 0.75; raiseR = 0.65 + swing * 0.75; bendL = bendR = 1.15; lean = 0.42; quick = 20; spreadL = spreadR = 0.28; grab = 0.8; }
+      else if (brute) { raiseL = 0.35 - swing * 0.35; raiseR = 0.35 + swing * 0.35; bendL = bendR = 0.55; lean = 0.24; quick = 12; spreadL = spreadR = 0.34; grab = 1.1; twist = swing * 0.14; }
+      else {
+        // One reaches with both arms, another lets one hang.
+        raiseL = lerp(0.55, 1.45, h.raise) + Math.sin(t * 1.9) * 0.14; raiseR = h.droop > 0.55 ? 0.15 - swing * 0.12 : lerp(0.7, 1.35, h.droop * 1.6) + Math.sin(t * 2.3 + 1) * 0.14;
+        bendL = 0.5 + 0.25 * Math.sin(t * 1.3); bendR = 0.45 + h.droop * 0.4; lean = 0.14 + h.hunch; grab = 0.6 + 0.35 * Math.sin(t * 3.1);
+      }
+    }
+    if (z.state === 'windup') {
+      const k = 1 - clamp(z.timer / def.windup, 0, 1), e = k * k;
+      // Rears back, then throws itself in.
+      raiseL = lerp(1.3, brute ? 2.7 : 2.1, k); raiseR = lerp(1.1, brute ? 2.8 : 2.3, k); bendL = bendR = lerp(0.5, 1.25, k); lean = lerp(lean, -0.24, k); twist = e * 0.4; nod = -0.35; quick = 22; grab = 0.2; drop = e * 0.03;
+    } else if (z.state === 'recover') {
+      const k = clamp(z.timer / def.recover, 0, 1);
+      raiseL = lerp(0.8, 0.55, k); raiseR = lerp(0.7, 0.35, k); bendL = bendR = lerp(0.6, 0.12, k); lean = lerp(0.2, 0.72, k * k); twist = -0.45 * k; nod = -0.4 * k; quick = 26; grab = 1.3; drop = k * 0.06;
+    }
+    if (kind === 'bloater') {
+      // The belly leads, the arms ride on top of it. Before it bursts, fits run through the whole body.
+      spreadL = spreadR = 0.42; lean = Math.min(lean, 0.1) - 0.1;
+      if (z.state === 'windup') {
+        const k = 1 - clamp(z.timer / def.windup, 0, 1), fit = (0.35 + 0.65 * k) * lerp(Math.max(0, Math.sin(time * 15)), 1, k), jerk = (rate: number, phase: number) => Math.sin(time * 38 * rate + phase) * fit;
+        raiseL = 0.8 + jerk(1.2, 0) * 0.7; raiseR = 0.8 + jerk(1.1, 4) * 0.7; bendL = 0.9 + jerk(0.8, 2) * 0.6; bendR = 0.9 + jerk(0.9, 5) * 0.6; spreadL = spreadR = 0.75;
+        lean = -0.24 + jerk(1, 0) * 0.16; twist = jerk(0.7, 2) * 0.3; nod = -0.55 + jerk(1.4, 3) * 0.4; quick = 60; grab = 1.2;
+      }
+    }
+    const e = ease(quick, dt);
+    m.raiseL += (raiseL - m.raiseL) * e; m.raiseR += (raiseR - m.raiseR) * e; m.bendL += (bendL - m.bendL) * e; m.bendR += (bendR - m.bendR) * e;
+    m.lean += (lean - m.lean) * e; m.twist += (twist - m.twist) * e; m.nod += (nod - m.nod) * ease(8, dt); this.lunge += (drop - this.lunge) * e;
+
+    this.jolt.update(dt, 95, 10);
+    const j = this.jolt.now;
+    legs.pose(p, {
+      way: 0, face: 0, step: this.step, going: m.going, stride, ground: runner ? 0.4 : brute ? 0.62 : 0.66, lift: runner ? 0.3 : brute ? 0.13 : 0.075, crouch: (runner ? 0.075 : brute ? 0.06 : 0.035 + h.hunch * 0.09) + this.lunge + Math.abs(j.x) * 0.05,
+      lean: m.lean * 0.6 + j.x * 0.3, wide: (brute ? 1.5 : kind === 'bloater' ? 1.6 : 1) * h.wide, lame: h.lame, lameSide: h.side, sway: runner ? 0.6 : 1.5 + fast * 0.4, bow: brute ? 0.25 : 0.04,
+    });
+    const idle = Math.sin(t * 0.8) * 0.05, counter = -swing * (runner ? 0.32 : 0.12) * m.going;
+    spine(p, m.lean * 0.9 + idle + j.x, m.twist + counter + j.y, h.tilt + Math.sin(t * 0.6) * 0.04 + j.z);
+    // Heads loll, and now and then one snaps upright.
+    const twitch = Math.max(0, Math.sin(t * 1.1) * Math.sin(t * 2.9) - 0.75) * 2.4;
+    head(p, m.nod - m.lean * 0.5 - j.x * 0.9 + twitch * 0.5, -counter * 0.7 + Math.sin(t * 0.7) * 0.16 - j.y * 0.6 + twitch, h.loll * (chase ? 0.6 : 1) * (1 - Math.min(1, twitch)));
+    armAt(p, 'L', m.raiseL - j.x * 0.8, spreadL + Math.abs(j.y) * 0.4, m.bendL, 0.35 * Math.sin(t * 1.7) + 0.3, grab, 0.2);
+    armAt(p, 'R', m.raiseR - j.x * 0.8, spreadR + Math.abs(j.y) * 0.4, m.bendR, 0.35 * Math.sin(t * 1.4 + 2) + 0.3, grab, 0.2);
+  }
+}

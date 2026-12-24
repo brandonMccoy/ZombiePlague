@@ -1,0 +1,229 @@
+import type { Surface } from '../data/props';
+import { ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
+import { burns, type GameEvent, type World } from '../sim/world';
+import { unpack } from './gunfire';
+import { Horde, PITCH, VOICES, type Voice } from './horde';
+import { Place, type Output } from './spatial';
+import { WRECK_FALLS } from './wrecks';
+
+/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py and art/throwables_sounds.py. */
+const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog}/*.ogg', '../assets/sounds/throw/*.wav'], { query: '?inline', import: 'default', eager: true });
+
+export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
+  | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze';
+const IMPACT_GAIN: Record<Impact, number> = {
+  flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
+  swing: 0.12, shove: 0.35, explosion: 0.75,
+  gurgle: 0.34, burst: 0.62, sizzle: 0.24, scorch: 0.2, gush: 0.6, tear: 0.42,
+  pin: 0.3, bottle: 0.5, whoosh: 0.6, crackle: 0.3, icebreak: 0.55, freeze: 0.4,
+};
+
+/** Kind and file of every take, such as `roam` for roam3.ogg. */
+export const streetClips = (): [string, Uint8Array<ArrayBuffer>][] =>
+  Object.entries(files).map(([path, packed]) => [path.slice(path.lastIndexOf('/') + 1).replace(/\d+\.(ogg|wav)$/, ''), unpack(packed)]);
+
+/** What a bullet striking this sounds like. Cars and shop fronts now and then lose some glass. */
+export const HITS: Record<Surface, { impact: Impact; ricochet: number; glass: number }> = {
+  brick: { impact: 'brick', ricochet: 0.12, glass: 0.04 },
+  car: { impact: 'metal', ricochet: 0.12, glass: 0.12 },
+  metal: { impact: 'metal', ricochet: 0.2, glass: 0 },
+  pole: { impact: 'pole', ricochet: 0.35, glass: 0 },
+  wood: { impact: 'wood', ricochet: 0, glass: 0 },
+};
+
+/** Metres a bullet covers per second, slow enough to tell the hit from the shot. */
+const BULLET = 280;
+/** Most hits of one sort from a single trigger pull. A shotgun has eight pellets. */
+const MAX_HITS = 3;
+/** Seconds until a dying zombie reaches the ground. */
+const FALL = 0.27;
+/** A push this strong tears the body open. The shotgun and explosions manage it. */
+const TEARS = 4.5;
+
+/** Crawlers and dogs have cries of their own. */
+const CRAWLER_VOICES: Record<Voice, string> = {
+  roam: 'crawler-chase', chase: 'crawler-chase', alert: 'crawler-chase', pain: 'crawler-chase', attack: 'crawler-attack', die: 'crawler-die',
+};
+
+const DOG_VOICES: Record<Voice, string> = {
+  roam: 'dog-growl', chase: 'dog-snarl', alert: 'dog-bark', pain: 'dog-yelp', attack: 'dog-attack', die: 'dog-die',
+};
+
+interface Playing {
+  source: AudioBufferSourceNode; gain: GainNode; length: number; place: Place;
+  /** Where it is in the street, or null when it happens to the player. */
+  at: { x: number; z: number } | null;
+}
+
+/** Plays the zombies and everything bullets hit, each from where it happens. */
+export class Street {
+  private readonly horde = new Horde();
+  private readonly voices = new Map<number, Playing>();
+  private readonly playing = new Set<Playing>();
+  private readonly turns = new Map<string, number>();
+  private ear = { x: 0, z: 0 };
+  private lastRicochet = -9;
+  private lastGlass = -9;
+  private aiming = false;
+  /** Seconds until burning ground crackles again. */
+  private crackle = 0;
+
+  constructor(private readonly ctx: AudioContext, private readonly out: AudioNode, private readonly takes: ReadonlyMap<string, AudioBuffer[]>, private readonly output: () => Output) {}
+
+  /** Call once per frame of play, with what just happened. */
+  update(world: World, events: readonly GameEvent[], dt: number): void {
+    const ear = world.player, find = (id: number) => world.zombies.find((z) => z.id === id);
+    let wounds = 0, blasts = 0;
+    this.ear = { x: ear.x, z: ear.z };
+    this.follow(find);
+    for (const e of events) {
+      switch (e.type) {
+        case 'shot': this.hits(e, ear); break;
+        case 'zombieHit': {
+          const dx = e.x - ear.x, dz = e.z - ear.z;
+          if (e.bullet && wounds < MAX_HITS) this.impact('flesh', dx, dz, Math.hypot(dx, dz) / BULLET + wounds++ * 0.014);
+          const z = find(e.id);
+          if (z && Math.random() < 0.55) this.voice(z.id, z.kind, 'pain', dx, dz);
+          break;
+        }
+        case 'zombieDied': {
+          const dx = e.x - ear.x, dz = e.z - ear.z;
+          if ((ZOMBIES[e.kind] as ZombieDef).bursts) break; // Heard as a burst.
+          this.voice(e.id, e.kind, 'die', dx, dz);
+          if (e.push > TEARS || Math.random() < 0.2) this.impact('gore', dx, dz, 0.03);
+          if (e.kind === 'crawler') this.impact('flesh', dx, dz, 0.05, 1.3);
+          else this.impact('fall', dx, dz, FALL, e.kind === 'brute' ? 0.8 : e.kind === 'dog' ? 1.2 : 1);
+          break;
+        }
+        case 'zombieAlert':
+        case 'zombieSwing': {
+          const z = find(e.id);
+          if (z && e.type === 'zombieSwing' && (ZOMBIES[z.kind] as ZombieDef).bursts) {
+            this.voice(z.id, z.kind, 'attack', z.x - ear.x, z.z - ear.z);
+            this.impact('gurgle', z.x - ear.x, z.z - ear.z, 0);
+            break;
+          }
+          if (z) this.voice(z.id, z.kind, e.type === 'zombieAlert' ? 'alert' : 'attack', z.x - ear.x, z.z - ear.z);
+          if (z && e.type === 'zombieSwing') this.impact('swing', z.x - ear.x, z.z - ear.z, ZOMBIES[z.kind].windup * 0.6);
+          break;
+        }
+        // One kill can set off a chain, so the blasts follow each other.
+        case 'explosion': if (blasts < 3) this.impact('explosion', e.x - ear.x, e.z - ear.z, blasts++ * 0.09); break;
+        case 'burst': {
+          const dx = e.x - ear.x, dz = e.z - ear.z;
+          this.hush(e.id);
+          this.impact('burst', dx, dz, 0);
+          this.impact('gore', dx, dz, 0.05, 0.8);
+          if (e.kind === 'matron') { this.impact('tear', dx, dz, 0); this.impact('gush', dx, dz, 0.04); }
+          else this.impact('sizzle', dx, dz, 0.15);
+          break;
+        }
+        case 'thrown': this.impact('swing', 0, 0, 0, 0.8); break;
+        case 'blast': {
+          const dx = e.x - ear.x, dz = e.z - ear.z;
+          if (e.kind === 'frag') this.impact('explosion', dx, dz, 0);
+          else if (e.kind === 'molotov') { this.impact('bottle', dx, dz, 0); this.impact('whoosh', dx, dz, 0.03, 0.85); }
+          else { this.impact('icebreak', dx, dz, 0); this.impact('freeze', dx, dz, 0.05); }
+          break;
+        }
+        case 'detonated': {
+          const dx = e.x - ear.x, dz = e.z - ear.z, late = blasts * 0.05;
+          if (blasts++ < 3) this.impact('explosion', dx, dz, late, e.prop === 'propane' ? 1.15 : e.prop === 'fueldrum' ? 0.86 : 1);
+          if (e.prop === 'fueldrum') this.impact('whoosh', dx, dz, late + 0.05, 0.7);
+          // Its shell comes back down.
+          this.impact('metal', dx, dz, WRECK_FALLS[e.prop], 0.55);
+          break;
+        }
+        case 'shove': this.impact('shove', 0, 0, 0); break;
+        case 'playerHurt':
+          if (e.slow) { if (e.slow === 'fire' || e.slow === 'acid') this.impact('scorch', 0, 0, 0); break; }
+          this.impact('flesh', 0, 0, 0, 0.85); this.impact('gore', 0, 0, 0.02, 1.15); break;
+      }
+    }
+    // The pin comes out as the arm goes back.
+    if (ear.aiming && !this.aiming && ear.throwable !== 'molotov') this.impact('pin', 0, 0, 0);
+    this.aiming = !!ear.aiming;
+    if ((this.crackle -= dt) <= 0) {
+      const fires = world.patches.filter(burns);
+      if (fires.length) this.crackle = 1.1;
+      // The two nearest are enough to hear.
+      for (const f of fires.sort((a, b) => Math.hypot(a.x - ear.x, a.z - ear.z) - Math.hypot(b.x - ear.x, b.z - ear.z)).slice(0, 2)) this.impact('crackle', f.x - ear.x, f.z - ear.z, 0);
+    }
+    const cry = this.horde.step(dt, world.zombies, ear), z = cry && find(cry.id);
+    if (cry && z) this.voice(z.id, z.kind, cry.voice, z.x - ear.x, z.z - ear.z);
+  }
+
+  /** Keeps every sound where it belongs while the player and the zombies move. */
+  private follow(find: (id: number) => { x: number; z: number } | undefined): void {
+    for (const [id, voice] of this.voices) {
+      const z = find(id);
+      if (z) voice.at = { x: z.x, z: z.z };
+    }
+    for (const { at, place } of this.playing) if (at) place.move(at.x - this.ear.x, at.z - this.ear.z);
+  }
+
+  /** For a new game. */
+  clear(): void {
+    for (const id of [...this.voices.keys()]) this.hush(id);
+    this.horde.clear();
+  }
+
+  private hits(shot: Extract<GameEvent, { type: 'shot' }>, ear: { x: number; z: number }): void {
+    const now = this.ctx.currentTime;
+    let count = 0;
+    for (const ray of shot.rays) {
+      if (!ray.surface || count >= MAX_HITS) continue;
+      const dx = shot.x + Math.sin(ray.heading) * ray.length - ear.x, dz = shot.z + Math.cos(ray.heading) * ray.length - ear.z;
+      const { impact, ricochet, glass } = HITS[ray.surface], delay = ray.length / BULLET + count++ * 0.014;
+      this.impact(impact, dx, dz, delay);
+      if (Math.random() < ricochet && now - this.lastRicochet > 0.7) { this.lastRicochet = now; this.impact('ricochet', dx, dz, delay + 0.01); }
+      if (Math.random() < glass && now - this.lastGlass > 4) { this.lastGlass = now; this.impact('glass', dx, dz, delay + 0.02); }
+    }
+  }
+
+  private impact(kind: Impact, dx: number, dz: number, delay: number, speed = 1): void {
+    this.play(kind, IMPACT_GAIN[kind], speed * (0.92 + Math.random() * 0.16), dx, dz, delay);
+  }
+
+  private voice(id: number, kind: ZombieId, voice: Voice, dx: number, dz: number): void {
+    const cut = this.horde.ask(id, voice);
+    if (!cut) return;
+    // Every zombie keeps its own pitch for life.
+    const own = 0.93 + ((id * 0.618034) % 1) * 0.14;
+    const playing = this.play(kind === 'crawler' ? CRAWLER_VOICES[voice] : kind === 'dog' ? DOG_VOICES[voice] : voice, VOICES[voice].gain, PITCH[kind] * own * (0.98 + Math.random() * 0.04), dx, dz, 0);
+    if (!playing) return;
+    cut.forEach((other) => this.hush(other));
+    this.horde.speak(id, voice, playing.length, cut);
+    this.voices.set(id, playing);
+    playing.source.addEventListener('ended', () => { if (this.voices.get(id) === playing) this.voices.delete(id); });
+  }
+
+  /** Fades a voice out fast, without a click. */
+  private hush(id: number): void {
+    const playing = this.voices.get(id), now = this.ctx.currentTime;
+    if (!playing) return;
+    playing.gain.gain.setTargetAtTime(0, now, 0.02);
+    playing.source.stop(now + 0.12);
+    this.voices.delete(id);
+  }
+
+  private play(kind: string, loudness: number, speed: number, dx: number, dz: number, delay: number): Playing | null {
+    const takes = this.takes.get(kind);
+    if (!takes?.length) return null;
+    // Any take but the last one.
+    let take = Math.floor(Math.random() * takes.length);
+    if (take === this.turns.get(kind)) take = (take + 1) % takes.length;
+    this.turns.set(kind, take);
+    const { ctx } = this, place = new Place(ctx, this.out, this.output(), dx, dz);
+    const source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = takes[take];
+    source.playbackRate.value = speed;
+    gain.gain.value = loudness * (0.85 + Math.random() * 0.3);
+    source.connect(gain).connect(place.input);
+    source.start(ctx.currentTime + delay);
+    const playing: Playing = { source, gain, length: takes[take].duration / speed, place, at: dx || dz ? { x: this.ear.x + dx, z: this.ear.z + dz } : null };
+    this.playing.add(playing);
+    source.addEventListener('ended', () => this.playing.delete(playing));
+    return playing;
+  }
+}

@@ -1,0 +1,1023 @@
+import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, type ExplosiveId, type Harm, type PropDef, type PropId, type Surface } from '../data/props';
+import type { LevelDef } from '../data/level';
+import { elementalDamage, scaleElemental, type Affinity, type ElementId, type Elemental } from '../data/elements';
+import { DROPS, DROP_LIFETIME, ITEMS, type PickupKind } from '../data/pickups';
+import { PLAYER } from '../data/player';
+import { GROUND_TICK, THROW, THROWABLES, THROWABLE_ORDER, type GroundDef, type ThrowableDef, type ThrowableId } from '../data/throwables';
+import { SPIN_DOWN, WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
+import { OFFER, type Upgrade } from '../data/upgrades';
+import { BROOD, DIRECTOR, PUDDLE, ZOMBIES, type Burst, type ZombieDef, type ZombieId } from '../data/zombies';
+import { buildUp, healthy, inflict, pace, updateAilments, type Ailing } from './ailments';
+import { buildColliders, distanceTo, propCollider, rayCircle, rayShape, firstHit, raycast, resolveCircle, type Collider } from './collision';
+import { angleDelta, clamp, headingOf, makeRng, rad, turnToward, type Rng } from './math';
+import { NavGrid } from './navgrid';
+import { makeOffer } from './offers';
+import { Progression } from './progression';
+
+/** What the player wants this step, whatever device it came from. */
+export interface PlayerInput {
+  /** Length 0 to 1. */
+  moveX: number; moveZ: number;
+  /** Any length; zero keeps the current aim. Moving never turns it. */
+  aimX: number; aimZ: number;
+  fire: boolean;
+  aimAssist: boolean;
+  reload: boolean;
+  /** -1, 0 or 1. */
+  cycleWeapon: number;
+  selectWeapon: WeaponId | null;
+  /** Held to aim a throwable. While it is, `fire` throws and the guns stay quiet. */
+  aimThrow: boolean;
+  /** Where a mouse puts the landing marker, from the player. Null lets `aimX` and `aimZ` push it around instead. */
+  throwAt: { x: number; z: number } | null;
+  cycleThrowable: boolean;
+}
+
+export const NO_INPUT: Readonly<PlayerInput> = {
+  moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false, aimAssist: false, reload: false, cycleWeapon: 0, selectWeapon: null, aimThrow: false, throwAt: null, cycleThrowable: false,
+};
+
+export interface CarriedWeapon { id: WeaponId; mag: number; reserve: number }
+
+export interface Player {
+  x: number; z: number; heading: number;
+  vx: number; vz: number;
+  health: number; armor: number;
+  weapons: CarriedWeapon[];
+  current: number;
+  cooldown: number;
+  /** Seconds left, 0 when not reloading. */
+  reloading: number;
+  reloadTotal: number;
+  /** The trigger was pulled during a reload that can be cut short. A trigger held since before it does not count. */
+  wantsShot: boolean;
+  triggerHeld: boolean;
+  /** How fast the barrels of a minigun turn, 0 to 1. It fires at 1. */
+  spin: number;
+  /** How many of each it carries, and the one picked to throw. */
+  throwables: Record<ThrowableId, number>;
+  throwable: ThrowableId;
+  /** Where the landing marker is, from the player, while one is being aimed. */
+  aiming: { x: number; z: number } | null;
+  /** Seconds until the next throw. */
+  throwWait: number;
+  /** The trigger that threw something has to be let go before it fires a gun. */
+  throwHeld: boolean;
+  invulnerable: number;
+  dead: boolean;
+  /** Last Stand works once per run. */
+  lastStandUsed: boolean;
+  /** Seconds until acid on the ground can hurt again. */
+  acid: number;
+  ailing: Ailing;
+}
+
+/** `thrown` is a crawler still in the air, `leap` a dog springing at the player. */
+export type ZombieState = 'idle' | 'chase' | 'windup' | 'leap' | 'recover' | 'thrown';
+
+export interface Zombie {
+  id: number; kind: ZombieId;
+  x: number; z: number; heading: number;
+  health: number;
+  state: ZombieState;
+  timer: number;
+  /** Knockback velocity. */
+  kx: number; kz: number;
+  /** Per-zombie speed variation, so crowds spread out. */
+  pace: number;
+  /** Seconds of slowness left. */
+  slowed: number;
+  ailing: Ailing;
+}
+
+/** What one trigger pull does to the zombies it hits. */
+interface Shot { weapon: WeaponId; damage: number; elemental: Elemental; pierce: number; knockback: number; range: number; ignites: boolean; /** What upgrades and crits multiply it by. */ power: number; flames: boolean }
+
+const THORN_KNOCKBACK = 5;
+
+/** Something in the street that the elements can harm. */
+export interface StreetObject { id: number; prop: PropId; x: number; z: number; shape: Collider; harm: Harm; /** Ruined at 0. It still stands, but nothing harms it any more. */ health: number; ailing: Ailing; /** Seconds until it explodes, once something has set it off. */ fuse?: number }
+
+export interface Pickup { id: number; kind: PickupKind; x: number; z: number; /** Seconds left. */ life: number }
+
+export interface Puddle { id: number; x: number; z: number; age: number }
+
+/** A throwable in the air. It flies from 0 to 1 of the way in `flight` seconds. */
+export interface Thrown { id: number; kind: ThrowableId; x0: number; z0: number; x1: number; z1: number; age: number; flight: number }
+
+/** Where something thrown is after a share `t` of its flight. The aiming path is drawn with this as well. */
+export function thrownAt({ x0, z0, x1, z1 }: Pick<Thrown, 'x0' | 'z0' | 'x1' | 'z1'>, t: number): { x: number; y: number; z: number } {
+  const rise = THROW.arc + THROW.arcPerMetre * Math.hypot(x1 - x0, z1 - z0);
+  return { x: x0 + (x1 - x0) * t, y: THROW.hand * (1 - t) + 0.08 + 4 * rise * t * (1 - t), z: z0 + (z1 - z0) * t };
+}
+
+type GroundId = ThrowableId | ExplosiveId;
+const GROUNDS: readonly GroundId[] = [...THROWABLE_ORDER, 'fueldrum'];
+
+/** Ground that burns or is frozen over. */
+export interface Patch { id: number; kind: GroundId; x: number; z: number; age: number }
+
+const groundOf = (kind: GroundId): GroundDef | undefined => (kind in THROWABLES ? (THROWABLES[kind as ThrowableId] as ThrowableDef).ground : explosive(kind as ExplosiveId)?.ground);
+
+/** Whether a patch is on fire, rather than frozen. */
+export const burns = ({ kind }: Patch): boolean => !!groundOf(kind)?.elemental.fire;
+
+/** Metres of ground a patch covers now, which is exactly as far as it works. */
+export function patchRadius({ kind, age }: Patch): number {
+  const g = groundOf(kind);
+  return g ? g.radius * Math.sqrt(Math.min(1, 0.35 + age * 3) * clamp(1 - (age - g.lasts) / g.fades, 0, 1)) : 0;
+}
+
+/** Metres of ground a puddle covers now. It is dangerous exactly as far as this, and 0 once it has evaporated. */
+export function puddleRadius({ age }: Puddle): number {
+  const spread = Math.min(1, age / PUDDLE.spread), left = clamp(1 - (age - PUDDLE.lasts) / PUDDLE.evaporates, 0, 1);
+  return PUDDLE.radius * Math.sqrt(spread * left);
+}
+
+/** Things that happened during a step. Graphics, sound and rumble react to these. */
+export type GameEvent =
+  | { type: 'shot'; weapon: WeaponId; x: number; z: number; heading: number; rays: { heading: number; length: number; /** What stopped the bullet, or null for a zombie or thin air. */ surface: Surface | null; /** The zombie that stopped it. */ stoppedBy: ZombieId | null }[] }
+  | { type: 'reload'; weapon: WeaponId }
+  /** The magazine is full, or the reserve ran out. Not sent when a reload is cut short. */
+  | { type: 'reloaded'; weapon: WeaponId }
+  | { type: 'empty' }
+  | { type: 'switch'; weapon: WeaponId }
+  | { type: 'zombieHit'; id: number; kind: ZombieId; x: number; z: number; heading: number; damage: number; /** False for fire and explosions. */ bullet: boolean }
+  | { type: 'zombieDied'; id: number; kind: ZombieId; x: number; z: number; heading: number; push: number; xp: number }
+  | { type: 'zombieAlert'; id: number; x: number; z: number }
+  | { type: 'zombieSwing'; id: number }
+  | { type: 'zombieLeap'; id: number }
+  /** A bloater or matron went off, by itself or because it was killed. */
+  | { type: 'burst'; id: number; kind: ZombieId; x: number; z: number; radius: number }
+  /** `slow` is the element of slow damage, from a puddle, heat or an ailment. It is null for a blow or a blast. */
+  | { type: 'playerHurt'; damage: number; slow: ElementId | null }
+  /** An ailment set in. */
+  | { type: 'afflicted'; element: ElementId; who: 'player' | 'zombie' | 'object'; id: number; x: number; z: number }
+  | { type: 'ruined'; id: number; x: number; z: number }
+  | { type: 'playerDied' }
+  | { type: 'pickup'; kind: PickupKind; label: string }
+  | { type: 'levelUp'; level: number }
+  | { type: 'explosion'; x: number; z: number; radius: number }
+  | { type: 'thrown'; kind: ThrowableId }
+  /** A throwable landed and went off. */
+  | { type: 'blast'; kind: ThrowableId; x: number; z: number; radius: number }
+  /** A barrel or tank in the street went off. It is gone from `objects`. */
+  | { type: 'detonated'; id: number; prop: ExplosiveId; x: number; z: number; radius: number }
+  | { type: 'swapThrowable'; kind: ThrowableId }
+  | { type: 'shove'; x: number; z: number; radius: number }
+  | { type: 'burn'; x: number; z: number }
+  | { type: 'lastStand' };
+
+export class World {
+  readonly player: Player;
+  readonly progression = new Progression();
+  readonly colliders: Collider[];
+  readonly nav: NavGrid;
+  zombies: Zombie[] = [];
+  pickups: Pickup[] = [];
+  puddles: Puddle[] = [];
+  thrown: Thrown[] = [];
+  patches: Patch[] = [];
+  private groundTimer = 0;
+  /** Buildings and the edge of town. Anything else can be thrown over. */
+  private readonly walls: Collider[];
+  /** What a blast cannot reach round. Barrels do not count, or one would shield the next. */
+  private readonly cover: Collider[];
+  readonly objects: StreetObject[] = [];
+  events: GameEvent[] = [];
+  /** The cards on offer while the player chooses. Null inside it is a supply drop. */
+  offer: (Upgrade | null)[] | null = null;
+  private declined = new Set<string>();
+  time = 0;
+  kills = 0;
+  private nextId = 1;
+  private spawnTimer = 0;
+  private readonly rng: Rng;
+
+  constructor(readonly level: LevelDef, seed = 1) {
+    this.rng = makeRng(seed);
+    this.colliders = buildColliders(level);
+    this.walls = buildColliders({ ...level, props: [] });
+    this.cover = buildColliders({ ...level, props: level.props.filter((o) => !explosive(o.prop)) });
+    this.nav = new NavGrid(level.bounds, this.colliders);
+    this.player = {
+      x: level.start.x, z: level.start.z, heading: rad(level.start.facing), vx: 0, vz: 0,
+      health: this.progression.stats.maxHealth, armor: 0,
+      weapons: [], current: 0, cooldown: 0, reloading: 0, reloadTotal: 1, wantsShot: false, triggerHeld: false, spin: 0,
+      throwables: { frag: 0, molotov: 0, ice: 0 }, throwable: 'frag', aiming: null, throwWait: 0, throwHeld: false, invulnerable: 0, dead: false, lastStandUsed: false, acid: 0, ailing: healthy(),
+    };
+    for (const o of level.props) {
+      const { harm }: PropDef = PROPS[o.prop];
+      if (harm) this.objects.push({ id: this.nextId++, prop: o.prop, x: o.x, z: o.z, shape: (explosive(o.prop) && this.colliders.find((c) => c.kind === 'circle' && c.x === o.x && c.z === o.z)) || propCollider(o), harm, health: harm.health, ailing: healthy() });
+    }
+    this.giveWeapon(PLAYER.startingWeapon);
+    for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
+    for (const t of level.throwables) this.addPickup({ throwable: t.throwable }, t.x, t.z);
+    for (const i of level.items) this.addPickup({ item: i.item }, i.x, i.z);
+    for (const z of level.zombies) this.addZombie(z.zombie, z.x, z.z, 'idle');
+  }
+
+  get weapon(): CarriedWeapon { return this.player.weapons[this.player.current]; }
+
+  magCapacity(id: WeaponId): number {
+    return Math.max(1, Math.round(WEAPONS[id].magSize * this.progression.stats.magSize));
+  }
+
+  /** Advances the game. Keep dt at or below about 1/30 s. */
+  step(input: PlayerInput, dt: number): void {
+    this.time += dt;
+    if (!this.player.dead) {
+      this.ailPlayer(dt);
+    }
+    if (!this.player.dead) {
+      this.aimThrowable(input, dt);
+      this.movePlayer(input, dt);
+      if (pace(this.player.ailing) > 0 && !this.player.aiming) this.updateWeapon(this.player.throwHeld ? { ...input, fire: false } : input, dt);
+      this.collectPickups();
+      this.runDirector(dt);
+    }
+    this.nav.setTarget(this.player.x, this.player.z);
+    this.updateZombies(dt);
+    this.updatePuddles(dt);
+    this.updateThrown(dt);
+    this.updatePatches(dt);
+    this.updateObjects(dt);
+    for (const p of this.pickups) p.life -= dt;
+    this.pickups = this.pickups.filter((p) => p.life > 0);
+  }
+
+  /** Returns everything that happened since the last call. */
+  drainEvents(): GameEvent[] {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  addZombie(kind: ZombieId, x: number, z: number, state: ZombieState = 'chase'): Zombie {
+    const zombie: Zombie = {
+      id: this.nextId++, kind, x, z, heading: this.rng() * Math.PI * 2, health: ZOMBIES[kind].health,
+      state, timer: 0, kx: 0, kz: 0, pace: 0.88 + this.rng() * 0.24,
+      slowed: 0, ailing: healthy(),
+    };
+    this.zombies.push(zombie);
+    return zombie;
+  }
+
+  addPickup(kind: PickupKind, x: number, z: number, life = Infinity): void {
+    this.pickups.push({ id: this.nextId++, kind, x, z, life });
+  }
+
+  // ---- level up
+
+  /** Deals the next cards when a level up is waiting. The caller stops stepping until one is chosen. */
+  openOffer(): boolean {
+    const xp = this.progression;
+    if (this.player.dead || xp.pendingChoices <= 0) return false;
+    this.offer ??= makeOffer({
+      level: xp.choiceLevel, stacks: (id) => xp.stacks(id), weapons: this.player.weapons.map((w) => w.id), declined: this.declined,
+    }, this.rng);
+    return true;
+  }
+
+  chooseCard(index: number): void {
+    const cards = this.offer;
+    if (!cards || index < 0 || index >= cards.length) return;
+    const chosen = cards[index];
+    this.offer = null;
+    this.progression.pendingChoices--;
+    this.declined = new Set(cards.flatMap((c) => (c && c !== chosen ? [c.id] : [])));
+    if (!chosen) {
+      this.heal(OFFER.filler.heal);
+      for (let i = 0; i < OFFER.filler.ammoBoxes; i++) this.addAmmo();
+      return;
+    }
+    this.progression.take(chosen);
+    const p = this.player, { maxHealth, maxArmor } = this.progression.stats;
+    p.health = Math.min(p.health, maxHealth);
+    this.heal(chosen.onTake?.heal ?? 0);
+    p.armor = Math.min(maxArmor, p.armor + (chosen.onTake?.armor ?? 0));
+  }
+
+  private heal(amount: number): number {
+    const p = this.player, gain = Math.max(0, Math.min(amount, this.progression.stats.maxHealth - p.health));
+    p.health += gain;
+    return gain;
+  }
+
+  // ---- player
+
+  private movePlayer(input: PlayerInput, dt: number): void {
+    const p = this.player, { spinMove = 1 }: WeaponDef = WEAPONS[this.weapon.id];
+    const speed = this.progression.stats.moveSpeed * (1 - (1 - spinMove) * p.spin) * pace(p.ailing);
+    const len = Math.hypot(input.moveX, input.moveZ), scale = len > 1 ? 1 / len : 1;
+    const blend = 1 - Math.exp(-14 * dt);
+    p.vx += (input.moveX * scale * speed - p.vx) * blend;
+    p.vz += (input.moveZ * scale * speed - p.vz) * blend;
+    if (speed === 0) p.vx = p.vz = 0;
+    p.x += p.vx * dt; p.z += p.vz * dt;
+    resolveCircle(this.colliders, p, PLAYER.radius);
+    p.invulnerable = Math.max(0, p.invulnerable - dt);
+
+    const aimX = p.aiming?.x ?? input.aimX, aimZ = p.aiming?.z ?? input.aimZ;
+    if (speed > 0 && Math.hypot(aimX, aimZ) > 0.01) {
+      p.heading = turnToward(p.heading, headingOf(aimX, aimZ), 26 * dt);
+    }
+  }
+
+  /** Letting go of the aim puts the throwable away. Only pulling the trigger meanwhile throws it. */
+  private aimThrowable(input: PlayerInput, dt: number): void {
+    const p = this.player, pulled = input.fire && !p.triggerHeld && !p.throwHeld;
+    p.throwWait = Math.max(0, p.throwWait - dt);
+    if (!input.fire) p.throwHeld = false;
+    if (input.cycleThrowable) this.nextThrowable();
+    if (!input.aimThrow || p.throwables[p.throwable] <= 0 || pace(p.ailing) === 0) { p.aiming = null; return; }
+    // The barrels of a minigun run down meanwhile, and a trigger still held from shooting throws nothing.
+    p.spin = Math.max(0, p.spin - dt / SPIN_DOWN);
+    p.cooldown = Math.max(0, p.cooldown - dt);
+    p.triggerHeld = input.fire;
+    const at = p.aiming ??= { x: Math.sin(p.heading) * THROW.start, z: Math.cos(p.heading) * THROW.start };
+    if (input.throwAt) { at.x = input.throwAt.x; at.z = input.throwAt.z; } else {
+      const push = Math.max(1, Math.hypot(input.aimX, input.aimZ));
+      at.x += (input.aimX / push) * THROW.markerSpeed * dt; at.z += (input.aimZ / push) * THROW.markerSpeed * dt;
+    }
+    const d = Math.hypot(at.x, at.z), held = clamp(d, d > 0.01 ? 0.01 : 0, THROW.far) / (d || 1);
+    at.x *= held; at.z *= held;
+    if (!pulled || p.throwWait > 0) return;
+    const spot = this.landing()!, far = Math.hypot(spot.x - p.x, spot.z - p.z);
+    p.throwables[p.throwable]--;
+    p.throwWait = THROW.cooldown;
+    p.throwHeld = true;
+    this.thrown.push({ id: this.nextId++, kind: p.throwable, x0: p.x, z0: p.z, x1: spot.x, z1: spot.z, age: 0, flight: THROW.flight + THROW.flightPerMetre * far });
+    this.events.push({ type: 'thrown', kind: p.throwable });
+    if (p.throwables[p.throwable] === 0) this.nextThrowable();
+  }
+
+  /** Picks the next kind that is not used up, if there is one. */
+  private nextThrowable(): void {
+    const p = this.player, at = THROWABLE_ORDER.indexOf(p.throwable), next = [1, 2].map((n) => THROWABLE_ORDER[(at + n) % THROWABLE_ORDER.length]).find((id) => p.throwables[id] > 0);
+    if (next) { p.throwable = next; this.events.push({ type: 'swapThrowable', kind: next }); }
+  }
+
+  /** Where a throw would land now: short of any building in the way, and beside anything solid. Null when none is being aimed. */
+  landing(): { x: number; z: number } | null {
+    const p = this.player;
+    if (!p.aiming) return null;
+    const d = Math.hypot(p.aiming.x, p.aiming.z), dx = d > 0.01 ? p.aiming.x / d : Math.sin(p.heading), dz = d > 0.01 ? p.aiming.z / d : Math.cos(p.heading), wanted = Math.max(THROW.near, d);
+    const far = Math.min(wanted, Math.max(0, raycast(this.walls, p.x, p.z, dx, dz, wanted + 0.3) - 0.3)), spot = { x: p.x + dx * far, z: p.z + dz * far };
+    resolveCircle(this.colliders, spot, 0.15);
+    return spot;
+  }
+
+  private updateThrown(dt: number): void {
+    for (const t of this.thrown) t.age += dt;
+    const landed = this.thrown.filter((t) => t.age >= t.flight);
+    if (!landed.length) return;
+    this.thrown = this.thrown.filter((t) => t.age < t.flight);
+    for (const t of landed) this.goOff(t.kind, t.x1, t.z1);
+  }
+
+  private goOff(kind: ThrowableId, x: number, z: number): void {
+    const def: ThrowableDef = THROWABLES[kind];
+    this.events.push({ type: 'blast', kind, x, z, radius: def.radius });
+    if (def.ground) this.patches.push({ id: this.nextId++, kind, x, z, age: 0 });
+    this.blast(x, z, { ...def, own: THROW.own }, this.progression.stats.damage);
+  }
+
+  /** Hurts everything a blast reaches. `own` is the player's share, and `power` scales the rest. */
+  private blast(x: number, z: number, def: Pick<ThrowableDef, 'damage' | 'elemental' | 'radius' | 'knockback'> & { own: number; buildup?: number }, power: number): void {
+    const p = this.player, at = { x, z }, { damage, elemental = {}, radius } = def;
+    // Physical force fades toward the edge. Fire and cold fill the whole blast.
+    const force = (o: { x: number; z: number }, r: number) => 1 - (1 - THROW.edge) * clamp((Math.hypot(o.x - x, o.z - z) - r) / radius, 0, 1);
+    if (this.inBlast(at, p, radius + PLAYER.radius)) this.damagePlayer(damage * force(p, PLAYER.radius) * def.own, scaleElemental(elemental, def.own));
+    // Walk a copy, because a kill can set off another blast.
+    for (const o of [...this.zombies]) {
+      const r = ZOMBIES[o.kind].radius;
+      if (this.inBlast(at, o, radius + r)) this.damageZombie(o, damage * force(o, r) * power, headingOf(o.x - x, o.z - z), def.knockback * force(o, r), null, scaleElemental(elemental, power), power, def.buildup);
+    }
+    if (def.elemental) for (const o of this.objects) if (distanceTo(o.shape, x, z) < radius) this.harmObject(o, scaleElemental(elemental, power), power);
+    if (damage > 0) this.setOff(x, z, radius);
+    for (const o of this.zombies) if (o.state === 'idle' && Math.hypot(o.x - x, o.z - z) < THROW.noise) this.alert(o);
+  }
+
+  /** Patches of one kind that overlap work no harder than one. */
+  private updatePatches(dt: number): void {
+    for (const o of this.patches) o.age += dt;
+    this.patches = this.patches.filter((o) => patchRadius(o) > 0);
+    if (!this.patches.length || (this.groundTimer -= dt) > 0) return;
+    this.groundTimer = GROUND_TICK;
+    const p = this.player, power = this.progression.stats.damage;
+    for (const kind of GROUNDS) {
+      const g = groundOf(kind), mine = this.patches.filter((o) => o.kind === kind);
+      if (!g || !mine.length) continue;
+      const covers = (at: { x: number; z: number }) => mine.some((o) => this.inBlast(o, at, patchRadius(o)));
+      if (g.hurtsPlayer && covers(p)) this.damagePlayer(0, g.elemental, true);
+      for (const z of [...this.zombies]) if (covers(z)) this.damageZombie(z, 0, z.heading, 0, null, scaleElemental(g.elemental, power), power, g.buildup);
+      for (const o of this.objects) if (mine.some((m) => distanceTo(o.shape, m.x, m.z) < patchRadius(m))) this.harmObject(o, scaleElemental(g.elemental, power), power);
+    }
+  }
+
+  private updateWeapon(input: PlayerInput, dt: number): void {
+    const p = this.player;
+    // How long ago within this step the next round was due.
+    const late = p.cooldown > 0 ? Math.max(0, dt - p.cooldown) : 0;
+    p.cooldown = Math.max(0, p.cooldown - dt);
+    const pulled = input.fire && !p.triggerHeld;
+    p.triggerHeld = input.fire;
+
+    if (input.selectWeapon) {
+      const at = p.weapons.findIndex((w) => w.id === input.selectWeapon);
+      if (at >= 0) this.switchTo(at);
+    } else if (input.cycleWeapon) {
+      this.switchTo((p.current + input.cycleWeapon + p.weapons.length) % p.weapons.length);
+    }
+    const { spinUp = 0 }: WeaponDef = WEAPONS[this.weapon.id], turning = input.fire && p.reloading === 0 && this.weapon.mag > 0;
+    p.spin = spinUp ? clamp(p.spin + (turning ? dt / spinUp : -dt / SPIN_DOWN), 0, 1) : 0;
+
+    if (p.reloading > 0) {
+      const w = this.weapon, { shells }: WeaponDef = WEAPONS[w.id];
+      p.wantsShot = input.fire && (p.wantsShot || pulled);
+      p.reloading = Math.max(0, p.reloading - dt);
+      if (p.reloading === 0) {
+        const space = this.magCapacity(w.id) - w.mag, take = Math.min(shells ? 1 : space, space, w.reserve);
+        w.mag += take; w.reserve -= take;
+        if (shells && take < space && w.reserve > 0) p.reloading = p.reloadTotal;
+        else this.events.push({ type: 'reloaded', weapon: w.id });
+      }
+      if (!shells || !p.wantsShot || w.mag === 0) return;
+      p.reloading = 0;
+    }
+    if (input.reload || (this.weapon.mag === 0 && p.cooldown === 0)) this.startReload(input.fire);
+    if (input.fire && p.reloading === 0 && p.cooldown === 0 && this.weapon.mag > 0 && (!spinUp || p.spin === 1)) this.fire(input.aimAssist, late);
+  }
+
+  private startReload(triggerHeld: boolean): void {
+    const p = this.player, w = this.weapon;
+    if (w.mag >= this.magCapacity(w.id)) return;
+    if (w.reserve <= 0) {
+      if (w.mag === 0 && triggerHeld) {
+        // Out of ammo: fall back to a weapon that can still shoot.
+        this.events.push({ type: 'empty' });
+        this.switchTo(p.weapons.findIndex((o) => o.reserve === Infinity));
+        p.cooldown = 0.3;
+      }
+      return;
+    }
+    p.reloadTotal = p.reloading = WEAPONS[w.id].reloadTime / this.progression.stats.reloadSpeed;
+    p.wantsShot = false;
+    this.events.push({ type: 'reload', weapon: w.id });
+    this.shove();
+  }
+
+  /** Shove: starting a reload pushes nearby zombies away. */
+  private shove(): void {
+    const p = this.player, push = this.progression.effect('reloadKnockback');
+    if (!push) return;
+    for (const z of this.zombies) {
+      const dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz) || 0.01;
+      if (d > push.radius) continue;
+      const force = push.knockback * ZOMBIES[z.kind].pushability / d;
+      z.kx += dx * force; z.kz += dz * force;
+    }
+    this.events.push({ type: 'shove', x: p.x, z: p.z, radius: push.radius });
+  }
+
+  private switchTo(index: number): void {
+    const p = this.player;
+    if (index < 0 || index === p.current) return;
+    p.current = index;
+    p.reloading = p.spin = 0;
+    p.cooldown = Math.max(p.cooldown, 0.15);
+    this.events.push({ type: 'switch', weapon: this.weapon.id });
+  }
+
+  private fire(assist: boolean, late: number): void {
+    const p = this.player, w = this.weapon, xp = this.progression, { stats } = xp;
+    const def: WeaponDef = WEAPONS[w.id];
+    w.mag--;
+    // A minigun fires nearly as often as the game steps, so rounding each gap up to a whole step would slow it down.
+    p.cooldown = 1 / (def.fireRate * stats.fireRate) - (def.spinUp || def.flames ? late : 0);
+    const crit = xp.effect('critical'), burn = xp.effect('burnOnHit'), last = xp.effect('lastShotDamage');
+    // Chances roll once per trigger pull, not once per pellet.
+    let power = stats.damage * (1 + (xp.effect('weaponDamage', w.id)?.bonus ?? 0));
+    if (last && w.mag === 0) power *= 1 + last.bonus;
+    if (crit && this.rng() < crit.chance) power *= crit.multiplier;
+    const pellets = def.pellets + (xp.effect('extraPellets', w.id)?.count ?? 0);
+    const shot: Shot = {
+      weapon: w.id, damage: def.damage * power, elemental: scaleElemental(def.elemental ?? {}, power), pierce: def.pierce + stats.pierce, range: def.range,
+      knockback: def.knockback / def.pellets ** 0.5, ignites: !!burn && this.rng() < burn.chance, power, flames: !!def.flames,
+    };
+    const aim = assist ? this.assistedHeading(def.range) : p.heading;
+    const rays = [];
+    for (let i = 0; i < pellets; i++) {
+      const heading = aim + rad(def.spread * stats.spread) * (this.rng() + this.rng() - 1);
+      rays.push(this.shootRay(heading, shot));
+    }
+    this.events.push({ type: 'shot', weapon: w.id, x: p.x, z: p.z, heading: aim, rays });
+    for (const z of this.zombies) {
+      if (z.state === 'idle' && Math.hypot(z.x - p.x, z.z - p.z) < def.noise) this.alert(z);
+    }
+  }
+
+  private shootRay(heading: number, shot: Shot) {
+    const p = this.player, xp = this.progression, dx = Math.sin(heading), dz = Math.cos(heading), { pierce } = shot;
+    const { distance: wall, surface } = firstHit(this.colliders, p.x, p.z, dx, dz, shot.range);
+    const hits = this.zombies
+      .filter((z) => z.state !== 'thrown')
+      .map((z) => ({ z, t: rayCircle(p.x, p.z, dx, dz, z.x, z.z, ZOMBIES[z.kind].radius + 0.08) }))
+      .filter((h) => h.t < wall)
+      .sort((a, b) => a.t - b.t)
+      .slice(0, pierce + 1);
+    const hunter = xp.effect('damageVsZombie'), slow = xp.effect('slowOnHit'), burn = xp.effect('burnOnHit');
+    const ramp = xp.effect('pierceRamp', shot.weapon)?.bonus ?? 0;
+    hits.forEach(({ z }, passed) => {
+      if (slow) z.slowed = slow.seconds;
+      const power = (1 + ramp * passed) * (hunter?.zombie === z.kind ? 1 + hunter.bonus : 1);
+      this.damageZombie(z, shot.damage * power, heading, shot.knockback, shot.weapon, scaleElemental(shot.elemental, power), shot.power * power);
+      if (burn && shot.ignites && z.health > 0) this.inflictZombie(z, 'fire', burn.damage / burn.seconds, burn.seconds);
+    });
+    const stopped = hits.length > pierce, length = stopped ? hits[pierce].t : wall;
+    for (const o of this.objects) {
+      const low = o.shape.low || (PROPS[o.prop] as PropDef).solid === false;
+      if ((low && !shot.flames) || rayShape(o.shape, p.x, p.z, dx, dz) > length + 1e-6) continue;
+      if (explosive(o.prop) && !shot.flames) o.fuse = 0;
+      else this.harmObject(o, shot.elemental, shot.power);
+    }
+    return { heading, length, surface: stopped ? null : surface, stoppedBy: stopped ? hits[pierce].z.kind : null };
+  }
+
+  /** Bends the shot to the best visible zombie inside a narrow cone. */
+  private assistedHeading(range: number): number {
+    const p = this.player;
+    let best = p.heading, bestOff = rad(PLAYER.stickAimAssistDegrees);
+    for (const z of this.zombies) {
+      const dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz);
+      if (d > range || d < 0.01) continue;
+      const heading = headingOf(dx, dz), off = Math.abs(angleDelta(p.heading, heading));
+      if (off < bestOff && raycast(this.colliders, p.x, p.z, dx / d, dz / d, d) >= d) {
+        best = heading; bestOff = off;
+      }
+    }
+    if (best !== p.heading) return best;
+    // With no zombie to help with, a barrel will do, unless its blast would reach the player.
+    for (const o of this.objects) {
+      const bang = explosive(o.prop), dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz);
+      if (!bang || d > range || d < bang.radius + PLAYER.radius) continue;
+      const heading = headingOf(dx, dz), off = Math.abs(angleDelta(p.heading, heading));
+      if (off < bestOff && raycast(this.colliders, p.x, p.z, dx / d, dz / d, d) >= d - PROPS[o.prop].size[0] / 2 - 0.01) {
+        best = heading; bestOff = off;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * `lingering` is for ground that hurts, such as an acid puddle. It gives no safety afterwards, or standing in it would shield the player from bites.
+   * Returns whether the hit landed on armor and the player lived through it.
+   */
+  damagePlayer(physical: number, elemental: Elemental = {}, lingering = false): boolean {
+    const p = this.player;
+    if (p.dead || p.invulnerable > 0) return false;
+    const thorny = this.hurtPlayer(physical, elemental, lingering);
+    if (!p.dead) for (const id of buildUp(p.ailing, elemental, this.playerAffinity, PLAYER.tolerance)) this.events.push({ type: 'afflicted', element: id, who: 'player', id: 0, x: p.x, z: p.z });
+    return thorny;
+  }
+
+  private get playerAffinity(): Affinity {
+    const { fireTaken, iceTaken, acidTaken, electricTaken } = this.progression.stats;
+    return { fire: fireTaken, ice: iceTaken, acid: acidTaken, electric: electricTaken };
+  }
+
+  /** Ailments keep hurting in the moment of safety after a hit, but not in the longer one that Last Stand gives. */
+  private ailPlayer(dt: number): void {
+    const p = this.player, due = updateAilments(p.ailing, dt);
+    for (const id of Object.keys(due) as ElementId[]) {
+      if (!p.dead && p.invulnerable <= PLAYER.hurtInvulnerability) this.hurtPlayer(0, { [id]: due[id] }, true);
+    }
+  }
+
+  private hurtPlayer(physical: number, elemental: Elemental, lingering: boolean): boolean {
+    const p = this.player;
+    const damage = (physical + elementalDamage(elemental, this.playerAffinity)) * this.progression.stats.damageTaken;
+    if (damage <= 0) return false;
+    const soaked = Math.min(p.armor, damage * PLAYER.armorAbsorb);
+    p.armor -= soaked;
+    p.health = Math.max(0, p.health - (damage - soaked));
+    if (!lingering) p.invulnerable = PLAYER.hurtInvulnerability;
+    this.events.push({ type: 'playerHurt', damage, slow: lingering ? (Object.keys(elemental)[0] as ElementId) : null });
+    const rescue = p.health <= 0 && !p.lastStandUsed ? this.progression.effect('surviveDeath') : null;
+    if (rescue) {
+      p.lastStandUsed = true;
+      p.health = Math.min(rescue.health, this.progression.stats.maxHealth);
+      p.invulnerable = rescue.safeSeconds;
+      this.events.push({ type: 'lastStand' });
+    } else if (p.health <= 0) {
+      p.dead = true;
+      p.ailing = healthy();
+      p.aiming = null;
+      p.spin = 0;
+      p.vx = p.vz = 0;
+      this.events.push({ type: 'playerDied' });
+    }
+    return soaked > 0 && !p.dead;
+  }
+
+  /** A zombie's own blow. Armor with thorns hurts it back. */
+  private strikePlayer(z: Zombie): void {
+    const p = this.player, def: ZombieDef = ZOMBIES[z.kind];
+    if (!this.damagePlayer(def.damage, def.elemental)) return;
+    const thorns = this.progression.effect('armorThorns');
+    if (thorns) this.damageZombie(z, thorns.damage, headingOf(z.x - p.x, z.z - p.z), THORN_KNOCKBACK, null);
+  }
+
+  // ---- pickups
+
+  giveWeapon(id: WeaponId): void {
+    const p = this.player, def: WeaponDef = WEAPONS[id];
+    const owned = p.weapons.find((w) => w.id === id);
+    if (owned) {
+      owned.reserve = Math.min(def.maxReserve, owned.reserve + def.startReserve);
+      return;
+    }
+    p.weapons.push({ id, mag: this.magCapacity(id), reserve: def.startReserve });
+    p.weapons.sort((a, b) => WEAPON_ORDER.indexOf(a.id) - WEAPON_ORDER.indexOf(b.id));
+    p.current = p.weapons.findIndex((w) => w.id === id);
+    p.reloading = p.spin = 0;
+  }
+
+  private collectPickups(): void {
+    const p = this.player, r = this.progression.stats.pickupRadius;
+    this.pickups = this.pickups.filter((item) => {
+      if (Math.hypot(item.x - p.x, item.z - p.z) > r) return true;
+      const label = this.applyPickup(item.kind);
+      if (label === null) return true;
+      this.events.push({ type: 'pickup', kind: item.kind, label });
+      return false;
+    });
+  }
+
+  /** Returns the message to show, or null when the player has no use for it yet. */
+  private applyPickup(kind: PickupKind): string | null {
+    const p = this.player, stats = this.progression.stats;
+    if ('weapon' in kind) {
+      this.giveWeapon(kind.weapon);
+      return WEAPONS[kind.weapon].name;
+    }
+    if ('throwable' in kind) {
+      const id = kind.throwable, { carry, perPickup, name } = THROWABLES[id], had = p.throwables[id];
+      if (had >= carry) return null;
+      // Something to throw is better than nothing.
+      if (p.throwables[p.throwable] === 0) p.throwable = id;
+      p.throwables[id] = Math.min(carry, had + perPickup);
+      return `+${p.throwables[id] - had} ${name}`;
+    }
+    if (kind.item === 'medkit') {
+      if (p.health >= stats.maxHealth) return null;
+      const gain = this.heal(ITEMS.medkit.heal + (this.progression.effect('medkitBonus')?.heal ?? 0));
+      return `+${Math.round(gain)} health`;
+    }
+    if (kind.item === 'armor') {
+      if (p.armor >= stats.maxArmor) return null;
+      p.armor = Math.min(stats.maxArmor, p.armor + ITEMS.armor.armor);
+      return ITEMS.armor.name;
+    }
+    return this.addAmmo() ? ITEMS.ammo.name : null;
+  }
+
+  /** One ammo box for every weapon. Returns false when all of them are full. */
+  private addAmmo(): boolean {
+    let filled = false;
+    for (const w of this.player.weapons) {
+      const def: WeaponDef = WEAPONS[w.id];
+      if (w.reserve >= def.maxReserve) continue;
+      w.reserve = Math.min(def.maxReserve, w.reserve + def.ammoPerBox);
+      filled = true;
+    }
+    return filled;
+  }
+
+  // ---- zombies
+
+  private alert(z: Zombie): void {
+    z.state = 'chase';
+    this.events.push({ type: 'zombieAlert', id: z.id, x: z.x, z: z.z });
+  }
+
+  /**
+   * The one place where a zombie's resistances and weaknesses count. `physical` damage ignores them, and `elemental` comes on top.
+   * `power` scales an ailment this brings on. At 0 nothing builds up, which is for the damage of an ailment itself.
+   * The damage counts `buildup` times toward its ailment.
+   * `weapon` is the gun that did it, or null for fire and explosions.
+   */
+  private damageZombie(z: Zombie, physical: number, heading: number, knockback: number, weapon: WeaponId | null, elemental: Elemental = {}, power = 1, buildup = 1): void {
+    if (z.health <= 0 || z.state === 'thrown') return;
+    const def: ZombieDef = ZOMBIES[z.kind];
+    const damage = physical + elementalDamage(elemental, def.affinity);
+    z.health -= damage;
+    z.kx += Math.sin(heading) * knockback * def.pushability;
+    z.kz += Math.cos(heading) * knockback * def.pushability;
+    if (z.state === 'idle') this.alert(z);
+    this.events.push({ type: 'zombieHit', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, damage, bullet: weapon !== null && !(WEAPONS[weapon] as WeaponDef).flames });
+    if (z.health > 0) {
+      if (power > 0) for (const id of buildUp(z.ailing, scaleElemental(elemental, buildup), def.affinity, def.tolerance, power)) this.events.push({ type: 'afflicted', element: id, who: 'zombie', id: z.id, x: z.x, z: z.z });
+      return;
+    }
+
+    this.zombies = this.zombies.filter((o) => o !== z);
+    this.kills++;
+    const xp = Math.round(def.xp * this.progression.stats.xpGain);
+    this.events.push({ type: 'zombieDied', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, push: Math.hypot(z.kx, z.kz), xp });
+    if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
+    const luck = 1 + (this.progression.effect('dropChance')?.bonus ?? 0);
+    for (const drop of def.dropsNothing ? [] : DROPS) {
+      if (this.rng() < drop.chance * luck) {
+        this.addPickup(drop.kind, z.x, z.z, DROP_LIFETIME);
+        break;
+      }
+    }
+    if (def.bursts) this.burst(z, def.bursts);
+    this.afterKill(z, weapon);
+  }
+
+  /** Takes a zombie apart, hurts whoever is near and leaves what was inside. */
+  private burst(z: Zombie, { radius, zombieDamage, zombieElemental, knockback, acid, brood }: Burst): void {
+    const p = this.player, def: ZombieDef = ZOMBIES[z.kind];
+    z.health = 0;
+    this.zombies = this.zombies.filter((o) => o !== z);
+    if (acid) this.puddles.push({ id: this.nextId++, x: z.x, z: z.z, age: 0 });
+    this.events.push({ type: 'burst', id: z.id, kind: z.kind, x: z.x, z: z.z, radius });
+    if (this.inBlast(z, p, radius + PLAYER.radius)) this.damagePlayer(def.damage, def.elemental);
+    // Walk a copy, because one burst can set off the next.
+    for (const o of [...this.zombies]) {
+      if (this.inBlast(z, o, radius)) this.damageZombie(o, zombieDamage, headingOf(o.x - z.x, o.z - z.z), knockback, null, zombieElemental);
+    }
+    if (zombieElemental) for (const o of this.objects) if (distanceTo(o.shape, z.x, z.z) < radius) this.harmObject(o, zombieElemental);
+    // Last, so the blast spares them.
+    if (brood) this.throwBrood(z, brood.kind, brood.count);
+  }
+
+  /** Flings small zombies out on all sides. They land and give chase. */
+  private throwBrood(from: Zombie, kind: ZombieId, count: number): void {
+    const room = BROOD.maxCrawlers - this.zombies.filter((o) => o.kind === kind).length, n = Math.min(count, room), first = this.rng() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      const a = first + ((i + (this.rng() - 0.5) * 0.7) / n) * Math.PI * 2, speed = (BROOD.near + this.rng() * (BROOD.far - BROOD.near)) / BROOD.flight;
+      const o = this.addZombie(kind, from.x + Math.sin(a) * 0.3, from.z + Math.cos(a) * 0.3, 'thrown');
+      o.heading = a; o.timer = BROOD.flight;
+      o.kx = Math.sin(a) * speed; o.kz = Math.cos(a) * speed;
+    }
+  }
+
+  /** Whether a blast at `from` reaches `to` with no wall in the way. */
+  private inBlast(from: { x: number; z: number }, to: { x: number; z: number }, radius: number, cover = this.cover): boolean {
+    const dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz) || 0.01;
+    return d <= radius && raycast(cover, from.x, from.z, dx / d, dz / d, d) >= d;
+  }
+
+  private updatePuddles(dt: number): void {
+    const p = this.player;
+    for (const o of this.puddles) o.age += dt;
+    this.puddles = this.puddles.filter((o) => o.age < PUDDLE.lasts + PUDDLE.evaporates);
+    p.acid = Math.max(0, p.acid - dt);
+    // Overlapping puddles hurt no more than one. After another hit the acid waits until the player can be hurt again.
+    if (p.dead || p.acid > 0 || p.invulnerable > 0) return;
+    if (!this.puddles.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < puddleRadius(o))) return;
+    p.acid = PUDDLE.interval;
+    this.damagePlayer(0, { acid: PUDDLE.damage }, true);
+  }
+
+  /** Upgrades that react to a kill. */
+  private afterKill(z: Zombie, weapon: WeaponId | null): void {
+    const p = this.player, xp = this.progression;
+    if (!p.dead) this.heal(xp.effect('healOnKill')?.heal ?? 0);
+    const rounds = xp.effect('roundsOnKill', weapon);
+    const gun = p.weapons.find((w) => w.id === weapon);
+    if (rounds && gun) {
+      const moved = Math.max(0, Math.min(rounds.rounds, this.magCapacity(gun.id) - gun.mag, gun.reserve));
+      gun.mag += moved; gun.reserve -= moved;
+    }
+    const blast = xp.effect('explodeOnDeath');
+    if (blast && this.rng() < blast.chance) {
+      this.events.push({ type: 'explosion', x: z.x, z: z.z, radius: blast.radius });
+      this.setOff(z.x, z.z, blast.radius);
+      // Walk a copy, because each kill in here can set off another blast.
+      for (const o of [...this.zombies]) {
+        if (this.inBlast(z, o, blast.radius)) this.damageZombie(o, blast.damage, headingOf(o.x - z.x, o.z - z.z), 5, null);
+      }
+    }
+  }
+
+  /** Brings on an ailment at once, without any buildup. */
+  private inflictZombie(z: Zombie, id: ElementId, perSecond: number, seconds: number): void {
+    if ((ZOMBIES[z.kind] as ZombieDef).affinity?.[id] === 0) return;
+    if (inflict(z.ailing, id, perSecond, seconds)) this.events.push({ type: 'afflicted', element: id, who: 'zombie', id: z.id, x: z.x, z: z.z });
+  }
+
+  private ailZombies(dt: number): void {
+    for (const z of [...this.zombies]) {
+      if (z.health <= 0) continue;
+      const due = updateAilments(z.ailing, dt);
+      for (const id of Object.keys(due) as ElementId[]) {
+        if (id === 'fire') this.events.push({ type: 'burn', x: z.x, z: z.z });
+        this.damageZombie(z, 0, z.heading, 0, null, { [id]: due[id] }, 0);
+      }
+    }
+  }
+
+  // ---- objects
+
+  /** The force of a blast sets off every barrel it reaches, one after another. */
+  private setOff(x: number, z: number, radius: number): void {
+    for (const o of this.objects) {
+      if (!explosive(o.prop) || o.fuse !== undefined || !this.inBlast({ x, z }, o, radius + PROPS[o.prop].size[0] / 2)) continue;
+      o.fuse = CHAIN.least + this.rng() * CHAIN.most;
+    }
+  }
+
+  private detonate(o: StreetObject): void {
+    const def = explosive(o.prop)!, prop = o.prop as ExplosiveId, { x, z } = o;
+    this.objects.splice(this.objects.indexOf(o), 1);
+    this.colliders.splice(this.colliders.indexOf(o.shape), 1);
+    this.nav.open(o.shape, this.colliders);
+    this.events.push({ type: 'detonated', id: o.id, prop, x, z, radius: def.radius });
+    if (def.ground) this.patches.push({ id: this.nextId++, kind: prop, x, z, age: 0 });
+    this.blast(x, z, def, 1);
+  }
+
+  private harmObject(o: StreetObject, elemental: Elemental, power = 1): void {
+    if (o.health <= 0) return;
+    o.health -= elementalDamage(elemental, o.harm.affinity);
+    if (o.health <= 0 && explosive(o.prop)) {
+      o.fuse ??= 0;
+    } else if (o.health <= 0) {
+      o.health = 0;
+      o.ailing = healthy();
+      this.events.push({ type: 'ruined', id: o.id, x: o.x, z: o.z });
+    } else if (power > 0) {
+      for (const id of buildUp(o.ailing, elemental, o.harm.affinity, o.harm.tolerance, power, OBJECT_AILMENTS_LAST)) this.events.push({ type: 'afflicted', element: id, who: 'object', id: o.id, x: o.x, z: o.z });
+    }
+  }
+
+  private updateObjects(dt: number): void {
+    const p = this.player;
+    // Walk a copy, because the ones that go off leave the list.
+    for (const o of [...this.objects]) {
+      if (o.fuse !== undefined && (o.fuse -= dt) <= 0) { this.detonate(o); continue; }
+      if (o.health <= 0) continue;
+      const due = updateAilments(o.ailing, dt);
+      if (due.fire) {
+        // Whoever stands right beside a burning thing heats up, and catches fire in the end.
+        const near = (at: { x: number; z: number }, radius: number) => distanceTo(o.shape, at.x, at.z) < HEAT.reach + radius;
+        if (near(p, PLAYER.radius)) this.damagePlayer(0, { fire: HEAT.damage }, true);
+        for (const z of [...this.zombies]) if (near(z, ZOMBIES[z.kind].radius)) this.damageZombie(z, 0, z.heading, 0, null, { fire: HEAT.damage });
+      }
+      this.harmObject(o, due, 0);
+    }
+  }
+
+  private updateZombies(dt: number): void {
+    const p = this.player;
+    this.ailZombies(dt);
+    for (const z of this.zombies) {
+      if (z.health <= 0) continue; // Caught in a burst earlier in this loop.
+      const def: ZombieDef = ZOMBIES[z.kind];
+      const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz);
+      const gap = d - def.radius - PLAYER.radius;
+      // Ice slows all it does, blows included, until time stands still for it.
+      const own = z.state === 'thrown' ? dt : dt * pace(z.ailing);
+      z.timer -= own;
+      z.slowed = Math.max(0, z.slowed - dt);
+
+      if (z.state === 'thrown') {
+        z.x += z.kx * dt; z.z += z.kz * dt;
+        if (z.timer <= 0) { z.state = 'chase'; z.kx = z.kz = 0; }
+        continue;
+      }
+      if (own === 0) {
+        // Frozen solid. Blows can still push it.
+      } else if (def.bursts && z.state === 'windup') {
+        // Past the point of no return, wherever the player goes.
+        if (z.timer <= 0) { this.burst(z, def.bursts); continue; }
+      } else if (def.leaps && z.state === 'leap') {
+        z.x += Math.sin(z.heading) * def.leaps.speed * own; z.z += Math.cos(z.heading) * def.leaps.speed * own;
+        const bites = Math.hypot(p.x - z.x, p.z - z.z) < def.radius + PLAYER.radius + 0.12;
+        if (bites) this.strikePlayer(z);
+        if (bites || z.timer <= 0) { z.state = 'recover'; z.timer = def.recover; }
+      } else if (z.state === 'idle' || p.dead) {
+        // Shuffle on the spot, turning now and then.
+        if (z.timer <= 0) z.timer = 1.5 + this.rng() * 3;
+        z.heading += Math.sin(z.timer * 2 + z.id) * 0.5 * own;
+        if (z.state === 'idle' && !p.dead && d < def.senseRadius && this.nav.clearPath(z.x, z.z, p.x, p.z)) this.alert(z);
+      } else if (z.state === 'chase') {
+        if (gap < def.reach && (!(def.bursts || def.leaps) || this.inBlast(z, p, Infinity, this.colliders))) {
+          z.state = 'windup';
+          z.timer = def.windup;
+          this.events.push({ type: 'zombieSwing', id: z.id });
+        } else {
+          this.chase(z, def, dx, dz, d, own);
+        }
+      } else if (def.leaps && z.state === 'windup') {
+        // Keeps its eyes on the player until it jumps, and cannot turn after that.
+        z.heading = turnToward(z.heading, headingOf(dx, dz), 5 * own);
+        if (z.timer <= 0) {
+          z.state = 'leap';
+          z.timer = def.leaps.seconds;
+          this.events.push({ type: 'zombieLeap', id: z.id });
+        }
+      } else if (z.timer <= 0) {
+        if (z.state === 'windup') {
+          // Stepping back during the windup dodges the hit.
+          if (gap < def.reach + 0.25) this.strikePlayer(z);
+          z.state = 'recover';
+          z.timer = def.recover;
+        } else {
+          z.state = 'chase';
+        }
+      }
+
+      z.x += z.kx * dt; z.z += z.kz * dt;
+      const drag = Math.exp(-9 * dt);
+      z.kx *= drag; z.kz *= drag;
+    }
+    this.separateZombies();
+    for (const z of this.zombies) resolveCircle(this.colliders, z, ZOMBIES[z.kind].radius);
+  }
+
+  private chase(z: Zombie, def: ZombieDef, dx: number, dz: number, d: number, dt: number): void {
+    let tx = dx, tz = dz;
+    if (d > 1.5 && !this.nav.clearPath(z.x, z.z, this.player.x, this.player.z)) {
+      const step = this.nav.nextStep(z.x, z.z);
+      if (step) { tx = step.x - z.x; tz = step.z - z.z; }
+    }
+    z.heading = turnToward(z.heading, headingOf(tx, tz), 7 * dt);
+    const slow = z.slowed > 0 ? this.progression.effect('slowOnHit')?.slow ?? 0 : 0;
+    const speed = def.speed * z.pace * (1 - slow);
+    z.x += Math.sin(z.heading) * speed * dt;
+    z.z += Math.cos(z.heading) * speed * dt;
+  }
+
+  /** Keeps bodies from overlapping each other and the player. */
+  private separateZombies(): void {
+    const list = this.zombies, p = this.player;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i], ra = ZOMBIES[a.kind].radius;
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j], min = ra + ZOMBIES[b.kind].radius;
+        const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+        if (d2 >= min * min || d2 < 1e-8) continue;
+        const d = Math.sqrt(d2), push = ((min - d) / d) * 0.4;
+        a.x -= dx * push; a.z -= dz * push;
+        b.x += dx * push; b.z += dz * push;
+      }
+      const dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz), min = ra + PLAYER.radius;
+      if (!p.dead && d < min && d > 1e-4) {
+        a.x = p.x + (dx / d) * min; a.z = p.z + (dz / d) * min;
+      }
+    }
+  }
+
+  /** Sends more zombies as time passes, from places the player cannot see. */
+  private runDirector(dt: number): void {
+    this.spawnTimer -= dt;
+    if (this.time < DIRECTOR.graceTime || this.spawnTimer > 0) return;
+    this.spawnTimer = DIRECTOR.spawnInterval;
+    const p = this.player;
+    // Hunters left far behind go away, so the pressure stays near the player.
+    this.zombies = this.zombies.filter((z) => z.state === 'idle' || Math.hypot(z.x - p.x, z.z - p.z) < 60);
+    const hunters = this.zombies.filter((z) => z.state !== 'idle').length;
+    const allowed = DIRECTOR.baseHunters + Math.floor((this.time - DIRECTOR.graceTime) / DIRECTOR.secondsPerExtraHunter);
+    if (hunters >= allowed || this.zombies.length >= DIRECTOR.maxAlive) return;
+
+    const nearby = this.level.spawns
+      .map((s) => ({ s, d: Math.hypot(s.x - p.x, s.z - p.z), walk: this.nav.distanceAt(s.x, s.z) }))
+      .filter((o) => o.d > DIRECTOR.minSpawnDistance && o.walk < Infinity)
+      .sort((a, b) => a.walk - b.walk)
+      .slice(0, 4);
+    if (!nearby.length) return;
+    const spot = nearby[Math.floor(this.rng() * nearby.length)].s;
+    const kind = this.pickKind(), { pack = 1 }: ZombieDef = ZOMBIES[kind];
+    for (let i = 0; i < pack && this.zombies.length < DIRECTOR.maxAlive; i++) this.addZombie(kind, spot.x + this.rng() - 0.5, spot.z + this.rng() - 0.5);
+  }
+
+  private pickKind(): ZombieId {
+    const minutes = this.time / 60;
+    const options = (Object.keys(DIRECTOR.weights) as ZombieId[])
+      .map((id) => ({ id, w: DIRECTOR.weights[id].base + DIRECTOR.weights[id].perMinute * minutes }));
+    let roll = this.rng() * options.reduce((sum, o) => sum + o.w, 0);
+    for (const o of options) if ((roll -= o.w) < 0) return o.id;
+    return 'walker';
+  }
+
+  /** How far the player's line of fire runs before a wall or a zombie stops it. */
+  sightLength(): number {
+    const p = this.player, dx = Math.sin(p.heading), dz = Math.cos(p.heading);
+    return this.zombies.reduce(
+      (best, z) => Math.min(best, rayCircle(p.x, p.z, dx, dz, z.x, z.z, ZOMBIES[z.kind].radius)),
+      raycast(this.colliders, p.x, p.z, dx, dz, WEAPONS[this.weapon.id].range),
+    );
+  }
+
+  /** 0 to 1. Starts over for each shell of a gun that loads them one at a time. */
+  get reloadProgress(): number {
+    const p = this.player;
+    return p.reloading > 0 ? clamp(1 - p.reloading / p.reloadTotal, 0, 1) : 1;
+  }
+}

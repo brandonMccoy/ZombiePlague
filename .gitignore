@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.log
+
+# 3D assets stay on this PC. art/*.py rebuilds them in Blender.
+*.blend
+*.blend[0-9]*
+*.glb
+*.gltf
+art/renders/
+src/assets/models/
+# Downloaded CC0 scans, listed in art/fetch.py.
+art/library/

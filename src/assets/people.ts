@@ -1,0 +1,266 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { stack } from './surface';
+
+/**
+ * Real human bodies in real clothes, made by art/people.py. Like the other models they are not in the repository, and
+ * without them the older figures stand in.
+ */
+const files = import.meta.glob<string>(['./models/people.glb', './models/people/*.webp'], { query: '?inline', import: 'default', eager: true });
+export const hasPeople = './models/people.glb' in files;
+
+export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
+export type Joint = (typeof JOINTS)[number];
+const PARENT: Record<Joint, Joint | null> = {
+  hips: null, spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck',
+  clavL: 'chest', armL: 'clavL', foreL: 'armL', handL: 'foreL', gripL: 'handL', clavR: 'chest', armR: 'clavR', foreR: 'armR', handR: 'foreR', gripR: 'handR',
+  thighL: 'hips', calfL: 'thighL', footL: 'calfL', thighR: 'hips', calfR: 'thighR', footR: 'calfR',
+};
+/** Limbs count as hanging straight down, whatever way they pointed when the body was made. */
+const TOWARD: Partial<Record<Joint, string>> = {
+  armL: 'foreL', foreL: 'handL', handL: 'gripL', gripL: 'tip.gripL', armR: 'foreR', foreR: 'handR', handR: 'gripR', gripR: 'tip.gripR',
+  thighL: 'calfL', calfL: 'footL', thighR: 'calfR', calfR: 'footR',
+};
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+export interface Shape {
+  geometry: THREE.BufferGeometry;
+  /** Where each joint is in the standing body, metres. Tips of the hands, feet and head are `tip.` and the joint. */
+  at: Record<string, THREE.Vector3>;
+  /** Turns the way a limb was made into hanging straight down, and back. */
+  fix: Record<Joint, THREE.Quaternion>;
+  unfix: Record<Joint, THREE.Quaternion>;
+  layer: number;
+}
+const shapes = new Map<string, Shape>();
+/** Smooth random lumps, one to a texel, so the skin needs one lookup where it would mix eight random numbers. */
+function lumps(size = 32): THREE.Data3DTexture {
+  let seed = 7;
+  const t = new THREE.Data3DTexture(Uint8Array.from({ length: size ** 3 }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 256), size, size, size);
+  t.format = THREE.RedFormat;
+  t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
+const sheets = { noise3: { value: lumps() }, faces: { value: null as THREE.DataArrayTexture | null }, bumps: { value: null as THREE.DataArrayTexture | null } };
+
+const bytes = (path: string): Uint8Array<ArrayBuffer> => {
+  const text = atob(files[path].slice(files[path].indexOf(',') + 1)), out = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
+  return out;
+};
+
+export async function loadPeople(): Promise<void> {
+  if (!hasPeople || shapes.size) return;
+  const { scene } = await new GLTFLoader().parseAsync(bytes('./models/people.glb').buffer, '');
+  scene.updateMatrixWorld(true);
+  const names: string[] = [], rough = new Map<string, THREE.BufferGeometry>();
+  scene.traverse((o) => {
+    if (!(o instanceof THREE.SkinnedMesh)) return;
+    const at: Shape['at'] = {}, bones = o.skeleton.bones;
+    const real = (b: THREE.Object3D) => ((b.userData.name as string | undefined) ?? b.name).replace(/_\d+$/, '').replace(/^tip(?=[a-z])/, 'tip.');
+    bones.forEach((b) => { b.getWorldPosition((at[real(b)] = new THREE.Vector3())); b.children.forEach((c) => { if (real(c).startsWith('tip')) c.getWorldPosition((at[real(c)] = new THREE.Vector3())); }); });
+    // The file lists bones in an order of its own.
+    const order = bones.map((b) => JOINTS.indexOf(real(b) as Joint)), g = o.geometry as THREE.BufferGeometry, index = g.getAttribute('skinIndex');
+    for (let i = 0; i < index.count; i++) index.setXYZW(i, Math.max(0, order[index.getX(i)]), Math.max(0, order[index.getY(i)]), Math.max(0, order[index.getZ(i)]), Math.max(0, order[index.getW(i)]));
+    const fix = {} as Shape['fix'], unfix = {} as Shape['unfix'];
+    for (const j of JOINTS) {
+      const end = TOWARD[j];
+      fix[j] = end ? new THREE.Quaternion().setFromUnitVectors(at[end].clone().sub(at[j]).normalize(), DOWN) : new THREE.Quaternion();
+      unfix[j] = fix[j].clone().invert();
+    }
+    const full = (o.userData.name as string | undefined) ?? o.name;
+    if (full.endsWith('.low')) { rough.set(full.slice(0, -4), g); return; }
+    const name = full.replace(/[._]\d+$/, '');
+    shapes.set(name, { geometry: g, at, fix, unfix, layer: names.push(name) - 1 });
+  });
+  for (const [name, low] of rough) shapes.get(name)!.geometry = withShadow(shapes.get(name)!.geometry, low);
+  [sheets.faces.value, sheets.bumps.value] = await Promise.all([
+    stack(names.map((n) => bytes(`./models/people/${n}.webp`)), 1024, THREE.SRGBColorSpace), stack(names.map((n) => bytes(`./models/people/${n}-r.webp`)), 1024, THREE.NoColorSpace),
+  ]);
+}
+
+/** Puts a rough copy behind the fine one. Only the first is normally drawn; see Person. */
+function withShadow(fine: THREE.BufferGeometry, low: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = mergeGeometries([fine, low]);
+  g.userData.fine = fine.index!.count;
+  g.setDrawRange(0, fine.index!.count);
+  return g;
+}
+
+/** Numbered looks of one sort, such as walker1 and walker2. */
+export const looksOf = (kind: string): string[] => [...shapes.keys()].filter((n) => n.replace(/\d+$/, '') === kind).sort();
+
+const WOUNDS = 5;
+
+/** One posed human. Every joint takes a turn measured from standing straight with the arms at the sides. */
+export class Person {
+  readonly root = new THREE.Group();
+  readonly bones = {} as Record<Joint, THREE.Bone>;
+  readonly at: Shape['at'];
+  readonly mesh: THREE.SkinnedMesh;
+  readonly material: THREE.MeshStandardMaterial;
+  private readonly shape: Shape;
+  private readonly wounds = Array.from({ length: WOUNDS }, () => new THREE.Vector4(0, 0, 0, 0));
+  private nextWound = 0;
+  /** How far a belly full of gas has blown up, 0 to 1. */
+  readonly swell = { value: 0 };
+
+  /** `rot` is 0 for the living and up to 1 for the long dead. */
+  constructor(name: string, rot: number, seed: number) {
+    const shape = (this.shape = shapes.get(name)!), { at } = shape;
+    this.at = at;
+    for (const j of JOINTS) {
+      const parent = PARENT[j], b = (this.bones[j] = new THREE.Bone());
+      b.position.copy(at[j]);
+      if (parent) { b.position.sub(at[parent]); this.bones[parent].add(b); }
+    }
+    this.material = skin(shape, rot, seed, this.wounds, name.startsWith('bloater') ? this.swell : null);
+    this.mesh = new THREE.SkinnedMesh(shape.geometry, this.material);
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    const { geometry } = shape, fine = geometry.userData.fine as number | undefined;
+    if (fine) {
+      this.mesh.onBeforeShadow = () => geometry.setDrawRange(fine, Infinity);
+      this.mesh.onAfterShadow = () => geometry.setDrawRange(0, fine);
+    }
+    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
+    this.mesh.add(this.bones.hips);
+    this.root.add(this.mesh);
+    const inverses = JOINTS.map((j) => new THREE.Matrix4().makeTranslation(-at[j].x, -at[j].y, -at[j].z));
+    this.mesh.bind(new THREE.Skeleton(JOINTS.map((j) => this.bones[j]), inverses), new THREE.Matrix4());
+  }
+
+  /** Turns a joint, relative to the one it hangs from. */
+  turn(j: Joint, q: THREE.Quaternion): void {
+    const parent = PARENT[j], b = this.bones[j].quaternion;
+    b.copy(q).multiply(this.shape.fix[j]);
+    if (parent) b.premultiply(this.shape.unfix[parent]);
+  }
+
+  /** Opens a bullet wound. The spot is where it would be on the standing body. */
+  wound(x: number, y: number, z: number, size: number): void {
+    this.wounds[this.nextWound++ % WOUNDS].set(x, y, z, size);
+  }
+
+  dispose(): void { this.material.dispose(); this.mesh.skeleton.dispose(); }
+}
+
+/** Skin, cloth and hair, and what death, dirt and bullets did to them. */
+function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], swell: { value: number } | null): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, alphaTest: 0.42 }), { at } = shape;
+  const chance = (n: number) => { const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
+  // Clothes come in few colours, so each wearer gets a slightly different one.
+  const dye = new THREE.Color().setHSL(chance(1), 0.35 * chance(2), 0.5).multiplyScalar(2);
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, sheets, {
+      look: { value: shape.layer }, rot: { value: rot }, seed: { value: chance(3) * 40 }, dye: { value: dye }, wounds: { value: wounds },
+      mouth: { value: at.head.clone().add(new THREE.Vector3(0, 0.035, 0.1)) }, hand: { value: at.gripL }, mess: { value: rot * (0.35 + chance(4) * 0.65) },
+      swell: swell ?? { value: 0 }, belly: { value: new THREE.Vector4(0, at.chest.y * 0.5 + at.hips.y * 0.5, at.hips.z + 0.36, swell ? 1 : 0) },
+    });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float swell; uniform vec4 belly; varying vec2 vSpot; varying vec3 vRest, vRestNormal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = uv; vRest = position; vRestNormal = normal;\nif (swell > 0.0) transformed += normal * swell * (0.025 + 0.13 * exp(-dot(position - belly.xyz, position - belly.xyz) * 9.0));');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform sampler2DArray faces, bumps; uniform highp sampler3D noise3; uniform float look, rot, seed, mess, swell; uniform vec4 belly; float boil = 0.0, bilious = 0.0; uniform vec3 dye, mouth, hand; uniform vec4 wounds[${WOUNDS}];
+        varying vec2 vSpot; varying vec3 vRest, vRestNormal; vec3 relief; float wet = 0.0, open = 0.0, pit = 0.0;
+        float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float lump(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return texture(noise3, (i + f + 0.5) / 32.0).r;
+        }
+        float rough3(vec3 p) { return lump(p) * 0.55 + lump(p * 2.3 + 5.0) * 0.3 + lump(p * 5.1 + 9.0) * 0.15; }`)
+      .replace('#include <map_fragment>', `
+        vec4 tex = texture(faces, vec3(vSpot, look));
+        relief = texture(bumps, vec3(vSpot, look)).rgb;
+        diffuseColor = vec4(tex.rgb, tex.a);`)
+      .replace('#include <color_fragment>', `{
+          float kind = floor(vColor.r * 4.0 + 0.5);
+          vec3 p = vRest + seed; vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.59, 0.11));
+          float big = rough3(p * 4.0), small = rough3(p * 17.0);
+          if (kind < 0.5) {
+            // Blood drains, flesh darkens in patches, and veins show.
+            vec3 dead = mix(vec3(0.6, 0.64, 0.5), vec3(0.42, 0.4, 0.42), smoothstep(0.4, 0.7, big)) * (0.18 + l * 0.75);
+            dead *= mix(1.0, 0.4, smoothstep(0.55, 0.72, small));
+            float vein = 1.0 - smoothstep(0.0, 0.035, abs(big - 0.5)); dead = mix(dead, dead * vec3(0.6, 0.55, 0.72), vein * 0.7);
+            float sore = smoothstep(0.62, 0.72, rough3(p * 8.0 + 31.0)); dead = mix(dead, vec3(0.13, 0.022, 0.016) * (0.5 + small), sore * 0.9); wet += sore * 0.7 * rot;
+            c = mix(c * 0.72, dead * 0.5, rot);
+          } else if (kind < 2.5) {
+            vec3 worn = mix(vec3(l), c, mix(0.85, 0.72, rot)) * mix(vec3(1.0), dye, rot * 0.8);
+            float hem = smoothstep(0.75, 0.05, vRest.y), dirt = smoothstep(0.38, 0.68, big * 0.6 + small * 0.4 + hem * 0.22);
+            worn = mix(worn, vec3(0.05, 0.04, 0.028), dirt * mix(0.4, 0.68, rot));
+            c = worn * mix(0.75, 0.62, rot);
+            // Torn to the skin.
+            float tear = kind < 1.5 ? smoothstep(0.7, 0.712, rough3(p * vec3(6.0, 9.0, 6.0) + 17.0)) * rot : 0.0;
+            float frayed = kind < 1.5 ? smoothstep(0.665, 0.705, rough3(p * vec3(6.0, 9.0, 6.0) + 17.0)) * rot : 0.0;
+            c = mix(c * (1.0 - 0.55 * frayed), mix(vec3(0.17, 0.15, 0.11), vec3(0.09, 0.012, 0.01), smoothstep(0.4, 0.6, small)), tear); wet += tear * 0.4; pit = frayed;
+          } else if (kind < 3.5) c *= mix(0.8, 0.32 + 0.3 * small, rot);
+          else {
+            // Clouded eyes.
+            c = mix(c, vec3(0.62, 0.6, 0.45), rot * 0.85); wet = 1.0;
+          }
+          if (belly.w > 0.5) {
+            // Rotten through with gas. The shirt has split over the belly, the skin is green, tight and covered in boils.
+            float away = distance(vRest, belly.xyz + vec3(0.0, -0.02, 0.0)), split = kind > 0.5 && kind < 1.5 ? smoothstep(0.012, -0.012, away - 0.27 - (rough3(p * vec3(14.0, 5.0, 14.0)) - 0.5) * 0.3) * step(0.0, vRestNormal.z + 0.35) : 0.0;
+            float bare = kind < 0.5 ? 1.0 : split;
+            vec3 gas = mix(vec3(0.1, 0.17, 0.025), vec3(0.04, 0.085, 0.018), smoothstep(0.35, 0.65, big)) * (0.55 + 0.7 * small) * 0.5;
+            float vein = 1.0 - smoothstep(0.0, 0.03, abs(rough3(p * 5.0 + 11.0) - 0.5)); gas = mix(gas, vec3(0.02, 0.022, 0.02), vein * 0.75);
+            float bruise = smoothstep(0.55, 0.7, rough3(p * 6.0 + 3.0)); gas = mix(gas, vec3(0.045, 0.014, 0.02), bruise * 0.75);
+            // Boils in two sizes: one to a cell at most, each a dome with a yellow head.
+            for (float size = 9.0; size < 25.0; size += 14.0) {
+              vec3 grid = p * size + vec3(lump(p * 5.0), lump(p * 5.0 + 4.0), lump(p * 5.0 + 8.0)) * 1.6, cell = floor(grid), spot = fract(grid) - 0.5;
+              float r = 0.12 + 0.15 * hash(cell + 3.0), d = length(spot - (vec3(hash(cell), hash(cell + 7.0), hash(cell + 13.0)) - 0.5) * 0.44);
+              boil = max(boil, step(0.6 - 0.3 * smoothstep(0.42, 0.1, away), hash(cell + 21.0)) * sqrt(max(0.0, 1.0 - d * d / (r * r))) * bare * step(vRest.y, mouth.y - 0.1));
+            }
+            gas = mix(gas, vec3(0.09, 0.022, 0.015), smoothstep(0.0, 0.35, boil) * 0.8); gas = mix(gas, vec3(0.2, 0.2, 0.035), smoothstep(0.7, 0.95, boil));
+            // Skin that stretched too far and split.
+            float gash = smoothstep(0.6, 0.63, rough3(p * vec3(6.0, 11.0, 6.0) + 51.0) + 0.05 * smoothstep(0.4, 0.1, away)) * (1.0 - step(0.05, boil)) * step(vRest.y, mouth.y - 0.12);
+            gas = mix(gas, mix(vec3(0.1, 0.01, 0.007), vec3(0.022, 0.003, 0.003), small), gash); open = max(open, gash * 0.35 * bare); gash *= bare;
+            c = mix(c, gas, bare * 0.93); wet = max(wet * (1.0 - split), gash + bare * (0.12 + 0.3 * smoothstep(0.4, 0.6, small) + boil * 0.4));
+            bilious = bare * (smoothstep(0.7, 0.95, boil) + 0.35 * smoothstep(0.34, 0.05, away));
+            // Bile has soaked whatever is left of the clothes.
+            c *= mix(kind < 1.5 ? 0.22 : 0.6, 1.0, bare); float soak = smoothstep(0.62, 0.3, away + (small - 0.5) * 0.2) * (1.0 - bare) * step(kind, 2.5); c = mix(c, c * 0.4 + vec3(0.012, 0.016, 0.004), soak); wet = max(wet, soak * 0.6);
+          }
+          // What it has eaten: down the chin and the chest, and on both hands.
+          vec3 v = vRest - mouth; v.y *= v.y < 0.0 ? 0.34 : 2.6; v.x *= 1.25; v.z = min(0.0, v.z + 0.06) * 3.0;
+          float fed = smoothstep(0.2 + 0.12 * mess, 0.02, length(v) - (small - 0.5) * 0.13 - (rough3(vec3(p.x * 26.0, p.y * 2.5, p.z * 9.0)) - 0.5) * 0.22);
+          fed = max(fed, smoothstep(0.24, 0.05, distance(vec3(abs(vRest.x), vRest.yz), hand) + (small - 0.5) * 0.24));
+          float spray = rough3(p * 5.2 + 71.0) * 0.72 + small * 0.2 + rough3(p * 41.0) * 0.08 + (mess - 0.6) * 0.1, splash = smoothstep(0.575, 0.625, spray);
+          float red = clamp(max(fed * step(0.3, mess + 0.2), splash) * rot, 0.0, 1.0) * (kind > 3.5 ? 0.0 : 1.0);
+          float shed = red;
+          for (int i = 0; i < ${WOUNDS}; i++) {
+            if (wounds[i].w <= 0.0) continue;
+            vec3 to = vRest - wounds[i].xyz; to.y *= to.y < 0.0 ? 0.5 : 1.0;
+            float d = length(to) + (small - 0.5) * 0.09;
+            red = max(red, smoothstep(wounds[i].w * 2.6, wounds[i].w, d)); open = max(open, smoothstep(wounds[i].w * 0.42, wounds[i].w * 0.3, d));
+          }
+          // Bloaters bring up bile, and only bullets draw blood.
+          // What is old has dried brown into the weave, darkest around the edge of each stain. What is new is dark, red and wet.
+          float fresh = smoothstep(0.0, 0.25, red - shed), rim = shed * (1.0 - smoothstep(0.55, 1.0, shed));
+          vec3 dried = mix(vec3(0.021, 0.0062, 0.0038), vec3(0.008, 0.0024, 0.0018), smoothstep(0.3, 0.7, small)) * (1.0 - rim * 1.6) * (0.55 + 0.9 * clamp(relief.b, 0.0, 1.0));
+          vec3 spilt = mix(dried, mix(vec3(0.05, 0.0035, 0.0028), vec3(0.018, 0.0012, 0.0012), smoothstep(0.35, 0.65, small)), fresh);
+          if (belly.w > 0.5) { spilt = mix(vec3(0.016, 0.022, 0.005) * (0.6 + small), spilt, step(shed, red - 0.001)); red *= shed > 0.0 && shed == red ? 0.6 * smoothstep(0.3, 0.6, small + 0.1) : 1.0; }
+          c = mix(c, belly.w > 0.5 ? spilt : spilt + c * 0.06 * (1.0 - fresh), red * 0.95);
+          c = mix(c, vec3(0.012, 0.0008, 0.0008), belly.w > 0.5 ? open * open : open); wet = max(wet, red * (belly.w > 0.5 ? 0.8 : mix(kind > 0.5 && kind < 3.5 ? 0.12 : 0.45, 0.85, fresh)));
+          // Nothing filthy is white, however bright the torch.
+          diffuseColor.rgb = c / (1.0 + rot * 1.6 * max(0.0, max(c.r, max(c.g, c.b)) - 0.12));
+        }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(relief.b, 0.1, 1.0), 0.24, clamp(wet, 0.0, 1.0));')
+      .replace('#include <normal_fragment_maps>', `{
+          vec2 tip = relief.xy * 2.0 - 1.0;
+          vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 st0 = dFdx(vSpot), st1 = dFdy(vSpot);
+          vec3 q1p = cross(q1, normal), q0p = cross(normal, q0), T = q1p * st0.x + q0p * st1.x, B = q1p * st0.y + q0p * st1.y;
+          float det = max(dot(T, T), dot(B, B)), k = det == 0.0 ? 0.0 : inversesqrt(det);
+          normal = normalize(mat3(T * k, B * k, normal) * vec3(tip * 1.3, sqrt(max(0.05, 1.0 - dot(tip, tip)))));
+          // Wounds and tears have depth.
+          float h = boil * 0.014 - (open * 0.02 + pit * 0.004); vec3 r1 = cross(q1, normal), r2 = cross(normal, q0); float dt = dot(q0, r1);
+          normal = normalize(abs(dt) * normal - sign(dt) * (dFdx(h) * r1 + dFdy(h) * r2));
+        }`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(0.5, 0.75, 0.06) * bilious * (belly.w * 0.018 + swell * swell * 0.9);')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (vColor.r > 0.7 && vColor.r < 0.8) material.specularColor *= 0.4;');
+  };
+  m.customProgramCacheKey = () => 'person';
+  return m;
+}
