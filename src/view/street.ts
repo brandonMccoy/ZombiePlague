@@ -1,15 +1,16 @@
 import type { Surface } from '../data/props';
-import type { ZombieId } from '../data/zombies';
+import { ZOMBIES, type ZombieId } from '../data/zombies';
 import type { GameEvent, World } from '../sim/world';
 import { unpack } from './gunfire';
 import { heardFrom, Horde, PITCH, VOICES, type Voice } from './horde';
 
-/** Recorded zombies and impacts, cut by art/street.py. */
-const files = import.meta.glob<string>('../assets/sounds/street/*.ogg', { query: '?inline', import: 'default', eager: true });
+/** Recordings cut by art/street.py and art/effects.py. */
+const files = import.meta.glob<string>('../assets/sounds/{street,effects}/*.ogg', { query: '?inline', import: 'default', eager: true });
 
-export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass';
+export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion';
 const IMPACT_GAIN: Record<Impact, number> = {
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
+  swing: 0.12, shove: 0.35, explosion: 0.75,
 };
 
 /** Kind and file of every take, such as `roam` for roam3.ogg. */
@@ -49,7 +50,7 @@ export class Street {
   /** Call once per frame of play, with what just happened. */
   update(world: World, events: readonly GameEvent[], dt: number): void {
     const ear = world.player, find = (id: number) => world.zombies.find((z) => z.id === id);
-    let wounds = 0;
+    let wounds = 0, blasts = 0;
     for (const e of events) {
       switch (e.type) {
         case 'shot': this.hits(e, ear); break;
@@ -71,8 +72,12 @@ export class Street {
         case 'zombieSwing': {
           const z = find(e.id);
           if (z) this.voice(z.id, z.kind, e.type === 'zombieAlert' ? 'alert' : 'attack', z.x - ear.x, z.z - ear.z);
+          if (z && e.type === 'zombieSwing') this.impact('swing', z.x - ear.x, z.z - ear.z, ZOMBIES[z.kind].windup * 0.6);
           break;
         }
+        // One kill can set off a chain, so the blasts follow each other.
+        case 'explosion': if (blasts < 3) this.impact('explosion', e.x - ear.x, e.z - ear.z, blasts++ * 0.09); break;
+        case 'shove': this.impact('shove', 0, 0, 0); break;
         case 'playerHurt': this.impact('flesh', 0, 0, 0, 0.85); this.impact('gore', 0, 0, 0.02, 1.15); break;
       }
     }

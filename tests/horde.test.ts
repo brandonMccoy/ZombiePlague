@@ -23,7 +23,7 @@ describe('zombie voices', () => {
     for (const [kind] of streetClips()) count.set(kind, (count.get(kind) ?? 0) + 1);
     for (const voice of Object.keys(VOICES)) expect(count.get(voice), voice).toBeGreaterThanOrEqual(4);
     for (const { impact } of Object.values(HITS)) expect(count.get(impact), impact).toBeGreaterThanOrEqual(1);
-    for (const kind of ['flesh', 'gore', 'fall', 'ricochet', 'glass']) expect(count.get(kind), kind).toBeGreaterThanOrEqual(1);
+    for (const kind of ['flesh', 'gore', 'fall', 'ricochet', 'glass', 'swing', 'shove', 'explosion', 'empty', 'draw', 'medkit', 'armor', 'ammo', 'hurt', 'death', 'level', 'laststand', 'heart', 'move', 'pick', 'wind']) expect(count.get(kind), kind).toBeGreaterThanOrEqual(1);
   });
 
   it('leaves silence between the groans of one zombie', () => {

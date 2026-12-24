@@ -51,18 +51,16 @@ function react(dt: number): void {
         input.rumble(heavy ? 0.8 : 0.3, heavy ? 140 : 60);
         break;
       }
-      case 'zombieSwing': sound.swing(); break;
       case 'empty': hud.toast('Out of ammo'); sound.click(); break;
       case 'reloaded': sound.reloaded(e.weapon); break;
       case 'switch': sound.swap(); break;
       case 'pickup':
-        sound.pickup();
+        sound.pickup(e.kind);
         if ('weapon' in e.kind) hud.toast(`${e.label} found`);
         break;
       case 'levelUp': sound.levelUp(); break;
-      case 'explosion': sound.explosion(); input.rumble(0.7, 160); break;
-      case 'shove': sound.shove(); break;
-      case 'lastStand': hud.toast('Last Stand'); sound.levelUp(); break;
+      case 'explosion': input.rumble(0.7, 160); break;
+      case 'lastStand': hud.toast('Last Stand'); sound.lastStand(); break;
       case 'playerHurt': sound.hurt(); hud.flashHurt(); input.rumble(0.9, 180); break;
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
