@@ -58,6 +58,10 @@ Without these files the game still runs, and uses simpler models built in code. 
 | `art/lib.py` | Shapes, colours and the shadows baked into them |
 | `art/preview.py` | Test renders |
 
+## Gunshots
+
+The gunshots in `src/assets/sounds` are real guns: a Walther PPQ, a PPSh, a Winchester Model 12 and an AR-15. They come from [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney, released under CC0. `art/gunshots.py` cuts them out of the library, which is a 194 MB download and not kept here. `src/view/gunfire.ts` adds the echo of the street.
+
 ## Level up choices
 
 Each level up freezes the street and offers three cards. `src/data/upgrades.json` holds the XP per zombie, the level curve, every upgrade, its rarity and limit, and the rules for which cards are offered.

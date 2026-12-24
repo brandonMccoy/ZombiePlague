@@ -1,10 +1,35 @@
-import type { WeaponId } from '../data/weapons';
+import { WEAPON_ORDER, type WeaponId } from '../data/weapons';
+import { inStreet, recordings, SAMPLE_RATE } from './gunfire';
 
-/** Every sound is made on the fly from noise and oscillators, so there are no audio files. */
+/** Loudness of each gun. The SMG sits lower because its shots pile up. */
+const SHOT_GAIN: Record<WeaponId, number> = { pistol: 0.5, smg: 0.38, shotgun: 0.8, rifle: 0.62 };
+
+/** Gunshots are recordings, prepared in gunfire.ts. Every other sound is made on the fly from noise and oscillators. */
 export class Sound {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   private noise!: AudioBuffer;
+  /** Guns skip the main limiter, which would flatten their punch. */
+  private guns!: GainNode;
+  private readonly takes: Record<WeaponId, AudioBuffer[]> = { pistol: [], smg: [], shotgun: [], rifle: [] };
+  private lastTake = -1;
+
+  constructor() { void this.loadGuns(); }
+
+  private async loadGuns(): Promise<void> {
+    // Decoding needs a context, and this kind works before the first click.
+    const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+    for (const id of WEAPON_ORDER) {
+      for (const [take, file] of recordings(id).entries()) {
+        const ears = inStreet((await decoder.decodeAudioData(file.buffer)).getChannelData(0), id, take);
+        const buffer = decoder.createBuffer(2, ears[0].length, SAMPLE_RATE);
+        ears.forEach((ear, i) => buffer.getChannelData(i).set(ear));
+        this.takes[id].push(buffer);
+        // Let a frame through, so the title screen never stalls.
+        await new Promise((done) => setTimeout(done));
+      }
+    }
+  }
 
   /** Browsers keep sound off until the first click or key press. */
   get waiting(): boolean { return this.ctx?.state !== 'running'; }
@@ -16,6 +41,10 @@ export class Sound {
       this.out.gain.value = 0.5;
       const limiter = ctx.createDynamicsCompressor();
       this.out.connect(limiter).connect(ctx.destination);
+      this.guns = ctx.createGain();
+      const ceiling = ctx.createDynamicsCompressor();
+      ceiling.threshold.value = -5; ceiling.knee.value = 4; ceiling.ratio.value = 20; ceiling.attack.value = 0.001; ceiling.release.value = 0.09;
+      this.guns.connect(ceiling).connect(ctx.destination);
       this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -65,9 +94,18 @@ export class Sound {
   }
 
   shot(id: WeaponId): void {
-    const [freq, gain, len, thump] = { pistol: [3600, 0.5, 0.16, 190], smg: [4400, 0.32, 0.1, 230], shotgun: [2200, 0.95, 0.38, 110], rifle: [3000, 0.6, 0.24, 140] }[id];
-    this.burst(freq, gain, len);
-    this.tone(thump, 45, gain * 0.7, len * 0.8, 'sine');
+    const takes = this.takes[id];
+    if (this.waiting || !takes.length) return;
+    // Any take but the last one, at a slightly different speed.
+    let take = Math.floor(Math.random() * takes.length);
+    if (take === this.lastTake) take = (take + 1) % takes.length;
+    this.lastTake = take;
+    const ctx = this.ctx!, src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = takes[take];
+    src.playbackRate.value = 0.97 + Math.random() * 0.06;
+    g.gain.value = SHOT_GAIN[id] * (0.93 + Math.random() * 0.07);
+    src.connect(g).connect(this.guns);
+    src.start();
   }
 
   reload(): void { this.burst(2600, 0.2, 0.05, 'highpass'); this.burst(1800, 0.25, 0.06, 'highpass', 0.35); }
