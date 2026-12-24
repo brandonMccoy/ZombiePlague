@@ -2,8 +2,54 @@
 import math
 import bpy
 from mathutils import Matrix, Vector
-from lib import TO_BLENDER, linear, rot
+from lib import SLOTS, TO_BLENDER, linear, rot
 
+
+def textured(folder):
+    """Puts the game's texture sheets on the preview materials."""
+    for name in SLOTS:
+        m = bpy.data.materials.get(name)
+        if not m or 'sheets' in m:
+            continue
+        m['sheets'] = 1
+        t = m.node_tree
+        bsdf = next(n for n in t.nodes if n.type == 'BSDF_PRINCIPLED')
+        def node(kind, **kw):
+            n = t.nodes.new(kind)
+            for k, v in kw.items():
+                setattr(n, k, v)
+            return n
+        def calc(op, a, b=None):
+            n = node('ShaderNodeMath', operation=op)
+            for i, x in enumerate((a, b)):
+                if x is None: continue
+                if isinstance(x, (int, float)): n.inputs[i].default_value = x
+                else: t.links.new(x, n.inputs[i])
+            return n.outputs[0]
+        def split(src):
+            n = node('ShaderNodeSeparateXYZ'); t.links.new(src, n.inputs[0]); return n.outputs
+        uv, info = split(node('ShaderNodeUVMap', uv_map='tile').outputs[0]), split(node('ShaderNodeUVMap', uv_map='info').outputs[0])
+        layer = calc('MODULO', calc('ROUND', info[0]), 32)
+        col, row = calc('MODULO', layer, 4), calc('FLOOR', calc('DIVIDE', calc('ADD', layer, .1), 4))
+        inside = lambda x: calc('ADD', calc('MULTIPLY', calc('FRACT', x), .99), .005)
+        at = node('ShaderNodeCombineXYZ')
+        t.links.new(calc('DIVIDE', calc('ADD', col, inside(uv[0])), 4), at.inputs[0])
+        t.links.new(calc('DIVIDE', calc('ADD', calc('SUBTRACT', 3, row), inside(uv[1])), 4), at.inputs[1])
+        def picture(file, space):
+            n = node('ShaderNodeTexImage', image=bpy.data.images.load(folder + '/' + file, check_existing=True))
+            n.image.colorspace_settings.name = space
+            t.links.new(at.outputs[0], n.inputs[0])
+            return n.outputs[0]
+        paint, relief = picture('surface.jpg', 'sRGB'), split(picture('relief.jpg', 'Non-Color'))
+        old = bsdf.inputs['Base Color'].links[0].from_socket
+        mul = node('ShaderNodeVectorMath', operation='MULTIPLY'); t.links.new(old, mul.inputs[0]); t.links.new(paint, mul.inputs[1])
+        two = node('ShaderNodeVectorMath', operation='SCALE'); two.inputs['Scale'].default_value = 2; t.links.new(mul.outputs[0], two.inputs[0])
+        t.links.new(two.outputs[0], bsdf.inputs['Base Color'])
+        t.links.new(relief[2], bsdf.inputs['Roughness'])
+        n = node('ShaderNodeCombineXYZ'); n.inputs[2].default_value = 1
+        t.links.new(relief[0], n.inputs[0]); t.links.new(relief[1], n.inputs[1])
+        bump = node('ShaderNodeNormalMap', uv_map='tile'); t.links.new(n.outputs[0], bump.inputs['Color'])
+        t.links.new(bump.outputs[0], bsdf.inputs['Normal'])
 
 
 def b3(m):

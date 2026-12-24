@@ -52,7 +52,8 @@ Without these files the game still runs, and uses simpler models built in code. 
 |---|---|
 | `art/characters.py` | The player, 6 walkers, 3 runners and 3 brutes, each one mesh with joints that `src/assets/body.ts` bends |
 | `art/weapons.py` | The four guns |
-| `art/props.py` | Vehicles, street furniture, pickups and the pieces buildings are made from |
+| `art/vehicles.py` | Cars, ambulance, bus and shipping container, lofted from cross-sections |
+| `art/props.py` | Street furniture, trees, pickups and the pieces buildings are made from |
 | `art/textures.py` | 16 tiling surfaces, such as asphalt, brick, rust, cloth and skin. `src/assets/surface.ts` has the same list |
 | `art/lib.py` | Shapes, colours and the shadows baked into them |
 | `art/preview.py` | Test renders |

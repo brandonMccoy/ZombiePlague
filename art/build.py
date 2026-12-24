@@ -17,12 +17,12 @@ SETS = ('player', *(f'walker{i}' for i in range(1, 7)), *(f'{k}{i}' for k in ('r
 
 
 def model():
-    import textures, lib, characters, weapons, props
-    for m in (textures, lib, characters, weapons, props):
+    import textures, lib, characters, weapons, props, vehicles
+    for m in (textures, lib, characters, weapons, props, vehicles):
         importlib.reload(m)
     lib.rnd.seed(7)
     characters.everything()
-    weapons.guns(); props.everything()
+    weapons.guns(); props.everything(); vehicles.everything()
 
 
 MODELS = os.path.join(HERE, '..', 'src', 'assets', 'models')

@@ -343,7 +343,7 @@ export class SceneView {
     m.legL.rotation.order = m.legR.rotation.order = 'YXZ';
     m.legL.rotation.y = m.legR.rotation.y = this.legTurn;
     this.stride += speed * dt * 2.3 * way;
-    const swing = Math.sin(this.stride) * 0.75 * Math.min(1, speed / top);
+    const swing = Math.sin(this.stride) * (hasModels ? 0.55 : 0.75) * Math.min(1, speed / top);
     m.legL.rotation.x = swing; m.legR.rotation.x = -swing;
     m.torso.position.y = m.hip + Math.abs(Math.cos(this.stride)) * 0.05 * Math.min(1, speed / top);
     this.kick = Math.max(0, this.kick - dt * 9);
@@ -400,7 +400,7 @@ export class SceneView {
     m.root.rotation.y = z.heading;
     view.stride += Math.min(0.2, Math.hypot(z.x - view.lastX, z.z - view.lastZ)) * 2.6;
     view.lastX = z.x; view.lastZ = z.z;
-    const swing = Math.sin(view.stride) * (z.kind === 'runner' ? 0.9 : 0.5) * (z.state === 'chase' ? 1 : 0.15);
+    const swing = Math.sin(view.stride) * (z.kind === 'runner' ? 0.68 : z.kind === 'brute' ? 0.3 : 0.4) * (z.state === 'chase' ? 1 : 0.15);
     m.legL.rotation.x = swing; m.legR.rotation.x = -swing;
 
     // Arms hang while idle, reach out in a chase, rise and slam down in an attack.
@@ -422,11 +422,13 @@ export class SceneView {
       // No two shamble alike: one arm trails, one leg drags.
       const odd = (z.id * 7) % 5 / 5, chase = z.state !== 'idle', swinging = z.state === 'windup' || z.state === 'recover';
       m.body.shinL.rotation.x = kneeBend(view.stride, chase ? 1 : 0.2); m.body.shinR.rotation.x = kneeBend(view.stride + Math.PI, chase ? 0.35 + odd : 0.2);
-      m.body.foreL.rotation.x = swinging ? -0.25 : (chase ? -0.45 : -0.2) - odd * 0.5;
-      m.body.foreR.rotation.x = swinging ? -0.25 : (chase ? -0.9 : -0.35) + odd * 0.6;
+      m.body.foreL.rotation.x = swinging ? -0.25 : (chase ? -0.6 : -0.3) - odd * 0.6;
+      m.body.foreR.rotation.x = swinging ? -0.25 : (chase ? -1.1 : -0.45) + odd * 0.6;
       if (chase && !swinging) m.armR.rotation.x += (0.15 + odd * 0.8) * ease;
       m.armL.rotation.z = 0.1; m.armR.rotation.z = -0.1 - odd * 0.12;
       m.head.rotation.x = chase ? -0.12 : 0.35;
+      m.head.rotation.z = (odd - 0.4) * 0.7;
+      m.torso.rotation.z = (0.4 - odd) * 0.22;
       m.root.rotation.z = Math.sin(view.stride) * 0.05;
     }
     view.flash = Math.max(0, view.flash - dt * 9);

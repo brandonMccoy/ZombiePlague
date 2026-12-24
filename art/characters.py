@@ -3,6 +3,7 @@
 They stand on y = 0 and face +z, about 1.78 m tall before `size`. src/assets/characters.ts turns the joints into bones.
 """
 import math
+import numpy as np
 from mathutils import Vector
 from lib import Part, BONE, figure, fresh, rnd
 
@@ -42,15 +43,19 @@ class Body:
     def head(self, skin, gaunt=1.0, jaw=.012, eyes=0xd8dca0, mouth=True, bite=0):
         p = self.on('head', 'skin')
         p.limb([(0, 1.44, -.02, .062), (0, 1.5, -.012, .054), (0, 1.58, 0, .052)], skin, sides=12)
+        for m in (-1, 1):  # the cords of the neck, and the muscle down to the shoulder
+            p.limb([(m * .06, 1.625, -.015, .014), (m * .045, 1.54, .022, .016), (m * .018, 1.462, .045, .014)], skin, sides=8)
+            p.limb([(m * .03, 1.57, -.04, .03), (m * .07, 1.5, -.04, .034), (m * .14, 1.452, -.03, .032)], skin, sides=8)
         p.ball(.1, 0, 1.69, -.012, skin, scale=(.8, .98, .98), sub=3)
         p.rings([(1.545 - jaw, .03, .025, 0, .062), (1.565 - jaw, .05, .05, 0, .04), (1.61, .064, .07, 0, .018), (1.66, .07, .08, 0, .005)], skin, sides=14, square=.9)
         for m in (-1, 1):
             p.ball(.024, m * .045, 1.647, .062, skin, scale=(1.1, .7, .9), sub=2)              # cheekbones
             p.box(.045, .016, .03, m * .034, 1.698, .08, skin, r=(0, m * 14, -m * 6), bevel=.006)  # brow
             p.ball(.02, m * .08, 1.665, -.008, skin, scale=(.45, 1.35, .8), sub=2)               # ears
-            self.carve += [(m * .034, 1.674, .09, .027, .019), (m * .055, 1.61, .055, .035, .011 * gaunt)]
+            self.carve += [(m * .078, 1.7, .045, .032, .007 * gaunt), (m * .034, 1.674, .09, .027, .019), (m * .055, 1.61, .055, .035, .011 * gaunt)]
             if eyes:
                 p.ball(.0115, m * .034, 1.673, .073, eyes, sub=2, slot='glow', mat='glass')
+        p.limb([(-.024, 1.6235, .083, .008), (0, 1.626, .092, .009), (.024, 1.6235, .083, .008)], skin, sides=6)       # upper lip
         p.limb([(0, 1.69, .084, .009), (0, 1.655, .102, .013), (0, 1.643, .092, .013)], skin, sides=8)
         if mouth:
             p.ball(.026, 0, 1.6 - jaw * .5, .078, MAW, scale=(1.05, .55 + jaw * 22, .55), sub=2, mat='gore')
@@ -79,16 +84,20 @@ class Body:
         p.rings([(hem, .163 * k, .118 * k), (.97, .16 * k, (.116 + b * .7) * k, 0, b * .5)], color, sides=16, square=.9)
         p = self.on('torso', mat, slot)
         p.rings([(.95, .16 * k, (.115 + b * .7) * k, 0, b * .5), (1.08, .15 * k + b * .4, (.108 + b) * k, 0, b * .7), (1.22, .17 * k, (.12 + b * .4) * k, 0, .004),
-                 (1.33, .183 * k, .122 * k, 0, -.006), (1.41, .17 * k, .1 * k, 0, -.018), (1.45, .11 * k, .078, 0, -.018), (1.475, .066, .062, 0, -.014)], color, sides=16, square=.88)
+                 (1.33, .183 * k, .122 * k, 0, -.006), (1.41, .17 * min(k, 1.22), .1 * k, 0, -.018), (1.45, .11 * k, .078, 0, -.018), (1.475, .066, .062, 0, -.014)], color, sides=16, square=.88)
         for m in (-1, 1):
-            p.limb([(m * .05, 1.45, -.02, .05), (m * .13 * k, 1.435, -.018, .058 * k), (m * .185 * k, 1.41, -.015, .062 * k)], color, sides=10)
+            p.limb([(m * .05, 1.45, -.02, .05), (m * .13 * min(k, 1.15), 1.435 - .06 * max(0, k - 1.1), -.018, .058 * k), (m * .185 * min(k, 1.12), 1.41 - .14 * max(0, k - 1.1), -.015, .062 * k)], color, sides=10)
+            p.ball(.085 * k, m * .085 * k, 1.325, .062 + b * .2, color, scale=(1, .8, .62), sub=2)                    # chest
+            p.ball(.085 * k, m * .095 * k, 1.33, -.075, color, scale=(.9, 1.15, .55), sub=2)                          # shoulder blade
+        for m in (-1, 1):
+            self.on('root', mat, slot).ball(.09 * k, m * .075, .915, -.055, color, scale=(1, .95, .8), sub=2)
 
     def arm(self, m, sleeve, skin, length='long', mat='cloth', slot='paint', glove=None, stump=False):
         side, k = 'L' if m > 0 else 'R', self.k
         P = lambda d, r, z=0.0: (*along(m, d, z), r * k)
         end = {'long': .52, 'short': .17, 'none': -.1, 'torn': .33}[length]
         p = self.on('arm' + side, 'skin')
-        p.limb([P(0, .05), P(.1, .049), P(.2, .041), P(.285, .037)], skin, sides=12)
+        p.limb([P(0, .054), P(.06, .056), P(.13, .05, .006), P(.21, .042, .004), P(.285, .036)], skin, sides=12)
         p.ball(.055 * k, *along(m, .015), skin, sub=2)
         if stump:
             g = self.on('fore' + side, 'skin')
@@ -99,7 +108,7 @@ class Body:
             self.blood.append((*along(m, .41), .08))
         else:
             p = self.on('fore' + side, 'skin')
-            p.limb([P(.27, .037), P(.34, .042), P(.43, .036, .008), P(.53, .025, .016), P(.56, .024, .018)], skin, sides=12)
+            p.limb([P(.265, .036), P(.31, .043, -.002), P(.36, .045), P(.44, .035, .008), P(.53, .025, .016), P(.56, .024, .018)], skin, sides=12)
             hand, hm = (glove, 'leather') if glove else (skin, 'skin')
             p = self.on('fore' + side, hm)
             p.limb([P(.54, .025, .017), P(.58, .034, .02), P(.625, .034, .022), P(.645, .025, .024)], hand, sides=10)
@@ -111,12 +120,12 @@ class Body:
         if end > 0:
             p = self.on('arm' + side, mat, slot)
             cuts = [d for d in (0, .1, .2, .285) if d < end]
-            wide = lambda d: .06 - .006 * min(1, d / .3)
+            wide = lambda d: float(np.interp(d, (0, .07, .15, .22, .29), (.063, .067, .06, .053, .056)))
             p.limb([P(d, wide(d)) for d in cuts] + [P(min(end, .3), wide(end) + .004)], sleeve, sides=12)
             p.ball(.064 * k, *along(m, .01), sleeve, sub=2)
             if end > .3:
                 p = self.on('fore' + side, mat, slot)
-                p.limb([P(.255, .053), P(.36, .051, .002), P(min(end, .45), .044, .01), P(end, .036, .015)], sleeve, sides=12)
+                p.limb([P(.25, .054), P(.3, .057, -.004), P(.36, .053, .002), P(min(end, .45), .044, .01), P(end - .02, .038, .015), P(end, .041, .016)], sleeve, sides=12)
             if length != 'long' or rnd.random() < .5:  # rags at the cuff
                 bone = 'fore' if end > .3 else 'arm'
                 p = self.on(bone + side, mat, slot)
@@ -135,11 +144,11 @@ class Body:
                 p = self.on('shin' + side, 'skin')
                 p.limb([P(.52, .054), P(.46, .05, .004), P(.36, .054, -.014), P(.22, .04, -.012), P(.09, .034, -.012)], skin, sides=12)
             p = self.on('leg' + side, mat)
-            p.limb([P(.96, .082), P(.86, .094), P(.7, .083, .004), P(.56, .067, .006), P(.48, .062, .006)], cloth, sides=14)
+            p.limb([P(.96, .084), P(.87, .097, -.006), P(.74, .088, .008), P(.6, .07, .01), P(.5, .063, .014)], cloth, sides=14)
             if length == 'long':
                 low = .27 if torn == m else .085
                 p = self.on('shin' + side, mat)
-                p.limb([P(.52, .064, .006), P(.44, .063, .002), P(.34, .064, -.01)] + ([P(.2, .057, -.012), P(low, .056, -.012)] if low < .2 else [P(low, .06, -.012)]), cloth, sides=14)
+                p.limb([P(.53, .064, .014), P(.45, .062, .006), P(.34, .066, -.016)] + ([P(.2, .056, -.014), P(.13, .06, -.01), P(low, .063, -.006)] if low < .2 else [P(low, .06, -.012)]), cloth, sides=14)
                 if low > .2:
                     for i in range(6):
                         a = i * 1.05
@@ -152,7 +161,7 @@ class Body:
                 p.limb([P(.27, .054, -.01), P(.16, .05, -.012), P(.08, .048, -.01)], shoe, sides=12)
             p.rings([(0, .046, .128, x + m * .006, .042), (.028, .047, .13, x + m * .006, .042), (.062, .043, .108, x, .028), (.1, .036, .055, x, -.012), (.125, .034, .046, x, -.014)], shoe, sides=14, square=.85)
 
-    def build(self, name, size=1.0, tris=6500, folds=1.0, c=None, extra=()):
+    def build(self, name, size=1.0, tris=7000, folds=1.0, c=None, extra=()):
         c = c or fresh(name)
         ob = figure(name, c, self.soft, self.hard, joints(), self.blood, self.carve, size, tris=tris, folds=folds, seed=self.seed)
         return ob
@@ -168,8 +177,8 @@ def player():
     p.rings([(1.538, .04, .04, 0, .056), (1.565, .062, .06, 0, .036), (1.62, .074, .07, 0, .012), (1.645, .078, .05, 0, -.015)], 0x2a1d14, sides=14)      # beard
     p.ball(.104, 0, 1.69, -.026, 0x2a1d14, scale=(.83, .85, .92), sub=3)
     p = b.on('head', 'cloth')
-    p.rings([(1.708, .094, .112, 0, -.012), (1.75, .094, .112, 0, -.014), (1.79, .078, .092, 0, -.016), (1.812, .035, .04, 0, -.016)], 0x5a2822, sides=16)  # worn cap
-    p.box(.135, .015, .1, 0, 1.722, .125, 0x4a201c, r=(12, 0, 0), bevel=.006)
+    p.rings([(1.708, .094, .112, 0, -.012), (1.75, .094, .112, 0, -.014), (1.79, .078, .092, 0, -.016), (1.812, .035, .04, 0, -.016)], 0x2a2d28, sides=16)  # worn cap
+    p.box(.135, .015, .1, 0, 1.722, .125, 0x24261f, r=(12, 0, 0), bevel=.006)
     b.torso(jacket, 'leather')
     p = b.on('torso', 'cloth')
     p.rings([(1.42, .1, .085, 0, -.02), (1.475, .088, .084, 0, -.012), (1.515, .076, .078, 0, -.008)], 0x3e3a34, sides=14)          # scarf
@@ -214,16 +223,17 @@ def player():
     for m, s in ((1, 'L'), (-1, 'R')):
         h = b.rig('shin' + s, 'rubber')
         h.box(.095, .13, .035, m * .114, .49, .07, 0x1f2124, bevel=.016)
-    return b.build('player', tris=8000)
+    return b.build('player', tris=11000)
 
 
 # ---------------------------------------------------------------- walkers and runners
 
+BRUTE_SKIN = 0x7d7560  # they stand in the torchlight, where paler skin looks like chalk
 SKINS = (0x7d8468, 0x6f7a72, 0x8f8a74, 0x6b6f5c, 0x9a9484, 0x5e5a4e)
 
 
 def zombie(name, seed, skin, pants, shoe, top=0xffffff, slot='tint', sleeve='long', legs='long', hair=0x1e1814, long_hair=0.0, bulk=1.0, belly=0.0,
-           torn=1, bite=1, jaw=.012, ribs=False, stump=0, bare=False, extra=None, size=1.0, mat='cloth', boots=False, tris=6500, blood=()):
+           torn=1, bite=1, jaw=.012, ribs=False, stump=0, bare=False, extra=None, size=1.0, mat='cloth', boots=False, tris=7000, blood=()):
     b = Body(seed, bulk, belly)
     b.head(skin, 1.2, jaw, bite=bite)
     if hair is not None:
@@ -322,6 +332,8 @@ def brutes():
     """Swollen giants, about 2.3 m tall."""
     def swell(b, skin):
         p = b.on('torso', 'skin')
+        for m in (-1, 1):  # a neck as wide as the head
+            p.limb([(m * .03, 1.6, -.03, .06), (m * .08, 1.5, -.035, .08), (m * .17, 1.42, -.03, .085)], skin, sides=12)
         p.ball(.12, .1, 1.42, -.1, skin, scale=(1.3, 1, 1), rough=.06, sub=3)          # hump
         for i in range(7):
             a, y = i * 2.1, 1.15 + (i * 37 % 30) / 100
@@ -342,7 +354,7 @@ def brutes():
         p.limb([(.15, 1.22, .15, .04), (.17, 1.42, .06, .045), (.13, 1.44, -.12, .045), (.08, 1.2, -.16, .04)], 0xffffff, sides=8)
         b.carve.append((-.08, 1.12, .27, .13, .06))
         b.blood.append((-.08, 1.1, .27, .2))
-    zombie('brute1', 31, SKINS[0], 0x26282c, 0x1f1a16, bare=True, hair=None, bulk=1.42, belly=.075, extra=rags, size=1.3, jaw=.02, tris=8500, boots=True)
+    zombie('brute1', 31, BRUTE_SKIN, 0x26282c, 0x1f1a16, bare=True, hair=None, bulk=1.42, belly=.075, extra=rags, size=1.3, jaw=.02, tris=9000, boots=True)
 
     def riot(b):
         swell(b, SKINS[1])
@@ -354,11 +366,11 @@ def brutes():
         h.box(.3, .13, .05, 0, 1.08, .285, 0x22272e, bevel=.022, segs=3)
         for m, s in ((1, 'L'), (-1, 'R')):
             h = b.rig('arm' + s, 'rubber')
-            h.box(.17, .06, .19, m * .285, 1.5, -.015, 0x22272e, r=(0, 0, -m * 24), bevel=.026, segs=3)
+            h.box(.2, .05, .21, m * .245, 1.475, -.015, 0x22272e, r=(0, 0, -m * 34), bevel=.026, segs=3)
         h = b.rig('head', 'rubber')
         h.rings([(1.69, .115, .13, 0, -.02), (1.75, .112, .128, 0, -.02), (1.805, .08, .092, 0, -.02), (1.825, .03, .035, 0, -.02)], 0x181b20, sides=20)
         h.box(.17, .05, .02, 0, 1.755, .115, 0x4a5a62, r=(-35, 0, 0), bevel=.008, mat='glass')
-    zombie('brute2', 32, SKINS[1], 0x1a1d22, 0x15140f, bare=True, hair=None, bulk=1.42, belly=.06, extra=riot, size=1.3, jaw=.02, tris=8500, boots=True, torn=-1)
+    zombie('brute2', 32, BRUTE_SKIN, 0x1a1d22, 0x15140f, bare=True, hair=None, bulk=1.42, belly=.06, extra=riot, size=1.3, jaw=.02, tris=9000, boots=True, torn=-1)
 
     def butcher(b):
         swell(b, SKINS[4])
@@ -370,7 +382,7 @@ def brutes():
         h = b.on('root', 'leather')
         h.box(.36, .36, .03, 0, .78, .2, 0x7a705e, r=(3, 0, 0), bevel=.01)
         b.blood += [(.05, 1.05, .25, .24), (-.05, .78, .22, .2), (0, 1.3, .2, .12)]
-    zombie('brute3', 33, SKINS[4], 0x2c2a26, 0x1c1814, bare=True, hair=None, bulk=1.45, belly=.08, extra=butcher, size=1.3, jaw=.024, tris=8500, boots=True)
+    zombie('brute3', 33, BRUTE_SKIN, 0x2c2a26, 0x1c1814, bare=True, hair=None, bulk=1.45, belly=.08, extra=butcher, size=1.3, jaw=.024, tris=9000, boots=True)
 
 
 def everything():

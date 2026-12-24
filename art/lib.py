@@ -147,6 +147,92 @@ class Part:
             bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=segs, affect='EDGES', profile=0.5)
         return self._add(bm, color, at, r, **kw)
 
+    def sheet(self, rows, color, closed=False, away=None, **kw):
+        """Skin over a grid of points. `color` may be a function of (row, column) giving a colour, or (colour, surface, slot),
+        or None for a hole. `away(p)` points out of the surface at p, so that no face ends up inside out."""
+        groups, n, w = {}, len(rows) - 1, len(rows[0]) - (0 if closed else 1)
+        for i in range(n):
+            for j in range(w):
+                look = color(i, j) if callable(color) else color
+                if look is not None:
+                    groups.setdefault(look if isinstance(look, tuple) else (look, None, None), []).append((i, j))
+        for (col, mat, slot), cells in groups.items():
+            bm, made = bmesh.new(), {}
+            def vert(i, j):
+                key = tuple(round(c, 5) for c in rows[i][j % len(rows[0])])
+                if key not in made:
+                    made[key] = bm.verts.new(key)
+                return made[key]
+            for i, j in cells:
+                q = list(dict.fromkeys((vert(i, j), vert(i, j + 1), vert(i + 1, j + 1), vert(i + 1, j))))
+                if len(q) < 3:
+                    continue
+                f = bm.faces.new(q)
+                f.normal_update()
+                if away and f.normal.dot(away(f.calc_center_median())) < 0:
+                    f.normal_flip()
+            self._add(bm, col, mat=mat, slot=slot, **kw)
+            self.pieces -= 1
+        self.pieces += 1
+        return self
+
+    def sweep(self, path, profile, color, up=(0, 1, 0), ends=True, **kw):
+        """Pushes a closed profile of (outward, up) along a path of points."""
+        bm, pts, up = bmesh.new(), [Vector(p) for p in path], Vector(up)
+        rows = []
+        for i, p in enumerate(pts):
+            d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+            side = d.cross(up).normalized()
+            rows.append([bm.verts.new(p + side * a + up * b) for a, b in profile])
+        n = len(profile)
+        for lo, hi in zip(rows, rows[1:]):
+            for i in range(n):
+                bm.faces.new((lo[i], lo[(i + 1) % n], hi[(i + 1) % n], hi[i]))
+        if ends:
+            bm.faces.new(rows[0][::-1]); bm.faces.new(rows[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        return self._add(bm, color, **kw)
+
+    def lathe(self, profile, color, at=(0, 0, 0), axis='z', sides=24, squash=0, **kw):
+        """Spins a profile of (distance along the axis, radius). `squash` flattens the bottom, like a dead tyre."""
+        bm, rows = bmesh.new(), []
+        for d, rad in profile:
+            row = []
+            for i in range(sides):
+                a, b = math.sin(i / sides * math.tau) * rad, math.cos(i / sides * math.tau) * rad
+                if squash and b < 0:
+                    b *= 1 - squash
+                row.append(bm.verts.new({'z': (a, b, d), 'y': (a, d, b), 'x': (d, b, a)}[axis]))
+            rows.append(row)
+        for lo, hi in zip(rows, rows[1:]):
+            for i in range(sides):
+                bm.faces.new((lo[i], lo[(i + 1) % sides], hi[(i + 1) % sides], hi[i]))
+        bm.faces.new(rows[0]); bm.faces.new(rows[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        return self._add(bm, color, at, **kw)
+
+    def lump(self, reshape, color, at=(0, 0, 0), r=(0, 0, 0), sub=3, **kw):
+        """A unit ball with every point moved by `reshape`."""
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1)
+        for v in bm.verts:
+            v.co = reshape(v.co.copy())
+        return self._add(bm, color, at, r, **kw)
+
+    def leaves(self, spots, color, **kw):
+        """Loose leaves, each a folded scrap seen from both sides: (place, size)."""
+        bm = bmesh.new()
+        for at, size in spots:
+            turn = rot(rnd.uniform(0, 360), rnd.uniform(0, 360), rnd.uniform(0, 360))
+            q = [Vector(at) + turn @ (Vector(c) * size) for c in ((-.5, 0, 0), (0, .12, -.3), (.6, 0, 0), (0, .12, .3))]
+            bm.faces.new([bm.verts.new(v) for v in q])
+            bm.faces.new([bm.verts.new(v) for v in q[::-1]])
+        return self._add(bm, color, **kw)
+
+    def surface(self):
+        """For finding points on what has been built so far."""
+        return BVHTree.FromPolygons(self.v, self.f)
+
 
 def materials():
     out = []
@@ -185,6 +271,7 @@ def hemisphere(n):
 
 
 RAYS = hemisphere(40)
+FEW_RAYS = hemisphere(16)
 
 
 def shade(me, reach, ground, strength):
@@ -208,11 +295,11 @@ def shade(me, reach, ground, strength):
                 q = Vector((0, 0, 1)).rotation_difference(nrm)
                 o = me.vertices[vi].co * 0.985 + p.center * 0.015 + nrm * 0.006
                 hit = 0
-                for d in RAYS:
+                for d in FEW_RAYS:
                     loc, _, _, dist = tree.ray_cast(o, q @ d, reach)
                     if loc is not None:
                         hit += (1 - dist / reach) ** 0.5
-                seen[key] = 1 - strength * min(1, hit / len(RAYS) * 1.25)
+                seen[key] = 1 - strength * min(1, hit / len(FEW_RAYS) * 1.25)
             k, c = seen[key], colors[li].color
             # Shadows lean slightly blue, which keeps them from looking dirty.
             colors[li].color = (c[0] * k, c[1] * k ** 0.96, c[2] * k ** 0.88, 1)
@@ -326,6 +413,14 @@ def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, v
     off = Vector((seed * 3.1, seed * 1.7, seed * 2.3))
     kinds = {INDEX[k]: k for k in INDEX}
     normals = [v.normal.copy() for v in dense.vertices]
+    # Cloth bunches up round every joint, in rings across the limb.
+    bends = []
+    for key, reach in (('fore', .14), ('arm', .1), ('shin', .15), ('leg', .13)):
+        for s in 'LR':
+            a = Vector(joints[key + s])
+            b = Vector(joints[{'fore': 'hand', 'arm': 'fore', 'shin': 'leg', 'leg': 'shin'}[key] + s])
+            bends.append((a, (b - a).normalized(), reach))
+    precise = ob.vertex_groups.new(name='precise')
     for v, n in zip(dense.vertices, normals):
         p = v.co.copy()
         kind = kinds[soft.m[tree.find_nearest(p)[2]] % 32]
@@ -333,6 +428,12 @@ def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, v
             q = Vector((p.x * 9, p.y * 13, p.z * 9)) + off
             ridge = 1 - abs(noise.noise(q + noise.noise_vector(p * 5 + off) * .8)) * 2
             d = (ridge * .011 + noise.noise(p * 34 + off) * .003 - .003) * folds
+            for a, axis, reach in bends:
+                k = (p - a).length / reach
+                if k < 1:
+                    d += math.sin((p - a).dot(axis) * 82 + noise.noise(p * 9 + off) * 11) * .0052 * (1 - k * k) * folds
+            if .1 < p.y < .24:  # trousers piled on the shoes
+                d += math.sin(p.y * 105 + noise.noise(p * 10 + off) * 9) * .005 * folds
         elif kind == 'gore':
             d = noise.noise(p * 60 + off) * .008 - .002
         elif kind == 'leaf':  # hair
@@ -344,12 +445,15 @@ def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, v
             if k < 1:
                 d -= depth * (1 - k * k) ** 2
         v.co = p + n * d
+    # Faces and hands keep more of their detail than sleeves do.
+    precise.add([v.index for v in dense.vertices if v.co.y > 1.52 or abs(v.co.x) > .46], 1, 'REPLACE')
     ob.modifiers.clear()
     ob.data = dense
     mod = ob.modifiers.new('fewer', 'DECIMATE')
     dense.calc_loop_triangles()
     mod.ratio = min(1, tris / len(dense.loop_triangles))
     mod.use_collapse_triangulate = True
+    mod.vertex_group, mod.invert_vertex_group, mod.vertex_group_factor = 'precise', True, .6
     me = evaluate()
     bpy.data.objects.remove(ob)
     bpy.data.meshes.remove(raw)
@@ -412,7 +516,13 @@ def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, v
     for m in materials():
         out.materials.append(m)
     col = out.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER')
-    red, dry = Vector(linear(0x4a0d0a)), Vector(linear(0x24100c))
+    red, dry = Vector(linear(0x360806)), Vector(linear(0x1c0c09))
+    # Hairlines, lips and collars fade into the skin instead of following the edges of triangles.
+    blend, near = [Vector((0, 0, 0)) for _ in range(base)], [0] * base
+    for i in range(n_soft):
+        if soft.s[source[i]] == 0:
+            for v in faces[i]:
+                blend[v] += Vector(soft.c[source[i]]); near[v] += 1
     surface = []
     for p in out.polygons:
         p.use_smooth = True
@@ -435,10 +545,17 @@ def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, v
             k = c.copy()
             if vi < base and layer < EMIT:
                 v = verts[vi]
+                if near[vi] and p.material_index == 0:
+                    k = k.lerp(blend[vi] / near[vi], 1 if v.y > 1.5 else .6)
                 grime = max(0, noise.noise(v * 7 + off)) * .5 + max(0, .35 - v.y) * 1.1
                 k = k.lerp(Vector(linear(0x2a2018)), min(.6, grime))
+                kind = kinds.get(layer)
+                if kind == 'skin':  # bruises and dead blood under the skin
+                    k = k.lerp(Vector((k.x * .5, k.y * .36, k.z * .46)), min(.75, max(0, noise.noise(v * 8 - off) + noise.noise(v * 23 + off) * .5) * 1.5))
+                elif kind in ('cloth', 'leather'):
+                    k = k * (.74 + .42 * noise.noise(v * 5 - off) + .2 * noise.noise(v * 17 + off))
                 w = wet[vi]
-                k = red.lerp(dry, .5 + .5 * noise.noise(v * 20 + off)) * (1.7 if layer == INDEX['gore'] else 1) if layer == INDEX['gore'] and soaked > .62 else k.lerp(dry, w)
+                k = red.lerp(dry, .5 + .5 * noise.noise(v * 20 + off)) if layer == INDEX['gore'] and soaked > .62 else k.lerp(dry, w)
                 k = k * ao[vi]
             col.data[li].color = (*k, 1)
     out.set_sharp_from_angle(angle=math.radians(62))
