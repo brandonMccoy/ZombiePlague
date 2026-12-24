@@ -11,6 +11,11 @@ export interface PlayerStats {
   spread: number;
   xpGain: number;
   damageTaken: number;
+  /** Share of each element's damage that gets through, before `damageTaken`. Below 1 is a resistance, above 1 a weakness. */
+  fireTaken: number;
+  iceTaken: number;
+  acidTaken: number;
+  electricTaken: number;
   /** Metres. */
   pickupRadius: number;
   /** Extra zombies each bullet passes through. */
@@ -30,12 +35,18 @@ export const BASE_STATS: Readonly<PlayerStats> = {
   spread: 1,
   xpGain: 1,
   damageTaken: 1,
+  fireTaken: 1,
+  iceTaken: 1,
+  acidTaken: 1,
+  electricTaken: 1,
   pickupRadius: 1.2,
   pierce: 0,
 };
 
 export const PLAYER = {
   radius: 0.42,
+  /** Elemental damage it takes before that element's ailment sets in. */
+  tolerance: 25,
   /** Seconds of safety after a hit, so a crowd cannot kill in one frame. */
   hurtInvulnerability: 0.35,
   /** Share of each hit that armor soaks up while it lasts. */

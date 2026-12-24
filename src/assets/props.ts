@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import type { BuildingDef } from '../data/level';
+import type { BuildingDef, LevelDef } from '../data/level';
 import type { ItemId } from '../data/pickups';
-import type { PropId } from '../data/props';
+import { PROPS, type PropId } from '../data/props';
 import type { Rng } from '../sim/math';
-import { Kit, textPlane, type Paint } from './kit';
-import { hasModels, variants } from './models';
+import { Kit, shopSign, textPlane, type Paint } from './kit';
+import { groundAt } from './ground';
+import { hasModel, hasModels, variants } from './models';
 
 const TIRE = 0x1b1c1f, GLASS = 0x26343f, RUST = 0x6e4028;
 
@@ -24,9 +25,15 @@ const TINTS: Partial<Record<PropId, number[]>> = {
 };
 
 export function makeProp(id: PropId, rng: Rng): THREE.Group {
-  if (hasModels) {
+  const names = variants(id);
+  if (hasModels && names.length) {
     const any = <T>(list: T[]) => list[Math.floor(rng() * list.length)];
-    return new Kit().model(any(variants(id)), 0, 0, 0, { tint: any(TINTS[id] ?? [0xffffff]) }).build();
+    const kit = new Kit();
+    // Now and then someone had covered theirs up.
+    if (id === 'sedan' && hasModel('covered')) names.push('covered');
+    kit.model(any(names), 0, 0, 0, { tint: any(TINTS[id] ?? [0xffffff]) });
+    if (id === 'firebarrel' && hasModel('manhole')) kit.glowBox(0.5, 0.03, 0.5, 0, 0.86, 0, 0xff7a22);
+    return kit.build();
   }
   const k = new Kit();
   const pick = (list: number[]) => list[Math.floor(rng() * list.length)];
@@ -88,6 +95,12 @@ export function makeProp(id: PropId, rng: Rng): THREE.Group {
     case 'firebarrel':
       return k.cyl(0.38, 0.38, 0.95, 0, 0.48, 0, RUST, {}, 10).cyl(0.4, 0.4, 0.06, 0, 0.35, 0, 0x4a2a1a, {}, 10).cyl(0.4, 0.4, 0.06, 0, 0.68, 0, 0x4a2a1a, {}, 10)
         .glowBox(0.46, 0.06, 0.46, 0, 0.95, 0, 0xff9a3c).build();
+    case 'barrel':
+      return k.cyl(0.29, 0.29, 0.95, 0, 0.48, 0, 0xa32a1c, {}, 12).cyl(0.31, 0.31, 0.05, 0, 0.33, 0, 0x7a1f15, {}, 12).cyl(0.31, 0.31, 0.05, 0, 0.64, 0, 0x7a1f15, {}, 12).build();
+    case 'propane':
+      return k.cyl(0.2, 0.27, 0.12, 0, 0.66, 0, 0xc9c5b8, {}, 12).cyl(0.27, 0.27, 0.6, 0, 0.3, 0, 0xc9c5b8, {}, 12).cyl(0.14, 0.14, 0.16, 0, 0.8, 0, 0x8a877e, {}, 10).build();
+    case 'fueldrum':
+      return k.cyl(0.33, 0.33, 1, 0, 0.5, 0, 0xd8962a, {}, 12).cyl(0.34, 0.34, 0.24, 0, 0.52, 0, 0x1c1c1c, {}, 12).build();
     case 'fence':
       for (let x = -3; x <= 3; x += 0.5) k.box(0.06, 1.05, 0.06, x, 0.55, 0, 0x2f3a38);
       return k.box(6.1, 0.07, 0.08, 0, 1, 0, 0x2f3a38).box(6.1, 0.07, 0.08, 0, 0.25, 0, 0x2f3a38).build();
@@ -97,13 +110,61 @@ export function makeProp(id: PropId, rng: Rng): THREE.Group {
   }
 }
 
+/** Small things left lying about, which nobody bumps into: along the walls, in the gutters and round the bins. */
+export function clutter(level: LevelDef, rng: Rng): THREE.Group[] {
+  if (!hasModel('bit.tyre')) return [];
+  const out: THREE.Group[] = [], pick = <T>(list: T[]) => list[Math.floor(rng() * list.length)];
+  const clear = (x: number, z: number, gap: number) => level.props.every((p) => Math.hypot(p.x - x, p.z - z) > gap + Math.max(...PROPS[p.prop].size) / 2) && [...level.items, ...level.weapons].every((p) => Math.hypot(p.x - x, p.z - z) > 1.5);
+  const put = (name: string, x: number, z: number, ry: number) => {
+    const g = new Kit().model(name, 0, 0, 0, { ry }).build();
+    g.position.set(x, groundAt(level, x, z), z);
+    out.push(g);
+  };
+  // No drums or gas bottles, because the ones in this street explode.
+  const heaps = ['bit.bag', 'bit.bags', 'bit.carton', 'bit.box', 'bit.can', 'bit.milk', 'bit.fruit', 'bit.chair', 'bit.cement', 'bit.tyres', 'bit.bag', 'bit.bags'];
+  for (const b of level.buildings) {
+    const front = b.sign !== undefined, z = b.z1 + 0.42;
+    for (let x = b.x0 + 0.8; x < b.x1 - 0.8; x += 1.1 + rng() * 3.2) {
+      // The door stays clear.
+      if (front && Math.abs(x - (b.x0 + b.x1) / 2) < 1.6) continue;
+      if (clear(x, z, 0.7)) put(pick(heaps), x, z, rng() * 6.3);
+    }
+    for (const side of [-1, 1]) for (let s = b.z0 + 1; s < b.z1 - 1; s += 2 + rng() * 5) {
+      const x = side < 0 ? b.x0 - 0.4 : b.x1 + 0.4;
+      if (!clear(x, s, 0.7)) continue;
+      put(pick(heaps), x, s, rng() * 6.3);
+    }
+  }
+  const lying = ['bit.tyre', 'bit.rim', 'bit.box', 'bit.jerrycan', 'bit.branch', 'bit.chair', 'bit.milk', 'bit.tyre'];
+  for (const r of level.roads) for (let i = 0; i < 26; i++) {
+    const x = r.x0 + rng() * (r.x1 - r.x0), z = r.z0 + rng() * (r.z1 - r.z0);
+    if (clear(x, z, 1)) put(pick(lying), x, z, rng() * 6.3);
+  }
+  for (const r of level.parks) for (let i = 0; i < 16; i++) {
+    const x = r.x0 + 1 + rng() * (r.x1 - r.x0 - 2), z = r.z0 + 1 + rng() * (r.z1 - r.z0 - 2);
+    if (clear(x, z, 1)) put(pick(['bit.branch', 'bit.branch', 'bit.log', 'bit.bag', 'bit.chair']), x, z, rng() * 6.3);
+  }
+  for (const r of level.roads) for (let i = 0; i < 5; i++) {
+    const along = r.x1 - r.x0 > r.z1 - r.z0, u = (i + 0.3 + rng() * 0.4) / 5;
+    put('manhole', along ? r.x0 + u * (r.x1 - r.x0) : r.x0 + 1.9, along ? r.z0 + 3.1 : r.z0 + u * (r.z1 - r.z0), rng() * 6);
+  }
+  return out;
+}
+
 /** Origin at the footprint centre. Its front, with door and sign, faces +z. */
 export function makeBuilding(def: BuildingDef, rng: Rng, material: Paint): THREE.Group {
   const group = hasModels ? modelledBuilding(def, rng, material) : boxBuilding(def, rng, material);
   if (def.sign) {
+    if (hasModels) {
+      // The bank and the police went dark first. One of the others is about to.
+      const dead = def.sign === 'BANK' || def.sign === 'POLICE', sign = shopSign(def.sign, def.trim ?? 0xc8a060, dead ? 'dead' : def.sign === 'DINER' ? 'failing' : 'lit');
+      sign.position.set(0, 4.05, (def.z1 - def.z0) / 2 + 0.34);
+      group.add(sign);
+      return group;
+    }
     const sign = textPlane(def.sign, 1.15, '#fff3d6', `#${(def.trim ?? 0x444444).toString(16).padStart(6, '0')}`);
     sign.position.set(0, 4, (def.z1 - def.z0) / 2 + 0.3);
-    (sign.material as THREE.MeshBasicMaterial).color.setScalar(hasModels ? 0.12 : 0.72);
+    (sign.material as THREE.MeshBasicMaterial).color.setScalar(0.72);
     group.add(sign);
   }
   return group;
@@ -113,7 +174,9 @@ const STOREY = 2.7;
 
 /** Plain walls dressed with Blender windows, shopfronts, cornices and rooftop pieces. */
 function modelledBuilding(def: BuildingDef, rng: Rng, material: Paint): THREE.Group {
-  const w = def.x1 - def.x0, d = def.z1 - def.z0, h = def.h, trim = def.trim ?? 0x5d574e, k = new Kit();
+  const w = def.x1 - def.x0, d = def.z1 - def.z0, h = def.h, k = new Kit();
+  // Years of sun and soot since it was painted.
+  const trim = new THREE.Color(def.trim ?? 0x5d574e).lerp(new THREE.Color(0x4a443a), 0.55).multiplyScalar(0.62).getHex();
   const wall = new THREE.Color(def.color), shade = (by: number) => wall.clone().multiplyScalar(by).getHex();
   const pick = <T>(list: T[]) => list[Math.floor(rng() * list.length)];
   const mat = h > 6 || rng() < 0.4 ? 'brick' : 'concrete';
@@ -148,11 +211,16 @@ function modelledBuilding(def: BuildingDef, rng: Rng, material: Paint): THREE.Gr
   }
   if (h > 10) on(0, 'fireescape', pick([-1, 1]) * (w / 2 - 2.6), 5.7 - 0.95);
 
+  // One painted shutter to a shop: twice the same picture side by side gives it away.
+  let painted = false;
+  const roller = (plain: string, sprayed: string) => { const spray = !painted && rng() < 0.4; painted ||= spray; return spray ? sprayed : plain; };
   if (shop) {
     on(0, 'door', 0, 0, { tint: trim });
     for (const side of [-1, 1]) {
       const wide = w / 2 - 1.7, bays = Math.round(wide / 1.5), size = wide / bays, awning = Math.floor(wide);
       for (let b = 0; b < bays; b++) {
+        if (hasModel('shutter1') && rng() < 0.3) { on(0, roller('shutter1', 'shutter2'), side * (1.05 + size * (b + 0.5)), 0.12, { sx: size }); continue; }
+        if (hasModel('shutter3') && rng() < 0.2) { on(0, 'bay.dark', side * (1.05 + size * (b + 0.5)), 0, { sx: size, tint: trim }); on(0, rng() < 0.5 ? roller('shutter3', 'shutter4') : roller('shutter5', 'shutter6'), side * (1.05 + size * (b + 0.5)), 0.62, { sx: size }); continue; }
         on(0, pick(['bay.dark', 'bay.boarded', 'bay.boarded', 'bay.smashed', 'bay.smashed']), side * (1.05 + size * (b + 0.5)), 0, { sx: size, tint: trim });
       }
       for (let a = 0; a < awning; a++) on(0, 'awning', side * (1.05 + (wide / awning) * (a + 0.5)), 3.15, { sx: wide / awning, tint: trim });
@@ -162,6 +230,15 @@ function modelledBuilding(def: BuildingDef, rng: Rng, material: Paint): THREE.Gr
     on(0, 'door', w * 0.2, 0, { tint: trim });
     for (const x of [-0.32, -0.12, 0.38]) on(0, pick(['window.boarded', 'window.broken', 'window.dark']), w * x, 1.9);
     for (const i of [1, 3]) for (const x of [-0.25, 0.1, 0.32]) on(i, pick(['window.boarded', 'window.broken', 'window.dark']), walls[i].wide * x, 1.9);
+  }
+
+  // Cooling units, meters and fuse boxes along the alleys, high or flat enough to walk past.
+  if (hasModel('aircon')) for (const i of [1, 3]) {
+    for (let x = -walls[i].wide / 2 + 1.6; x < walls[i].wide / 2 - 1.2; x += 2.4 + rng() * 2.5) {
+      const r = rng();
+      if (r < 0.35) on(i, 'aircon', x, shop || tall ? 2.75 : 2.7);
+      else if (shop || tall) on(i, r < 0.65 ? 'wall.utility1' : 'wall.utility2', x, 1.1, { tint: 0x77736a });
+    }
   }
 
   // Roof with a low wall around it.

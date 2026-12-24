@@ -1,0 +1,59 @@
+<!doctype html><meta charset="utf-8">
+<style>
+  * { margin: 0; box-sizing: border-box; }
+  body { width: 1920px; height: 1080px; overflow: hidden; background: #000; color: #f6ead2; font: 700 100px/1 "Bahnschrift", "Arial Narrow", sans-serif; font-stretch: condensed; text-transform: uppercase; }
+  body > * { position: absolute; font-stretch: condensed; }
+  #shot { inset: 0; overflow: hidden; } #shot img { width: 1920px; height: 1080px; display: block; }
+  #edge { inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .55) 100%); }
+  .bar { left: 0; right: 0; height: 132px; background: #000; } #top { top: 0; } #bottom { bottom: 0; }
+  #words { left: 0; right: 0; text-align: center; text-shadow: 0 0 6px #000, 0 4px 40px #000; white-space: nowrap; }
+  #words.line { top: 775px; font-size: 138px; letter-spacing: .06em; }
+  #words.name { bottom: 96px; font-size: 128px; letter-spacing: .04em; }
+  #words.name span { display: inline-block; border-bottom: 10px solid #d8392e; padding: 0 26px 8px; }
+  #title { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #title h1 { font-size: 330px; line-height: .84; letter-spacing: .01em; text-shadow: 0 0 60px #000; } #title h1 b { color: #d8392e; }
+  #title p { font-size: 50px; letter-spacing: .3em; margin: 44px 0 0 .3em; color: #ffbf47; }
+  #credit { left: 0; right: 0; bottom: 34px; text-align: center; font-size: 23px; line-height: 1.35; font-weight: 400; text-transform: none; color: #b9ad99; }
+  #flash { inset: 0; }
+</style>
+<div id="shot"><img></div><div id="edge"></div><div class="bar" id="top"></div><div class="bar" id="bottom"></div>
+<div id="words"></div>
+<div id="title"><h1>Zombie<br><b>Plague</b></h1><p>Survive the street</p></div>
+<div id="credit">Movement adapted from 100STYLE by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0 (creativecommons.org/licenses/by/4.0), changed,<br>and from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), created with funding from NSF EIA-0196217</div>
+<div id="flash"></div>
+<script>
+/*EDIT*/
+const $ = (q) => document.querySelector(q), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), native = () => new Promise(requestAnimationFrame);
+const img = $('#shot img');
+async function show(f) {
+  const t = f / 60, ended = t >= EDIT.title, dark = t >= EDIT.end && !ended;
+  const clip = EDIT.clips.findLast((c) => t >= c.at - 1e-6), into = t - clip.at;
+  const n = ended ? 60 : Math.round((clip.in + into) * 60), src = `${FOOTAGE}/${ended ? 'rush' : clip.take}/${String(n).padStart(4, '0')}.jpg`;
+  if (img.src !== src) { img.src = src; await img.decode(); }
+  // Cuts and blows push the picture for a moment.
+  let push = 0;
+  for (const h of [...EDIT.hits, ...EDIT.bursts, ...EDIT.clips.filter((c) => c.at >= EDIT.drop).map((c) => c.at)]) if (t >= h) push = Math.max(push, Math.exp(-(t - h) * 11));
+  const zoom = (clip.zoom ?? 1) + (clip.drift ?? 0) * into + push * 0.035, since = t - EDIT.title;
+  $('#shot').style.transform = ended ? `scale(${1.1 + since * 0.02})` : `scale(${zoom})`;
+  img.style.filter = ended ? `brightness(${0.3 + 0.9 * Math.exp(-since * 9)}) blur(7px) saturate(.6)` : `brightness(${clip.light ?? 1.18}) contrast(1.08) saturate(1.12)`;
+  $('#shot').style.visibility = dark ? 'hidden' : '';
+  for (const b of document.querySelectorAll('.bar')) b.style.display = t < EDIT.drop ? '' : 'none';
+  // Words slam in, creep closer and go.
+  const w = EDIT.text.find((o) => t >= o.at && t < o.at + o.seconds), words = $('#words');
+  words.style.display = w && !dark ? '' : 'none';
+  if (w) {
+    const a = t - w.at, left = w.at + w.seconds - t;
+    words.className = w.style; words.innerHTML = `<span>${w.words}</span>`;
+    words.style.opacity = clamp(a / 0.07, 0, 1) * clamp(left / 0.15, 0, 1);
+    words.style.transform = `scale(${1 + 0.3 * Math.exp(-a * 22) + a * 0.014})`;
+  }
+  $('#title').style.display = ended ? '' : 'none'; $('#credit').style.display = ended ? '' : 'none';
+  $('#title').style.transform = `scale(${1 + 0.35 * Math.exp(-since * 20) + since * 0.012})`;
+  $('#credit').style.opacity = clamp((since - 0.2) / 0.25, 0, 1);
+  // From black at the start, a white flash on the big hits, back to black at the very end.
+  const flash = Math.max(0, ...[EDIT.drop, EDIT.title].map((h) => t >= h ? 0.85 * Math.exp(-(t - h) * 16) : 0));
+  const black = dark ? 1 : Math.max(1 - t / 0.9, 1 - (30 - 1 / 60 - t) / 0.25, 0);
+  $('#flash').style.background = black > 0 ? `rgba(0,0,0,${black})` : `rgba(255,236,214,${flash})`;
+  await native(); await native();
+}
+</script>

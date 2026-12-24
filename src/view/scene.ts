@@ -1,22 +1,45 @@
 import * as THREE from 'three';
-import { makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
-import { makeGround } from '../assets/ground';
-import { glow, makePaint, mergeModels, softDisc, textPlane, type Paint } from '../assets/kit';
+import { AXIS, makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
+import { groundAt, groundTime, makeGround } from '../assets/ground';
+import { glow, makePaint, mergeModels, spill, textPlane, type Paint } from '../assets/kit';
 import { hasModels } from '../assets/models';
+import type { Person } from '../assets/people';
 import { nightSky } from '../assets/surface';
-import { makeBuilding, makeItem, makeProp } from '../assets/props';
+import { clutter, makeBuilding, makeItem, makeProp } from '../assets/props';
 import type { BuildingDef } from '../data/level';
+import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
+import { explosive, type ExplosiveId, type Surface } from '../data/props';
 import { ITEMS } from '../data/pickups';
+import { THROWABLES, THROWABLE_ORDER } from '../data/throwables';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
-import { BROOD, ZOMBIES, type ZombieDef } from '../data/zombies';
+import { BROOD, ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
+import { pace, type Ailing } from '../sim/ailments';
+import { distanceTo } from '../sim/collision';
 import { angleDelta, clamp, lerp, makeRng, rad } from '../sim/math';
-import type { GameEvent, Pickup, World, Zombie } from '../sim/world';
+import { makeExplosive, Wrecks } from './wrecks';
+import { burns, patchRadius, type GameEvent, type Pickup, type StreetObject, type World, type Zombie } from '../sim/world';
 import { Acid } from './acid';
-import { Effects } from './effects';
+import { PlayerBody, ZombieBody } from './acting';
+import { Effects, MARK, Marks } from './effects';
+import { DOG_HEIGHT, DogBody } from './hound';
+import { Ragdoll } from './motion';
+import { Post } from './post';
+import { Rain } from './sprites';
+import { makeThrowable, Throwing } from './throwing';
+
+/** The torch fades by this power of distance, which also marks it out from the other lights below. */
+const TORCH_DECAY = 1.35;
+// A real torch spreads from a lens, not from a point, so it does not burn out whatever comes within arm's reach.
+THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )',
+  `max( pow( lightDistance, decayExponent ), abs( decayExponent - ${TORCH_DECAY} ) < 0.01 ? 7.0 : 0.01 )`);
 
 /** The 3/4 view. Change these to reframe the whole game. */
-export const CAMERA = { pitch: 54, fov: 34, distance: 27, lookAhead: 2.4 };
+export const CAMERA = { pitch: 54, fov: 34, distance: 22, lookAhead: 2.4 };
 const GUN_HEIGHT = 1.28;
+/** Seconds the arm takes to swing through a throw and come down again. */
+const SWING = 0.4;
+/** Share of the way to the landing marker that the view leans. */
+const LEAN = 0.36;
 const CORPSE_SECONDS = 9;
 /** Crawlers die by the dozen, so they lie there for less long. */
 const CRAWLER_CORPSE_SECONDS = 5;
@@ -35,10 +58,15 @@ const SCENERY_BLOCK = 20;
 const MAX_PIXELS = 2560 * 1440;
 
 const TORCH = 210;
+/** What ice and acid turn a body toward. */
+const FROST = new THREE.Color(0.5, 0.85, 1.35);
+const SOUR = new THREE.Color(0.55, 0.8, 0.12);
 
 interface Spot { x: number; z: number }
-interface ZombieView { model: ZombieModel; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3 }
-interface Corpse { model: ZombieModel; crawler: boolean; age: number; vx: number; vz: number; spin: number }
+/** How high each low kind is hit. */
+const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT };
+interface ZombieView { model: ZombieModel; body?: ZombieBody; hound?: DogBody; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3 }
+interface Corpse { model: ZombieModel; hound?: DogBody; fall?: Ragdoll; bled?: boolean; crawler: boolean; age: number; vx: number; vz: number; spin: number }
 
 /** Draws a World. It reads the simulation and never changes it. */
 export class SceneView {
@@ -49,8 +77,8 @@ export class SceneView {
   private readonly camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 1, 120);
   private readonly focus = new THREE.Vector3();
   private readonly raycaster = new THREE.Raycaster();
-  private readonly moon = new THREE.DirectionalLight(0x9db8e8, 1.15);
-  private readonly torch = new THREE.SpotLight(0xfff0d6, TORCH, 32, 0.52, 0.55, 1.35);
+  private readonly moon = new THREE.DirectionalLight(0xa9bbd8, 1.6);
+  private readonly torch = new THREE.SpotLight(0xfff0d6, TORCH, 32, 0.52, 0.55, TORCH_DECAY);
   private readonly fires: { x: number; z: number }[] = [];
   private readonly fireLights: THREE.PointLight[] = [];
   /** Where each street lamp hangs, and which of them are failing. */
@@ -62,15 +90,31 @@ export class SceneView {
   private readonly beacon = new THREE.PointLight(0xff2010, 0, 15, 1.3);
   private readonly buildings: { def: BuildingDef; material: Paint; group: THREE.Group }[] = [];
   private readonly player: PlayerModel;
+  private readonly hero?: PlayerBody;
+  private heroFalls?: Ragdoll;
   private readonly weapons = {} as Record<WeaponId, WeaponModel>;
   private readonly laser: THREE.Mesh;
   private readonly dynamic = new THREE.Group();
   private readonly zombies = new Map<number, ZombieView>();
   private readonly pickups = new Map<number, THREE.Group>();
   private corpses: Corpse[] = [];
+  private readonly scenery: THREE.Group[] = [];
+  /** Scenery colours from before anything was charred, for the next run. */
+  private readonly unburnt = new Map<THREE.BufferAttribute, ArrayLike<number>>();
+  private readonly plain = new WeakMap<THREE.Material, THREE.Color>();
   private readonly effects: Effects;
   private readonly acid: Acid;
+  private readonly throwing: Throwing;
+  private readonly wrecks: Wrecks;
+  /** Whatever can explode and has not. */
+  private readonly barrels = new Map<number, THREE.Object3D>();
+  /** How ready the player is to throw, 0 to 1, and seconds left of the swing. */
+  private aimed = 0;
+  private swing = 0;
+  private readonly post: Post;
+  private readonly rain: Rain;
   private readonly rng = makeRng(77);
+  private pain = 0;
   private shake = 0;
   private kick = 0;
   private stride = 0;
@@ -79,16 +123,16 @@ export class SceneView {
   private time = 0;
 
   constructor(canvas: HTMLCanvasElement, private world: World) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.toneMapping = THREE.AgXToneMapping;
-    this.renderer.toneMappingExposure = 1.5;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    // post.ts develops the picture itself.
+    this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const haze = new THREE.Color(NIGHT);
     this.scene.background = haze;
-    this.scene.fog = new THREE.Fog(haze, 27, 58);
-    this.scene.add(new THREE.HemisphereLight(0x5f7bb0, 0x1c1713, hasModels ? 1.1 : 0.9), this.beacon, this.bounce);
+    this.scene.fog = new THREE.Fog(haze, 34, 70);
+    this.scene.add(new THREE.HemisphereLight(0x64779a, 0x1c1713, hasModels ? 1.55 : 0.9), this.beacon, this.bounce);
     if (hasModels) {
       this.scene.environment = nightSky(this.renderer);
       this.scene.environmentIntensity = 0.55;
@@ -107,8 +151,11 @@ export class SceneView {
     this.moon.shadow.normalBias = 0.04;
     this.scene.add(this.moon, this.moon.target, this.torch, this.torch.target);
 
+    this.post = new Post(this.renderer, this.torch);
+    this.rain = new Rain(this.scene);
     this.buildStreet();
     this.player = makePlayer();
+    if (this.player.person) this.hero = new PlayerBody(this.player.person);
     this.scene.add(this.player.root, this.dynamic);
     for (const id of WEAPON_ORDER) {
       this.weapons[id] = makeWeapon(id);
@@ -119,13 +166,18 @@ export class SceneView {
       new THREE.MeshBasicMaterial({ color: 0xff5040, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
     this.scene.add(this.laser);
-    this.effects = new Effects(this.scene);
-    this.acid = new Acid(this.scene);
+    const floor = (x: number, z: number) => this.floor(x, z);
+    this.effects = new Effects(this.scene, floor);
+    this.acid = new Acid(this.scene, floor);
+    this.throwing = new Throwing(this.scene, floor);
+    this.wrecks = new Wrecks(this.scene, floor);
     prepareZombies(this.rng);
     this.resize();
     this.reset(world);
     this.warmUp();
   }
+
+  private floor(x: number, z: number): number { return groundAt(this.world.level, x, z); }
 
   private buildStreet(): void {
     const { level } = this.world, rng = makeRng(5);
@@ -137,19 +189,17 @@ export class SceneView {
       this.scene.add(group);
       this.buildings.push({ def, material, group });
     }
-    const haze = lampHaze();
-    const scenery: THREE.Object3D[] = [];
+    const scenery: THREE.Object3D[] = clutter(level, rng);
     for (const p of level.props) {
+      if (explosive(p.prop)) continue; // These come and go, see updateObjects.
       const model = makeProp(p.prop, rng);
-      model.position.set(p.x, 0, p.z);
+      model.position.set(p.x, this.floor(p.x, p.z), p.z);
       // Lamps always lean over the road they stand beside.
       const lampTurn = Math.abs(p.x) < 9 ? (p.x < 0 ? 90 : -90) : p.z < 0 ? 0 : 180;
       model.rotation.y = rad(p.prop === 'lamp' ? lampTurn : p.rot ?? 0);
       scenery.push(model);
       if (p.prop === 'lamp') {
-        const x = p.x + Math.sin(rad(lampTurn)) * 1.4, z = p.z + Math.cos(rad(lampTurn)) * 1.4, cone = haze.clone();
-        cone.position.set(x, 4.9, z);
-        this.scene.add(cone);
+        const x = p.x + Math.sin(rad(lampTurn)) * 1.4, z = p.z + Math.cos(rad(lampTurn)) * 1.4;
         this.lamps.push({ x, z, failing: this.lamps.length % 4 === 1 });
       }
       if (p.prop === 'firebarrel') {
@@ -163,7 +213,7 @@ export class SceneView {
       const key = `${Math.floor(model.position.x / SCENERY_BLOCK)},${Math.floor(model.position.z / SCENERY_BLOCK)}`;
       blocks.set(key, [...(blocks.get(key) ?? []), model]);
     }
-    for (const models of blocks.values()) this.scene.add(mergeModels(models));
+    for (const models of blocks.values()) { const block = mergeModels(models); this.scenery.push(block); this.scene.add(block); }
     for (let i = 0; i < FIRE_LIGHTS; i++) {
       const light = new THREE.PointLight(0xff8a3a, 0, 11, 1.6);
       this.fireLights.push(light);
@@ -174,9 +224,23 @@ export class SceneView {
       this.lampLights.push(light);
       this.scene.add(light, light.target);
     }
+    this.oldBlood(rng);
     // The street never changes, so skip recomputing its matrices.
     this.scene.updateMatrixWorld();
     for (const o of this.scene.children) if (o instanceof THREE.Group) o.traverse((c) => { c.matrixAutoUpdate = false; });
+  }
+
+  /** What the first days of the outbreak left on the street. */
+  private oldBlood(rng: () => number): void {
+    const { level } = this.world, places = [...level.roads, ...level.sidewalks], marks = new Marks(this.scene, (x, z) => this.floor(x, z), 190);
+    const pick = (list: readonly number[]) => list[Math.floor(rng() * list.length)];
+    for (let i = 0; i < 46; i++) {
+      const r = places[i % 6], x = lerp(r.x0, r.x1, rng()), z = lerp(r.z0, r.z1, rng()), size = 0.35 + rng() * 0.7, way = rng() * 6.28;
+      marks.add(pick(i % 3 ? MARK.splat : MARK.pool), x, 0, z, size, way, 0, 3);
+      // Someone was dragged off, or crawled.
+      if (i % 4 === 0) for (let d = 0.5; d < 2 + rng() * 3; d += 0.55) marks.add(pick(MARK.spray), x + Math.cos(way) * d, 0, z - Math.sin(way) * d, 0.24 + rng() * 0.14, way, 0, 3);
+    }
+    marks.update(0);
   }
 
   /** Compiles every material before play, including see-through walls, so none does it mid fight. */
@@ -184,13 +248,16 @@ export class SceneView {
     const { material } = this.buildings[0];
     // Matrons have a shader to themselves. This one's material is never disposed of, because the last one to go takes the shader with it.
     const matron = makeZombie('matron', this.rng);
-    this.scene.add(matron.root);
+    const dog = makeZombie('dog', this.rng); // And so do dogs.
+    this.scene.add(matron.root, dog.root);
+    this.renderer.setRenderTarget(this.post.target);
     this.renderer.compile(this.scene, this.camera);
     material.transparent = true;
     this.renderer.compile(this.scene, this.camera);
     material.transparent = false;
     material.needsUpdate = true;
-    this.scene.remove(matron.root);
+    this.scene.remove(matron.root, dog.root);
+    this.renderer.setRenderTarget(null);
   }
 
   /** Points the view at a fresh World after a restart. */
@@ -200,10 +267,17 @@ export class SceneView {
     this.zombies.clear();
     this.pickups.clear();
     this.corpses = [];
+    for (const [colors, before] of this.unburnt) { (colors.array as Float32Array).set(before); colors.needsUpdate = true; }
+    this.unburnt.clear();
     this.effects.clear();
     this.acid.clear();
-    this.deadFor = this.shake = this.kick = 0;
+    this.throwing.clear();
+    this.wrecks.clear();
+    this.barrels.clear();
+    this.aimed = this.swing = 0;
+    this.deadFor = this.shake = this.kick = this.pain = 0;
     this.player.root.rotation.set(0, 0, 0);
+    this.heroFalls = undefined;
     this.focus.set(world.player.x, 0, world.player.z);
   }
 
@@ -212,6 +286,7 @@ export class SceneView {
     const ratio = Math.min(devicePixelRatio, 1.75, Math.sqrt(MAX_PIXELS / (w * h)));
     this.renderer.setPixelRatio(ratio * this.quality);
     this.renderer.setSize(w, h, false);
+    this.post.resize(this.renderer.domElement.width, this.renderer.domElement.height);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -225,14 +300,24 @@ export class SceneView {
   aimAt(pointer: { x: number; y: number }): { x: number; z: number } {
     this.raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), this.camera);
     const { origin, direction } = this.raycaster.ray;
-    // Crawlers are far below the gun, so pointing right at one would miss to the side of it.
-    const low = (CRAWLER_HEIGHT - origin.y) / Math.min(direction.y, -0.01), lx = origin.x + direction.x * low, lz = origin.z + direction.z * low;
-    if (this.world.zombies.some((z) => z.kind === 'crawler' && Math.hypot(z.x - lx, z.z - lz) < 0.6)) {
-      return { x: lx - this.world.player.x, z: lz - this.world.player.z };
+    // Crawlers and dogs are far below the gun, so pointing right at one would miss to the side of it.
+    for (const [kind, y] of Object.entries(LOW)) {
+      const low = (y - origin.y) / Math.min(direction.y, -0.01), lx = origin.x + direction.x * low, lz = origin.z + direction.z * low;
+      if (this.world.zombies.some((z) => z.kind === kind && Math.hypot(z.x - lx, z.z - lz) < 0.6)) return { x: lx - this.world.player.x, z: lz - this.world.player.z };
     }
+    // So are barrels.
+    const low = (0.5 - origin.y) / Math.min(direction.y, -0.01), lx = origin.x + direction.x * low, lz = origin.z + direction.z * low;
+    if (this.world.objects.some((o) => explosive(o.prop) && Math.hypot(o.x - lx, o.z - lz) < 0.45)) return { x: lx - this.world.player.x, z: lz - this.world.player.z };
     // The camera is level until its first frame, and a level ray never meets the ground.
     const t = (GUN_HEIGHT - origin.y) / Math.min(direction.y, -0.01);
     return { x: origin.x + direction.x * t - this.world.player.x, z: origin.z + direction.z * t - this.world.player.z };
+  }
+
+  /** The spot of ground under the pointer, from the player. */
+  spotAt(pointer: { x: number; y: number }): { x: number; z: number } {
+    this.raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), this.camera);
+    const { origin, direction } = this.raycaster.ray, t = -origin.y / Math.min(direction.y, -0.01), { player } = this.world;
+    return { x: origin.x + direction.x * t - player.x, z: origin.z + direction.z * t - player.z };
   }
 
   handle(events: GameEvent[]): void {
@@ -240,38 +325,60 @@ export class SceneView {
     for (const e of events) {
       switch (e.type) {
         case 'shot': {
-          const muzzle = this.weapons[e.weapon].hold + this.weapons[e.weapon].muzzle;
-          const mx = e.x + Math.sin(e.heading) * muzzle, mz = e.z + Math.cos(e.heading) * muzzle;
+          const gun = this.weapons[e.weapon], muzzle = gun.hold + gun.muzzle, side = gun.carry ? gun.carry.x - 0.1 : 0, up = GUN_HEIGHT + (gun.carry ? gun.carry.y + AXIS + 0.05 : 0);
+          const mx = e.x + Math.sin(e.heading) * muzzle + Math.cos(e.heading) * side, mz = e.z + Math.cos(e.heading) * muzzle - Math.sin(e.heading) * side;
+          if (e.weapon === 'flamethrower') {
+            const reach = Math.max(...e.rays.map((r) => r.length)) - muzzle;
+            for (const r of e.rays.slice(0, 2)) this.effects.jet(mx, up, mz, r.heading, Math.max(0.5, r.length - muzzle));
+            if (this.rng() < 0.12) { const d = muzzle + reach * (0.35 + this.rng() * 0.6); this.effects.scorch(e.x + Math.sin(e.heading) * d, e.z + Math.cos(e.heading) * d); }
+            this.kick = Math.max(this.kick, 0.2 + this.rng() * 0.15);
+            break;
+          }
           for (const r of e.rays) {
             const ex = e.x + Math.sin(r.heading) * r.length, ez = e.z + Math.cos(r.heading) * r.length;
-            if (r.length > muzzle) this.effects.tracer(mx, mz, ex, ez, GUN_HEIGHT, r.stoppedBy === 'crawler' ? CRAWLER_HEIGHT : GUN_HEIGHT);
-            if (r.surface) this.effects.spray(ex, GUN_HEIGHT, ez, r.heading + Math.PI, 5, 0xd8c49a, 3.5);
+            if (r.length > muzzle) this.effects.tracer(mx, mz, ex, ez, up, (r.stoppedBy && LOW[r.stoppedBy]) ?? GUN_HEIGHT);
+            if (r.surface) this.strike(ex, ez, r.heading, r.surface);
           }
-          this.effects.muzzle(mx, GUN_HEIGHT, mz);
+          this.effects.muzzle(mx, up, mz, e.heading, e.weapon);
           this.kick = 1;
           this.shake = Math.max(this.shake, WEAPONS[e.weapon].kick * 0.32);
           break;
         }
         case 'zombieHit': {
           const view = this.zombies.get(e.id);
+          // Flames lick at a body many times a second, without a jolt or a splash of blood.
+          if (!e.bullet && e.damage < 12) break;
           // The hit sends a ripple through whatever is soft.
           if (view) { view.flash = 1; view.swing.z = Math.max(-1.2, view.swing.z - 0.7); }
-          this.effects.spray(e.x, e.kind === 'crawler' ? CRAWLER_HEIGHT : 1.2, e.z, e.heading, 5, 0x4a0a08, 4);
+          const y = LOW[e.kind] ?? 1.05 + this.rng() * 0.45, force = clamp(e.damage / 30, 0.35, 1.1);
+          view?.body?.struck(e.heading, force);
+          view?.hound?.struck(e.heading, force);
+          if (e.bullet) view?.hound?.pierce(e.heading, this.rng);
+          if (view && e.bullet) this.pierce(view.model, e.heading, y);
+          this.effects.wound(e.x, y, e.z, e.heading, e.bullet ? 0.6 : 0.2);
           break;
         }
         case 'zombieDied': {
-          const crawler = e.kind === 'crawler';
-          if (!crawler) this.effects.label(`+${e.xp} XP`, e.x, 2.1, e.z, '#ffd84a');
+          const crawler = e.kind === 'crawler', view = this.zombies.get(e.id);
+          if (!crawler) this.effects.label(`+${e.xp} XP`, e.x, view?.hound ? 1.5 : 2.1, e.z, '#ffd84a');
           // Nothing is left to fall over. The burst that follows does the rest.
           if ((ZOMBIES[e.kind] as ZombieDef).bursts) break;
-          const view = this.zombies.get(e.id);
           if (view) {
             this.zombies.delete(e.id);
             view.model.material.emissive.setScalar(0);
-            this.corpses.push({ model: view.model, crawler, age: 0, vx: Math.sin(e.heading) * e.push * 0.7, vz: Math.cos(e.heading) * e.push * 0.7, spin: (this.rng() - 0.5) * 2 });
+            const v = view.hound?.carried ?? 0, way = view.model.root.rotation.y;
+            this.corpses.push({ model: view.model, hound: view.hound, fall: view.model.person && this.collapse(view.model.person, e.heading, e.push, 1.25), crawler, age: 0, vx: Math.sin(e.heading) * e.push * 0.7 + Math.sin(way) * v, vz: Math.cos(e.heading) * e.push * 0.7 + Math.cos(way) * v, spin: (this.rng() - 0.5) * 2 });
           }
-          this.effects.spray(e.x, crawler ? CRAWLER_HEIGHT : 1, e.z, e.heading, 14, 0x4a0a08, 5);
-          this.effects.stain(e.x + Math.sin(e.heading) * 0.5, e.z + Math.cos(e.heading) * 0.5, ZOMBIES[e.kind].radius * (2.2 + this.rng()));
+          if (view?.model.person && e.push > 5 && this.rng() < 0.4) {
+            // Hit this hard, the head goes.
+            view.model.person.bones.head.scale.setScalar(0.001);
+            this.effects.meatFrom(e.x, 1.6, e.z, e.heading, 1, 10, 4);
+            this.effects.wound(e.x, 1.6, e.z, e.heading, 1.4);
+          }
+          const size = ZOMBIES[e.kind].radius, y = LOW[e.kind] ?? 1.2, fallen = LOW[e.kind] ? 0.1 : 0.9 + e.push * 0.15;
+          this.effects.wound(e.x, y, e.z, e.heading, clamp(e.push / 4, 0.7, 2));
+          this.effects.meatFrom(e.x, y, e.z, e.heading, 0.7, Math.round(clamp(e.push * 2, 3, 14)), 3 + e.push * 0.4);
+          if (!view?.model.person) this.effects.pool(e.x + Math.sin(e.heading) * fallen, e.z + Math.cos(e.heading) * fallen, size * (1.4 + this.rng() * 0.6));
           break;
         }
         case 'burst': {
@@ -282,43 +389,94 @@ export class SceneView {
             this.shake = Math.max(this.shake, 0.5);
             break;
           }
-          this.effects.ring(e.x, e.z, e.radius, 0x3c4a1c);
-          this.effects.spray(e.x, 1.1, e.z, 0, 60, 0x46581a, 7, Math.PI, 1.2);
-          this.effects.spray(e.x, 1.1, e.z, 0, 34, 0x360806, 6, Math.PI, 1.4);
-          this.effects.spray(e.x, 1.1, e.z, 0, 18, 0x28300f, 5, Math.PI, 1.9);
+          this.effects.gore(e.x, e.z, e.radius, 0x3e4d10, 0x300604, [0x3a4514, 0x4a100c, 0x2e0705, 0x566022]);
           for (let i = 0; i < 2; i++) this.effects.stain(e.x + (this.rng() - 0.5) * 3.4, e.z + (this.rng() - 0.5) * 3.4, 0.7 + this.rng() * 0.6);
           this.shake = Math.max(this.shake, 0.45);
           break;
         }
         case 'pickup':
           this.effects.label(e.label, player.x, 2.4, player.z, '#ffffff');
-          this.effects.spray(player.x, 1, player.z, 0, 10, 0xffe9a0, 3, Math.PI);
+          this.effects.motes(player.x, 1, player.z, 14, 0xffd890);
           break;
         case 'levelUp':
-          this.effects.spray(player.x, 1.4, player.z, 0, 30, 0xffd84a, 6, Math.PI);
+          this.effects.motes(player.x, 1, player.z, 46, 0xffc040);
           break;
         case 'explosion':
-          this.effects.ring(e.x, e.z, e.radius, 0xff8a2c);
-          this.effects.spray(e.x, 0.8, e.z, 0, 26, 0xffb040, 8, Math.PI);
-          this.shake = Math.max(this.shake, 0.35);
+          this.effects.blast(e.x, e.z, e.radius);
+          this.shake = Math.max(this.shake, 0.55);
           break;
+        case 'thrown': this.swing = SWING; break;
+        case 'blast':
+          if (e.kind === 'frag') {
+            this.effects.blast(e.x, e.z, e.radius * 0.62);
+            this.effects.ring(e.x, e.z, e.radius, 0xffb070);
+          } else if (e.kind === 'molotov') this.effects.splashFire(e.x, e.z, e.radius);
+          else this.effects.frost(e.x, e.z, e.radius);
+          this.shake = Math.max(this.shake, e.kind === 'frag' ? 0.7 : 0.28);
+          break;
+        case 'detonated': {
+          const model = this.barrels.get(e.id), near = clamp(1 - Math.hypot(e.x - player.x, e.z - player.z) / 26, 0, 1);
+          if (model) { this.dynamic.remove(model); this.barrels.delete(e.id); }
+          this.effects.blast(e.x, e.z, e.radius * 0.66);
+          this.effects.ring(e.x, e.z, e.radius, 0xffb070);
+          if (e.prop === 'fueldrum') this.effects.splashFire(e.x, e.z, e.radius);
+          this.wrecks.launch(e.prop, e.x, e.z, this.world.colliders);
+          this.shake = Math.max(this.shake, near * (e.prop === 'propane' ? 1 : 0.8));
+          break;
+        }
         case 'shove': this.effects.ring(e.x, e.z, e.radius, 0x8cc4ff); break;
         case 'burn':
-          for (let i = 0; i < 4; i++) this.effects.ember(e.x, 0.8 + i * 0.3, e.z);
+          this.effects.tongue(e.x, 0.5, e.z, 0.9);
           break;
         case 'lastStand':
           this.effects.ring(player.x, player.z, 4, 0xffd84a);
           break;
         case 'playerHurt':
-          this.shake = Math.max(this.shake, e.acid ? 0.15 : 0.4);
-          if (e.acid) this.effects.spray(player.x, 0.2, player.z, 0, 6, 0x5a6c1c, 2, Math.PI);
-          else this.effects.spray(player.x, 1.2, player.z, 0, 8, 0x5a0e0a, 3, Math.PI);
+          this.shake = Math.max(this.shake, e.slow ? 0.15 : 0.4);
+          this.pain = Math.max(this.pain, e.slow ? 0.4 : 0.9);
+          if (e.slow === 'acid') this.effects.splash(player.x, 0.2, player.z, 0, Math.PI, 6, 1.6, 0x4a5a18);
+          else if (!e.slow) this.effects.wound(player.x, 1.25, player.z, this.rng() * 6.28, 0.3);
           break;
+        case 'afflicted':
+          this.effects.label(AILMENTS[e.element].name, e.x, e.who === 'player' ? 2.5 : 2.2, e.z, ELEMENTS[e.element].color);
+          if (e.element === 'ice') this.effects.motes(e.x, 1, e.z, 16, 0xbfe6ff);
+          break;
+        case 'ruined': {
+          const o = this.world.objects.find((b) => b.id === e.id);
+          if (o) this.char(o);
+          this.effects.scorch(e.x, e.z);
+          break;
+        }
         case 'playerDied':
-          this.effects.stain(player.x, player.z, 1.5);
+          this.effects.pool(player.x, player.z, 1.1);
           break;
       }
     }
+  }
+
+  /** Marks where a bullet went in and, larger, where it came out. */
+  private pierce({ person }: ZombieModel, heading: number, y: number): void {
+    if (!person) return;
+    const from = heading - person.root.rotation.y, k = person.at.head.y / 1.55, off = (this.rng() - 0.5) * 0.2;
+    person.wound(-Math.sin(from) * 0.13 + Math.cos(from) * off, y * k, -Math.cos(from) * 0.12 - Math.sin(from) * off, 0.045);
+    if (this.rng() < 0.7) person.wound(Math.sin(from) * 0.13 + Math.cos(from) * off, y * k, Math.cos(from) * 0.12 - Math.sin(from) * off, 0.075);
+  }
+
+  private collapse(person: Person, heading: number, push: number, height: number): Ragdoll {
+    const v = clamp(push * 0.8, 1.1, 8);
+    return new Ragdoll(person, new THREE.Vector3(Math.sin(heading) * v, 0.25 + push * 0.16, Math.cos(heading) * v), height, new THREE.Vector3(), (x, z) => this.floor(x, z), this.rng);
+  }
+
+  /** A bullet meets the street. It must have come through whichever face looks back along its path. */
+  private strike(x: number, z: number, heading: number, surface: Surface): void {
+    const back = { x: -Math.sin(heading), z: -Math.cos(heading) };
+    let n = back, scar = false;
+    for (const { def: b } of this.buildings) {
+      if (x < b.x0 - 0.15 || x > b.x1 + 0.15 || z < b.z0 - 0.15 || z > b.z1 + 0.15) continue;
+      const sides = [{ d: Math.abs(x - b.x0), x: -1, z: 0 }, { d: Math.abs(x - b.x1), x: 1, z: 0 }, { d: Math.abs(z - b.z0), x: 0, z: -1 }, { d: Math.abs(z - b.z1), x: 0, z: 1 }];
+      n = sides.sort((p, q) => p.d - q.d)[0]; scar = true;
+    }
+    this.effects.impact(x, GUN_HEIGHT, z, n.x, n.z, surface, scar);
   }
 
   /** `showLaser` draws the aiming line, which replaces the mouse crosshair on a controller. */
@@ -327,17 +485,40 @@ export class SceneView {
     this.updatePlayer(dt, showLaser);
     this.updateZombies(dt);
     this.updateCorpses(dt);
+    this.updateObjects(dt);
     this.updatePickups();
     this.effects.update(dt, this.camera);
     this.acid.update(this.world.puddles, this.time, dt, (x, z) => this.effects.bubble(x, z));
+    this.throwing.update(this.world, this.time, dt, this.effects, (x, z) => Math.abs(x - this.focus.x) < 22 && Math.abs(z - this.focus.z) < 18);
     this.lightFires();
     this.lightStreet();
     for (const p of this.fires) {
-      if (this.rng() < dt * 9 && Math.abs(p.x - this.focus.x) < 20) this.effects.ember(p.x, 1, p.z);
+      if (this.rng() < dt * 15 && Math.abs(p.x - this.focus.x) < 20 && Math.abs(p.z - this.focus.z) < 16) this.effects.flame(p.x, 1.05, p.z);
     }
     this.updateCamera(dt);
     this.fadeBuildings(dt);
-    this.renderer.render(this.scene, this.camera);
+    groundTime.value = this.time % 1000;
+    this.rain.update(this.time, this.focus.x, this.focus.z);
+    this.lightAir(dt);
+    this.post.render(this.scene, this.camera, this.time);
+  }
+
+  /** Tells the mist, smoke and rain what is shining. */
+  private lightAir(dt: number): void {
+    const { lights } = this.post, { player } = this.world;
+    const show = (i: number, l: THREE.PointLight | THREE.SpotLight, share: number, cone: boolean) => {
+      const s = lights[i];
+      s.x = l.position.x; s.y = l.position.y; s.z = l.position.z; s.cone = cone;
+      s.color.copy(l.color); s.power = l.intensity * share;
+    };
+    this.lampLights.forEach((l, i) => show(i, l, 0.0024, true));
+    this.fireLights.forEach((l, i) => show(LAMP_LIGHTS + i, l, 0.0016, false));
+    show(LAMP_LIGHTS + FIRE_LIGHTS, this.beacon, 0.0011, false);
+    this.effects.lights(lights.slice(LAMP_LIGHTS + FIRE_LIGHTS + 1));
+    // The picture drains of colour at the edges when hurt, and stays that way near death.
+    this.pain = Math.max(0, this.pain - dt * 1.4);
+    const low = clamp(1 - player.health / (this.world.progression.stats.maxHealth * 0.35), 0, 1);
+    this.post.hurt = Math.max(this.pain, low * (0.55 + 0.15 * Math.sin(this.time * 5)));
   }
 
   /** Moves the few real lights to whatever is nearest, and dims each before it has to jump. */
@@ -363,7 +544,7 @@ export class SceneView {
 
   private lightFires(): void {
     const { x, z } = this.focus, away = (f: Spot) => Math.hypot(f.x - x, f.z - z);
-    const nearest = [...this.fires].sort((a, b) => away(a) - away(b));
+    const nearest = [...this.fires, ...this.world.objects.filter((o) => o.ailing.active.fire), ...this.world.patches.filter((o) => burns(o) && patchRadius(o) > 1)].sort((a, b) => away(a) - away(b));
     this.fireLights.forEach((light, i) => {
       const f = nearest[i];
       // Dim with distance, so a light has faded out before it moves to another fire.
@@ -377,9 +558,12 @@ export class SceneView {
 
   private updatePlayer(dt: number, showLaser: boolean): void {
     const p = this.world.player, m = this.player;
-    m.root.position.set(p.x, 0, p.z);
+    m.root.position.set(p.x, this.floor(p.x, p.z), p.z);
     m.root.rotation.y = p.heading;
-    const speed = Math.hypot(p.vx, p.vz), top = this.world.progression.stats.moveSpeed;
+    const speed = Math.hypot(p.vx, p.vz), top = this.world.progression.stats.moveSpeed, { barrels } = this.weapons[this.world.weapon.id];
+    // Six barrels take turns, so a full turn is six shots.
+    if (barrels) barrels.rotation.z -= p.spin * dt * (WEAPONS.minigun.fireRate / 6) * Math.PI * 2;
+    if (this.hero) { this.actPlayer(dt, this.hero); this.lightPlayer(showLaser); return; }
     // The body faces the aim while the legs step the way the player walks, forward or backward.
     let walk = speed > 0.3 ? angleDelta(p.heading, Math.atan2(p.vx, p.vz)) : 0, way = 1;
     if (Math.abs(walk) > Math.PI / 2 + 0.1) { walk = angleDelta(Math.PI, walk); way = -1; }
@@ -408,18 +592,57 @@ export class SceneView {
 
     this.deadFor = p.dead ? this.deadFor + dt : 0;
     m.root.rotation.x = p.dead ? -(Math.min(1, this.deadFor * 2.4) ** 2) * (Math.PI / 2) : 0;
-    if (p.dead) m.root.position.y = Math.min(1, this.deadFor * 2.4) * 0.22;
+    if (p.dead) m.root.position.y += Math.min(1, this.deadFor * 2.4) * 0.22;
 
-    const sx = Math.sin(p.heading), sz = Math.cos(p.heading);
+    this.lightPlayer(showLaser);
+  }
+
+  private lightPlayer(showLaser: boolean): void {
+    const p = this.world.player, sx = Math.sin(p.heading), sz = Math.cos(p.heading);
     // Hiding a light would recompile every material, so it is dimmed instead.
     this.torch.intensity = p.dead ? 0 : TORCH;
     this.torch.position.set(p.x + sx * 0.4, 1.9, p.z + sz * 0.4);
     this.torch.target.position.set(p.x + sx * 9, 0.4, p.z + sz * 9);
     this.bounce.position.set(p.x + sx * 0.7, 2.5, p.z + sz * 0.7 + 0.5);
-    this.laser.visible = showLaser && !p.dead;
+    this.laser.visible = showLaser && !p.dead && !p.aiming;
     this.laser.position.set(p.x + sx * 0.9, GUN_HEIGHT, p.z + sz * 0.9);
     this.laser.rotation.y = p.heading;
     this.laser.scale.z = Math.max(0.1, this.world.sightLength() - 0.9);
+  }
+
+  private actPlayer(dt: number, hero: PlayerBody): void {
+    const p = this.world.player, m = this.player, gun = this.world.weapon.id, long = gun !== 'pistol', { carry } = this.weapons[gun];
+    this.swing = Math.max(0, this.swing - dt);
+    const ready = !p.dead && (!!p.aiming || this.swing > 0);
+    this.aimed += (Number(ready) - this.aimed) * (1 - Math.exp(-(ready ? 20 : 12) * dt));
+    for (const id of WEAPON_ORDER) this.weapons[id].root.visible = id === gun && this.aimed < 0.5;
+    for (const id of THROWABLE_ORDER) this.throwing.held[id].visible = !!p.aiming && p.throwWait < 0.25 && this.aimed > 0.3 && id === p.throwable;
+    if (p.dead) {
+      this.heroFalls ??= this.collapse(hero.person, p.heading + Math.PI, 2, 1.3);
+      m.hand.visible = false;
+      this.heroFalls.update(dt, 0);
+      return;
+    }
+    m.hand.visible = true;
+    m.root.position.set(p.x, this.floor(p.x, p.z), p.z);
+    m.root.rotation.set(0, p.heading, 0);
+    this.kick = Math.max(0, this.kick - dt * 9);
+    const reload = p.reloading > 0 ? Math.sin(this.world.reloadProgress * Math.PI) : 0;
+    // Loading shell by shell, the gun stays tilted while the left hand goes back and forth.
+    const { shells }: WeaponDef = WEAPONS[gun], tilt = shells ? Number(p.reloading > 0) : reload;
+    this.tilt += (tilt - this.tilt) * (1 - Math.exp(-16 * dt));
+    m.hand.position.set((long ? -0.1 : -0.03) + (carry?.x ?? 0), GUN_HEIGHT + (long ? 0.05 : 0.02) + (carry?.y ?? 0) + this.kick * 0.012, this.weapons[gun].hold - this.kick * (long ? 0.05 : 0.075));
+    m.hand.rotation.set(-this.kick * (long ? 0.05 : 0.16) + this.tilt * 0.5, 0, this.tilt * 0.5);
+    this.showAilments(p.ailing, p.x, p.z, 0.3, 1.3, 0.75, dt, p.vx, p.vz);
+    this.tint(hero.person.material, p.ailing);
+    if (!p.ailing.active.ice) hero.pose(dt, { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, top: this.world.progression.stats.moveSpeed, weapon: gun, reload, kick: this.kick, time: this.time, aim: this.aimed, swing: this.swing > 0 ? Math.sin((1 - this.swing / SWING) ** 0.6 * Math.PI) ** 0.7 : 0 }, m.hand);
+    if (p.aiming) {
+      const held = this.throwing.held[p.throwable];
+      hero.person.bones.gripR.getWorldPosition(held.position);
+      held.position.y += 0.05;
+      held.rotation.set(-0.3, p.heading, 0);
+      if (p.throwable === 'molotov' && held.visible && this.rng() < dt * 40) this.effects.tongue(held.position.x, held.position.y + 0.22, held.position.z, 0.32, p.vx, p.vz);
+    }
   }
 
   private updateZombies(dt: number): void {
@@ -428,11 +651,15 @@ export class SceneView {
       alive.add(z.id);
       let view = this.zombies.get(z.id);
       if (!view) {
-        view = { model: makeZombie(z.kind, this.rng), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
+        const model = makeZombie(z.kind, this.rng);
+        view = { model, late: 0, moved: 0, hound: model.dog && new DogBody(model.dog, z.id, ZOMBIES[z.kind].speed), body: model.person && new ZombieBody(model.person, z.kind, z.id, ZOMBIES[z.kind].speed), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
         this.zombies.set(z.id, view);
         this.dynamic.add(view.model.root);
       }
       this.poseZombie(z, view, dt);
+      const { radius, speed } = ZOMBIES[z.kind], going = z.state === 'chase' ? speed * 0.85 * pace(z.ailing) : 0;
+      this.showAilments(z.ailing, z.x, z.z, radius * 0.7, (LOW[z.kind] ?? 0.8) * 1.5, 0.45 + radius, dt, Math.sin(z.heading) * going, Math.cos(z.heading) * going);
+      this.tint(view.model.material, z.ailing);
     }
     for (const [id, view] of this.zombies) {
       if (alive.has(id)) continue;
@@ -441,11 +668,90 @@ export class SceneView {
     }
   }
 
+  /**
+   * What the elements do to a body or object, `spread` metres around its middle and up to `tall` high. `size` is that of its flames.
+   * Buildup shows as a few embers, drops, sparks or flakes, and an ailment as many.
+   */
+  private showAilments({ buildup, active }: Ailing, x: number, z: number, spread: number, tall: number, size: number, dt: number, vx = 0, vz = 0): void {
+    if (Math.abs(x - this.focus.x) > 22 || Math.abs(z - this.focus.z) > 18) return;
+    for (const id of ELEMENT_IDS) {
+      const rate = active[id] ? (id === 'fire' ? 34 : id === 'ice' ? 6 : 16) : buildup[id] > 0.15 ? buildup[id] * 9 : 0;
+      if (!rate || this.rng() > dt * rate) continue;
+      const a = this.rng() * 6.28, d = this.rng() * spread, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, y = 0.1 + this.rng() * tall;
+      if (id === 'fire') { if (active.fire) this.effects.tongue(px, y, pz, size, vx, vz); else this.effects.ember(px, y, pz); }
+      else if (id === 'acid') this.effects.splash(px, y, pz, a, 1, active.acid ? 2 : 1, 0.6, 0x5a6e1c);
+      else this.effects.motes(px, y, pz, id === 'electric' && active.electric ? 3 : 1, id === 'electric' ? 0xb8a4ff : 0xcdeaff);
+    }
+  }
+
+  /** Frost creeps over a body as ice builds up, and acid leaves it green. */
+  private tint(material: Paint, { buildup, active }: Ailing): void {
+    const cold = active.ice ? 1 : buildup.ice * 0.6, sour = active.acid ? 0.4 : 0;
+    let plain = this.plain.get(material);
+    if (!plain) {
+      if (!cold && !sour) return;
+      this.plain.set(material, (plain = material.color.clone()));
+    }
+    material.color.copy(plain).lerp(FROST, cold * 0.85).lerp(SOUR, sour);
+    material.emissive.copy(FROST).multiplyScalar(cold * 0.09);
+  }
+
+  private updateObjects(dt: number): void {
+    this.wrecks.update(dt, this.effects);
+    for (const o of this.world.objects) {
+      if (explosive(o.prop) && !this.barrels.has(o.id)) {
+        const model = makeExplosive(o.prop as ExplosiveId);
+        model.position.set(o.x, this.floor(o.x, o.z), o.z);
+        model.rotation.y = o.id * 2.4;
+        this.barrels.set(o.id, model);
+        this.dynamic.add(model);
+      }
+      const { shape } = o, long = shape.kind === 'box' ? Math.max(shape.hx, shape.hz) : shape.r, tall = shape.low ? 0.6 : o.prop === 'tree' ? 2.4 : 1.3;
+      // Big things need several fires to look alight from end to end.
+      for (let i = 0; i < Math.max(1, Math.round(long)); i++) {
+        const k = shape.kind === 'box' ? (this.rng() * 2 - 1) * 0.85 : 0, along = shape.kind === 'box' && shape.hx > shape.hz;
+        const ox = shape.kind === 'box' ? (along ? shape.cos * shape.hx : shape.sin * shape.hz) * k : 0, oz = shape.kind === 'box' ? (along ? -shape.sin * shape.hx : shape.cos * shape.hz) * k : 0;
+        this.showAilments(o.ailing, o.x + ox, o.z + oz, 0.5, tall, 1.1, dt);
+      }
+    }
+  }
+
+  /** Blackens a ruined object. It is part of a larger mesh, so this finds the corners that lie within its outline. */
+  private char(o: StreetObject): void {
+    for (const block of this.scenery) for (const mesh of block.children) {
+      if (!(mesh instanceof THREE.Mesh) || mesh.material === glow) continue;
+      const at = mesh.geometry.getAttribute('position'), colors = mesh.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+      if (!colors) continue;
+      const reach = o.prop === 'tree' ? 1.8 : 0.12;
+      let touched = false;
+      for (let i = 0; i < at.count; i++) {
+        if (Math.abs(at.getX(i) - o.x) > 7 || Math.abs(at.getZ(i) - o.z) > 7 || distanceTo(o.shape, at.getX(i), at.getZ(i)) > reach) continue;
+        if (!touched) { touched = true; if (!this.unburnt.has(colors)) this.unburnt.set(colors, (colors.array as Float32Array).slice()); }
+        colors.setXYZ(i, colors.getX(i) * 0.12, colors.getY(i) * 0.11, colors.getZ(i) * 0.1);
+      }
+      if (touched) colors.needsUpdate = true;
+    }
+  }
+
   private poseZombie(z: Zombie, view: ZombieView, dt: number): void {
     const { model: m } = view, def: ZombieDef = ZOMBIES[z.kind], t = this.time + z.id;
-    m.root.position.set(z.x, 0, z.z);
+    m.root.position.set(z.x, this.floor(z.x, z.z), z.z);
     m.root.rotation.y = z.heading;
-    view.stride += Math.min(0.2, Math.hypot(z.x - view.lastX, z.z - view.lastZ)) * (z.kind === 'matron' ? 3.8 : 2.6);
+    // A frozen body holds the pose it was caught in.
+    if (z.ailing.active.ice) { view.lastX = z.x; view.lastZ = z.z; return; }
+    const moved = Math.min(0.2, Math.hypot(z.x - view.lastX, z.z - view.lastZ));
+    if (view.body) { 
+      view.lastX = z.x; view.lastZ = z.z; view.late += dt; view.moved += moved;
+      // Out of sight they only need to be posed now and then.
+      if ((Math.abs(z.x - this.focus.x) < 20 && Math.abs(z.z - this.focus.z) < 16) || view.late > 0.12) { view.body.pose(view.late, z, def, view.moved, this.time); view.late = view.moved = 0; }
+      if (def.bursts) {
+        const k = z.state === 'windup' ? 1 - clamp(z.timer / def.windup, 0, 1) : 0;
+        m.person!.swell.value = k * k * (0.9 + 0.1 * Math.sin(k * k * 46)) + (k ? 0 : 0.06 + 0.06 * Math.sin(t * 2.2));
+      }
+      return;
+    }
+    if (view.hound) { view.lastX = z.x; view.lastZ = z.z; view.hound.pose(dt, z, def, moved, this.time); return; }
+    view.stride += moved * (z.kind === 'matron' ? 3.8 : 2.6);
     view.lastX = z.x; view.lastZ = z.z;
     if (z.kind === 'crawler') { this.poseCrawler(z, view); this.flashHit(view, dt); return; }
     const swing = Math.sin(view.stride) * (z.kind === 'runner' ? 0.68 : z.kind === 'walker' ? 0.4 : 0.3) * (z.state === 'chase' ? 1 : 0.15);
@@ -507,7 +813,8 @@ export class SceneView {
 
   private flashHit(view: ZombieView, dt: number): void {
     view.flash = Math.max(0, view.flash - dt * 9);
-    view.model.material.emissive.setRGB(view.flash * 0.3, view.flash * 0.16, view.flash * 0.12);
+    // Only the acid inside a swelling body lights it up. Hits show as blood and movement.
+    view.model.material.emissive.setRGB(0, 0, 0);
   }
 
   /** On hands and knees, each hand moving with the opposite knee. The model itself stands upright. */
@@ -517,7 +824,7 @@ export class SceneView {
     view.thrown = flying;
     // Bites by rearing up and dropping on its prey.
     const bite = z.state === 'windup' ? 1 - clamp(z.timer / ZOMBIES.crawler.windup, 0, 1) : 0, twist = Math.sin(step) * 0.1 * amount;
-    m.root.position.y = CRAWLING;
+    m.root.position.y += CRAWLING;
     m.root.scale.setScalar(CRAWLER_SCALE);
     m.root.rotation.set(0, z.heading, 0, 'YXZ');
     m.torso.rotation.set(1.22 - bite * 0.6, 0, twist);
@@ -537,7 +844,7 @@ export class SceneView {
     m.root.rotation.x = (1 - k) * (z.id % 2 ? 5 : -5);
     m.armL.rotation.z = 1.2 + flail; m.armR.rotation.z = -1.2 + flail;
     m.legL.rotation.z = 0.7 - flail; m.legR.rotation.z = -0.7 - flail;
-    if (this.rng() < 0.5) this.effects.spray(z.x, m.root.position.y + 0.2, z.z, z.heading, 1, 0x5a0a07, 1.5, Math.PI);
+    if (this.rng() < 0.5) this.effects.splash(z.x, m.root.position.y + 0.2, z.z, z.heading, Math.PI, 1, 1.5);
   }
 
   /** A bloater or matron about to go off: it jerks, swells and lights up from inside. `k` runs from 0 to 1. */
@@ -561,13 +868,22 @@ export class SceneView {
       c.age += dt;
       const lasts = c.crawler ? CRAWLER_CORPSE_SECONDS : CORPSE_SECONDS;
       if (c.age > lasts) { this.discard(c.model); return false; }
+      if (c.fall) {
+        c.fall.update(dt, Math.max(0, c.age - lasts + 2) * 0.3);
+        if (!c.bled && c.age > 0.9) { c.bled = true; const { hips } = c.model.person!.bones, at = hips.getWorldPosition(new THREE.Vector3()); this.effects.pool(at.x, at.z, 0.75 + this.rng() * 0.45); }
+        return true;
+      }
       const { root } = c.model, fall = Math.min(1, c.age * 3.2), slow = Math.exp(-4 * dt);
       root.position.x += c.vx * dt; root.position.z += c.vz * dt;
       c.vx *= slow; c.vz *= slow;
       root.rotation.y += c.spin * dt * (1 - fall);
+      if (c.hound) {
+        c.hound.fall(c.age, this.floor(root.position.x, root.position.z) - Math.max(0, c.age - lasts + 2) * 0.35);
+        return true;
+      }
       root.rotation.order = 'YXZ';
       // Sink into the street before disappearing.
-      const sunk = Math.max(0, c.age - lasts + 2) * 0.35;
+      const sunk = Math.max(0, c.age - lasts + 2) * 0.35 - this.floor(root.position.x, root.position.z);
       if (c.crawler) {
         // Flipped on its back, legs in the air.
         root.rotation.z = fall * Math.PI * 0.86;
@@ -584,6 +900,8 @@ export class SceneView {
     this.dynamic.remove(model.root);
     model.material.dispose();
     model.body?.dispose();
+    model.person?.dispose();
+    model.dog?.dispose();
   }
 
   private updatePickups(): void {
@@ -611,18 +929,19 @@ export class SceneView {
 
   private makePickup(p: Pickup): THREE.Group {
     const group = new THREE.Group(), weapon = 'weapon' in p.kind;
-    const color = 'weapon' in p.kind ? 0xffb43c : { medkit: 0xff5a4e, armor: 0x5aa8ff, ammo: 0xd8e05a }[p.kind.item];
-    const model = 'weapon' in p.kind ? makeWeapon(p.kind.weapon).root : makeItem(p.kind.item);
-    model.scale.setScalar(weapon ? 1.7 : 1);
+    const color = 'weapon' in p.kind ? 0xffb43c : 'throwable' in p.kind ? new THREE.Color(THROWABLES[p.kind.throwable].color).getHex() : { medkit: 0xff5a4e, armor: 0x5aa8ff, ammo: 0xd8e05a }[p.kind.item];
+    const model = 'weapon' in p.kind ? makeWeapon(p.kind.weapon).root : 'throwable' in p.kind ? makeThrowable(p.kind.throwable) : makeItem(p.kind.item);
+    // So long that it would swing round its grip, outside the ring.
+    if ('weapon' in p.kind && p.kind.weapon === 'minigun') for (const part of model.children) part.position.z -= 0.35;
+    model.scale.setScalar(weapon ? 1.7 : 'throwable' in p.kind ? 2.2 : 1);
     if (weapon) model.rotation.z = 0.25;
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.62, 0.74, 28).rotateX(-Math.PI / 2),
+      new THREE.RingGeometry(0.66, 0.7, 48).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false }),
     );
     ring.position.y = 0.04;
     const halo = new THREE.Mesh(
-      new THREE.CircleGeometry(1.5, 20).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: softDisc(), color, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.CircleGeometry(1.8, 24).rotateX(-Math.PI / 2), spill(color, 3.2),
     );
     halo.position.y = 0.035;
     group.add(model, halo, ring);
@@ -631,20 +950,26 @@ export class SceneView {
       label.position.set(0, 2, 0);
       label.rotation.x = -rad(CAMERA.pitch);
       group.add(label);
+    } else if ('throwable' in p.kind) {
+      const { name, color: tone } = THROWABLES[p.kind.throwable], label = textPlane(name, 0.42, tone);
+      label.position.set(0, 1.9, 0);
+      label.rotation.x = -rad(CAMERA.pitch);
+      group.add(label);
     } else if (p.kind.item === 'armor') {
       const label = textPlane(ITEMS.armor.name, 0.42, '#a8d0ff');
       label.position.set(0, 1.9, 0);
       label.rotation.x = -rad(CAMERA.pitch);
       group.add(label);
     }
-    group.position.set(p.x, 0, p.z);
+    group.position.set(p.x, this.floor(p.x, p.z), p.z);
     return group;
   }
 
   private updateCamera(dt: number): void {
     const p = this.world.player, ahead = p.dead ? 0 : CAMERA.lookAhead, ease = 1 - Math.exp(-5 * dt);
-    this.focus.x += (p.x + Math.sin(p.heading) * ahead - this.focus.x) * ease;
-    this.focus.z += (p.z + Math.cos(p.heading) * ahead - this.focus.z) * ease;
+    // Leaning toward the marker keeps far throws on the screen.
+    this.focus.x += (p.x + (p.aiming ? p.aiming.x * LEAN : Math.sin(p.heading) * ahead) - this.focus.x) * ease;
+    this.focus.z += (p.z + (p.aiming ? p.aiming.z * LEAN : Math.cos(p.heading) * ahead) - this.focus.z) * ease;
     this.shake = Math.max(0, this.shake - dt * 1.6);
     const jolt = this.shake ** 1.5 * 1.6;
     const jx = Math.sin(this.time * 71) * jolt, jy = Math.sin(this.time * 93 + 1) * jolt;
@@ -676,13 +1001,5 @@ export class SceneView {
 
 /** The knee folds while its leg swings forward. */
 const kneeBend = (stride: number, amount: number) => 0.12 + Math.max(0, -Math.cos(stride)) * 0.85 * amount;
-
-/** Damp air lit up under a street lamp: a cone that fades as it falls. */
-function lampHaze(): THREE.Mesh {
-  const g = new THREE.CylinderGeometry(0.18, 2.6, 4.8, 28, 6, true).translate(0, -2.4, 0), p = g.getAttribute('position'), c = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) c.fill((1 + p.getY(i) / 4.8) ** 1.6, i * 3, i * 3 + 3);
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x5a3c1e, vertexColors: true, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-}
 
 glow.toneMapped = false;

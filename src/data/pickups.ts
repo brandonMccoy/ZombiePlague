@@ -1,3 +1,4 @@
+import type { ThrowableId } from './throwables';
 import type { WeaponId } from './weapons';
 
 export const ITEMS = {
@@ -7,12 +8,15 @@ export const ITEMS = {
 } as const;
 
 export type ItemId = keyof typeof ITEMS;
-export type PickupKind = { item: ItemId } | { weapon: WeaponId };
+export type PickupKind = { item: ItemId } | { weapon: WeaponId } | { throwable: ThrowableId };
 
 /** Chance that a dead zombie leaves an item. Checked in order. */
-export const DROPS: { item: ItemId; chance: number }[] = [
-  { item: 'medkit', chance: 0.05 },
-  { item: 'ammo', chance: 0.12 },
+export const DROPS: { kind: PickupKind; chance: number }[] = [
+  { kind: { item: 'medkit' }, chance: 0.05 },
+  { kind: { item: 'ammo' }, chance: 0.12 },
+  { kind: { throwable: 'frag' }, chance: 0.03 },
+  { kind: { throwable: 'molotov' }, chance: 0.025 },
+  { kind: { throwable: 'ice' }, chance: 0.025 },
 ];
 
 /** Seconds a dropped item stays on the street. Placed items stay forever. */

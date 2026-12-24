@@ -1,10 +1,12 @@
+import { Dog } from './dog';
 import * as THREE from 'three';
 import type { WeaponId } from '../data/weapons';
 import type { ZombieId } from '../data/zombies';
 import type { Rng } from '../sim/math';
 import { makeBody, reachFor, shapeOf, type Body } from './body';
 import { Kit, makePaint, type Paint } from './kit';
-import { hasModels, variants } from './models';
+import { hasModel, hasModels, variants } from './models';
+import { hasPeople, looksOf, Person } from './people';
 import { makeFlesh } from './surface';
 
 /** Characters stand on y = 0 and face +z. Limbs pivot at the shoulder or hip. */
@@ -42,15 +44,21 @@ export interface PlayerModel extends Rig {
   hip: number;
   /** Puts both hands on this weapon. `reload` runs 0 to 1 and back while the left hand fetches a magazine. Call after moving the hand. */
   hold(id: WeaponId, reload: number): void;
+  person?: Person;
 }
 
 /** Where the left wrist goes on each gun, measured from the grip. */
 const FOREND: Record<WeaponId, [number, number, number]> = {
-  pistol: [0.035, -0.09, -0.05], shotgun: [0.03, -0.045, 0.24], smg: [0.03, -0.08, 0.13], rifle: [0.03, -0.045, 0.22],
+  pistol: [0.035, -0.09, -0.05], shotgun: [0.03, -0.045, 0.24], smg: [0.03, -0.08, 0.13], rifle: [0.03, -0.045, 0.22], minigun: [0.02, 0.27, 0.21], flamethrower: [0.03, -0.07, 0.45],
 };
 const RIGHT_POLE = new THREE.Vector3(-0.75, -1, -0.25), LEFT_POLE = new THREE.Vector3(0.7, -1, -0.1), HIP_POUCH = new THREE.Vector3(0.16, 0.02, 0.16);
 
 export function makePlayer(): PlayerModel {
+  if (hasPeople) {
+    const person = new Person('player', 0, 3), hand = new THREE.Group(), none = new THREE.Object3D();
+    person.root.add(hand);
+    return { root: person.root, person, hand, hip: 0, hold: () => {}, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
+  }
   if (hasModels) {
     const body = makeBody('player', makePaint()), hand = new THREE.Group(), target = new THREE.Vector3();
     body.torso.add(hand);
@@ -95,7 +103,7 @@ const SHIRTS = [0x6d3f3f, 0x46586b, 0x70654a, 0x5a4a63, 0x8a8474, 0x3f5c50];
 const TROUSERS = [0x2f3440, 0x4a4238, 0x39424a];
 const BLOOD = 0x6b1212, GOWN = 0x5f7472;
 
-export interface ZombieModel extends Rig { material: Paint; /** How far its fat hangs back, metres. Only matrons have it. */ sway?: THREE.Vector3 }
+export interface ZombieModel extends Rig { material: Paint; /** The real human this one is, when there are any. */ person?: Person; dog?: Dog; /** How far its fat hangs back, metres. Only matrons have it. */ sway?: THREE.Vector3 }
 
 const LOOKS = 6;
 const looks = new Map<ZombieId, ZombieModel[]>();
@@ -114,7 +122,16 @@ export function prepareZombies(rng: Rng): void {
 
 /** A copy that shares geometry with its look but has its own material, for the hit flash. */
 export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
+  if (kind === 'dog') {
+    const dog = new Dog(rng), none = new THREE.Object3D();
+    return { root: dog.root, material: dog.material, dog, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
+  }
   prepareZombies(rng);
+  const people = hasPeople ? looksOf(kind) : [];
+  if (people.length) {
+    const person = new Person(people[Math.floor(rng() * people.length)], 0.8 + rng() * 0.2, 1 + Math.floor(rng() * 5000)), none = new THREE.Object3D();
+    return { root: person.root, material: person.material, person, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
+  }
   const wear = outfits.get(kind);
   if (wear) {
     const { name, tint } = wear[Math.floor(rng() * wear.length)];
@@ -122,7 +139,7 @@ export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
     // Soaked in their own bile. Weathering and torchlight would leave them grey.
     if (kind === 'bloater') material.color.setRGB(0.6, 1, 0.25);
     // The torch would bleach pale skin to chalk.
-    if (kind === 'crawler') material.color.setRGB(0.85, 0.67, 0.6);
+    if (kind === 'crawler') material.color.setRGB(0.6, 0.55, 0.46);
     return { ...body, body, material, sway: flesh?.sway };
   }
   const options = looks.get(kind)!, look = options[Math.floor(rng() * options.length)];
@@ -207,15 +224,31 @@ function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
   return { ...rig, material };
 }
 
-export interface WeaponModel { /** How far in front of the chest it is held. */ hold: number; root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number }
+export interface WeaponModel { /** How far in front of the chest it is held. */ hold: number; root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number; /** The part that turns when it fires. */ barrels?: THREE.Object3D; /** Metres to the side and up from where other guns are held. */ carry?: { x: number; y: number } }
 
 /** Matches where each Blender barrel ends. */
-const MUZZLE: Record<WeaponId, number> = { pistol: 0.32, shotgun: 0.84, smg: 0.52, rifle: 0.8 };
+const MUZZLE: Record<WeaponId, number> = { pistol: 0.32, shotgun: 0.84, smg: 0.52, rifle: 0.8, minigun: 0.92, flamethrower: 0.76 };
+/** Height of the axis the minigun's barrels turn about, over the grip. */
+export const AXIS = 0.06;
 /** Long guns sit back against the shoulder. */
-const HOLD: Record<WeaponId, number> = { pistol: 0.5, shotgun: 0.36, smg: 0.4, rifle: 0.36 };
+const HOLD: Record<WeaponId, number> = { pistol: 0.5, shotgun: 0.36, smg: 0.4, rifle: 0.36, minigun: 0.22, flamethrower: 0.26 };
+
+/** Carried at the hip. */
+function makeMinigun(): WeaponModel {
+  const modelled = hasModel('minigun'), k = new Kit(), b = new Kit();
+  if (modelled) { k.model('minigun'); b.model('minigun.barrels'); } else {
+    k.cyl(0.08, 0.08, 0.22, 0, AXIS, 0.16, 0x3a4048, { rx: Math.PI / 2 }).box(0.15, 0.2, 0.25, 0.13, -0.13, 0.17, 0x4d5638).box(0.05, 0.17, 0.06, 0, -0.08, -0.01, 0x22262b).box(0.03, 0.03, 0.24, 0, AXIS + 0.17, 0.23, 0x22262b);
+    for (let i = 0; i < 6; i++) b.cyl(0.013, 0.013, 0.64, Math.cos((i * Math.PI) / 3) * 0.046, Math.sin((i * Math.PI) / 3) * 0.046, 0.6, 0x3a4048, { rx: Math.PI / 2 });
+  }
+  const root = k.build(), barrels = b.build();
+  barrels.position.y = AXIS;
+  root.add(barrels);
+  return { root, barrels, muzzle: MUZZLE.minigun, hold: HOLD.minigun, carry: { x: -0.06, y: -0.3 } };
+}
 
 export function makeWeapon(id: WeaponId): WeaponModel {
-  if (hasModels) return { root: new Kit().model(id).build(), muzzle: MUZZLE[id], hold: HOLD[id] };
+  if (id === 'minigun') return makeMinigun();
+  if (hasModels && hasModel(id)) return { root: new Kit().model(id).build(), muzzle: MUZZLE[id], hold: HOLD[id] };
   const hold = 0.5;
   const steel = 0x3a4048, black = 0x22262b, wood = 0x7a4a28;
   const k = new Kit();
@@ -231,6 +264,10 @@ export function makeWeapon(id: WeaponId): WeaponModel {
       k.box(0.1, 0.13, 0.44, 0, 0.04, 0.1, black).cyl(0.03, 0.03, 0.2, 0, 0.05, 0.4, steel, { rx: Math.PI / 2 })
         .box(0.06, 0.3, 0.09, 0, -0.14, 0.18, steel).box(0.07, 0.17, 0.08, 0, -0.09, -0.06, black).box(0.05, 0.08, 0.24, 0, 0.02, -0.24, steel);
       return { hold, root: k.build(), muzzle: 0.52 };
+    case 'flamethrower':
+      k.box(0.08, 0.1, 0.28, 0, 0.045, 0.09, steel).cyl(0.02, 0.02, 0.52, 0, 0.055, 0.48, black, { rx: Math.PI / 2 }).cyl(0.036, 0.036, 0.08, 0, 0.055, 0.72, black, { rx: Math.PI / 2 })
+        .cyl(0.06, 0.06, 0.3, 0, -0.055, 0.27, 0x7a1f16, { rx: Math.PI / 2 }).box(0.06, 0.16, 0.07, 0, -0.07, -0.02, black).box(0.05, 0.1, 0.04, 0, -0.03, 0.53, black);
+      return { hold, root: k.build(), muzzle: 0.76 };
     case 'rifle':
       k.box(0.1, 0.14, 0.5, 0, 0.04, 0.08, 0x4d5638).cyl(0.026, 0.026, 0.46, 0, 0.06, 0.54, steel, { rx: Math.PI / 2 })
         .box(0.1, 0.1, 0.28, 0, 0.05, 0.4, 0x4d5638).box(0.06, 0.24, 0.12, 0, -0.12, 0.16, black, { rx: -0.2 })

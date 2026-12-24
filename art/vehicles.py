@@ -5,7 +5,7 @@ from mathutils import Vector, noise
 from lib import Part, fresh, rnd
 from props import Piece, out, GLASS, CHROME, RUST, W
 
-BLACK, TRIM, LENS, TAIL = 0x17181a, 0x101114, 0xe9e2c8, 0x5a1512
+BLACK, TRIM, LENS, TAIL = 0x17181a, 0x101114, 0xe9e2c8, 0x86180f
 curve = lambda x, *pts: float(np.interp(x, [p[0] for p in pts], [p[1] for p in pts]))
 
 
@@ -44,12 +44,12 @@ class Hull:
             d = abs(x - cx) / self.arch
             if d < 1:
                 low = max(low, self.axle + math.sqrt(1 - d * d) * self.arch)
-            flare = max(flare, .014 * max(0, 1 - max(0, d - .9) * 6))
+            flare = max(flare, .026 * max(0, 1 - max(0, d - .9) * 6))
         belt = top - .1
         up = lambda t: low + (belt - low) * t
         end = min(1, (h - abs(x)) / .25)
-        half = [(.9 if low < .5 else .985, low - (0 if low > .5 else .02)), (.965 + flare, low + .012), (.985 + flare * .8, up(.3)), (1.0 + flare * .3, up(.58)), (1.003, up(.8)), (.988, up(.86)), (.985, belt),
-                (.968, top - .05), (.94, top - .02), (.89, top - .004), (.78, top + .004), (.66, top + .02 * end), (.5, top + .022 * end), (.25, top + .03 * end), (0, top + .033 * end)]
+        half = [(.9 if low < .5 else .985, low - (0 if low > .5 else .02)), (.965 + flare, low + .012), (.985 + flare * .8, up(.3)), (1.0 + flare * .3, up(.58)), (1.012, up(.8)), (.982, up(.87)), (.978, belt),
+                (.968, top - .05), (.94, top - .02), (.89, top - .004), (.78, top + .004), (.66, top + .012 * end), (.56, top + .038 * end), (.25, top + .044 * end), (0, top + .046 * end)]
         return [(a * w, y) for a, y in half]
 
     def rows(self, xs=None):
@@ -73,8 +73,36 @@ def crumple(rows, dents, rough=0.0):
     return rows
 
 
-def saloon(p, L=4.3, body=W, slot='tint', burnt=False, doors=None, roof=None, dents=(), boot=True):
-    """Four door car. `doors` and `roof` give those panels their own colour."""
+def cabin_floor(p, burnt):
+    """What shows through a missing window: dashboard, wheel and seats over a dark floor."""
+    dark, seat, m = (0x0a0908, 0x1a1512, 'rust') if burnt else (0x0b0b0c, 0x3a3029, 'leather')
+    p.box(2.3, .012, 1.5, -.22, .978, 0, dark, bevel=0, mat='rubber')
+    p.box(.3, .09, 1.36, .78, 1.0, 0, 0x141416, bevel=.035, segs=3, mat='rubber')
+    p.box(.1, .07, .34, .68, 1.05, -.36, 0x101012, bevel=.025, segs=2, mat='rubber')
+    p.limb([(.53 + math.sin(a) * .06, 1.05 + math.sin(a) * .13, -.36 + math.cos(a) * .17, .013) for a in np.linspace(0, math.tau, 17)], 0x0c0c0d, sides=6, mat='rubber')
+    for z in (-.36, .36):
+        p.box(.42, .1, .46, .1, .99, z, seat, bevel=.04, segs=3, mat=m)
+        p.box(.12, .33, .44, -.2, 1.12, z, seat, r=(0, 0, 14), bevel=.045, segs=3, mat=m)
+        p.box(.08, .1, .22, -.27, 1.315, z, seat, r=(0, 0, 10), bevel=.03, segs=3, mat=m)
+    p.box(.4, .1, 1.2, -.72, .99, 0, seat, bevel=.04, segs=3, mat=m)
+    p.box(.12, .26, 1.14, -.98, 1.09, 0, seat, r=(0, 0, 20), bevel=.045, segs=3, mat=m)
+
+
+def shards(p, ring, m=None, share=.75):
+    """Teeth of glass left standing in a window frame."""
+    mid = sum(ring, Vector()) / len(ring)
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        n = max(1, round((b - a).length / .09))
+        for i in range(n):
+            if rnd.random() < share:
+                q, r = a.lerp(b, i / n), a.lerp(b, (i + 1) / n)
+                tip = q.lerp(r, rnd.uniform(.1, .9)).lerp(mid, rnd.uniform(.08, .42) ** 1.2)
+                p.sheet([[q, r], [tip, tip]], (0x7f98a2, 'glass', 'paint'), away=lambda c: Vector((c.x + .25, c.y - .9, c.z)))
+
+
+def saloon(p, L=4.3, body=W, slot='tint', burnt=False, doors=None, roof=None, dents=(), boot=True, gone=(), flat=()):
+    """Four door car. `doors` and `roof` give those panels their own colour. `gone` lists smashed windows: front, back,
+    and l1, l2, r1, r2 for the sides. `flat` lists wheels without air, as (1 front or -1 back, side)."""
     hull = Hull(L)
     h, xs = hull.h, hull.xs
     base = 'rust' if burnt else 'metal'
@@ -96,7 +124,7 @@ def saloon(p, L=4.3, body=W, slot='tint', burnt=False, doors=None, roof=None, de
     for x in (hull.front, hull.back):  # wheel wells
         for m in (-1, 1):
             p.lathe([(-.16, .4), (.13, .4)], 0x0c0d0e, (x, hull.axle, m * .7), sides=20, mat='rubber')
-            wheel(p, x, m * .775, hull.axle, hub=RUST if burnt else CHROME, flat=burnt)
+            wheel(p, x, m * .775, hull.axle, hub=RUST if burnt else CHROME, flat=burnt or (1 if x > 0 else -1, m) in flat)
             arc = [(x + math.cos(a) * hull.arch, hull.axle + math.sin(a) * hull.arch, m * hull.section(x + math.cos(a) * hull.arch * .98)[1][0]) for a in np.linspace(.08, math.pi - .08, 13)]
             p.limb([(*q, .011) for q in arc], body, sides=6, slot=slot, mat=base)
     tree = p.surface()
@@ -123,21 +151,32 @@ def saloon(p, L=4.3, body=W, slot='tint', burnt=False, doors=None, roof=None, de
         roof = doors
     screen = (0x0b0b0c, 'rubber', 'paint') if burnt else (GLASS, 'glass', 'paint')
 
+    def pane_of(j):
+        c, s = col(j), 'r' if j < k - 1 else 'l'
+        return 'front' if c < 3 else 'back' if c > 9 else s + ('1' if c < 6 else '2')
+
     def cabin(i, j):
         if i >= 5:
             return (roof, base, 'paint') if roof is not None else (body, base, slot)
         if col(j) in pillar or i in (0, 4):
             return (body, base, slot)
-        return screen
+        return None if pane_of(j) in gone else screen
     p.sheet(grid, cabin, closed=True, away=lambda q: Vector((q.x + .25, q.y - .9, q.z)))
     span = len(f)
+    if gone:
+        cabin_floor(p, burnt)
+        core = Vector((-.25, 1.1, 0))
+        lining = [[core + (v - core) * .975 for v in row] for row in grid]
+        p.sheet(lining, lambda i, j: None if i in (1, 2, 3) and col(j) not in pillar and pane_of(j) in gone else (0x0d0c0b if burnt else 0x1b1917, 'rubber', 'paint'), closed=True, away=lambda q: core - q)
     for c0, c1 in ((-3, 3), (4, 6), (7, 8), (10, 16)):  # rubber round each window
         for flip in ((1, -1) if c0 > 0 and c1 < 10 else (1,)):
             cols = [j % span if flip > 0 else -j % span for j in range(c0, c1 + 1)]
             ring = [grid[1][j] for j in cols] + [grid[i][cols[-1]] for i in (2, 3)] + [grid[4][j] for j in cols[::-1]] + [grid[i][cols[0]] for i in (3, 2, 1)]
-            p.limb([(*q, .0095) for q in ring], TRIM, sides=5, mat='rubber')
+            p.limb([(*q, .012) for q in ring], TRIM, sides=5, mat='rubber')
+            if pane_of(cols[0] % span if flip > 0 else cols[-1] % span) in gone and not burnt:
+                shards(p, ring[:-1])
 
-    def skin(points, radius=.0055, color=0x08090a, mat='rubber', sunk=.6, down=False):
+    def skin(points, radius=.0095, color=0x08090a, mat='rubber', sunk=.72, down=False):
         """A line lying on the bodywork."""
         out = []
         for a, b, *m in points:
@@ -406,8 +445,12 @@ def container(c):
 def everything():
     c = fresh('vehicles')
     p = Piece()
-    saloon(p, dents=((1.9, .7, .8, .45, .1), (-.7, .55, -.9, .35, .05)))
+    saloon(p, dents=((1.9, .7, .8, .45, .1), (-.7, .55, -.9, .35, .05)), gone=('l1', 'back'), flat=((1, 1),))
     out(p, 'sedan1', c)
+
+    p = Piece()  # ran into something, hard
+    saloon(p, dents=((2.1, .75, -.45, .6, .2), (1.6, .95, -.3, .5, .07), (-2.1, .6, .2, .5, .1)), gone=('front', 'r1', 'l2'), flat=((1, -1), (-1, -1)))
+    out(p, 'sedan3', c)
 
     p = Piece()  # left in a hurry
     hull, _ = saloon(p, dents=((-2.0, .7, .7, .4, .07),))
@@ -428,7 +471,7 @@ def everything():
     out(p, 'sedan2', c)
 
     p = Piece()
-    _, tree = saloon(p, body=0xb8882a, slot='paint', dents=((2.05, .7, -.6, .4, .08),))
+    _, tree = saloon(p, body=0xb8882a, slot='paint', dents=((2.05, .7, -.6, .4, .08), (.5, .6, .9, .5, .06)), gone=('front', 'l1', 'r2'), flat=((-1, 1),))
     p.box(.3, .17, .78, -.3, 1.545, 0, 0xd8d0b8, bevel=.05, segs=3, taper=(.6, .92), mat='plain')
     p.box(.34, .05, .82, -.3, 1.47, 0, BLACK, bevel=.015, mat='rubber')
     for m in (-1, 1):
@@ -440,7 +483,7 @@ def everything():
     out(p, 'taxi1', c)
 
     p = Piece()
-    hull, tree = saloon(p, 4.5, 0x1c2026, 'paint', doors=0xc8cacc)
+    hull, tree = saloon(p, 4.5, 0x1c2026, 'paint', doors=0xc8cacc, gone=('l1', 'r1'))
     for m in (-1, 1):
         q = tree.ray_cast(Vector((.3, .66, 2 * m)), Vector((0, 0, -m)))[0]
         p.box(.62, .09, .01, .3, .68, q.z, 0x24406a, bevel=0, mat='metal')
@@ -455,7 +498,7 @@ def everything():
     out(p, 'police1', c)
 
     p = Piece()
-    hull, _ = saloon(p, body=0x4a3229, slot='paint', burnt=True, dents=((1.7, .8, .3, .6, .1), (-.3, 1.45, .2, .6, .13), (-1.8, .8, -.5, .5, .09)))
+    hull, _ = saloon(p, body=0x4a3229, slot='paint', burnt=True, gone=('front', 'back', 'l1', 'l2', 'r1', 'r2'), dents=((1.7, .8, .3, .6, .1), (-.3, 1.45, .2, .6, .13), (-1.8, .8, -.5, .5, .09)))
     a = math.radians(38)
     hinge = Vector((1.06, .97, 0))
     lid = [[Vector((x, y, z)) for z, y in hull.section(x)[8:]] + [Vector((x, y, -z)) for z, y in hull.section(x)[-2:7:-1]] for x in (1.06, 1.25, 1.45, 1.65, 1.85, 2.0)]

@@ -36,6 +36,14 @@ export class NavGrid {
     return cx < 0 || cz < 0 || cx >= this.w || cz >= this.h ? -1 : cz * this.w + cx;
   }
 
+  /** Something that stood here is gone. `colliders` are the ones still standing. */
+  open(gone: Collider, colliders: readonly Collider[], clearance = 0.45): void {
+    for (let i = 0; i < this.blocked.length; i++) {
+      const x = this.cellX(i), z = this.cellZ(i);
+      if (this.blocked[i] && distanceTo(gone, x, z) < clearance && !colliders.some((c) => distanceTo(c, x, z) < clearance)) { this.blocked[i] = 0; this.targetCell = -1; }
+    }
+  }
+
   isOpen(x: number, z: number): boolean {
     const i = this.indexAt(x, z);
     return i >= 0 && !this.blocked[i];

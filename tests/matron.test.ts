@@ -5,7 +5,7 @@ import { NO_INPUT, World, type GameEvent, type PlayerInput } from '../src/sim/wo
 
 const EMPTY: LevelDef = {
   ...LEVEL, start: { x: 0, z: 0, facing: 90 },
-  buildings: [], props: [], weapons: [], items: [], zombies: [], spawns: [],
+  buildings: [], props: [], weapons: [], throwables: [], items: [], zombies: [], spawns: [],
 };
 const run = (w: World, input: Partial<PlayerInput>, seconds: number, each = () => {}): GameEvent[] => {
   for (let t = 0; t < seconds; t += 1 / 60) { w.step({ ...NO_INPUT, ...input }, 1 / 60); each(); }

@@ -1,0 +1,29 @@
+{
+  "drop": 8, "cards": 15.4, "back": 18, "end": 27.25, "title": 27.5,
+  "words": [1, 4.5], "hits": [8, 12.5, 18, 20.5, 25.5], "bursts": [22, 24.5],
+  "music": 1.15, "fx": 1.0,
+  "clips": [
+    { "take": "street", "at": 0, "seconds": 4, "in": 0.3, "light": 1.7, "gain": 1.3 },
+    { "take": "hero", "at": 4, "seconds": 2.5, "in": 0.65, "light": 1.35, "gain": 1.3 },
+    { "take": "rush", "at": 6.5, "seconds": 1.5, "in": 0.9, "drift": 0.06, "gain": 1.6, "tail": 0.05 },
+    { "take": "pistol", "at": 8, "seconds": 2, "in": 0 },
+    { "take": "smg", "at": 10, "seconds": 2.5, "in": 0.25 },
+    { "take": "shotgun", "at": 12.5, "seconds": 2.5, "in": 0 },
+    { "take": "levelup", "at": 15, "seconds": 3.5, "in": 0 },
+    { "take": "rifle", "at": 18.5, "seconds": 2, "in": 0.05 },
+    { "take": "bloater", "at": 20.5, "seconds": 2.5, "in": 0.868, "tail": 0.6 },
+    { "take": "matron", "at": 23, "seconds": 2.5, "in": 0.184, "tail": 0.6 },
+    { "take": "horde", "at": 25.5, "seconds": 1.75, "in": 1.4, "tail": 0.3 }
+  ],
+  "text": [
+    { "words": "The city is gone", "style": "line", "at": 1, "seconds": 2.6 },
+    { "words": "You’re still here", "style": "line", "at": 4.5, "seconds": 1.8 },
+    { "words": "Pistol", "style": "name", "at": 8.1, "seconds": 1.8 },
+    { "words": "SMG", "style": "name", "at": 10.5, "seconds": 1.9 },
+    { "words": "Shotgun", "style": "name", "at": 12.6, "seconds": 2.2 },
+    { "words": "Rifle", "style": "name", "at": 18.6, "seconds": 1.8 },
+    { "words": "The Bloater", "style": "name", "at": 20.6, "seconds": 2.2 },
+    { "words": "The Matron", "style": "name", "at": 23.1, "seconds": 2.2 },
+    { "words": "How long will you last?", "style": "line", "at": 25.6, "seconds": 1.6 }
+  ]
+}

@@ -430,6 +430,63 @@ def steady_grip():
 
 
 @icon
+def cactus():
+    """A cactus in a rusty tin, with blood on the spines."""
+    m = place(-.02, -.62, .5, (0, 0, -7), .98)
+    spun([(-.32, .001), (-.32, .3), (-.3, .325), (-.27, .3), (-.16, .305), (-.14, .32), (-.12, .305), (0, .305), (.02, .32), (.04, .305), (.17, .3), (.2, .33), (.22, .315), (.2, .28), (.1, .27), (.1, .001)],
+         worn('tin', 0x8a8378, .9, .42, 0x4a2410, .9), m)
+    skin = worn('cactus skin', 0x4c6b34, 0, .55, 0x4a3a1c, .45, bump=.35)
+    arms = [([(0, .1, 0), (.01, .5, .02), (0, .95, .02), (0, 1.2, 0)], .27, 14),
+            ([(.16, .5, .02), (.46, .54, .05), (.56, .72, .06), (.57, .98, .04)], .135, 10),
+            ([(-.16, .66, .02), (-.42, .7, .06), (-.51, .85, .07), (-.51, 1.12, .05)], .12, 10)]
+    spines, red = Part(), Part()
+    for path, r, ribs in arms:
+        pts = [Vector(p) for p in path]
+        # A smooth curve through the points, with the ribs running along it.
+        line = []
+        for i in range(len(pts) - 1):
+            a, b, c, d = pts[max(i - 1, 0)], pts[i], pts[i + 1], pts[min(i + 2, len(pts) - 1)]
+            for k in range(8):
+                t = k / 8
+                line.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+        line.append(pts[-1])
+        end = (pts[-1] - line[-2]).normalized()
+        line += [line[-1] + end * r * math.sin(k * math.pi / 12) for k in range(1, 7)]
+        n, sides, body, side = len(line), ribs * 6, Part(), Vector((1, 0, 0))
+        rings = []
+        for i, p in enumerate(line):
+            along = (line[min(i + 1, n - 1)] - line[max(i - 1, 0)]).normalized()
+            side = (side - along * side.dot(along)).normalized()
+            up = along.cross(side)
+            cap = math.cos(max(0, i - (n - 7)) * math.pi / 12) if i >= n - 7 else 1
+            ring = []
+            for j in range(sides):
+                a = j / sides * math.tau
+                out = side * math.cos(a) + up * math.sin(a)
+                ring.append(p + out * r * max(cap, .02) * (.86 + .14 * abs(math.cos(a * ribs / 2)) ** .7))
+            rings.append(ring)
+            if i % 2 == 0 and i < n - 1:
+                for j in range(ribs):
+                    a = j / ribs * math.tau
+                    out = side * math.cos(a) + up * math.sin(a)
+                    if out.z < -.25 or p.y < .4:  # Behind it, or inside the tin.
+                        continue
+                    root = p + out * r * max(cap, .02)
+                    for k in range(5):
+                        seed = Vector((i * 1.7 + k * 3.1, j * 2.3, r * 40))
+                        way = (out + along * noise.noise(seed) * 1.5 + side.cross(out) * noise.noise(seed + Vector((9, 4, 2))) * 1.5 + end * .25 * (cap < 1)).normalized()
+                        long = .13 + .08 * noise.noise(seed + Vector((3, 8, 1)))
+                        bloody = noise.noise(root * 2.6 + Vector((4, 0, 2))) > .2
+                        (red if bloody else spines).limb([(*root, .0075), (*(root + way * long * .6), .005), (*(root + way * long), .0008)], 0, sides=5)
+        body.v += [v for ring in rings for v in ring]
+        body.f += [(i * sides + j, i * sides + (j + 1) % sides, (i + 1) * sides + (j + 1) % sides, (i + 1) * sides + j) for i in range(n - 1) for j in range(sides)]
+        make(body, skin, m, 60)
+    make(spines, worn('spine', 0xe0cd9c, 0, .4, dirty=.1), m)
+    make(red, worn('red spine', 0x8a0f0a, 0, .2, dirty=.1), m)
+    blood(.62, -.55, .42, 5)
+
+
+@icon
 def thick_skin():
     def shape(v):
         v = Vector((v.x * .62, v.y * .74, v.z * .5))

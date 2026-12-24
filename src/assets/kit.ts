@@ -8,6 +8,9 @@ export type Paint = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
 export const makePaint = (): Paint => (hasModels ? makeSurface() : new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
 /** Shared by everything that never flashes or fades. */
 export const paint = makePaint();
+/** Leaves, seen from both sides. */
+export const leafy = makePaint();
+leafy.side = THREE.DoubleSide;
 export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 interface Pose { rx?: number; ry?: number; rz?: number; /** What it is made of. */ mat?: Surface }
@@ -20,6 +23,7 @@ interface Placement extends Pose { sx?: number; sy?: number; sz?: number; /** Co
 export class Kit {
   private solid: THREE.BufferGeometry[] = [];
   private lit: THREE.BufferGeometry[] = [];
+  private leaves: THREE.BufferGeometry[] = [];
 
   private add(geo: THREE.BufferGeometry, x: number, y: number, z: number, color: number, pose: Pose, lit: boolean): this {
     const g = geo;
@@ -67,7 +71,7 @@ export class Kit {
     );
     const tint = weathered(new THREE.Color(place.tint ?? 0xffffff));
     for (const part of getModel(name)) {
-      (part.slot === 'glow' ? this.lit : this.solid).push(tinted(part, tint).applyMatrix4(at));
+      (part.slot === 'glow' ? this.lit : part.slot === 'leaf' ? this.leaves : this.solid).push(tinted(part, tint).applyMatrix4(at));
     }
     return this;
   }
@@ -79,6 +83,7 @@ export class Kit {
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
     }
+    if (this.leaves.length) group.add(new THREE.Mesh(mergeGeometries(this.leaves), leafy));
     if (this.lit.length) group.add(new THREE.Mesh(mergeGeometries(this.lit), glow));
     return group;
   }
@@ -120,7 +125,7 @@ export function mergeModels(models: THREE.Object3D[]): THREE.Group {
   const group = new THREE.Group();
   for (const [material, list] of parts) {
     const mesh = new THREE.Mesh(mergeGeometries(list), material);
-    mesh.castShadow = mesh.receiveShadow = material === paint;
+    mesh.castShadow = mesh.receiveShadow = material !== glow;
     group.add(mesh);
   }
   return group;
@@ -136,8 +141,53 @@ export function textPlane(text: string, height: number, color: string, backgroun
   const { width, height: h } = map.image as HTMLCanvasElement;
   return new THREE.Mesh(
     new THREE.PlaneGeometry((height * width) / h, height),
-    new THREE.MeshBasicMaterial({ map, transparent: !background }),
+    new THREE.MeshBasicMaterial({ map, transparent: !background, depthWrite: !!background }),
   );
+}
+
+/** A shop's name in neon tubes on a dirty steel box. Its light spills on the wall and the pavement. */
+export function shopSign(text: string, color: number, state: 'lit' | 'failing' | 'dead'): THREE.Group {
+  const c = document.createElement('canvas'), measure = document.createElement('canvas').getContext('2d')!, font = '700 118px "Bahnschrift", "DIN Condensed", "Arial Narrow", Arial, sans-serif';
+  measure.font = font;
+  c.width = Math.ceil(measure.measureText(text).width + text.length * 14) + 110; c.height = 190;
+  const g = c.getContext('2d')!, bright = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.12), hue = `#${bright.getHexString()}`;
+  const draw = (tubes: boolean) => {
+    g.globalAlpha = 1; g.fillStyle = tubes ? '#000' : '#4a4640'; g.fillRect(0, 0, c.width, c.height);
+    if (!tubes) {
+      // Soot, runs of rust from the bolts, and a rim.
+      for (let i = 0; i < 260; i++) { g.globalAlpha = 0.1; g.fillStyle = i % 3 ? '#1a1714' : '#5c4029'; const w = 6 + ((i * 37) % 60); g.fillRect((i * 97) % c.width, (i * 53) % c.height, w * 0.35, w); }
+      for (const x of [26, c.width - 26]) { const run = g.createLinearGradient(0, 24, 0, 170); run.addColorStop(0, 'rgba(110,55,20,.9)'); run.addColorStop(1, 'rgba(110,55,20,0)'); g.globalAlpha = 1; g.fillStyle = run; g.fillRect(x - 5, 24, 10, 146); }
+      g.globalAlpha = 1; g.strokeStyle = '#15130f'; g.lineWidth = 12; g.strokeRect(6, 6, c.width - 12, c.height - 12);
+    }
+    g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.textAlign = 'left';
+    let x = 60;
+    for (const letter of text) {
+      g.lineWidth = tubes ? 9 : 14; g.strokeStyle = tubes ? hue : '#8d887c';
+      if (tubes) { g.shadowColor = hue; g.shadowBlur = 34; g.strokeText(letter, x, 101); g.strokeText(letter, x, 101); g.shadowBlur = 0; g.lineWidth = 3.5; g.strokeStyle = '#fff'; }
+      g.strokeText(letter, x, 101);
+      x += g.measureText(letter).width + 14;
+    }
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+    return map;
+  };
+  const copy = (tubes: boolean) => { const map = draw(tubes), still = document.createElement('canvas'); still.width = c.width; still.height = c.height; still.getContext('2d')!.drawImage(c, 0, 0); map.image = still; return map; };
+  const h = 1.25, w = (h * c.width) / c.height, group = new THREE.Group(), panel = new THREE.MeshStandardMaterial({ map: copy(false), roughness: 0.6 });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.22), panel);
+  box.castShadow = true;
+  group.add(box);
+  if (state === 'dead') return group;
+  const tint = new THREE.Color(color);
+  const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false } as const;
+  const neon = new THREE.MeshBasicMaterial({ map: copy(true), ...add }), halo = spill(color);
+  const tubes = new THREE.Mesh(new THREE.PlaneGeometry(w, h), neon), wall = new THREE.Mesh(new THREE.PlaneGeometry(w * 2.1, 5), halo), path = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, 6.5).rotateX(-Math.PI / 2), halo);
+  tubes.position.z = 0.16; wall.position.z = 0.13; path.position.set(0, -3.88, 2.7);
+  // The faulty one buzzes on and off.
+  tubes.onBeforeRender = () => {
+    const t = performance.now() / 1000, on = state === 'lit' ? 1 : Math.sin(t * 1.3) + Math.sin(t * 3.7) > 0.9 ? (Math.sin(t * 61) > 0 ? 1 : 0.15) : 1;
+    neon.color.setScalar(2.6 * on); halo.color.copy(tint).multiplyScalar(4 * on);
+  };
+  group.add(tubes, wall, path);
+  return group;
 }
 
 /** Drawn once per text and kept, because making a texture mid fight costs a visible hitch. */
@@ -159,6 +209,14 @@ function drawText(text: string, color: string, background?: string): THREE.Canva
 
 let disc: THREE.Texture | undefined;
 /** White circle that fades to nothing at its edge. */
+/** Coloured light falling on whatever is behind it: it brightens what is there and leaves black things black. */
+export function spill(color: number, power = 1): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    map: softDisc(), color: new THREE.Color(color).multiplyScalar(power), premultipliedAlpha: true, transparent: true, depthWrite: false, fog: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor,
+  });
+}
+
 export function softDisc(): THREE.Texture {
   if (disc) return disc;
   const c = document.createElement('canvas');

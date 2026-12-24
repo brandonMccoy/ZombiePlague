@@ -16,10 +16,14 @@ Open the address it prints. `npm run build` writes the whole game to one file, `
 | Move | Left stick | W A S D |
 | Aim | Right stick | Mouse |
 | Shoot | Right trigger | Left button |
+| Aim a throwable | Hold left trigger, right stick moves the marker | Hold right button, mouse moves the marker |
+| Throw it, or let go of the aim to put it away | Right trigger | Left button |
+| Change throwable | Y | G |
 | Reload | X | R |
-| Change weapon | LB / RB | 1 to 4, or wheel |
+| Change weapon | LB / RB | 1 to 6, or wheel |
 | Choose an upgrade | Left stick or D-pad, then A | Click, or 1 to 3 |
 | Pause | Menu | Esc |
+| Settings, from the title or pause screen | Y | O, or click |
 | Show or hide the frame rate | View | F3 |
 
 Press a button on the controller once so the browser notices it. Pages that embed the game can block controllers, so play it in its own tab.
@@ -44,14 +48,29 @@ blender --background --python art/build.py
 npm run build
 ```
 
-That makes `city.glb` (models), `surface.jpg` (colours) and `relief.jpg` (bumps and shine). The two pictures are only painted when missing. Add `-- --textures` to the end of the Blender command after changing `art/textures.py`.
+That makes `city.glb` (streets, cars, guns, the matron and the crawlers). The realistic people, scanned props and surfaces need free CC0 downloads first:
+
+| Script | Makes | Needs |
+|---|---|---|
+| `art/fetch.py` | Nothing itself. It downloads the CC0 scans from Poly Haven and ambientCG into `art/library` | Internet |
+| `art/people.py` | `people.glb` and `people/`: the player, walkers, runners, brutes and bloaters | The MPFB add-on for Blender and its CC0 asset packs in `art/library/humans` |
+| `art/dog.py` | `dog/`: the dog, its two coats and its bones. About a minute | Only Blender |
+| `art/scans.py` | `scans.glb` and `scans/`: scanned street furniture and litter | The downloads |
+| `art/explosives.py` | `explosives.glb` and `explosives/`: the barrel, propane tank and fuel drum, whole and blown open. Seconds | The downloads |
+| `art/surfaces.py` | `surface/`: brick, asphalt, metal and the other surfaces | The downloads |
+| `tools/moves.mjs` | `moves.json`: how people and zombies move. Run it with Node | The recordings, by `art/fetch.py mocap` |
+
+Run `art/fetch.py` with Python, and the others with the same Blender command as `art/build.py`.
 
 Without these files the game still runs, and uses simpler models built in code. Every build packs the models into `dist/index.html`, so it opens with a double click.
 
 | File | Holds |
 |---|---|
 | `art/characters.py` | The player, 6 walkers, 3 runners, 3 brutes, 3 bloaters, 2 matrons and 3 crawlers, each one mesh with joints that `src/assets/body.ts` bends |
-| `art/weapons.py` | The four guns |
+| `art/weapons.py` | The pistol, shotgun, SMG and rifle |
+| `art/minigun.py` | The minigun, with barrels that turn. Makes `minigun.glb` by itself |
+| `art/flamethrower.py` | The flamethrower. Makes `flamethrower.glb` by itself |
+| `art/throwables.py` | Frag grenade, molotov and ice grenade. Makes `throwables.glb` by itself |
 | `art/vehicles.py` | Cars, ambulance, bus and shipping container, lofted from cross-sections |
 | `art/props.py` | Street furniture, trees, pickups and the pieces buildings are made from |
 | `art/textures.py` | 16 tiling surfaces, such as asphalt, brick, rust, cloth and skin. `src/assets/surface.ts` has the same list |
@@ -59,18 +78,41 @@ Without these files the game still runs, and uses simpler models built in code. 
 | `art/icons.py` | The pictures on the level up cards |
 | `art/preview.py` | Test renders |
 
+## Movement
+
+Walks, runs and blows are recordings of real people, cut into loops and laid on the game's bodies by `tools/moves.mjs`. `src/assets/moves.ts` plays them and `src/view/acting.ts` blends them. Without them, bodies move by the sums in `src/view/motion.ts`. Both sets may be used in a game that is sold, but these credits have to stay with it (they are also on the start screen):
+
+- [100STYLE](https://zenodo.org/records/8127870) by Ian Mason, Sebastian Starke and Taku Komura, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed for this game.
+- [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, in the BVH version by Bruce Hahne. The recordings themselves may not be resold.
+
 ## Gunshots
 
 The gunshots in `src/assets/sounds` are real guns: a Walther PPQ, a PPSh, a Winchester Model 12 and an AR-15. They come from [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney, released under CC0. `art/gunshots.py` cuts them out of the library, which is a 194 MB download and not kept here. `src/view/gunfire.ts` adds the echo of the street.
 
 The reloads and the shotgun pump in `src/assets/sounds/reload` are real guns too: a Glock 17, a Remington 870, a Weatherby PA-08 and an AR-15. The SMG is put together from an M&P 40 and an AK-47. They are CC0 recordings from freesound.org, and `art/reloads.py` lists each one and cuts them. `src/view/handling.ts` sets when each step is heard.
 
+The minigun is two recordings of real M134 miniguns, and its barrels wind up and down with the motor of a large drill. All three are CC0 recordings from freesound.org, listed in `art/minigun_sounds.py`, which cuts them. The flamethrower's roar, hiss and whoosh as it catches are three more, listed in `art/flamethrower_sounds.py`. The throwables' pin, bottle, campfire and ice are too, in `art/throwables_sounds.py`.
+
 ## Zombies and impacts
 
-The voices and impacts in `src/assets/sounds/street` are CC0 recordings from freesound.org. `art/street.py` lists each one and cuts them. `art/effects.py` does the same for pickups, blasts, menus, wind and the player in `src/assets/sounds/effects`. `art/bloater.py` cuts the bursts and acid in `src/assets/sounds/bloater`, and `art/matron.py` the blood and the crawlers' cries in `src/assets/sounds/matron`.
+The voices and impacts in `src/assets/sounds/street` are CC0 recordings from freesound.org. `art/street.py` lists each one and cuts them. `art/hound.py` does the same for the dog in `src/assets/sounds/dog`, and `art/effects.py` for pickups, blasts, menus, wind and the player in `src/assets/sounds/effects`. `art/bloater.py` cuts the bursts and acid in `src/assets/sounds/bloater`, and `art/matron.py` the blood and the crawlers' cries in `src/assets/sounds/matron`.
 
 - `src/view/horde.ts` decides which zombies are heard: how many at once, who cuts off whom, how long they rest, and the pitch of each kind.
 - `src/view/street.ts` plays each sound from where it happens. `surface` in `src/data/props.ts` says what a prop sounds like when shot.
+
+## Music
+
+The music is written for this game by `art/music.py`, so it needs no licence. It is three layers of two minutes on the same beat and chords: `calm`, `tension` and `fight`. All three always run, and `src/view/music.ts` decides how much of each is heard. `threat` adds up the zombies that are awake and near and the last few kills and wounds, drums and guitars come in on the next bar once that is high enough, and the music dips while guns or zombies are loud. `MIX`, `FIGHT` and `DUCK` there set the balance.
+
+## Settings
+
+`src/data/settings.ts` holds the choices and their defaults, and the browser remembers them. `src/view/settings.ts` is the menu, and `src/view/display.ts` handles full screen.
+
+`src/view/spatial.ts` decides how distance and direction change a sound. Speakers only place it left or right. Headphones place it all around: up the screen is ahead of the player and down the screen is behind. `AHEAD`, `BEHIND`, `MUFFLED` and `ECHOES` there set how strong that is.
+
+## Dogs
+
+Dogs come in packs of three and outrun the player. One crouches, then leaps in a straight line, so stepping aside makes it miss. Their numbers are under `dog` in `src/data/zombies.ts`, and `src/view/hound.ts` moves them.
 
 ## Bloaters
 
@@ -79,6 +121,40 @@ A bloater walks up, spasms, bursts and leaves acid. It bursts the same way when 
 ## Matrons and crawlers
 
 A matron bursts about 4 metres short of the player, or wherever she is shot dead, and throws out a brood of crawlers. They die to one bullet, and nothing can hurt them until they land. Her numbers are in `ZOMBIES.matron` and `BROOD` in `src/data/zombies.ts`, which also limits how many crawlers are out at once. `gush` in `src/view/effects.ts` is the blood.
+
+## Elemental damage
+
+Fire, ice, acid and electricity come on top of physical damage. `src/data/elements.ts` lists them, and each `name` there can be changed freely.
+
+- A weapon or zombie deals it with `elemental`, such as `{ fire: 3 }`, next to its `damage`.
+- A zombie's `affinity` in `src/data/zombies.ts` is the share of each element that gets through: 1.5 is a weakness, 0.6 a resistance, 0 immunity.
+- The player's shares are the stats `fireTaken`, `iceTaken`, `acidTaken` and `electricTaken`, so an upgrade can change them.
+
+### Ailments
+
+Elemental damage also builds up. Once it reaches the target's `tolerance`, its ailment sets in: burning, frozen, corroded or shocked. The ailment keeps hurting until its countdown ends.
+
+- `AILMENTS`, `BUILDUP` and `CHILL` in `src/data/elements.ts` hold the damage, seconds, drain and slowness. `src/sim/ailments.ts` runs them.
+- Buildup counts damage after `affinity`, so weaknesses fill it faster and resistances slower.
+- Ice slows a target more with each bit of buildup, and then freezes it solid.
+- Props with `harm` in `src/data/props.ts` can catch ailments too. Only elemental damage harms them, except for what explodes, and at 0 health they are left charred. Standing beside a burning one heats up the player and zombies.
+
+## Barrels, propane tanks and fuel drums
+
+`explodes` in `src/data/props.ts` holds the damage, reach and push of each, the share the player takes (`own`), and the burning ground a fuel drum leaves. Where they stand is in `src/data/level.ts`.
+
+- One bullet sets one off, and so does the blast of a grenade, of Chain Reaction or of another barrel. Neighbours follow a moment later (`CHAIN`).
+- Fire heats one up first, so it burns briefly before it goes. Ice and acid do nothing.
+- On a controller, aim assist helps with a barrel when no zombie is in line and the player is out of its reach.
+- `src/view/wrecks.ts` throws the torn shell into the air. Shells are only for show, and nobody bumps into them.
+
+## Throwables
+
+`src/data/throwables.ts` holds the damage, reach and burning or frozen ground of each throwable, how many can be carried, and how throws fly.
+
+- The blast and the ground both build up ailments. `buildup` makes elemental damage count more toward its ailment without hurting more.
+- Burning ground hurts the player too. Frozen ground does not slow them.
+- They lie where `throwables` in `src/data/level.ts` says, and zombies sometimes drop one.
 
 ## Level up choices
 

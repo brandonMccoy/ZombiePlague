@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PROPS, type PropDef } from '../src/data/props';
 import { buildColliders, firstHit } from '../src/sim/collision';
 import { makeRng } from '../src/sim/math';
-import { heardFrom, Horde, MAX_VOICES, VOICES, type Voice } from '../src/view/horde';
+import { Horde, MAX_VOICES, VOICES, type Voice } from '../src/view/horde';
+import { heardFrom } from '../src/view/spatial';
 import { HITS, streetClips } from '../src/view/street';
 
 const ear = { x: 0, z: 0 };

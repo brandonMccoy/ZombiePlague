@@ -1,7 +1,7 @@
 {
   "version": 1,
   "xp": {
-    "perZombie": { "walker": 10, "runner": 15, "brute": 60, "bloater": 25, "matron": 30, "crawler": 3 },
+    "perZombie": { "walker": 10, "runner": 15, "brute": 60, "bloater": 25, "matron": 30, "crawler": 3, "dog": 12 },
     "curve": { "base": 80, "linear": 45, "quadratic": 2 }
   },
   "rarities": {
@@ -92,6 +92,8 @@
       "text": "8% chance for a shot to deal double damage", "effect": { "type": "critical", "adds": "chance", "chance": 0.08, "multiplier": 2 } },
     { "id": "adrenaline", "name": "Adrenaline", "kind": "performance", "rarity": "rare", "maxStacks": 3,
       "text": "Each kill heals 1", "effect": { "type": "healOnKill", "adds": "heal", "heal": 1 } },
+    { "id": "cactus", "name": "Cactus", "kind": "performance", "rarity": "rare", "maxStacks": 3,
+      "text": "While you have armor, zombies that hit you take 40 damage", "effect": { "type": "armorThorns", "adds": "damage", "damage": 40 } },
     { "id": "hamstring", "name": "Hamstring", "kind": "performance", "rarity": "rare", "maxStacks": 2,
       "text": "Hits slow a zombie by 15% for 1.5 seconds", "effect": { "type": "slowOnHit", "adds": "slow", "slow": 0.15, "seconds": 1.5 } },
     { "id": "chain_reaction", "name": "Chain Reaction", "kind": "performance", "rarity": "epic", "maxStacks": 3,

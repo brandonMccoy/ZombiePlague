@@ -11,16 +11,19 @@ function box(x: number, z: number, hx: number, hz: number, rot = 0, low = false,
   return { kind: 'box', x, z, hx, hz, cos: Math.cos(rot), sin: Math.sin(rot), low, surface };
 }
 
+export function propCollider(p: LevelDef['props'][number]): Collider {
+  const def: PropDef = PROPS[p.prop], surface = def.surface ?? 'brick';
+  if (def.round) return { kind: 'circle', x: p.x, z: p.z, r: def.size[0] / 2, low: !!def.low, surface };
+  return box(p.x, p.z, def.size[0] / 2, def.size[1] / 2, rad(p.rot ?? 0), !!def.low, surface);
+}
+
 export function buildColliders(level: LevelDef): Collider[] {
   const out: Collider[] = [];
   for (const b of level.buildings) {
     out.push(box((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2));
   }
   for (const p of level.props) {
-    const def: PropDef = PROPS[p.prop], surface = def.surface ?? 'brick';
-    if (def.solid === false) continue;
-    if (def.round) out.push({ kind: 'circle', x: p.x, z: p.z, r: def.size[0] / 2, low: !!def.low, surface });
-    else out.push(box(p.x, p.z, def.size[0] / 2, def.size[1] / 2, rad(p.rot ?? 0), !!def.low, surface));
+    if ((PROPS[p.prop] as PropDef).solid !== false) out.push(propCollider(p));
   }
   const { x0, z0, x1, z1 } = level.bounds;
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, t = 2;
@@ -102,6 +105,10 @@ function rayBox(b: BoxCollider, ox: number, oz: number, dx: number, dz: number):
   return near <= far ? near : Infinity;
 }
 
+/** Distance along a unit ray to a shape, or Infinity. */
+export const rayShape = (c: Collider, ox: number, oz: number, dx: number, dz: number): number =>
+  (c.kind === 'circle' ? rayCircle(ox, oz, dx, dz, c.x, c.z, c.r) : rayBox(c, ox, oz, dx, dz));
+
 /** Distance a bullet travels before hitting something tall, up to `max`. */
 export function raycast(colliders: readonly Collider[], ox: number, oz: number, dx: number, dz: number, max: number): number {
   return firstHit(colliders, ox, oz, dx, dz, max).distance;
@@ -112,7 +119,7 @@ export function firstHit(colliders: readonly Collider[], ox: number, oz: number,
   let distance = max, surface: Surface | null = null;
   for (const c of colliders) {
     if (c.low) continue;
-    const t = c.kind === 'circle' ? rayCircle(ox, oz, dx, dz, c.x, c.z, c.r) : rayBox(c, ox, oz, dx, dz);
+    const t = rayShape(c, ox, oz, dx, dz);
     if (t < distance) { distance = t; surface = c.surface; }
   }
   return { distance, surface };

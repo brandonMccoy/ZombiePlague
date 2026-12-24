@@ -1,5 +1,8 @@
 import type { Device } from '../input/input';
 import { WEAPONS, type WeaponDef } from '../data/weapons';
+import { THROWABLES, THROWABLE_ORDER } from '../data/throwables';
+import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
+import { secondsLeft } from '../sim/ailments';
 import type { World } from '../sim/world';
 
 const elements = new Map<string, HTMLElement>();
@@ -19,13 +22,26 @@ function changed(key: string, value: string, write: (value: string) => void): vo
 const text = (id: string, value: string) => changed(id, value, (v) => { $(id).textContent = v; });
 const width = (id: string, share: number) => changed(id, `${(share * 100).toFixed(1)}%`, (v) => { $(id).style.width = v; });
 
-export type Screen = 'title' | 'playing' | 'paused' | 'levelup' | 'dead';
+export type Screen = 'title' | 'playing' | 'paused' | 'levelup' | 'dead' | 'settings';
 
 /** Health, ammo, XP and menus, drawn as HTML over the game. */
 export class Hud {
   private slotsKey = '';
+  private throwKey = '';
   private toastTimer = 0;
   private hurt = 0;
+  /** Seconds each ailment began with, for its countdown bar. */
+  private readonly full = { fire: 1, ice: 1, acid: 1, electric: 1 };
+
+  constructor() {
+    for (const id of ELEMENT_IDS) {
+      const row = document.createElement('div');
+      row.id = `ailment-${id}`; row.className = 'ailment'; row.hidden = true;
+      row.style.setProperty('--element', ELEMENTS[id].color);
+      row.innerHTML = `<span id="ailment-${id}-name"></span><div class="bar"><i id="ailment-${id}-fill"></i></div><span id="ailment-${id}-time"></span>`;
+      $('ailments').append(row);
+    }
+  }
 
   update(world: World, dt: number): void {
     const { player: p, progression: xp } = world, w = world.weapon;
@@ -33,6 +49,16 @@ export class Hud {
     width('armor-fill', p.armor / xp.stats.maxArmor);
     $('armor').hidden = p.armor <= 0;
     text('health-text', String(Math.ceil(p.health)));
+    for (const id of ELEMENT_IDS) {
+      const left = secondsLeft(p.ailing, id), buildup = p.ailing.buildup[id], row = $(`ailment-${id}`);
+      row.hidden = left <= 0 && buildup < 0.01;
+      if (row.hidden) { this.full[id] = 0; continue; }
+      this.full[id] = left > 0 ? Math.max(this.full[id], left) : 0;
+      row.classList.toggle('on', left > 0);
+      text(`ailment-${id}-name`, left > 0 ? AILMENTS[id].name : ELEMENTS[id].name);
+      width(`ailment-${id}-fill`, left > 0 ? left / this.full[id] : buildup);
+      text(`ailment-${id}-time`, left > 0 ? `${left.toFixed(1)}s` : '');
+    }
     width('xp-fill', xp.xp / xp.xpNeeded);
     text('level', `Level ${xp.level}`);
     text('xp-text', `${xp.xp} / ${xp.xpNeeded} XP`);
@@ -51,6 +77,20 @@ export class Hud {
         const el = document.createElement('span');
         el.textContent = WEAPONS[o.id].name;
         el.className = i === p.current ? 'on' : '';
+        return el;
+      }));
+    }
+
+    const pouch = THROWABLE_ORDER.map((id) => p.throwables[id]).join() + p.throwable;
+    if (pouch !== this.throwKey) {
+      this.throwKey = pouch;
+      $('throwables').replaceChildren(...THROWABLE_ORDER.map((id) => {
+        const el = document.createElement('span'), count = document.createElement('b');
+        el.textContent = THROWABLES[id].name.replace(' grenade', '');
+        count.textContent = String(p.throwables[id]);
+        el.append(count);
+        el.className = p.throwables[id] === 0 ? 'none' : id === p.throwable ? 'on' : '';
+        el.style.setProperty('--kind', THROWABLES[id].color);
         return el;
       }));
     }

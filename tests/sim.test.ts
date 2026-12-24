@@ -8,7 +8,7 @@ import { NO_INPUT, World, type PlayerInput } from '../src/sim/world';
 
 const EMPTY: LevelDef = {
   ...LEVEL, start: { x: 0, z: 0, facing: 90 },
-  buildings: [], props: [], weapons: [], items: [], zombies: [], spawns: [],
+  buildings: [], props: [], weapons: [], throwables: [], items: [], zombies: [], spawns: [],
 };
 const run = (w: World, input: Partial<PlayerInput>, seconds: number) => {
   for (let t = 0; t < seconds; t += 1 / 60) w.step({ ...NO_INPUT, ...input }, 1 / 60);
@@ -205,14 +205,11 @@ describe('street level', () => {
     expect(lost).toEqual([]);
   });
 
-  it('lets every kind of zombie walk from every spawn to the crossroads', () => {
-    const stuck: string[] = [];
-    for (const kind of ['walker', 'runner', 'brute', 'bloater', 'matron', 'crawler'] as const) {
-      const w = new World({ ...LEVEL, start: { x: 0, z: 0, facing: 0 }, zombies: [], spawns: [] });
-      for (const s of LEVEL.spawns) w.addZombie(kind, s.x, s.z);
-      for (let t = 0; t < 75; t += 1 / 60) { w.player.health = 100; w.step(NO_INPUT, 1 / 60); }
-      for (const z of w.zombies) if (Math.hypot(z.x, z.z) > 6) stuck.push(`${kind} at ${z.x.toFixed(1)}, ${z.z.toFixed(1)}`);
-    }
+  it.each(['walker', 'runner', 'brute', 'bloater', 'matron', 'crawler', 'dog'] as const)('lets a %s walk from every spawn to the crossroads', (kind) => {
+    const stuck: string[] = [], w = new World({ ...LEVEL, start: { x: 0, z: 0, facing: 0 }, zombies: [], spawns: [] });
+    for (const s of LEVEL.spawns) w.addZombie(kind, s.x, s.z);
+    for (let t = 0; t < 75; t += 1 / 60) { w.player.health = 100; w.step(NO_INPUT, 1 / 60); }
+    for (const z of w.zombies) if (Math.hypot(z.x, z.z) > 6) stuck.push(`${kind} at ${z.x.toFixed(1)}, ${z.z.toFixed(1)}`);
     expect(stuck).toEqual([]);
   });
 });

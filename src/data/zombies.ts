@@ -1,12 +1,15 @@
+import type { Affinity, Elemental } from './elements';
 import { XP } from './upgrades';
 
-export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler';
+export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
   /** Metres the blast reaches. It hurts zombies as well. */
   radius: number;
   zombieDamage: number;
+  /** Added on top of `zombieDamage`. */
+  zombieElemental?: Elemental;
   knockback: number;
   /** Leaves a puddle that hurts. */
   acid?: boolean;
@@ -20,6 +23,12 @@ export interface ZombieDef {
   speed: number;
   radius: number;
   damage: number;
+  /** Elemental damage its blow or burst does to the player on top of `damage`. */
+  elemental?: Elemental;
+  /** Which elements hurt it more or less than usual. */
+  affinity?: Affinity;
+  /** Elemental damage it takes, after `affinity`, before that element's ailment sets in. */
+  tolerance: number;
   /** Gap between bodies at which it starts a swing, metres. */
   reach: number;
   windup: number;
@@ -31,12 +40,16 @@ export interface ZombieDef {
   senseRadius: number;
   /** Bursts instead of swinging, `reach` metres from the player and after a `windup` of spasms. `damage` is what the burst does. */
   bursts?: Burst;
+  /** Springs at the player from `reach` metres away instead of swinging, and bites whoever it lands on. */
+  leaps?: { speed: number; seconds: number };
+  /** How many the director sends at a time. */
+  pack?: number;
   /** Never leaves an item, or a swarm would shower the player with them. */
   dropsNothing?: boolean;
 }
 
 /** What a bloater leaves behind, shot or not. */
-export const BURST = { radius: 2.8, zombieDamage: 45, knockback: 6, acid: true } satisfies Burst;
+export const BURST = { radius: 2.8, zombieDamage: 45, zombieElemental: { acid: 5 }, knockback: 6, acid: true } satisfies Burst;
 
 export const BROOD = {
   count: 8,
@@ -51,30 +64,42 @@ export const BROOD = {
 
 export const ZOMBIES = {
   walker: {
-    name: 'Walker', health: 54, speed: 1.9, radius: 0.42, damage: 12, reach: 0.55,
+    name: 'Walker', health: 54, tolerance: 20, speed: 1.9, radius: 0.42, damage: 12, reach: 0.55,
     windup: 0.45, recover: 0.7, xp: XP.perZombie.walker, pushability: 1, senseRadius: 12,
   },
   runner: {
-    name: 'Runner', health: 32, speed: 4.3, radius: 0.36, damage: 8, reach: 0.5,
+    name: 'Runner', health: 32, tolerance: 15, speed: 4.3, radius: 0.36, damage: 8, reach: 0.5,
     windup: 0.28, recover: 0.6, xp: XP.perZombie.runner, pushability: 1.2, senseRadius: 15,
+    affinity: { ice: 1.5 },
   },
   brute: {
-    name: 'Brute', health: 260, speed: 1.55, radius: 0.62, damage: 30, reach: 0.8,
+    name: 'Brute', health: 260, tolerance: 60, speed: 1.55, radius: 0.62, damage: 30, reach: 0.8,
     windup: 0.75, recover: 1.1, xp: XP.perZombie.brute, pushability: 0.2, senseRadius: 14,
+    affinity: { fire: 0.6, ice: 0.6, electric: 1.5 },
   },
   bloater: {
-    name: 'Bloater', health: 110, speed: 1.4, radius: 0.5, damage: 25, reach: 1.5,
+    name: 'Bloater', health: 110, tolerance: 30, speed: 1.4, radius: 0.5, damage: 25, reach: 1.5,
     windup: 1.2, recover: 0, xp: XP.perZombie.bloater, pushability: 0.4, senseRadius: 13, bursts: BURST,
+    elemental: { acid: 10 }, affinity: { fire: 1.5, acid: 0 },
   },
   /** Goes off well short of the player, so her brood is the danger and not the blast. */
   matron: {
-    name: 'Matron', health: 140, speed: 1.5, radius: 0.6, damage: 15, reach: 4.2,
+    name: 'Matron', health: 140, tolerance: 40, speed: 1.5, radius: 0.6, damage: 15, reach: 4.2,
     windup: 1.1, recover: 0, xp: XP.perZombie.matron, pushability: 0.3, senseRadius: 14,
     bursts: { radius: 2.4, zombieDamage: 30, knockback: 6, brood: { kind: 'crawler', count: BROOD.count } },
+    affinity: { fire: 0.75, electric: 1.5 },
   },
   crawler: {
-    name: 'Crawler', health: 10, speed: 3, radius: 0.24, damage: 5, reach: 0.35,
+    name: 'Crawler', health: 10, tolerance: 8, speed: 3, radius: 0.24, damage: 5, reach: 0.35,
     windup: 0.35, recover: 0.7, xp: XP.perZombie.crawler, pushability: 1.4, senseRadius: 15, dropsNothing: true,
+    affinity: { fire: 1.5, acid: 1.5 },
+  },
+  /** Faster than the player, so it cannot be outrun. It crouches, then leaps in a straight line, and stepping aside makes it miss. */
+  dog: {
+    name: 'Dog', health: 30, tolerance: 15, speed: 6, radius: 0.36, damage: 10, reach: 2.7,
+    windup: 0.42, recover: 0.85, xp: XP.perZombie.dog, pushability: 1.1, senseRadius: 18,
+    leaps: { speed: 11, seconds: 0.34 }, pack: 3,
+    affinity: { ice: 1.5, electric: 1.25 },
   },
 } satisfies Record<ZombieId, ZombieDef>;
 
@@ -85,7 +110,7 @@ export const PUDDLE = {
   /** Seconds it stays whole, then seconds it takes to evaporate from the edge inward. */
   lasts: 6,
   evaporates: 5,
-  /** Hurts the player this much, this many seconds apart, for as long as they stand in it. */
+  /** Hurts the player with this much acid, this many seconds apart, for as long as they stand in it. */
   damage: 6,
   interval: 0.5,
 } as const;
@@ -107,6 +132,7 @@ export const DIRECTOR = {
     brute: { base: 0, perMinute: 0.5 },
     bloater: { base: 0.8, perMinute: 0.6 },
     matron: { base: 0.5, perMinute: 0.4 },
+    dog: { base: 0.4, perMinute: 0.5 },
     // Only ever born from a matron.
     crawler: { base: 0, perMinute: 0 },
   } satisfies Record<ZombieId, { base: number; perMinute: number }>,

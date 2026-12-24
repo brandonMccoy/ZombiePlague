@@ -15,6 +15,10 @@ const STREET: Record<WeaponId, { gain: number; length: number }> = {
   smg: { gain: 0.22, length: 1.2 },
   shotgun: { gain: 0.36, length: 2.2 },
   rifle: { gain: 0.34, length: 2.1 },
+  // Heard once, as a burst ends.
+  minigun: { gain: 0.36, length: 2 },
+  // Its fire is a loop, see audio.ts, so there are no shots to answer.
+  flamethrower: { gain: 0, length: 1 },
 };
 
 /** Turns a file Vite packed as text back into bytes. */

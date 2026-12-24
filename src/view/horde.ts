@@ -14,7 +14,7 @@ export const VOICES: Record<Voice, { rank: number; gain: number; gap: number }> 
 };
 
 /** Playback speed, which also sets the pitch: runners are shrill and brutes deep. */
-export const PITCH: Record<ZombieId, number> = { walker: 1, runner: 1.16, brute: 0.74, bloater: 0.82, matron: 1.1, crawler: 0.88 };
+export const PITCH: Record<ZombieId, number> = { walker: 1, runner: 1.16, brute: 0.74, bloater: 0.82, matron: 1.1, crawler: 0.88, dog: 0.9 };
 
 /** Zombies heard at once. More than this turns into a drone. */
 export const MAX_VOICES = 6;
@@ -74,10 +74,4 @@ export class Horde {
     this.talking.clear(); this.rested.clear(); this.last.clear();
     this.quietUntil = this.time + 1;
   }
-}
-
-/** How a sound that far to the right and that far away reaches the player. `hz` is where the treble ends. */
-export function heardFrom(dx: number, dz: number): { gain: number; pan: number; hz: number } {
-  const d = Math.hypot(dx, dz);
-  return { gain: 1 / (1 + (d / 9) ** 2), pan: Math.max(-0.8, Math.min(0.8, dx / 13)), hz: 1500 + 14500 * Math.exp(-d / 12) };
 }

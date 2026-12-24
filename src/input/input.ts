@@ -5,7 +5,7 @@ import { NO_INPUT, type PlayerInput } from '../sim/world';
 export type Device = 'gamepad' | 'keyboard';
 
 /** Button numbers of the browser's "standard" layout, which Xbox and PlayStation pads use. */
-const PAD = { a: 0, x: 2, y: 3, lb: 4, rb: 5, rt: 7, view: 8, start: 9, left: 14, right: 15 } as const;
+const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, view: 8, start: 9, up: 12, down: 13, left: 14, right: 15 } as const;
 const MOVE_DEADZONE = 0.18;
 const AIM_DEADZONE = 0.28;
 
@@ -21,6 +21,9 @@ export interface FrameInput {
   player: PlayerInput; confirm: boolean; pause: boolean; togglePerf: boolean;
   /** Choosing between cards: a step left or right, and a card picked by its number key, from 0. */
   menuStep: number; menuPick: number | null;
+  /** Moving through a list: a step up or down, and whether left or right is still held. */
+  menuRow: number; menuHeld: number;
+  settings: boolean; back: boolean;
 }
 
 /** Merges controller, keyboard and mouse. The device used last decides aiming and button prompts. */
@@ -38,6 +41,7 @@ export class Input {
   private wheel = 0;
   /** Which way the sticks lean, so one push moves one card. */
   private lean = 0;
+  private leanRow = 0;
 
   constructor(target: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -63,8 +67,8 @@ export class Input {
     addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  /** `mouseAim` turns the pointer into a direction from the player on the ground. */
-  poll(mouseAim: () => { x: number; z: number }): FrameInput {
+  /** `mouseAim` turns the pointer into a direction from the player on the ground, and `mouseSpot` into the very spot under it. */
+  poll(mouseAim: () => { x: number; z: number }, mouseSpot = mouseAim): FrameInput {
     const pad = this.readPad();
     const down = (...codes: string[]) => codes.some((c) => this.keys.has(c));
     const tap = (...codes: string[]) => codes.some((c) => this.tapped.has(c));
@@ -76,13 +80,23 @@ export class Input {
       togglePerf: tap('F3') || !!pad?.tapped(PAD.view),
       menuStep: Number(tap('KeyD', 'ArrowRight') || !!pad?.tapped(PAD.right)) - Number(tap('KeyA', 'ArrowLeft') || !!pad?.tapped(PAD.left)),
       menuPick: null,
+      menuRow: Number(tap('KeyS', 'ArrowDown') || !!pad?.tapped(PAD.down)) - Number(tap('KeyW', 'ArrowUp') || !!pad?.tapped(PAD.up)),
+      menuHeld: 0,
+      settings: tap('KeyO') || !!pad?.tapped(PAD.y),
+      back: tap('Escape', 'Backspace') || !!pad?.tapped(PAD.b) || !!pad?.tapped(PAD.start),
     };
     const digit = [1, 2, 3].find((n) => tap(`Digit${n}`, `Numpad${n}`));
     if (digit) out.menuPick = digit - 1;
-    const push = pad ? [pad.move[0], pad.aim[0]].find((x) => Math.abs(x) > 0.5) ?? 0 : 0;
+    // A slanted push counts only for the direction it leans to most.
+    const sticks = pad ? [pad.move, pad.aim] : [];
+    const push = sticks.find(([x, y]) => Math.abs(x) > 0.5 && Math.abs(x) >= Math.abs(y))?.[0] ?? 0;
+    const pushRow = sticks.find(([x, y]) => Math.abs(y) > 0.5 && Math.abs(y) > Math.abs(x))?.[1] ?? 0;
     const settled = !pad || Math.max(Math.abs(pad.move[0]), Math.abs(pad.aim[0])) < 0.3;
     if (push && Math.sign(push) !== this.lean) out.menuStep = this.lean = Math.sign(push);
     else if (settled) this.lean = 0;
+    if (pushRow && Math.sign(pushRow) !== this.leanRow) out.menuRow = this.leanRow = Math.sign(pushRow);
+    else if (!pad || Math.max(Math.abs(pad.move[1]), Math.abs(pad.aim[1])) < 0.3) this.leanRow = 0;
+    out.menuHeld = Math.sign(push) || Number(down('KeyD', 'ArrowRight') || !!pad?.held(PAD.right)) - Number(down('KeyA', 'ArrowLeft') || !!pad?.held(PAD.left));
 
     if (this.device === 'gamepad' && pad) {
       [player.moveX, player.moveZ] = pad.move;
@@ -90,7 +104,9 @@ export class Input {
       player.aimAssist = true;
       player.fire = pad.held(PAD.rt);
       player.reload = pad.tapped(PAD.x);
-      player.cycleWeapon = pad.tapped(PAD.rb) || pad.tapped(PAD.y) || pad.tapped(PAD.right) ? 1
+      player.aimThrow = pad.held(PAD.lt);
+      player.cycleThrowable = pad.tapped(PAD.y);
+      player.cycleWeapon = pad.tapped(PAD.rb) || pad.tapped(PAD.right) ? 1
         : pad.tapped(PAD.lb) || pad.tapped(PAD.left) ? -1 : 0;
     } else {
       player.moveX = Number(down('KeyD', 'ArrowRight')) - Number(down('KeyA', 'ArrowLeft'));
@@ -99,6 +115,9 @@ export class Input {
       player.aimX = aim.x; player.aimZ = aim.z;
       player.fire = down('Mouse0');
       player.reload = tap('KeyR');
+      player.aimThrow = down('Mouse2');
+      if (player.aimThrow) player.throwAt = mouseSpot();
+      player.cycleThrowable = tap('KeyG');
       player.cycleWeapon = this.wheel || (tap('KeyE') ? 1 : tap('KeyQ') ? -1 : 0);
       const slot = WEAPON_ORDER.findIndex((_, i) => tap(`Digit${i + 1}`));
       player.selectWeapon = slot >= 0 ? (WEAPON_ORDER[slot] as WeaponId) : null;

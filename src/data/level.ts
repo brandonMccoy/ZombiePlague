@@ -1,5 +1,6 @@
 import type { ItemId } from './pickups';
 import type { PropId } from './props';
+import type { ThrowableId } from './throwables';
 import type { WeaponId } from './weapons';
 import type { ZombieId } from './zombies';
 
@@ -21,6 +22,7 @@ export interface LevelDef {
   buildings: BuildingDef[];
   props: PropPlacement[];
   weapons: { weapon: WeaponId; x: number; z: number }[];
+  throwables: { throwable: ThrowableId; x: number; z: number }[];
   items: { item: ItemId; x: number; z: number }[];
   zombies: { zombie: ZombieId; x: number; z: number }[];
   spawns: { x: number; z: number }[];
@@ -107,12 +109,27 @@ export const LEVEL: LevelDef = {
     p('lamp', -49, -7), p('lamp', -33, 7), p('lamp', -16, -7), p('lamp', 14, 7), p('lamp', 31, -7), p('lamp', 47, 7),
     p('lamp', -6, -28), p('lamp', 6, -38), p('lamp', 6, 18), p('lamp', -6, 30),
     p('hydrant', -42, 7), p('hydrant', 11, -7), p('hydrant', 39, 7), p('bench', -20, -9.2), p('bench', 36, -9.2),
+    // What explodes, mostly where a crowd gathers. None stands near the start.
+    p('barrel', -34.4, -6.6), p('fueldrum', -26.6, 1.2), p('barrel', -25.9, 1.7), p('propane', -23.8, -8.8), p('barrel', -17.2, 4.6),
+    p('fueldrum', -7.9, -5.7), p('propane', 3.1, -14.9), p('barrel', 7.6, 4.6),
+    p('fueldrum', -4.3, -30.4), p('barrel', 4.6, -26.8), p('propane', 8.4, -33.6),
+    p('barrel', -4.4, 19.6), p('fueldrum', 4.4, 27.3), p('propane', -7.8, 27),
+    p('fueldrum', 21.8, 2.8), p('barrel', 28.4, -4.7), p('propane', 30.4, 9.2), p('barrel', 45.6, -2.1), p('barrel', 46.1, -1.5), p('fueldrum', 53.6, 1.4),
+    p('fueldrum', 51.4, 26.6), p('barrel', 59.2, 20.6), p('propane', 46.4, 22),
+    p('propane', -34.6, 27.4), p('fueldrum', -25.2, 31.4), p('barrel', -17.5, 27),
   ],
 
   weapons: [
     { weapon: 'shotgun', x: -27, z: 16 },
     { weapon: 'smg', x: 0, z: -17.5 },
     { weapon: 'rifle', x: 55.5, z: -4.5 },
+    { weapon: 'minigun', x: -32, z: 38 },
+    { weapon: 'flamethrower', x: 3, z: -36 },
+  ],
+  throwables: [
+    { throwable: 'frag', x: -47, z: 2 }, { throwable: 'molotov', x: -43, z: -1.5 }, { throwable: 'ice', x: -41.5, z: 1.5 },
+    { throwable: 'frag', x: 3.4, z: -20 }, { throwable: 'molotov', x: 27, z: 8.2 }, { throwable: 'ice', x: 3, z: 20.5 },
+    { throwable: 'frag', x: 52, z: 30 }, { throwable: 'molotov', x: -36, z: 18 }, { throwable: 'ice', x: 40, z: -8.2 },
   ],
   items: [
     { item: 'medkit', x: -36.5, z: -8.4 },
@@ -140,6 +157,7 @@ export const LEVEL: LevelDef = {
     { zombie: 'brute', x: -30, z: 33 },
     { zombie: 'bloater', x: -16, z: -4 }, { zombie: 'bloater', x: 6, z: -28 }, { zombie: 'bloater', x: 38, z: 1 }, { zombie: 'bloater', x: -20, z: 26 },
     { zombie: 'matron', x: -21, z: -1 }, { zombie: 'matron', x: 2, z: 33 }, { zombie: 'matron', x: 44, z: -7 }, { zombie: 'matron', x: -35, z: 24 },
+    { zombie: 'dog', x: -1, z: -12 }, { zombie: 'dog', x: 0.5, z: -13.5 }, { zombie: 'dog', x: 23, z: -4 }, { zombie: 'dog', x: 24.5, z: -3 }, { zombie: 'dog', x: -1, z: 26 },
   ],
 
   spawns: [

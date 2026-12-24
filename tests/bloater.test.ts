@@ -5,7 +5,7 @@ import { NO_INPUT, puddleRadius, World, type GameEvent, type PlayerInput } from 
 
 const EMPTY: LevelDef = {
   ...LEVEL, start: { x: 0, z: 0, facing: 90 },
-  buildings: [], props: [], weapons: [], items: [], zombies: [], spawns: [],
+  buildings: [], props: [], weapons: [], throwables: [], items: [], zombies: [], spawns: [],
 };
 /** Steps the game and returns what happened. */
 const run = (w: World, input: Partial<PlayerInput>, seconds: number, each = () => {}): GameEvent[] => {
@@ -62,7 +62,7 @@ describe('bloater', () => {
     // Past the end of the burst that kills them.
     const events = run(w, { aimX: 1, fire: true }, 0.4);
     expect(events.filter((e) => e.type === 'burst')).toHaveLength(2);
-    expect(walker.health).toBe(ZOMBIES.walker.health - BURST.zombieDamage);
+    expect(walker.health).toBe(ZOMBIES.walker.health - BURST.zombieDamage - BURST.zombieElemental.acid);
     expect(hidden.health).toBe(ZOMBIES.walker.health);
   });
 });
@@ -70,8 +70,8 @@ describe('bloater', () => {
 describe('acid puddle', () => {
   it('keeps hurting for as long as the player stands in it', () => {
     const w = withPuddle();
-    run(w, {}, 2.9);
-    expect(w.player.health).toBe(100 - 6 * PUDDLE.damage);
+    run(w, {}, 1.9);
+    expect(w.player.health).toBe(100 - 4 * PUDDLE.damage);
   });
 
   it('hurts a player walking through, and stops once they are out', () => {

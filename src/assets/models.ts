@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadSurfaces } from './surface';
+import { ROOM, loadScans, loadSurfaces, SCAN } from './surface';
 
 /**
- * Models and textures made in Blender by art/build.py. They are not in the repository, so they may be missing:
+ * Models and textures made in Blender by art/build.py and art/surfaces.py. They are not in the repository, so they may be missing:
  * then `hasModels` is false and every model is built in code instead.
  * Vite packs the files into the page as text, because a page opened from disk may not fetch files.
  */
-const files = import.meta.glob<string>('./models/*.{glb,jpg}', { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives}/*.webp'], { query: '?inline', import: 'default', eager: true });
 const file = (name: string) => files[`./models/${name}`] as string | undefined;
-export const hasModels = !!(file('city.glb') && file('surface.jpg') && file('relief.jpg'));
+export const hasModels = !!(file('city.glb') && file('surface/00-plain.webp'));
 
 /** `tint` faces are painted at build time with a colour the game picks. */
-type Slot = 'paint' | 'tint' | 'glow';
+type Slot = 'paint' | 'tint' | 'glow' | 'leaf';
 export interface ModelPart { slot: Slot; geometry: THREE.BufferGeometry }
 
 const models = new Map<string, ModelPart[]>();
@@ -26,8 +26,10 @@ function bytes(name: string): Uint8Array<ArrayBuffer> {
 
 export async function loadModels(): Promise<void> {
   if (!hasModels || models.size) return;
-  const [{ scene }] = await Promise.all([new GLTFLoader().parseAsync(bytes('city.glb').buffer, ''), loadSurfaces(bytes('surface.jpg'), bytes('relief.jpg'))]);
-  for (const node of scene.children) {
+  const [{ scene }] = await Promise.all([new GLTFLoader().parseAsync(bytes('city.glb').buffer, ''), loadSurfaces((name) => bytes(`surface/${name}.webp`))]);
+  // Newer guns have files of their own, see art/minigun.py and art/flamethrower.py. So do the throwables, see art/throwables.py.
+  const guns = await Promise.all(['minigun.glb', 'flamethrower.glb', 'throwables.glb'].filter(file).map(async (name) => (await new GLTFLoader().parseAsync(bytes(name).buffer, '')).scene.children));
+  for (const node of [...scene.children, ...guns.flat()]) {
     // Three.js strips dots from node names, and keeps the original here.
     const name = (node.userData.name as string | undefined) ?? node.name, [owner, joint] = name.split('.joint.');
     if (joint) {
@@ -38,7 +40,57 @@ export async function loadModels(): Promise<void> {
     node.traverse((o) => {
       if (o instanceof THREE.Mesh) parts.push({ slot: (o.material as THREE.Material).name as Slot, geometry: unpack(o.geometry) });
     });
+    // Fire took the paint off and left soot.
+    if (name.startsWith('burntcar')) for (const { geometry } of parts) { const c = geometry.getAttribute('color'); for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * 0.2, c.getY(i) * 0.155, c.getZ(i) * 0.13); }
+    // Candles behind curtains, not daylight.
+    if (name === 'window.lit') for (const { slot, geometry } of parts) if (slot === 'glow') { const c = geometry.getAttribute('color'), p = geometry.getAttribute('position'); for (let i = 0; i < c.count; i++) { const k = 0.34 - 0.1 * Math.abs(p.getX(i)) + 0.1 * p.getY(i); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k * 0.8, c.getZ(i) * k * 0.6); } }
+    openUp(name, parts);
     models.set(name, parts);
+  }
+  await loadScanned();
+}
+
+/** Scanned props take the place of the ones made by hand. art/scans.py and art/explosives.py each make a file and a folder of pictures. */
+async function loadScanned(): Promise<void> {
+  const sets = ['scans', 'explosives'].filter((set) => file(`${set}.glb`));
+  if (!sets.length) return;
+  const pictures = sets.map((set) => Object.keys(files).filter((f) => f.startsWith(`./models/${set}/`)).sort().map((f) => f.slice('./models/'.length))), sheets = pictures.flat();
+  const [scenes] = await Promise.all([
+    Promise.all(sets.map(async (set) => (await new GLTFLoader().parseAsync(bytes(`${set}.glb`).buffer, '')).scene)),
+    loadScans(sheets.filter((f) => !f.endsWith('-r.webp')).map(bytes), sheets.filter((f) => f.endsWith('-r.webp')).map(bytes)),
+  ]);
+  const replaced = new Set<string>();
+  // The pictures of one set follow those of the set before it. Each has two, for colour and relief.
+  scenes.forEach((scene, set) => scene.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const first = SCAN + pictures.slice(0, set).flat().length / 2;
+    const full = (o.userData.name as string | undefined) ?? o.name, name = full.replace(/\.leaf$/, ''), kind = name.replace(/\d+$/, ''), source = o.geometry as THREE.BufferGeometry;
+    if (!replaced.has(kind)) {
+      replaced.add(kind);
+      for (const old of variants(kind)) models.delete(old);
+    }
+    const g = new THREE.BufferGeometry(), color = source.getAttribute('color'), at = source.getAttribute('uv1'), n = color.count, rgb = new Float32Array(n * 3), layer = new Float32Array(n);
+    for (let i = 0; i < n; i++) { rgb[i * 3] = color.getX(i); rgb[i * 3 + 1] = color.getY(i); rgb[i * 3 + 2] = color.getZ(i); layer[i] = first + Math.round(at.getX(i)); }
+    for (const key of ['position', 'normal', 'uv']) g.setAttribute(key, source.getAttribute(key));
+    g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+    g.setAttribute('layer', new THREE.BufferAttribute(layer, 1));
+    g.setIndex(source.index);
+    models.set(name, [...(models.get(name) ?? []), { slot: full.endsWith('.leaf') ? 'leaf' : 'paint', geometry: g }]);
+  }));
+}
+
+export const hasModel = (name: string): boolean => models.has(name);
+
+/** Turns the flat panes of windows, shopfronts and doors into views of the rooms behind. */
+function openUp(name: string, parts: ModelPart[]): void {
+  const front = name.startsWith('window.') ? 0.025 : name.startsWith('bay.') ? 0.045 : name === 'door' ? 0.145 : 0;
+  if (!front) return;
+  const kind = /lit$/.test(name) ? ROOM.lit : /broken|smashed|boarded/.test(name) ? ROOM.open : ROOM.glazed;
+  for (const part of parts) {
+    const p = part.geometry.getAttribute('position'), n = part.geometry.getAttribute('normal'), c = part.geometry.getAttribute('color'), layer = part.geometry.getAttribute('layer');
+    let found = false;
+    for (let i = 0; i < p.count; i++) if (n.getZ(i) > 0.95 && Math.abs(p.getZ(i) - front) < 0.003) { c.setXYZ(i, 1, 1, 1); layer.setX(i, kind); found = true; }
+    if (found && part.slot === 'glow') part.slot = 'paint';
   }
 }
 

@@ -8,7 +8,7 @@ const rms = (s: Float32Array, from: number, to: number) => {
 };
 
 describe('gunshots', () => {
-  for (const id of WEAPON_ORDER) {
+  for (const id of WEAPON_ORDER.filter((w) => w !== 'flamethrower')) {
     it(`${id} has several takes that hit at once, never overload, and fade to silence`, () => {
       const takes = recordings(id);
       expect(takes.length).toBeGreaterThanOrEqual(3);

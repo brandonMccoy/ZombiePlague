@@ -1,6 +1,11 @@
+import type { Elemental } from './elements';
+
 export interface WeaponDef {
   name: string;
+  /** Physical damage of each pellet. */
   damage: number;
+  /** Elemental damage each pellet adds on top. Damage upgrades raise it as well. */
+  elemental?: Elemental;
   /** Shots per second while the trigger is held. */
   fireRate: number;
   magSize: number;
@@ -23,6 +28,12 @@ export interface WeaponDef {
   kick: number;
   /** How far away zombies hear it, metres. */
   noise: number;
+  /** Sprays flames instead of bullets. They also catch low things that bullets fly over. */
+  flames?: boolean;
+  /** Seconds the barrels turn before the first shot. */
+  spinUp?: number;
+  /** Share of walking speed left while the barrels turn at full speed. */
+  spinMove?: number;
 }
 
 export const WEAPONS = {
@@ -46,7 +57,21 @@ export const WEAPONS = {
     startReserve: 72, maxReserve: 168, ammoPerBox: 36,
     pellets: 1, spread: 1.6, range: 36, knockback: 3, pierce: 2, kick: 0.4, noise: 28,
   },
+  minigun: {
+    name: 'Minigun', damage: 10, fireRate: 25, magSize: 200, reloadTime: 3.2,
+    startReserve: 200, maxReserve: 600, ammoPerBox: 100,
+    pellets: 1, spread: 4, range: 32, knockback: 1.1, pierce: 1, kick: 0.22, noise: 34, spinUp: 0.7, spinMove: 0.6,
+  },
+  // A round is a twelfth of a second of fuel. Little reach, but the flames pass through a whole crowd.
+  flamethrower: {
+    name: 'Flamethrower', damage: 1, elemental: { fire: 3 }, fireRate: 12, magSize: 100, reloadTime: 2.4,
+    startReserve: 100, maxReserve: 300, ammoPerBox: 50,
+    pellets: 3, spread: 9, range: 8.5, knockback: 0.5, pierce: 8, kick: 0.05, noise: 15, flames: true,
+  },
 } satisfies Record<string, WeaponDef>;
+
+/** Seconds until the barrels stand still again. */
+export const SPIN_DOWN = 1.8;
 
 export type WeaponId = keyof typeof WEAPONS;
 export const WEAPON_ORDER = Object.keys(WEAPONS) as WeaponId[];
