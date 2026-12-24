@@ -139,6 +139,7 @@ export const LEVEL: LevelDef = {
     { zombie: 'brute', x: 49, z: -1 }, { zombie: 'walker', x: 53, z: 22 }, { zombie: 'runner', x: 50, z: 25 },
     { zombie: 'brute', x: -30, z: 33 },
     { zombie: 'bloater', x: -16, z: -4 }, { zombie: 'bloater', x: 6, z: -28 }, { zombie: 'bloater', x: 38, z: 1 }, { zombie: 'bloater', x: -20, z: 26 },
+    { zombie: 'matron', x: -21, z: -1 }, { zombie: 'matron', x: 2, z: 33 }, { zombie: 'matron', x: 44, z: -7 }, { zombie: 'matron', x: -35, z: 24 },
   ],
 
   spawns: [

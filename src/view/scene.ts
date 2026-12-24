@@ -8,7 +8,7 @@ import { makeBuilding, makeItem, makeProp } from '../assets/props';
 import type { BuildingDef } from '../data/level';
 import { ITEMS } from '../data/pickups';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
-import { ZOMBIES, type ZombieDef } from '../data/zombies';
+import { BROOD, ZOMBIES, type ZombieDef } from '../data/zombies';
 import { angleDelta, clamp, lerp, makeRng, rad } from '../sim/math';
 import type { GameEvent, Pickup, World, Zombie } from '../sim/world';
 import { Acid } from './acid';
@@ -18,6 +18,13 @@ import { Effects } from './effects';
 export const CAMERA = { pitch: 54, fov: 34, distance: 27, lookAhead: 2.4 };
 const GUN_HEIGHT = 1.28;
 const CORPSE_SECONDS = 9;
+/** Crawlers die by the dozen, so they lie there for less long. */
+const CRAWLER_CORPSE_SECONDS = 5;
+const CRAWLER_HEIGHT = 0.25;
+/** Drawn larger than life, or they are lost at this distance. */
+const CRAWLER_SCALE = 1.2;
+/** Puts the knees of the standing model on the ground, metres. */
+const CRAWLING = -0.14;
 /** Every light is paid for on every pixel, so only the nearest fires get one. */
 const FIRE_LIGHTS = 2;
 const LAMP_LIGHTS = 4;
@@ -30,8 +37,8 @@ const MAX_PIXELS = 2560 * 1440;
 const TORCH = 210;
 
 interface Spot { x: number; z: number }
-interface ZombieView { model: ZombieModel; stride: number; flash: number; lastX: number; lastZ: number }
-interface Corpse { model: ZombieModel; age: number; vx: number; vz: number; spin: number }
+interface ZombieView { model: ZombieModel; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean }
+interface Corpse { model: ZombieModel; crawler: boolean; age: number; vx: number; vz: number; spin: number }
 
 /** Draws a World. It reads the simulation and never changes it. */
 export class SceneView {
@@ -214,6 +221,11 @@ export class SceneView {
   aimAt(pointer: { x: number; y: number }): { x: number; z: number } {
     this.raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), this.camera);
     const { origin, direction } = this.raycaster.ray;
+    // Crawlers are far below the gun, so pointing right at one would miss to the side of it.
+    const low = (CRAWLER_HEIGHT - origin.y) / Math.min(direction.y, -0.01), lx = origin.x + direction.x * low, lz = origin.z + direction.z * low;
+    if (this.world.zombies.some((z) => z.kind === 'crawler' && Math.hypot(z.x - lx, z.z - lz) < 0.6)) {
+      return { x: lx - this.world.player.x, z: lz - this.world.player.z };
+    }
     // The camera is level until its first frame, and a level ray never meets the ground.
     const t = (GUN_HEIGHT - origin.y) / Math.min(direction.y, -0.01);
     return { x: origin.x + direction.x * t - this.world.player.x, z: origin.z + direction.z * t - this.world.player.z };
@@ -228,7 +240,7 @@ export class SceneView {
           const mx = e.x + Math.sin(e.heading) * muzzle, mz = e.z + Math.cos(e.heading) * muzzle;
           for (const r of e.rays) {
             const ex = e.x + Math.sin(r.heading) * r.length, ez = e.z + Math.cos(r.heading) * r.length;
-            if (r.length > muzzle) this.effects.tracer(mx, mz, ex, ez, GUN_HEIGHT);
+            if (r.length > muzzle) this.effects.tracer(mx, mz, ex, ez, GUN_HEIGHT, r.stoppedBy === 'crawler' ? CRAWLER_HEIGHT : GUN_HEIGHT);
             if (r.surface) this.effects.spray(ex, GUN_HEIGHT, ez, r.heading + Math.PI, 5, 0xd8c49a, 3.5);
           }
           this.effects.muzzle(mx, GUN_HEIGHT, mz);
@@ -239,26 +251,32 @@ export class SceneView {
         case 'zombieHit': {
           const view = this.zombies.get(e.id);
           if (view) view.flash = 1;
-          this.effects.spray(e.x, 1.2, e.z, e.heading, 5, 0x4a0a08, 4);
+          this.effects.spray(e.x, e.kind === 'crawler' ? CRAWLER_HEIGHT : 1.2, e.z, e.heading, 5, 0x4a0a08, 4);
           break;
         }
         case 'zombieDied': {
-          this.effects.label(`+${e.xp} XP`, e.x, 2.1, e.z, '#ffd84a');
+          const crawler = e.kind === 'crawler';
+          if (!crawler) this.effects.label(`+${e.xp} XP`, e.x, 2.1, e.z, '#ffd84a');
           // Nothing is left to fall over. The burst that follows does the rest.
           if ((ZOMBIES[e.kind] as ZombieDef).bursts) break;
           const view = this.zombies.get(e.id);
           if (view) {
             this.zombies.delete(e.id);
             view.model.material.emissive.setScalar(0);
-            this.corpses.push({ model: view.model, age: 0, vx: Math.sin(e.heading) * e.push * 0.7, vz: Math.cos(e.heading) * e.push * 0.7, spin: (this.rng() - 0.5) * 2 });
+            this.corpses.push({ model: view.model, crawler, age: 0, vx: Math.sin(e.heading) * e.push * 0.7, vz: Math.cos(e.heading) * e.push * 0.7, spin: (this.rng() - 0.5) * 2 });
           }
-          this.effects.spray(e.x, 1, e.z, e.heading, 14, 0x4a0a08, 5);
+          this.effects.spray(e.x, crawler ? CRAWLER_HEIGHT : 1, e.z, e.heading, 14, 0x4a0a08, 5);
           this.effects.stain(e.x + Math.sin(e.heading) * 0.5, e.z + Math.cos(e.heading) * 0.5, ZOMBIES[e.kind].radius * (2.2 + this.rng()));
           break;
         }
         case 'burst': {
           const view = this.zombies.get(e.id);
           if (view) { this.discard(view.model); this.zombies.delete(e.id); }
+          if (e.kind === 'matron') {
+            this.effects.gush(e.x, e.z, e.radius);
+            this.shake = Math.max(this.shake, 0.5);
+            break;
+          }
           this.effects.ring(e.x, e.z, e.radius, 0x3c4a1c);
           this.effects.spray(e.x, 1.1, e.z, 0, 60, 0x46581a, 7, Math.PI, 1.2);
           this.effects.spray(e.x, 1.1, e.z, 0, 34, 0x360806, 6, Math.PI, 1.4);
@@ -405,7 +423,7 @@ export class SceneView {
       alive.add(z.id);
       let view = this.zombies.get(z.id);
       if (!view) {
-        view = { model: makeZombie(z.kind, this.rng), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z };
+        view = { model: makeZombie(z.kind, this.rng), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false };
         this.zombies.set(z.id, view);
         this.dynamic.add(view.model.root);
       }
@@ -424,7 +442,8 @@ export class SceneView {
     m.root.rotation.y = z.heading;
     view.stride += Math.min(0.2, Math.hypot(z.x - view.lastX, z.z - view.lastZ)) * 2.6;
     view.lastX = z.x; view.lastZ = z.z;
-    const swing = Math.sin(view.stride) * (z.kind === 'runner' ? 0.68 : z.kind === 'brute' || z.kind === 'bloater' ? 0.3 : 0.4) * (z.state === 'chase' ? 1 : 0.15);
+    if (z.kind === 'crawler') { this.poseCrawler(z, view); this.flashHit(view, dt); return; }
+    const swing = Math.sin(view.stride) * (z.kind === 'runner' ? 0.68 : z.kind === 'walker' ? 0.4 : 0.3) * (z.state === 'chase' ? 1 : 0.15);
     m.legL.rotation.x = swing; m.legR.rotation.x = -swing;
 
     // Arms hang while idle, reach out in a chase, rise and slam down in an attack.
@@ -455,19 +474,53 @@ export class SceneView {
       m.torso.rotation.z = (0.4 - odd) * 0.22;
       m.root.rotation.z = Math.sin(view.stride) * 0.05;
     }
-    view.flash = Math.max(0, view.flash - dt * 9);
-    m.material.emissive.setRGB(view.flash * 0.3, view.flash * 0.16, view.flash * 0.12);
+    this.flashHit(view, dt);
     if (!def.bursts) return;
     if (m.body) {
       // Arms rest on the belly instead of inside it.
       m.armL.rotation.z = 0.5; m.armR.rotation.z = -0.5;
     }
-    if (z.state === 'windup') this.spasm(m, 1 - clamp(z.timer / def.windup, 0, 1), z.id);
+    if (z.state === 'windup') this.spasm(m, 1 - clamp(z.timer / def.windup, 0, 1), z);
   }
 
-  /** A bloater about to go off: it jerks, swells and lights up from inside. `k` runs from 0 to 1. */
-  private spasm(m: ZombieModel, k: number, id: number): void {
-    const t = this.time * 38 + id, force = 0.35 + k * 0.65;
+  private flashHit(view: ZombieView, dt: number): void {
+    view.flash = Math.max(0, view.flash - dt * 9);
+    view.model.material.emissive.setRGB(view.flash * 0.3, view.flash * 0.16, view.flash * 0.12);
+  }
+
+  /** On hands and knees, scuttling like an insect. The model itself stands upright. */
+  private poseCrawler(z: Zombie, view: ZombieView): void {
+    const { model: m } = view, flying = z.state === 'thrown', step = view.stride * 3.4 + z.id, amount = z.state === 'chase' ? 1 : 0.2;
+    if (view.thrown && !flying) this.effects.stain(z.x, z.z, 0.3 + this.rng() * 0.2);
+    view.thrown = flying;
+    // Bites by rearing up and dropping on its prey.
+    const bite = z.state === 'windup' ? 1 - clamp(z.timer / ZOMBIES.crawler.windup, 0, 1) : 0, twist = Math.sin(step) * 0.16 * amount;
+    m.root.position.y = CRAWLING;
+    m.root.scale.setScalar(CRAWLER_SCALE);
+    m.root.rotation.set(0, z.heading, 0, 'YXZ');
+    m.torso.rotation.set(1.22 - bite * 0.6, 0, twist);
+    m.head.rotation.set(-0.95 + bite * 0.35, 0, Math.sin(this.time * 9 + z.id * 2) * 0.22);
+    m.armL.rotation.set(-1.25 + Math.sin(step) * 0.6 * amount - bite * 0.9, 0, 0.4);
+    m.armR.rotation.set(-1.25 - Math.sin(step) * 0.6 * amount - bite * 0.9, 0, -0.4);
+    m.legL.rotation.set(-0.25 - Math.sin(step) * 0.5 * amount, 0, 0.35);
+    m.legR.rotation.set(-0.25 + Math.sin(step) * 0.5 * amount, 0, -0.35);
+    if (m.body) {
+      m.body.foreL.rotation.x = m.body.foreR.rotation.x = -0.25;
+      m.body.shinL.rotation.x = m.body.shinR.rotation.x = 1.55;
+    }
+    if (!flying) return;
+    // Tumbles through the air with its limbs flung out.
+    const k = 1 - clamp(z.timer / BROOD.flight, 0, 1), flail = Math.sin(this.time * 30 + z.id) * 0.5;
+    m.root.position.y = lerp(0.9, CRAWLING, k) + 4 * k * (1 - k) * 0.8;
+    m.root.rotation.x = (1 - k) * (z.id % 2 ? 5 : -5);
+    m.armL.rotation.z = 1.2 + flail; m.armR.rotation.z = -1.2 + flail;
+    m.legL.rotation.z = 0.7 - flail; m.legR.rotation.z = -0.7 - flail;
+    if (this.rng() < 0.5) this.effects.spray(z.x, m.root.position.y + 0.2, z.z, z.heading, 1, 0x5a0a07, 1.5, Math.PI);
+  }
+
+  /** A bloater or matron about to go off: it jerks, swells and lights up from inside. `k` runs from 0 to 1. */
+  private spasm(m: ZombieModel, k: number, z: Zombie): void {
+    const t = this.time * 38 + z.id, force = 0.35 + k * 0.65;
     // Fits come in waves until they run together.
     const fit = force * lerp(Math.max(0, Math.sin(this.time * 15)), 1, k), jerk = (speed: number, phase: number) => Math.sin(t * speed + phase) * fit;
     m.torso.rotation.set(-0.15 + jerk(1, 0) * 0.24, jerk(0.7, 2) * 0.3, jerk(1.3, 1) * 0.24);
@@ -477,21 +530,30 @@ export class SceneView {
     m.root.position.x += jerk(1.7, 0) * 0.035; m.root.position.z += jerk(1.5, 2) * 0.035;
     const swell = 1 + k * k * 0.22 + jerk(0.5, 0) * 0.03, glow = k * (0.55 + 0.45 * Math.sin(k * k * 46));
     m.root.scale.set(swell, 1 + (swell - 1) * 0.3, swell);
-    m.material.emissive.g += glow * 0.1; m.material.emissive.r += glow * 0.06;
+    if (z.kind === 'matron') m.material.emissive.r += glow * 0.07;
+    else { m.material.emissive.g += glow * 0.1; m.material.emissive.r += glow * 0.06; }
   }
 
   private updateCorpses(dt: number): void {
     this.corpses = this.corpses.filter((c) => {
       c.age += dt;
-      if (c.age > CORPSE_SECONDS) { this.discard(c.model); return false; }
+      const lasts = c.crawler ? CRAWLER_CORPSE_SECONDS : CORPSE_SECONDS;
+      if (c.age > lasts) { this.discard(c.model); return false; }
       const { root } = c.model, fall = Math.min(1, c.age * 3.2), slow = Math.exp(-4 * dt);
       root.position.x += c.vx * dt; root.position.z += c.vz * dt;
       c.vx *= slow; c.vz *= slow;
       root.rotation.y += c.spin * dt * (1 - fall);
       root.rotation.order = 'YXZ';
-      root.rotation.x = -(fall * fall) * (Math.PI / 2);
       // Sink into the street before disappearing.
-      root.position.y = fall * 0.17 - Math.max(0, c.age - CORPSE_SECONDS + 2) * 0.35;
+      const sunk = Math.max(0, c.age - lasts + 2) * 0.35;
+      if (c.crawler) {
+        // Flipped on its back, legs in the air.
+        root.rotation.z = fall * Math.PI * 0.86;
+        root.position.y = lerp(CRAWLING, 0.34, fall) + Math.sin(fall * Math.PI) * 0.3 - sunk;
+        return true;
+      }
+      root.rotation.x = -(fall * fall) * (Math.PI / 2);
+      root.position.y = fall * 0.17 - sunk;
       return true;
     });
   }

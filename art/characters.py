@@ -135,7 +135,7 @@ class Body:
                     dx, dz, d2 = math.cos(a) * r, math.sin(a) * r, end + rnd.uniform(.03, .075)
                     p.limb([(*along(m, end - .03, dz, dx), .015), (*along(m, d2, dz * 1.05, dx * 1.05), .007)], sleeve, sides=5)
 
-    def legs(self, cloth, skin, shoe, length='long', mat='cloth', torn=0, boots=False):
+    def legs(self, cloth, skin, shoe, length='long', mat='cloth', torn=0, boots=False, barefoot=False):
         k = 1 + (self.k - 1) * .8
         for m, side in ((1, 'L'), (-1, 'R')):
             X = lambda y: m * (HIP[0] + (.92 - y) * .042)
@@ -155,7 +155,7 @@ class Body:
                         p.limb([(X(.3) + math.cos(a) * .052, .29, math.sin(a) * .052 - .012, .015), (X(.2) + math.cos(a) * .054, rnd.uniform(.17, .23), math.sin(a) * .054 - .012, .007)], cloth, sides=5)
                     self.carve.append((X(.4), .4, .05, .06, .014))
                     self.blood.append((X(.38), .38, .05, .1))
-            p = self.on('shin' + side, 'leather')
+            p = self.on('shin' + side, 'skin' if barefoot else 'leather')
             x = X(.05)
             if boots:
                 p.limb([P(.27, .054, -.01), P(.16, .05, -.012), P(.08, .048, -.01)], shoe, sides=12)
@@ -449,5 +449,147 @@ def bloaters():
     zombie('bloater3', 43, 0x2c5a12, 0x2c5a12, 0x2c5a12, bare=True, legs='short', bulk=1.3, belly=.1, hair=None, extra=gown, size=1.12, jaw=.022, tris=9000, bite=-1)
 
 
+# ---------------------------------------------------------------- matrons and the crawlers inside them
+
+def matrons():
+    """Hugely fat, naked and long dead, about 2 m tall, and split by what moves inside. Rot, blood and hanging folds cover her."""
+    def matron(name, seed, skin, hair, lean, split):
+        rot = 0x4a3a30
+        b = Body(seed, 1.42, .1)
+        b.head(skin, 1.1, .024, bite=1 if lean > 0 else -1)
+        b.hair(hair, .3)
+        p = b.on('head', 'leaf')
+        for m in (-1, 1):  # matted locks beside the face, down over the shoulders
+            for i in range(3):
+                x, z = .072 + i * .014, .055 - i * .035
+                p.limb([(m * (x - .03), 1.785, z * .7, .02), (m * x, 1.7, z, .026), (m * (x + .035), 1.56, z + .02, .028), (m * (x + .06), 1.42, z + .07, .022), (m * (x + .05), rnd.uniform(1.27, 1.36), z + .12, .008)], hair, sides=6)
+        b.torso(skin, 'skin', hem=.94)
+        b.legs(skin, skin, skin, 'short', mat='skin', barefoot=True)
+        for m, s in ((1, 'L'), (-1, 'R')):
+            b.arm(m, skin, skin, 'none', 'skin')
+            # Fat hangs off the back of the arms, and bulges over elbow and wrist.
+            b.on('arm' + s, 'skin').limb([(*along(m, -.02), .1), (*along(m, .1, -.015), .112), (*along(m, .2, -.02), .105), (*along(m, .27), .07)], skin, sides=12)
+            b.on('fore' + s, 'skin').limb([(*along(m, .3), .066), (*along(m, .38), .08), (*along(m, .47, .01), .062), (*along(m, .52, .015), .042)], skin, sides=12)
+            b.on('leg' + s, 'skin').limb([(m * .13, .95, -.01, .16), (m * .145, .8, 0, .165), (m * .145, .66, .005, .14), (m * .135, .55, .01, .105)], skin, sides=16)
+            q = b.on('shin' + s, 'skin')
+            q.limb([(m * .13, .5, 0, .092), (m * .13, .38, -.01, .098), (m * .13, .24, -.01, .09), (m * .13, .13, -.008, .076), (m * .13, .09, -.005, .06)], skin, sides=14)
+            b.on('root', 'skin').ball(.17, m * .12, .93, -.13, skin, scale=(1.05, .95, .85), sub=3)
+        p = b.on('torso', 'skin')
+        p.ball(.35, lean, 1.05, .13, skin, scale=(1.14, .9, 1.02), sub=4)                     # the belly
+        p.ball(.24, 0, 1.2, -.08, skin, scale=(1.32, .95, .85), sub=3)
+        for m in (-1, 1):
+            p.ball(.15, m * .15, 1.27, .13, skin, scale=(1.12, .72, .8), sub=3)                # rolls down the front and sides
+            p.ball(.14, m * .29, 1.13, .02, skin, scale=(.8, .6, 1.1), sub=3)
+            p.ball(.15, m * .28, .99, .03, skin, scale=(.85, .6, 1.15), sub=3)
+            p.ball(.13, m * .17, 1.26, -.15, skin, scale=(1.1, .5, .7), sub=3)
+            p.ball(.14, m * .17, 1.1, -.17, skin, scale=(1.2, .5, .7), sub=3)
+            p.limb([(m * .03, 1.6, -.03, .07), (m * .09, 1.5, -.035, .09), (m * .18, 1.42, -.03, .1)], skin, sides=12)
+        b.on('root', 'skin').ball(.33, lean * .6, .83, .13, skin, scale=(1.12, .62, .95), sub=4)  # an apron of fat, down over the thighs
+        h = b.on('head', 'skin')
+        h.ball(.1, 0, 1.56, .035, skin, scale=(1.15, .55, .88), sub=3)
+        h.ball(.115, 0, 1.52, .02, skin, scale=(1.15, .45, .85), sub=3)
+        for m in (-1, 1):
+            h.ball(.048, m * .058, 1.625, .038, skin, sub=2)
+
+        def front(x, y, out=0.0):
+            """A point on the skin of the belly."""
+            u, v = (x - lean) / .399, (y - 1.05) / .315
+            return x, y, .13 + .357 * math.sqrt(max(0, 1 - u * u - v * v)) + out
+
+        # It has torn open once already. Somebody laced it up.
+        for i in range(9):
+            y = .84 + i * .05
+            x = split + math.sin(i * 1.3) * .018
+            b.carve.append((*front(x, y), .05, .03))
+            b.blood.append((*front(x, y), .06))
+            if i % 2 == 0:
+                p = b.on('torso', 'leather')
+                p.limb([(*front(x - .05, y - .012, .004), .006), (*front(x, y, .008), .006), (*front(x + .05, y + .014, .004), .006)], 0x15100c, sides=5)
+        # Small hands and faces push against the skin from inside.
+        p = b.on('torso', 'skin')
+        side = -1 if split > lean else 1
+        for x, y, turn in ((lean + side * .2, 1.13, .3), (lean - side * .2, .97, -.5), (lean + side * .16, .9, 2.4)):
+            p.ball(.03, *front(x, y, -.004), skin, sub=2)
+            for f in range(5):
+                a = turn + (f - 2) * .42
+                p.limb([(*front(x, y, 0), .012), (*front(x + math.sin(a) * .04, y + math.cos(a) * .04, .003), .011), (*front(x + math.sin(a) * .066, y + math.cos(a) * .066, .001), .009)], skin, sides=6)
+        fx, fy = lean + side * .19, 1.02
+        p.ball(.062, *front(fx, fy, -.022), skin, sub=3)
+        for dx, dy, r in ((-.022, .014, .017), (.022, .014, .017), (0, -.024, .02)):
+            b.carve.append((*front(fx + dx, fy + dy, .03), r, .016))
+        # Rot across the chest and below the belly, and all that ran down from it.
+        for m in (-1, 1):
+            b.on('torso', 'gore').ball(.075, m * .15, 1.24, .218, FLESH if m > 0 else rot, scale=(1.2, .8, .5), rough=.2, sub=3)
+            b.blood += [(m * .15, 1.25, .24, .17), (m * .1, .66, .12, .17), (m * .13, .4, .06, .1), (*along(m, .62), .12)]
+        b.blood += [(0, 1.36, .12, .14), (0, .7, .34, .2), (split, .82, .42, .15), (.12, 1.3, -.2, .14), (-.15, 1.0, -.24, .13)]
+        for i in range(12):
+            a, y = rnd.uniform(1.7, 4.5), rnd.uniform(.95, 1.35)
+            p.ball(rnd.uniform(.014, .028), math.sin(a) * .3, y, -.08 + math.cos(a) * .19, 0x5a3038, sub=2)
+        return b.build(name, 1.12, 10000)
+
+    matron('matron1', 51, 0x7c625a, 0x1c1410, .015, -.04)
+    matron('matron2', 52, 0x6c5c62, 0x3a3228, -.02, .05)
+
+
+def crawlers():
+    """Undead infants: all head and mouth, skin and bone below. Modelled standing. The game puts them on hands and knees."""
+    up, sin, cos = (.115, .6, 0), SIN, COS
+
+    def crawler(name, seed, skin, jaw, wound):
+        b = Body(seed)
+        P = lambda m, d, r, z=0.0: (m * (up[0] + sin * d), up[1] - cos * d, z, r)
+        at = {'torso': (0, .33, 0), 'head': (0, .68, -.005)}
+        for m, s in ((1, 'L'), (-1, 'R')):
+            at['arm' + s], at['fore' + s], at['hand' + s] = P(m, 0, 0)[:3], P(m, .16, 0)[:3], P(m, .31, 0)[:3]
+            at['leg' + s], at['shin' + s] = (m * .07, .32, 0), (m * .085, .17, .008)
+        p = b.on('head', 'skin')
+        p.limb([(0, .62, -.01, .045), (0, .7, -.005, .042)], skin, sides=10)
+        p.ball(.17, 0, .86, -.03, skin, scale=(.92, .9, 1.02), rough=.02, sub=3)
+        p.ball(.1, 0, .77, .055, skin, scale=(1, .72, .8), sub=3)
+        for m in (-1, 1):
+            p.ball(.032, m * .15, .83, -.02, skin, scale=(.4, 1.2, .8), sub=2)
+            b.carve.append((m * .06, .845, .135, .05, .036))
+            p.ball(.0145, m * .058, .843, .107, 0xd8dca0, sub=2, slot='glow', mat='glass')
+            # Veins over the skull.
+            p.limb([(m * .06, .97, .06, .006), (m * .1, .99, -.03, .007), (m * .12, .94, -.11, .005)], 0x4a2a34, sides=5)
+        p.ball(.05, 0, .752 - jaw, .115, MAW, scale=(1.15, .8, .5), sub=2, mat='gore')
+        for i in range(5):
+            x = (i - 2) * .02
+            p.limb([(x, .79 - jaw * .4, .137 - abs(x) * .3, .007), (x, .765 - jaw * .5, .14 - abs(x) * .3, .003)], TEETH, sides=5, mat='plain')
+        p = b.on('torso', 'skin')
+        p.rings([(.33, .08, .07), (.42, .098, .09, 0, .012), (.52, .1, .078, 0, .004), (.6, .098, .06, 0, -.004), (.64, .05, .042, 0, -.008)], skin, sides=14, square=.95)
+        for i in range(7):  # spine
+            p.ball(.017, 0, .36 + i * .042, -.066 - .012 * math.sin(i * .5), 0x8f8468, sub=2)
+        for i in range(4):
+            for m in (-1, 1):
+                p.limb([(m * .015, .5 + i * .03, -.07, .006), (m * .07, .485 + i * .03, -.052, .008), (m * .1, .48 + i * .03, .0, .006)], skin, sides=5)
+        b.on('root', 'skin').rings([(.26, .06, .06), (.31, .088, .078), (.36, .084, .074)], skin, sides=14)
+        for m, s in ((1, 'L'), (-1, 'R')):
+            b.on('arm' + s, 'skin').limb([P(m, -.01, .036), P(m, .06, .034), P(m, .13, .026), P(m, .165, .025)], skin, sides=9)
+            q = b.on('fore' + s, 'skin')
+            q.limb([P(m, .155, .026), P(m, .21, .03), P(m, .28, .021), P(m, .31, .02)], skin, sides=9)
+            q.ball(.028, *P(m, .335, 0)[:3], skin, sub=2)
+            for f in range(4):  # claws
+                z = (f - 1.5) * .017
+                q.limb([P(m, .34, .01, z), P(m, .375, .009, z * 1.5), P(m, .405, .003, z * 1.7)], skin if f % 2 else 0x2a2018, sides=5)
+            b.on('leg' + s, 'skin').limb([(m * .068, .33, 0, .052), (m * .076, .25, .004, .046), (m * .085, .17, .008, .035)], skin, sides=10)
+            q = b.on('shin' + s, 'skin')
+            q.limb([(m * .085, .18, .008, .035), (m * .086, .11, 0, .035), (m * .086, .045, -.004, .024)], skin, sides=10)
+            q.rings([(0, .024, .055, m * .088, .022), (.025, .026, .054, m * .088, .02), (.05, .02, .03, m * .087, 0)], skin, sides=10)
+        # Still wet from inside her, and trailing a rag of flesh that hides the lap.
+        p = b.on('root', 'gore')
+        p.ball(.055, 0, .27, .03, FLESH, scale=(1, 1, .9), rough=.25, sub=2)
+        p.limb([(0, .4, .09, .016), (.02, .34, .11, .014), (0, .25, .1, .012), (.03, .18, .09, .007)], 0x5a1c1c, sides=6)
+        x, y, z, r = wound
+        b.carve.append((x, y, z, r, .03))
+        b.blood = [(x, y, z, r * 1.5), (0, .73, .11, .1), (0, .28, .04, .13), (0, .5, .09, .09), (.06, .98, -.06, .08), (-.05, .5, -.07, .08), (.14, .86, -.05, .06),
+                   *[(*P(m, .34, 0)[:3], .07) for m in (-1, 1)]]
+        return figure(name, fresh(name), b.soft, b.hard, at, b.blood, b.carve, .82, tris=2400, seed=seed)
+
+    crawler('crawler1', 61, 0x8a6a62, .012, (.09, .95, .05, .07))
+    crawler('crawler2', 62, 0x74706a, .022, (-.06, .55, -.05, .06))
+    crawler('crawler3', 63, 0x7e5a58, .016, (-.1, .9, -.1, .075))
+
+
 def everything():
-    player(); walkers(); runners(); brutes(); bloaters()
+    player(); walkers(); runners(); brutes(); bloaters(); matrons(); crawlers()

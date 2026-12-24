@@ -1,6 +1,18 @@
 import { XP } from './upgrades';
 
-export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater';
+export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler';
+
+/** What comes out of a zombie that goes off, by itself or shot dead. */
+export interface Burst {
+  /** Metres the blast reaches. It hurts zombies as well. */
+  radius: number;
+  zombieDamage: number;
+  knockback: number;
+  /** Leaves a puddle that hurts. */
+  acid?: boolean;
+  /** Zombies thrown out of it, and how many. */
+  brood?: { kind: ZombieId; count: number };
+}
 
 export interface ZombieDef {
   name: string;
@@ -18,8 +30,24 @@ export interface ZombieDef {
   /** How far it notices the player while idle. */
   senseRadius: number;
   /** Bursts instead of swinging, `reach` metres from the player and after a `windup` of spasms. `damage` is what the burst does. */
-  bursts?: boolean;
+  bursts?: Burst;
+  /** Never leaves an item, or a swarm would shower the player with them. */
+  dropsNothing?: boolean;
 }
+
+/** What a bloater leaves behind, shot or not. */
+export const BURST = { radius: 2.8, zombieDamage: 45, knockback: 6, acid: true } satisfies Burst;
+
+export const BROOD = {
+  count: 8,
+  /** Fewer come out while this many crawl about, which keeps the frame rate up. */
+  maxCrawlers: 24,
+  /** Seconds they fly, when nothing can hurt them and they cannot bite. */
+  flight: 0.5,
+  /** Metres they are thrown, at least and at most. */
+  near: 1.1,
+  far: 2.6,
+} as const;
 
 export const ZOMBIES = {
   walker: {
@@ -36,17 +64,19 @@ export const ZOMBIES = {
   },
   bloater: {
     name: 'Bloater', health: 110, speed: 1.4, radius: 0.5, damage: 25, reach: 1.5,
-    windup: 1.2, recover: 0, xp: XP.perZombie.bloater, pushability: 0.4, senseRadius: 13, bursts: true,
+    windup: 1.2, recover: 0, xp: XP.perZombie.bloater, pushability: 0.4, senseRadius: 13, bursts: BURST,
+  },
+  /** Goes off well short of the player, so her brood is the danger and not the blast. */
+  matron: {
+    name: 'Matron', health: 140, speed: 1.5, radius: 0.6, damage: 15, reach: 4.2,
+    windup: 1.1, recover: 0, xp: XP.perZombie.matron, pushability: 0.3, senseRadius: 14,
+    bursts: { radius: 2.4, zombieDamage: 30, knockback: 6, brood: { kind: 'crawler', count: BROOD.count } },
+  },
+  crawler: {
+    name: 'Crawler', health: 10, speed: 3, radius: 0.24, damage: 5, reach: 0.35,
+    windup: 0.35, recover: 0.7, xp: XP.perZombie.crawler, pushability: 1.4, senseRadius: 15, dropsNothing: true,
   },
 } satisfies Record<ZombieId, ZombieDef>;
-
-/** What a bloater leaves behind, shot or not. */
-export const BURST = {
-  /** Metres the blast reaches. It hurts zombies as well. */
-  radius: 2.8,
-  zombieDamage: 45,
-  knockback: 6,
-} as const;
 
 export const PUDDLE = {
   /** Metres at its widest, and seconds to spread that far. */
@@ -76,5 +106,8 @@ export const DIRECTOR = {
     runner: { base: 1, perMinute: 1.5 },
     brute: { base: 0, perMinute: 0.5 },
     bloater: { base: 0.8, perMinute: 0.6 },
+    matron: { base: 0.5, perMinute: 0.4 },
+    // Only ever born from a matron.
+    crawler: { base: 0, perMinute: 0 },
   } satisfies Record<ZombieId, { base: number; perMinute: number }>,
 };

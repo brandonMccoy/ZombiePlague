@@ -103,11 +103,11 @@ const outfits = new Map<ZombieId, { name: string; tint: number }[]>();
 
 /** Builds every zombie look up front, so one appearing mid fight only needs a cheap copy. */
 export function prepareZombies(rng: Rng): void {
-  for (const kind of ['walker', 'runner', 'brute', 'bloater'] as const) {
+  for (const kind of ['walker', 'runner', 'brute', 'bloater', 'matron', 'crawler'] as const) {
     if (looks.has(kind)) continue;
     // Models built before a kind was added lack it.
     if (variants(kind).length) dress(kind, rng);
-    else looks.set(kind, Array.from({ length: kind === 'brute' || kind === 'bloater' ? 3 : LOOKS }, () => buildZombie(kind, rng)));
+    else looks.set(kind, Array.from({ length: kind === 'walker' || kind === 'runner' ? LOOKS : 3 }, () => buildZombie(kind, rng)));
   }
 }
 
@@ -120,6 +120,9 @@ export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
     const material = makePaint(), body = makeBody(name, material, tint);
     // Soaked in their own bile. Weathering and torchlight would leave them grey.
     if (kind === 'bloater') material.color.setRGB(0.6, 1, 0.25);
+    // Raw, bruised skin, which the torch would bleach to chalk.
+    if (kind === 'matron') material.color.setRGB(0.82, 0.52, 0.46);
+    if (kind === 'crawler') material.color.setRGB(1, 0.6, 0.54);
     return { ...body, body, material };
   }
   const options = looks.get(kind)!, look = options[Math.floor(rng() * options.length)];
@@ -164,17 +167,28 @@ function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
     return { ...rig, material };
   }
 
-  if (kind === 'bloater') {
-    const green = pick([0x6f9a34, 0x7fa03c, 0x5f8a3a]), boil = 0xb8d040;
+  if (kind === 'crawler') {
+    const pale = pick([0xa88a80, 0x9a8f88, 0xa07a76]);
+    const limb = () => new Kit().box(0.06, 0.13, 0.06, 0, -0.06, 0, pale).box(0.05, 0.13, 0.05, 0, -0.18, 0, BLOOD);
+    const rig = assemble({
+      torso: new Kit().box(0.17, 0.26, 0.13, 0, 0.13, 0, pale).box(0.1, 0.1, 0.02, 0.02, 0.12, 0.07, BLOOD),
+      head: face(new Kit().box(0.26, 0.25, 0.27, 0, 0.13, 0, pale), 0.8),
+      armL: limb(), armR: limb(), leg: limb,
+    }, { hip: 0.26, shoulder: 0.49, neck: 0.53, armX: 0.11, legX: 0.06 }, material);
+    return { ...rig, material };
+  }
+
+  if (kind === 'bloater' || kind === 'matron') {
+    const mother = kind === 'matron', green = pick(mother ? [0x9a7f76, 0x8a7680] : [0x6f9a34, 0x7fa03c, 0x5f8a3a]), boil = mother ? 0x7a2020 : 0xb8d040;
     const arm = () => new Kit().box(0.24, 0.36, 0.24, 0, -0.14, 0, green).box(0.2, 0.36, 0.2, 0, -0.46, 0, green).box(0.2, 0.16, 0.12, 0, -0.7, 0, BLOOD);
     const rig = assemble({
       torso: new Kit()
-        .box(0.94, 0.62, 0.88, 0, 0.24, 0.12, green).box(0.72, 0.3, 0.6, 0, 0.62, 0, shirt)
+        .box(0.94, 0.62, 0.88, 0, 0.24, 0.12, green).box(0.72, 0.3, 0.6, 0, 0.62, 0, mother ? BLOOD : shirt)
         .glowBox(0.1, 0.1, 0.04, 0.24, 0.34, 0.57, boil).glowBox(0.08, 0.08, 0.04, -0.2, 0.14, 0.57, boil).glowBox(0.07, 0.07, 0.04, -0.3, 0.42, 0.57, boil)
         .box(0.24, 0.2, 0.03, 0.04, 0.16, 0.57, BLOOD),
       head: face(new Kit().box(0.34, 0.3, 0.3, 0, 0.14, 0, green).box(0.42, 0.14, 0.34, 0, 0, 0.03, green), 1.05),
       armL: arm(), armR: arm(),
-      leg: () => new Kit().box(0.32, 0.42, 0.34, 0, -0.18, 0, pants).box(0.26, 0.36, 0.28, 0, -0.55, 0, pants).box(0.24, 0.13, 0.34, 0, -0.8, 0.05, 0x26221f),
+      leg: () => new Kit().box(0.32, 0.42, 0.34, 0, -0.18, 0, mother ? BLOOD : pants).box(0.26, 0.36, 0.28, 0, -0.55, 0, mother ? green : pants).box(0.24, 0.13, 0.34, 0, -0.8, 0.05, 0x26221f),
     }, { hip: 0.88, shoulder: 1.56, neck: 1.66, armX: 0.56, legX: 0.2 }, material);
     return { ...rig, material };
   }

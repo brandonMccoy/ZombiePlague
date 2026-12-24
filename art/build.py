@@ -13,6 +13,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 SETS = ('player', *(f'walker{i}' for i in range(1, 7)), *(f'{k}{i}' for k in ('runner', 'brute', 'bloater') for i in range(1, 4)),
+        'matron1', 'matron2', 'crawler1', 'crawler2', 'crawler3',
         'weapons', 'vehicles', 'street', 'pickups', 'buildings')
 
 

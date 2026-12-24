@@ -4,14 +4,14 @@ import type { GameEvent, World } from '../sim/world';
 import { unpack } from './gunfire';
 import { heardFrom, Horde, PITCH, VOICES, type Voice } from './horde';
 
-/** Recordings cut by art/street.py, art/effects.py and art/bloater.py. */
-const files = import.meta.glob<string>('../assets/sounds/{street,effects,bloater}/*.ogg', { query: '?inline', import: 'default', eager: true });
+/** Recordings cut by art/street.py, art/effects.py, art/bloater.py and art/matron.py. */
+const files = import.meta.glob<string>('../assets/sounds/{street,effects,bloater,matron}/*.ogg', { query: '?inline', import: 'default', eager: true });
 
-export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch';
+export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear';
 const IMPACT_GAIN: Record<Impact, number> = {
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
-  gurgle: 0.34, burst: 0.62, sizzle: 0.24, scorch: 0.2,
+  gurgle: 0.34, burst: 0.62, sizzle: 0.24, scorch: 0.2, gush: 0.6, tear: 0.42,
 };
 
 /** Kind and file of every take, such as `roam` for roam3.ogg. */
@@ -35,6 +35,11 @@ const MAX_HITS = 3;
 const FALL = 0.27;
 /** A push this strong tears the body open. The shotgun and explosions manage it. */
 const TEARS = 4.5;
+
+/** Crawlers have cries of their own. */
+const CRAWLER_VOICES: Record<Voice, string> = {
+  roam: 'crawler-chase', chase: 'crawler-chase', alert: 'crawler-chase', pain: 'crawler-chase', attack: 'crawler-attack', die: 'crawler-die',
+};
 
 interface Playing { source: AudioBufferSourceNode; gain: GainNode; length: number }
 
@@ -67,7 +72,8 @@ export class Street {
           if ((ZOMBIES[e.kind] as ZombieDef).bursts) break; // Heard as a burst.
           this.voice(e.id, e.kind, 'die', dx, dz);
           if (e.push > TEARS || Math.random() < 0.2) this.impact('gore', dx, dz, 0.03);
-          this.impact('fall', dx, dz, FALL, e.kind === 'brute' ? 0.8 : 1);
+          if (e.kind === 'crawler') this.impact('flesh', dx, dz, 0.05, 1.3);
+          else this.impact('fall', dx, dz, FALL, e.kind === 'brute' ? 0.8 : 1);
           break;
         }
         case 'zombieAlert':
@@ -89,7 +95,8 @@ export class Street {
           this.hush(e.id);
           this.impact('burst', dx, dz, 0);
           this.impact('gore', dx, dz, 0.05, 0.8);
-          this.impact('sizzle', dx, dz, 0.15);
+          if (e.kind === 'matron') { this.impact('tear', dx, dz, 0); this.impact('gush', dx, dz, 0.04); }
+          else this.impact('sizzle', dx, dz, 0.15);
           break;
         }
         case 'shove': this.impact('shove', 0, 0, 0); break;
@@ -130,7 +137,7 @@ export class Street {
     if (!cut) return;
     // Every zombie keeps its own pitch for life.
     const own = 0.93 + ((id * 0.618034) % 1) * 0.14;
-    const playing = this.play(voice, VOICES[voice].gain, PITCH[kind] * own * (0.98 + Math.random() * 0.04), dx, dz, 0);
+    const playing = this.play(kind === 'crawler' ? CRAWLER_VOICES[voice] : voice, VOICES[voice].gain, PITCH[kind] * own * (0.98 + Math.random() * 0.04), dx, dz, 0);
     if (!playing) return;
     cut.forEach((other) => this.hush(other));
     this.horde.speak(id, voice, playing.length, cut);

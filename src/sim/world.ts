@@ -4,7 +4,7 @@ import { DROPS, DROP_LIFETIME, ITEMS, type PickupKind } from '../data/pickups';
 import { PLAYER } from '../data/player';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
 import { OFFER, type Upgrade } from '../data/upgrades';
-import { BURST, DIRECTOR, PUDDLE, ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
+import { BROOD, DIRECTOR, PUDDLE, ZOMBIES, type Burst, type ZombieDef, type ZombieId } from '../data/zombies';
 import { buildColliders, rayCircle, firstHit, raycast, resolveCircle, type Collider } from './collision';
 import { angleDelta, clamp, headingOf, makeRng, rad, turnToward, type Rng } from './math';
 import { NavGrid } from './navgrid';
@@ -52,7 +52,8 @@ export interface Player {
   acid: number;
 }
 
-export type ZombieState = 'idle' | 'chase' | 'windup' | 'recover';
+/** `thrown` is a crawler still in the air. */
+export type ZombieState = 'idle' | 'chase' | 'windup' | 'recover' | 'thrown';
 
 export interface Zombie {
   id: number; kind: ZombieId;
@@ -88,18 +89,18 @@ export function puddleRadius({ age }: Puddle): number {
 
 /** Things that happened during a step. Graphics, sound and rumble react to these. */
 export type GameEvent =
-  | { type: 'shot'; weapon: WeaponId; x: number; z: number; heading: number; rays: { heading: number; length: number; /** What stopped the bullet, or null for a zombie or thin air. */ surface: Surface | null }[] }
+  | { type: 'shot'; weapon: WeaponId; x: number; z: number; heading: number; rays: { heading: number; length: number; /** What stopped the bullet, or null for a zombie or thin air. */ surface: Surface | null; /** The zombie that stopped it. */ stoppedBy: ZombieId | null }[] }
   | { type: 'reload'; weapon: WeaponId }
   /** The magazine is full, or the reserve ran out. Not sent when a reload is cut short. */
   | { type: 'reloaded'; weapon: WeaponId }
   | { type: 'empty' }
   | { type: 'switch'; weapon: WeaponId }
-  | { type: 'zombieHit'; id: number; x: number; z: number; heading: number; damage: number; /** False for fire and explosions. */ bullet: boolean }
+  | { type: 'zombieHit'; id: number; kind: ZombieId; x: number; z: number; heading: number; damage: number; /** False for fire and explosions. */ bullet: boolean }
   | { type: 'zombieDied'; id: number; kind: ZombieId; x: number; z: number; heading: number; push: number; xp: number }
   | { type: 'zombieAlert'; id: number; x: number; z: number }
   | { type: 'zombieSwing'; id: number }
-  /** A bloater went off, by itself or because it was killed. */
-  | { type: 'burst'; id: number; x: number; z: number; radius: number }
+  /** A bloater or matron went off, by itself or because it was killed. */
+  | { type: 'burst'; id: number; kind: ZombieId; x: number; z: number; radius: number }
   | { type: 'playerHurt'; damage: number; acid: boolean }
   | { type: 'playerDied' }
   | { type: 'pickup'; kind: PickupKind; label: string }
@@ -340,6 +341,7 @@ export class World {
     const p = this.player, xp = this.progression, dx = Math.sin(heading), dz = Math.cos(heading), { pierce } = shot;
     const { distance: wall, surface } = firstHit(this.colliders, p.x, p.z, dx, dz, shot.range);
     const hits = this.zombies
+      .filter((z) => z.state !== 'thrown')
       .map((z) => ({ z, t: rayCircle(p.x, p.z, dx, dz, z.x, z.z, ZOMBIES[z.kind].radius + 0.08) }))
       .filter((h) => h.t < wall)
       .sort((a, b) => a.t - b.t)
@@ -356,7 +358,7 @@ export class World {
       this.damageZombie(z, damage, heading, shot.knockback, shot.weapon);
     });
     const stopped = hits.length > pierce;
-    return { heading, length: stopped ? hits[pierce].t : wall, surface: stopped ? null : surface };
+    return { heading, length: stopped ? hits[pierce].t : wall, surface: stopped ? null : surface, stoppedBy: stopped ? hits[pierce].z.kind : null };
   }
 
   /** Bends the shot to the best visible zombie inside a narrow cone. */
@@ -464,13 +466,13 @@ export class World {
 
   /** `weapon` is the gun that did it, or null for fire and explosions. */
   private damageZombie(z: Zombie, damage: number, heading: number, knockback: number, weapon: WeaponId | null): void {
-    if (z.health <= 0) return;
+    if (z.health <= 0 || z.state === 'thrown') return;
     const def: ZombieDef = ZOMBIES[z.kind];
     z.health -= damage;
     z.kx += Math.sin(heading) * knockback * def.pushability;
     z.kz += Math.cos(heading) * knockback * def.pushability;
     if (z.state === 'idle') this.alert(z);
-    this.events.push({ type: 'zombieHit', id: z.id, x: z.x, z: z.z, heading, damage, bullet: weapon !== null });
+    this.events.push({ type: 'zombieHit', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, damage, bullet: weapon !== null });
     if (z.health > 0) return;
 
     this.zombies = this.zombies.filter((o) => o !== z);
@@ -479,27 +481,40 @@ export class World {
     this.events.push({ type: 'zombieDied', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, push: Math.hypot(z.kx, z.kz), xp });
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
     const luck = 1 + (this.progression.effect('dropChance')?.bonus ?? 0);
-    for (const drop of DROPS) {
+    for (const drop of def.dropsNothing ? [] : DROPS) {
       if (this.rng() < drop.chance * luck) {
         this.addPickup({ item: drop.item }, z.x, z.z, DROP_LIFETIME);
         break;
       }
     }
-    if (def.bursts) this.burst(z);
+    if (def.bursts) this.burst(z, def.bursts);
     this.afterKill(z, weapon);
   }
 
-  /** Takes a bloater apart, hurts whoever is near and leaves acid on the ground. */
-  private burst(z: Zombie): void {
+  /** Takes a zombie apart, hurts whoever is near and leaves what was inside. */
+  private burst(z: Zombie, { radius, zombieDamage, knockback, acid, brood }: Burst): void {
     const p = this.player;
     z.health = 0;
     this.zombies = this.zombies.filter((o) => o !== z);
-    this.puddles.push({ id: this.nextId++, x: z.x, z: z.z, age: 0 });
-    this.events.push({ type: 'burst', id: z.id, x: z.x, z: z.z, radius: BURST.radius });
-    if (this.inBlast(z, p, BURST.radius + PLAYER.radius)) this.damagePlayer(ZOMBIES[z.kind].damage);
-    // Walk a copy, because one bloater can set off the next.
+    if (acid) this.puddles.push({ id: this.nextId++, x: z.x, z: z.z, age: 0 });
+    this.events.push({ type: 'burst', id: z.id, kind: z.kind, x: z.x, z: z.z, radius });
+    if (this.inBlast(z, p, radius + PLAYER.radius)) this.damagePlayer(ZOMBIES[z.kind].damage);
+    // Walk a copy, because one burst can set off the next.
     for (const o of [...this.zombies]) {
-      if (this.inBlast(z, o, BURST.radius)) this.damageZombie(o, BURST.zombieDamage, headingOf(o.x - z.x, o.z - z.z), BURST.knockback, null);
+      if (this.inBlast(z, o, radius)) this.damageZombie(o, zombieDamage, headingOf(o.x - z.x, o.z - z.z), knockback, null);
+    }
+    // Last, so the blast spares them.
+    if (brood) this.throwBrood(z, brood.kind, brood.count);
+  }
+
+  /** Flings small zombies out on all sides. They land and give chase. */
+  private throwBrood(from: Zombie, kind: ZombieId, count: number): void {
+    const room = BROOD.maxCrawlers - this.zombies.filter((o) => o.kind === kind).length, n = Math.min(count, room), first = this.rng() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      const a = first + ((i + (this.rng() - 0.5) * 0.7) / n) * Math.PI * 2, speed = (BROOD.near + this.rng() * (BROOD.far - BROOD.near)) / BROOD.flight;
+      const o = this.addZombie(kind, from.x + Math.sin(a) * 0.3, from.z + Math.cos(a) * 0.3, 'thrown');
+      o.heading = a; o.timer = BROOD.flight;
+      o.kx = Math.sin(a) * speed; o.kz = Math.cos(a) * speed;
     }
   }
 
@@ -564,9 +579,14 @@ export class World {
       z.timer -= dt;
       z.slowed = Math.max(0, z.slowed - dt);
 
+      if (z.state === 'thrown') {
+        z.x += z.kx * dt; z.z += z.kz * dt;
+        if (z.timer <= 0) { z.state = 'chase'; z.kx = z.kz = 0; }
+        continue;
+      }
       if (def.bursts && z.state === 'windup') {
         // Past the point of no return, wherever the player goes.
-        if (z.timer <= 0) { this.burst(z); continue; }
+        if (z.timer <= 0) { this.burst(z, def.bursts); continue; }
       } else if (z.state === 'idle' || p.dead) {
         // Shuffle on the spot, turning now and then.
         if (z.timer <= 0) z.timer = 1.5 + this.rng() * 3;
