@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { getModel, hasModels } from './models';
+import { getModel, hasModels, tinted } from './models';
+import { layerOf, makeSurface, tileSize, weathered, type Surface } from './surface';
 
-/** Blender models carry their own smooth and sharp edges. Shapes built in code look best faceted. */
-export const makePaint = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !hasModels });
+export type Paint = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+/** Textured when the Blender files are there. Without them, flat colours look best faceted. */
+export const makePaint = (): Paint => (hasModels ? makeSurface() : new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
 /** Shared by everything that never flashes or fades. */
 export const paint = makePaint();
 export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 
-interface Pose { rx?: number; ry?: number; rz?: number }
+interface Pose { rx?: number; ry?: number; rz?: number; /** What it is made of. */ mat?: Surface }
 interface Placement extends Pose { sx?: number; sy?: number; sz?: number; /** Colour for the model's tint surfaces. */ tint?: number }
 
 /**
@@ -23,13 +25,15 @@ export class Kit {
     const g = geo;
     // Merging needs every shape to have an index.
     if (!g.index) g.setIndex([...Array(g.getAttribute('position').count).keys()]);
-    g.deleteAttribute('uv');
     g.applyMatrix4(new THREE.Matrix4().compose(
       new THREE.Vector3(x, y, z),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(pose.rx ?? 0, pose.ry ?? 0, pose.rz ?? 0)),
       new THREE.Vector3(1, 1, 1),
     ));
+    if (hasModels) wrap(g, pose.mat ?? 'plain');
+    else g.deleteAttribute('uv');
     const c = new THREE.Color(color), n = g.getAttribute('position').count, colors = new Float32Array(n * 3);
+    if (hasModels && !lit) weathered(c);
     for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     (lit ? this.lit : this.solid).push(g);
@@ -61,14 +65,9 @@ export class Kit {
       new THREE.Quaternion().setFromEuler(new THREE.Euler(place.rx ?? 0, place.ry ?? 0, place.rz ?? 0)),
       new THREE.Vector3(place.sx ?? 1, place.sy ?? 1, place.sz ?? 1),
     );
-    const tint = new THREE.Color(place.tint ?? 0xffffff);
-    for (const { surface, geometry } of getModel(name).parts) {
-      const g = geometry.clone().applyMatrix4(at);
-      if (surface === 'tint') {
-        const c = g.getAttribute('color');
-        for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * tint.r, c.getY(i) * tint.g, c.getZ(i) * tint.b);
-      }
-      (surface === 'glow' ? this.lit : this.solid).push(g);
+    const tint = weathered(new THREE.Color(place.tint ?? 0xffffff));
+    for (const part of getModel(name)) {
+      (part.slot === 'glow' ? this.lit : this.solid).push(tinted(part, tint).applyMatrix4(at));
     }
     return this;
   }
@@ -83,6 +82,17 @@ export class Kit {
     if (this.lit.length) group.add(new THREE.Mesh(mergeGeometries(this.lit), glow));
     return group;
   }
+}
+
+/** Lays a tiling texture on by looking at each corner along its main axis, like tile() in art/lib.py. */
+function wrap(g: THREE.BufferGeometry, surface: Surface): void {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv'), size = tileSize(surface);
+  for (let i = 0; i < p.count; i++) {
+    const x = Math.abs(n.getX(i)), y = Math.abs(n.getY(i)), z = Math.abs(n.getZ(i));
+    if (y > x && y > z) uv.setXY(i, p.getX(i) / size, p.getZ(i) / size);
+    else uv.setXY(i, (x > z ? p.getZ(i) : p.getX(i)) / size, p.getY(i) / size);
+  }
+  g.setAttribute('layer', new THREE.BufferAttribute(new Float32Array(p.count).fill(layerOf(surface)), 1));
 }
 
 function taperedBox(w: number, h: number, d: number, taper: number): THREE.BufferGeometry {

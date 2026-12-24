@@ -2,8 +2,12 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 body { overflow: hidden; background: #1b181d; color: var(--bone); user-select: none;
-  font: 600 18px/1.25 "Bahnschrift", "DIN Condensed", "Arial Narrow", Arial, sans-serif; font-stretch: condensed; }
-#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  font: 600 18px/1.25 "Bahnschrift", "DIN Condensed", "Arial Narrow", Arial, sans-serif; }
+/* Kept apart: the build would fold this into the line above in a way browsers reject. */
+body > * { font-stretch: condensed; }
+#game { position: fixed; z-index: -1; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+/* Darkens the corners of the picture. */
+body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; box-shadow: inset 0 0 34vmin 6vmin rgba(0, 0, 0, .75); }
 #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 22vmin 4vmin #a3120c; }
 
 #hud section, #toast { position: fixed; pointer-events: none; text-shadow: 0 0 2px #000, 0 1px 5px #000; }
@@ -42,7 +46,8 @@ body { overflow: hidden; background: #1b181d; color: var(--bone); user-select: n
 .menu { position: fixed; inset: 0; display: none; flex-direction: column; justify-content: center; gap: 18px;
   padding: 6vh 7vw; background: linear-gradient(90deg, rgba(20, 14, 18, .93), rgba(20, 14, 18, .62) 45%, rgba(20, 14, 18, 0) 78%); pointer-events: none; }
 .menu h1 { font-size: clamp(56px, 12vmin, 128px); line-height: .86; text-transform: uppercase; color: var(--bone); }
-.menu .start { font-size: 28px; color: var(--amber); }
+.menu .start, .loading { font-size: 28px; color: var(--amber); }
+body[data-loading] .start, body:not([data-loading]) .loading { display: none !important; }
 .menu dl { display: grid; grid-template-columns: max-content max-content; gap: 6px 26px; }
 .menu dt { color: var(--dim); } .menu .note { color: var(--dim); font-size: 16px; }
 #result { font-size: 22px; max-width: 26ch; }

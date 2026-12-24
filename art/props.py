@@ -4,6 +4,28 @@ from lib import Part, finish, fresh, rnd
 
 TIRE, GLASS, CHROME, RUST = 0x1d1e21, 0x31454f, 0x9aa0a4, 0x74452b
 W = 0xffffff
+# Which surface each colour stands for, unless a call says otherwise.
+MATS = {}
+for name, colors in {
+    'glass': (GLASS, 0x9db0b6, 0x222a30, 0x17191b, 0x1f2a30, 0x25323b, 0x7f98a2, 0x101012, 0xe9e2c8, 0xf0e8cc, 0xa02a22),
+    'rubber': (TIRE, 0x26272b, 0x18191b, 0x17181a, 0x1a1b1e, 0x151618, 0x202226, 0x2c2d30, 0x282b31, 0x33363d, 0x24272c, 0x33373d, 0x141414, 0x0f1012, 0x0c0d0e, 0x141518),
+    'gun': (CHROME, 0xc8ccd0, 0xa8aaac, 0x33383c, 0x33363a, 0x7c8080, 0x8d9191, 0xb8bcbc, 0x55595a),
+    'rust': (RUST, 0x4a3229, 0x5e3a28, 0x4a3a32, 0x3a3532),
+    'gore': (0x6e1513, 0x451210),
+    'wood': (0x8c6a42, 0x94713f, 0x94683e, 0xa57c4a, 0x74552f, 0x8a673c, 0x8a6242, 0x4a4038, 0x5c4632, 0x5a5148, 0x5a4236, 0x2e211a),
+    'cloth': (0xb0a078, 0xa3926a, 0xbcae86, 0xb8763a, 0x4b6070, 0x4d483c),
+    'concrete': (0xb6b1a5, 0x8a867c, 0x55534e, 0x8a8378, 0x57534c, 0x69645b, 0x8a857a),
+    'leaf': (0x5f7238, 0x74843f, 0x8a7230, 0xa0863a),
+    'plain': (0xe4dcc4, 0x6a6458, 0xd8d4c0, 0xa58458, 0x94764c, 0xd8d0b8, 0xe8e4d4),
+    'leather': (0x7a4a30,),
+}.items():
+    MATS.update(dict.fromkeys(colors, name))
+
+
+def Piece():
+    p = Part()
+    p.mat, p.mats = 'metal', MATS
+    return p
 BLOOD, DRIED = 0x6e1513, 0x451210
 
 
@@ -34,11 +56,11 @@ def saloon(p, L=4.3, body=W, slot='tint', burnt=False, glass=GLASS, chrome=CHROM
     f, b = L * .31, -L * .31
     bottom = [(-h + .06, .3)] + [q for q in arch(b) if q[1] >= .355] + [q for q in arch(f) if q[1] >= .355] + [(h - .06, .3)]
     outline = bottom + [(h, .45), (h - .03, .68), (h - .16, .8), (.95, .93), (-1.35, .95), (-h + .05, .88), (-h, .5)]
-    p.prism(outline, 1.8, body, bevel=.045, inset=lambda y: 1 if .4 < y < .75 else .95, **kw)
+    p.prism(outline, 1.8, body, bevel=.075, segs=3, inset=lambda y: 1 if .4 < y < .75 else .95, **kw)
     p.box(L - .5, .3, 1.5, 0, .42, 0, 0x18191b, bevel=0)                     # underside and wheel wells
     cab = [(-1.42, .9), (1.0, .9), (.38, 1.4), (-.95, 1.42)]
     slope = lambda y: 1 - (y - .9) * .36
-    p.prism(cab, 1.62, glass, bevel=.03, inset=slope)
+    p.prism(cab, 1.62, glass, bevel=.05, segs=2, inset=slope)
     p.prism([(-1.0, 1.385), (.42, 1.37), (.32, 1.44), (-.9, 1.455)], 1.38, body, bevel=.02, **kw)
     for m in (-1, 1):  # pillars
         for (x0, x1, w) in ((1.02, .36, .07), (-.28, -.28, .08), (-1.44, -.96, .12)):
@@ -50,7 +72,7 @@ def saloon(p, L=4.3, body=W, slot='tint', burnt=False, glass=GLASS, chrome=CHROM
             p.box(.16, .03, .03, x, .78, m * .905, chrome, bevel=.008)
         p.box(.1, .11, .18, .86, .98, m * .93, body, bevel=.03, **kw)
         p.box(.05, .13, .34, h - .035, .66, m * .62, 0xe9e2c8 if not burnt else 0x1a1a1a, r=(0, 0, 10), bevel=.015)
-        p.box(.05, .13, .36, -h + .01, .72, m * .62, 0xa02a22 if not burnt else 0x1a1a1a, bevel=.015)
+        p.box(.05, .13, .36, -h + .01, .72, m * .62, 0x5a1512 if not burnt else 0x1a1a1a, bevel=.015)
         for x in (f, b):
             wheel(p, x, m * .8, hub=RUST if burnt else chrome, flat=burnt, y=.33 if burnt else None)
     p.box(.14, .17, 1.82, h + .0, .42, 0, 0x4d5257 if not burnt else 0x2a2422, bevel=.04)
@@ -69,13 +91,12 @@ def saloon(p, L=4.3, body=W, slot='tint', burnt=False, glass=GLASS, chrome=CHROM
 def vehicles():
     c = fresh('vehicles')
 
-    p = Part()
+    p = Piece()
     saloon(p)
-    p.ball(.4, 1.45, .87, .25, DRIED, scale=(1.2, .06, .9), rough=.25)
     p.box(.5, .012, .5, .72, 1.135, .28, 0x9db0b6, r=(0, 0, -38.5), taper=.6, bevel=0)      # shattered glass
     out(p, 'sedan1', c)
 
-    p = Part()  # doors open, boot up
+    p = Piece()  # doors open, boot up
     saloon(p)
     p.box(.86, .6, .06, .5, .66, 1.24, W, r=(0, -50, 0), slot='tint', bevel=.025)
     p.box(.7, .32, .03, .48, 1.08, 1.21, 0x31454f, r=(0, -50, 0), taper=(.75, 1), bevel=.01)
@@ -86,7 +107,7 @@ def vehicles():
     p.box(.3, .18, .36, -1.75, 1.03, .3, 0x4b6070, bevel=.03)
     out(p, 'sedan2', c)
 
-    p = Part()
+    p = Piece()
     saloon(p, body=0xdba62c, slot='paint')
     p.box(.32, .17, .8, -.25, 1.55, 0, 0xf4ecd0, bevel=.03, taper=(.7, .94))
     p.box(.34, .05, .7, -.25, 1.54, 0, 0x26282c, bevel=0)
@@ -97,7 +118,7 @@ def vehicles():
                     p.box(.13, .065, .012, -1.05 + i * .26 / 2 * 1.75, .6 + j * .065, m * .902, 0x1d1e20, bevel=0)
     out(p, 'taxi1', c)
 
-    p = Part()
+    p = Piece()
     saloon(p, 4.5, 0x22272f, 'paint')
     for m in (-1, 1):
         p.box(1.95, .4, .02, -.14, .67, m * .9, 0xe8eaec, bevel=.005)
@@ -113,20 +134,15 @@ def vehicles():
     p.limb([(-1.6, .95, .5, .01), (-1.75, 1.8, .5, .006)], 0x18191b, sides=4)
     out(p, 'police1', c)
 
-    p = Part()
+    p = Piece()
     saloon(p, body=0x4a3229, slot='paint', burnt=True, glass=0x101012, chrome=0x4a3a32)
     p.box(1.05, .04, 1.55, 1.18, 1.17, 0, 0x5e3a28, r=(0, 0, 28), bevel=.015, var=.1)
     p.box(.8, .16, 1.1, 1.45, .88, 0, 0x17181a, bevel=.03)
     for i in range(4):
         p.box(.12, .1, .2, 1.2 + i * .15, .97, -.2 + (i % 2) * .4, 0x3a3532, bevel=.02)
-    for i in range(12):
-        x, z = rnd.uniform(-1.9, 1.7), rnd.choice((-1, 1))
-        p.ball(rnd.uniform(.1, .22), x, rnd.uniform(.5, .8), z * .885, rnd.choice((0x7a4a2c, 0x201a18, 0x8a5a34)), scale=(1.3, .8, .12), rough=.25)
-    for i in range(5):
-        p.ball(rnd.uniform(.12, .25), rnd.uniform(-.8, .2), 1.45, rnd.uniform(-.5, .5), rnd.choice((0x7a4a2c, 0x201a18)), scale=(1.2, .08, 1), rough=.25)
     out(p, 'burntcar1', c)
 
-    p = Part()
+    p = Piece()
     white, red = 0xeceae2, 0xc23a30
     p.box(3.9, 1.95, 2.16, -.92, 1.5, 0, white, bevel=.07)
     p.prism([(1.0, .45), (2.86, .45), (2.9, .85), (2.75, 1.18), (2.1, 1.32), (1.62, 2.12), (1.0, 2.15)], 1.96, white, bevel=.05, inset=lambda y: 1 if y < 1.35 else 1 - (y - 1.35) * .14)
@@ -158,7 +174,7 @@ def vehicles():
     p.ball(.45, -2.88, 1.05, .35, DRIED, scale=(.06, 1, .8), rough=.25)
     out(p, 'ambulance1', c)
 
-    p = Part()
+    p = Piece()
     body, dark = 0xc4802e, 0x2c2d30
     p.box(10.4, 2.35, 2.56, 0, 1.68, 0, body, bevel=.12)
     p.box(9.9, .22, 2.3, 0, 2.93, 0, 0xd8a458, bevel=.08)
@@ -191,7 +207,7 @@ def vehicles():
     p.box(.9, .05, .9, -.1, 3.06, .2, 0x3a3c40, bevel=.01)
     out(p, 'bus1', c, reach=1.4)
 
-    p = Part()
+    p = Piece()
     p.box(5.8, 2.3, 2.24, 0, 1.3, 0, W, slot='tint', bevel=0)
     for m in (-1, 1):
         for i in range(19):
@@ -209,8 +225,6 @@ def vehicles():
             p.box(.12, .14, 2.2, m * 2.95, y, 0, 0xc8c8c8, slot='tint', bevel=.02)
     for i in range(14):
         p.box(.2, .05, 2.2, -2.6 + i * .4, 2.46, 0, W, slot='tint', bevel=.015)
-    for i in range(7):
-        p.ball(rnd.uniform(.15, .4), rnd.uniform(-2.5, 2.5), 2.485, rnd.uniform(-.8, .8), 0x7a4a2c, scale=(1.3, .03, 1), rough=.3)
     p.box(1.1, .4, .02, -1.4, 1.95, 1.19, 0xe8e4d4, bevel=0)
     p.box(.7, .1, .02, -1.4, 1.95, 1.2, 0x33363a, bevel=0)
     out(p, 'container1', c, reach=.7)
@@ -218,7 +232,7 @@ def vehicles():
 
 def street():
     c = fresh('street')
-    p = Part()
+    p = Piece()
     p.prism([(-.3, 0), (.3, 0), (.3, .1), (.14, .32), (.09, .86), (-.09, .86), (-.14, .32), (-.3, .1)], 2.4, 0xb6b1a5, r=(0, 90, 0), bevel=.02)
     for x in (-.8, 0, .8):
         p.box(.42, .17, .03, x, .6, .115, 0xd8702a, r=(-5, 0, 0), bevel=0)
@@ -229,7 +243,7 @@ def street():
     out(p, 'barrier1', c)
 
     for v in (1, 2):
-        p = Part()
+        p = Piece()
         for row in range(3):
             for i in range(4 - row % 2):
                 for z in ((-.17, .17) if row < 2 else (0,)):
@@ -241,7 +255,7 @@ def street():
                 p.cyl(.015, .015, .07, -.4 + i * .1, .69, rnd.uniform(-.1, .1), 0xd8b04a, r=(90, rnd.uniform(0, 180), 0), sides=5)
         out(p, f'sandbags{v}', c, reach=.35)
 
-    p = Part()
+    p = Piece()
     green = 0x3f7350
     p.prism([(-.58, .16), (.58, .16), (.66, 1.28), (-.66, 1.12)], 2.1, green, r=(0, -90, 0), bevel=.02)
     for x in (-.75, -.25, .25, .75):
@@ -259,7 +273,7 @@ def street():
     p.box(.5, .3, .02, -.5, .75, .66, 0xd8d4c0, r=(4, 0, 0), bevel=0)
     out(p, 'dumpster1', c)
 
-    p = Part()
+    p = Piece()
     for i in range(4):
         p.box(1.95, .045, .1, 0, .46, -.16 + i * .125, 0x94683e, bevel=.012, var=.08)
     for i in range(3):
@@ -273,7 +287,7 @@ def street():
         p.limb([(x, .44, .2, .022), (x, .66, .2, .022), (x, .68, -.26, .022)], 0x33383c, sides=5)
     out(p, 'bench1', c)
 
-    p = Part()
+    p = Piece()
     p.box(1.08, 1.08, 1.08, 0, .58, 0, 0x8a673c, bevel=0)
     for m in (-1, 1):
         for i in range(5):
@@ -289,7 +303,7 @@ def street():
     p.box(.34, .006, .34, .1, 1.145, .05, 0x2c2a26, bevel=0)
     out(p, 'crate1', c, reach=.4)
 
-    p = Part()
+    p = Piece()
     p.rings([(0, .22, .22), (.1, .22, .22), (.16, .16, .16), (.5, .13, .13), (.6, .09, .09), (2.6, .075, .075), (4.7, .06, .06)], 0x434d55, sides=8)
     p.limb([(0, 4.6, 0, .055), (0, 4.95, .12, .05), (0, 5.08, .6, .045), (0, 5.05, 1.2, .045)], 0x434d55, sides=7)
     p.box(.3, .13, .78, 0, 5.03, 1.4, 0x323a41, bevel=.04, taper=(.6, .85))
@@ -298,7 +312,7 @@ def street():
     p.box(.2, .18, .014, 0, 1.65, .097, 0x6a6458, r=(0, 0, 4), bevel=0)
     out(p, 'lamp1', c)
 
-    p = Part()
+    p = Piece()
     red = 0xc23c2e
     p.rings([(0, .21, .21), (.07, .21, .21), (.08, .15, .15), (.5, .14, .14), (.51, .18, .18), (.57, .18, .18), (.66, .14, .14), (.72, .06, .06), (.78, .05, .05)], red, sides=10)
     for r, w in ((.075, .42), (.055, .48)):
@@ -308,7 +322,7 @@ def street():
     out(p, 'hydrant1', c, reach=.3)
 
     for v, (a, b) in enumerate(((0x5f7238, 0x74843f), (0x8a7230, 0xa0863a)), 1):
-        p = Part()
+        p = Piece()
         p.rings([(0, .32, .3), (.2, .2, .19), (1.1, .16, .15, .04), (2.1, .13, .13, 0), (2.9, .08, .08, .1)], 0x5c4632, sides=7, var=.08)
         for i in range(5):
             t = i * 1.26 + v
@@ -320,7 +334,8 @@ def street():
         p.ball(.72, .05, 3.9, 0, b, scale=(1, .75, 1), rough=.15, var=.1)
         out(p, f'tree{v}', c, reach=1.2)
 
-    p = Part()
+    p = Piece()
+    p.mat = 'rust'
     p.rings([(0, .36, .36), (.03, .38, .38), (.3, .37, .37), (.32, .395, .395), (.36, .395, .395), (.38, .37, .37), (.62, .37, .37), (.64, .395, .395), (.68, .395, .395), (.7, .37, .37), (.92, .38, .38), (.95, .395, .395)], RUST, sides=14, var=.12)
     p.cyl(.34, .34, .02, 0, .955, 0, 0x201512, sides=14)
     for i in range(6):
@@ -330,7 +345,7 @@ def street():
         p.box(.06, .1, .02, math.sin(a) * .372, .17, math.cos(a) * .372, 0xff8a2c, r=(0, math.degrees(a), 0), bevel=0, slot='glow')
     out(p, 'firebarrel1', c, reach=.35)
 
-    p = Part()
+    p = Piece()
     iron = 0x36423f
     for i in range(16):
         x = -2.8 + i * .373
@@ -345,7 +360,7 @@ def street():
     out(p, 'fence1', c, reach=.3)
 
     for v in (1, 2, 3):
-        p = Part()
+        p = Piece()
         for i in range(3 + v % 2):
             a = i * 1.9 + v
             r = rnd.uniform(.22, .32)
@@ -362,7 +377,7 @@ def street():
 def pickups():
     """Centred on the origin, because they float."""
     c = fresh('pickups')
-    p = Part()
+    p = Piece()
     p.box(.7, .42, .44, 0, 0, 0, 0xf4f1ea, bevel=.06)
     p.box(.72, .03, .46, 0, .05, 0, 0xb8b4a8, bevel=.006)
     for z in (-1, 1):
@@ -375,7 +390,7 @@ def pickups():
         p.box(.08, .09, .04, x, .05, .225, 0x8a8d92, bevel=.01)
     finish(p, 'medkit', c, reach=.2)
 
-    p = Part()
+    p = Piece()
     blue, deep = 0x4579b4, 0x2f5684
     p.rings([(-.34, .27, .15), (-.1, .26, .16), (.12, .3, .165), (.24, .25, .13)], blue, sides=10, square=.75)
     for m in (-1, 1):
@@ -388,7 +403,7 @@ def pickups():
     p.box(.2, .06, .02, 0, .1, .19, 0xf0f0e8, bevel=0)
     finish(p, 'armor', c, reach=.25)
 
-    p = Part()
+    p = Piece()
     olive = 0x66763c
     p.box(.66, .36, .4, 0, -.02, 0, olive, bevel=.02)
     p.box(.7, .05, .44, 0, -.17, 0, 0x4f5c2e, bevel=.012)
@@ -411,7 +426,7 @@ def buildings():
     frame, sill = 0x4a463f, 0x8a8378
 
     def window(name, pane, slot='paint', extra=None):
-        p = Part()
+        p = Piece()
         p.box(1.4, 1.7, .1, 0, 0, .0, frame, bevel=.02)
         p.box(1.08, 1.38, .06, 0, 0, .035, pane, bevel=0, slot=slot)
         p.box(.05, 1.38, .05, 0, 0, .06, frame, bevel=0)
@@ -448,7 +463,7 @@ def buildings():
 
     # Shopfront bays are one metre wide and get stretched to fit.
     def bay(name, pane, slot='paint', extra=None):
-        p = Part()
+        p = Piece()
         p.box(1, .5, .16, 0, .3, .03, W, bevel=0, slot='tint')
         p.box(1, 1.85, .05, 0, 1.5, .02, pane, bevel=0, slot=slot)
         p.box(1, .08, .12, 0, .58, .05, 0x3a3733, bevel=0)
@@ -471,7 +486,7 @@ def buildings():
             p.prism([(-.17, -.17), (.2, -.15), (-.08, .28)], .02, 0x7f98a2, at=(x, y, .06), r=(0, 0, r))
     bay('bay.smashed', 0x0c0d0e, extra=smashed)
 
-    p = Part()
+    p = Piece()
     p.box(1.7, 2.65, .14, 0, 1.32, .04, 0x3a3733, bevel=.02)
     for m in (-1, 1):
         p.box(.68, 2.3, .06, m * .36, 1.2, .1, W, slot='tint', bevel=.015)
@@ -482,7 +497,7 @@ def buildings():
     p.box(1.5, .14, .06, -.02, 1.0, .19, 0x94713f, r=(0, 0, -9), bevel=.012)
     finish(p, 'door', c, reach=.4)
 
-    p = Part()  # one metre of striped awning, tiled
+    p = Piece()  # one metre of striped awning, tiled
     for i in range(2):
         slot, col = ('tint', W) if i else ('paint', 0xe0d6c0)
         x = -.25 + i * .5
@@ -490,20 +505,20 @@ def buildings():
         p.box(.5, .2, .03, x, -.47, 1.05, col, bevel=0, slot=slot)
     finish(p, 'awning', c, reach=.4, strength=.5)
 
-    p = Part()  # cornice, stretched along a wall
+    p = Piece()  # cornice, stretched along a wall
     p.box(1, .24, .34, 0, -.12, .13, 0x57534c, bevel=0)
     p.box(1, .14, .22, 0, -.32, .08, 0x69645b, bevel=0)
     p.box(1, .08, .1, 0, -.62, .04, 0x69645b, bevel=0)
     finish(p, 'cornice', c, reach=.3)
-    p = Part()
+    p = Piece()
     p.box(.16, .34, .2, 0, -.46, .1, 0x69645b, bevel=.03, taper=(1, 1.4))
     finish(p, 'corbel', c, reach=.3)
-    p = Part()  # pilaster, one metre tall and stretched up
+    p = Piece()  # pilaster, one metre tall and stretched up
     p.box(.55, 1, .14, 0, .5, .05, 0xd8d8d8, bevel=0, slot='tint')
     finish(p, 'pilaster', c, reach=.3, strength=.3)
 
     # Rooftop
-    p = Part()
+    p = Piece()
     p.box(1.6, .85, 1.25, 0, .55, 0, 0x9a9f9f, bevel=.04)
     for i in range(5):
         p.box(1.3, .05, .03, 0, .3 + i * .12, .63, 0x55595a, bevel=0)
@@ -515,13 +530,13 @@ def buildings():
     p.limb([(.8, .3, .3, .05), (1.15, .3, .3, .05), (1.2, 0, .3, .05)], 0x7a7f80, sides=6)
     out(p, 'roof.ac', c, reach=.6)
 
-    p = Part()
+    p = Piece()
     p.cyl(.2, .2, .9, 0, .45, 0, 0x7c8080, sides=9)
     p.cyl(.02, .34, .22, 0, 1.08, 0, 0x8d9191, sides=9)
     p.cyl(.27, .27, .08, 0, .05, 0, 0x55595a, sides=9)
     out(p, 'roof.vent', c, reach=.5)
 
-    p = Part()
+    p = Piece()
     for x in (-.7, .7):
         for z in (-.7, .7):
             p.limb([(x * 1.15, 0, z * 1.15, .06), (x, 1.5, z, .06)], 0x4a4038, sides=5)
@@ -535,7 +550,7 @@ def buildings():
     p.cyl(.05, 1.25, .7, 0, 3.7, 0, 0x5a5148, sides=14, var=.06)
     out(p, 'roof.tank', c, reach=1)
 
-    p = Part()
+    p = Piece()
     p.box(2.2, 2.1, 1.9, 0, 1.05, 0, W, slot='tint', bevel=0)
     p.box(2.4, .14, 2.1, 0, 2.15, 0, 0x57534c, bevel=.02)
     p.box(.9, 1.7, .06, 0, .9, .96, 0x5a4236, bevel=.015)
@@ -543,20 +558,20 @@ def buildings():
     p.box(.24, .1, .12, 0, 1.92, 1.0, 0xffd890, bevel=.02, slot='glow')
     out(p, 'roof.stairs', c, reach=.8)
 
-    p = Part()
+    p = Piece()
     p.cyl(.04, .05, 1.0, 0, .5, 0, 0x7c8080, sides=6)
     p.rings([(0, .05, .05), (.1, .3, .3), (.2, .48, .48), (.21, .46, .46), (.12, .27, .27)], 0xb8bcbc, at=(0, 1.0, 0), r=(50, 0, 0), sides=12)
     p.limb([(0, 1.05, .05, .012), (0, 1.35, .5, .012)], 0x55595a, sides=4)
     out(p, 'roof.dish', c, reach=.4)
 
-    p = Part()  # survivors' camp on a roof
+    p = Piece()  # survivors' camp on a roof
     p.prism([(-1.1, 0), (1.1, 0), (0, 1.25)], 2.2, 0xb8763a, bevel=0)
     p.prism([(-.55, 0), (.55, 0), (0, .95)], .03, 0x1c1814, at=(0, .01, 1.1))
     p.box(.9, .4, .5, 1.7, .2, .5, 0x4a7aa0, bevel=.04)
     p.box(.5, .4, .5, 1.7, .2, -.4, 0xa57c4a, bevel=.015)
     out(p, 'roof.camp', c, reach=.6)
 
-    p = Part()  # fire escape, two storeys of 2.7
+    p = Piece()  # fire escape, two storeys of 2.7
     iron = 0x3a3634
     for k in range(2):
         y = k * 2.7

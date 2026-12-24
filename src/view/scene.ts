@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
 import { makeGround } from '../assets/ground';
-import { glow, makePaint, mergeModels, textPlane } from '../assets/kit';
+import { glow, makePaint, mergeModels, textPlane, type Paint } from '../assets/kit';
+import { hasModels } from '../assets/models';
+import { nightSky } from '../assets/surface';
 import { makeBuilding, makeItem, makeProp } from '../assets/props';
 import type { BuildingDef } from '../data/level';
 import { ITEMS } from '../data/pickups';
@@ -17,11 +19,16 @@ const GUN_HEIGHT = 1.28;
 const CORPSE_SECONDS = 9;
 /** Every light is paid for on every pixel, so only the nearest fires get one. */
 const FIRE_LIGHTS = 2;
+const LAMP_LIGHTS = 4;
+const NIGHT = 0x06080d;
 /** Metres. */
 const SCENERY_BLOCK = 20;
 /** Upper limit on pixels drawn, about 1440p. Bigger windows are scaled up from it. */
 const MAX_PIXELS = 2560 * 1440;
 
+const TORCH = 210;
+
+interface Spot { x: number; z: number }
 interface ZombieView { model: ZombieModel; stride: number; flash: number; lastX: number; lastZ: number }
 interface Corpse { model: ZombieModel; age: number; vx: number; vz: number; spin: number }
 
@@ -34,11 +41,18 @@ export class SceneView {
   private readonly camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 1, 120);
   private readonly focus = new THREE.Vector3();
   private readonly raycaster = new THREE.Raycaster();
-  private readonly moon = new THREE.DirectionalLight(0xffc890, 2.5);
-  private readonly torch = new THREE.SpotLight(0xffedc8, 130, 24, 0.5, 0.65, 1.5);
+  private readonly moon = new THREE.DirectionalLight(0x9db8e8, 1.15);
+  private readonly torch = new THREE.SpotLight(0xfff0d6, TORCH, 32, 0.52, 0.55, 1.35);
   private readonly fires: { x: number; z: number }[] = [];
   private readonly fireLights: THREE.PointLight[] = [];
-  private readonly buildings: { def: BuildingDef; material: THREE.MeshLambertMaterial; group: THREE.Group }[] = [];
+  /** Where each street lamp hangs, and which of them are failing. */
+  private readonly lamps: (Spot & { failing: boolean })[] = [];
+  private readonly lampLights: THREE.SpotLight[] = [];
+  private readonly patrolCars: Spot[] = [];
+  /** Torchlight thrown back off the ground, so the player never vanishes into the dark. */
+  private readonly bounce = new THREE.PointLight(0xffe6c4, 7, 5.5, 1.4);
+  private readonly beacon = new THREE.PointLight(0xff2010, 0, 15, 1.3);
+  private readonly buildings: { def: BuildingDef; material: Paint; group: THREE.Group }[] = [];
   private readonly player: PlayerModel;
   private readonly weapons = {} as Record<WeaponId, WeaponModel>;
   private readonly laser: THREE.Mesh;
@@ -57,15 +71,25 @@ export class SceneView {
 
   constructor(canvas: HTMLCanvasElement, private world: World) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.5;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
-    const haze = new THREE.Color(0x3a3442);
+    const haze = new THREE.Color(NIGHT);
     this.scene.background = haze;
-    this.scene.fog = new THREE.Fog(haze, 30, 62);
-    this.scene.add(new THREE.HemisphereLight(0x9db4e0, 0x5a4638, 1.9));
+    this.scene.fog = new THREE.Fog(haze, 27, 58);
+    this.scene.add(new THREE.HemisphereLight(0x5f7bb0, 0x1c1713, hasModels ? 1.1 : 0.9), this.beacon, this.bounce);
+    if (hasModels) {
+      this.scene.environment = nightSky(this.renderer);
+      this.scene.environmentIntensity = 0.55;
+    }
+    // Things caught in the torch throw long shadows. Its own bearer is too near to count.
+    this.torch.castShadow = true;
+    this.torch.shadow.mapSize.set(1024, 1024);
+    this.torch.shadow.camera.near = 1.5;
+    this.torch.shadow.bias = -0.002;
+    this.torch.shadow.normalBias = 0.03;
     this.moon.castShadow = true;
     this.moon.shadow.mapSize.set(2048, 2048);
     const s = this.moon.shadow.camera;
@@ -103,10 +127,7 @@ export class SceneView {
       this.scene.add(group);
       this.buildings.push({ def, material, group });
     }
-    const pool = new THREE.Mesh(
-      new THREE.CircleGeometry(3.6, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: softDisc(), color: 0xffc56e, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false }),
-    );
+    const haze = lampHaze();
     const scenery: THREE.Object3D[] = [];
     for (const p of level.props) {
       const model = makeProp(p.prop, rng);
@@ -116,13 +137,15 @@ export class SceneView {
       model.rotation.y = rad(p.prop === 'lamp' ? lampTurn : p.rot ?? 0);
       scenery.push(model);
       if (p.prop === 'lamp') {
-        const light = pool.clone();
-        light.position.set(p.x + Math.sin(rad(lampTurn)) * 1.4, 0.03, p.z + Math.cos(rad(lampTurn)) * 1.4);
-        this.scene.add(light);
+        const x = p.x + Math.sin(rad(lampTurn)) * 1.4, z = p.z + Math.cos(rad(lampTurn)) * 1.4, cone = haze.clone();
+        cone.position.set(x, 4.9, z);
+        this.scene.add(cone);
+        this.lamps.push({ x, z, failing: this.lamps.length % 4 === 1 });
       }
       if (p.prop === 'firebarrel') {
         this.fires.push({ x: p.x, z: p.z });
       }
+      if (p.prop === 'police') this.patrolCars.push({ x: p.x, z: p.z });
     }
     // One merged group per block of street, so whole blocks off screen are skipped.
     const blocks = new Map<string, THREE.Object3D[]>();
@@ -135,6 +158,11 @@ export class SceneView {
       const light = new THREE.PointLight(0xff8a3a, 0, 11, 1.6);
       this.fireLights.push(light);
       this.scene.add(light);
+    }
+    for (let i = 0; i < LAMP_LIGHTS; i++) {
+      const light = new THREE.SpotLight(0xffb066, 0, 12, 1.05, 0.9, 1.2);
+      this.lampLights.push(light);
+      this.scene.add(light, light.target);
     }
     // The street never changes, so skip recomputing its matrices.
     this.scene.updateMatrixWorld();
@@ -182,7 +210,8 @@ export class SceneView {
   aimAt(pointer: { x: number; y: number }): { x: number; z: number } {
     this.raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), this.camera);
     const { origin, direction } = this.raycaster.ray;
-    const t = (GUN_HEIGHT - origin.y) / direction.y;
+    // The camera is level until its first frame, and a level ray never meets the ground.
+    const t = (GUN_HEIGHT - origin.y) / Math.min(direction.y, -0.01);
     return { x: origin.x + direction.x * t - this.world.player.x, z: origin.z + direction.z * t - this.world.player.z };
   }
 
@@ -191,7 +220,7 @@ export class SceneView {
     for (const e of events) {
       switch (e.type) {
         case 'shot': {
-          const muzzle = 0.5 + this.weapons[e.weapon].muzzle;
+          const muzzle = this.weapons[e.weapon].hold + this.weapons[e.weapon].muzzle;
           const mx = e.x + Math.sin(e.heading) * muzzle, mz = e.z + Math.cos(e.heading) * muzzle;
           for (const r of e.rays) {
             const ex = e.x + Math.sin(r.heading) * r.length, ez = e.z + Math.cos(r.heading) * r.length;
@@ -206,7 +235,7 @@ export class SceneView {
         case 'zombieHit': {
           const view = this.zombies.get(e.id);
           if (view) view.flash = 1;
-          this.effects.spray(e.x, 1.2, e.z, e.heading, 5, 0x8e1a17, 4);
+          this.effects.spray(e.x, 1.2, e.z, e.heading, 5, 0x4a0a08, 4);
           break;
         }
         case 'zombieDied': {
@@ -216,7 +245,7 @@ export class SceneView {
             view.model.material.emissive.setScalar(0);
             this.corpses.push({ model: view.model, age: 0, vx: Math.sin(e.heading) * e.push * 0.7, vz: Math.cos(e.heading) * e.push * 0.7, spin: (this.rng() - 0.5) * 2 });
           }
-          this.effects.spray(e.x, 1, e.z, e.heading, 14, 0x7a1513, 5);
+          this.effects.spray(e.x, 1, e.z, e.heading, 14, 0x4a0a08, 5);
           this.effects.stain(e.x + Math.sin(e.heading) * 0.5, e.z + Math.cos(e.heading) * 0.5, ZOMBIES[e.kind].radius * (2.2 + this.rng()));
           this.effects.label(`+${e.xp} XP`, e.x, 2.1, e.z, '#ffd84a');
           break;
@@ -242,7 +271,7 @@ export class SceneView {
           break;
         case 'playerHurt':
           this.shake = Math.max(this.shake, 0.4);
-          this.effects.spray(player.x, 1.2, player.z, 0, 8, 0xa01c18, 3, Math.PI);
+          this.effects.spray(player.x, 1.2, player.z, 0, 8, 0x5a0e0a, 3, Math.PI);
           break;
         case 'playerDied':
           this.effects.stain(player.x, player.z, 1.5);
@@ -260,6 +289,7 @@ export class SceneView {
     this.updatePickups();
     this.effects.update(dt, this.camera);
     this.lightFires();
+    this.lightStreet();
     for (const p of this.fires) {
       if (this.rng() < dt * 9 && Math.abs(p.x - this.focus.x) < 20) this.effects.ember(p.x, 1, p.z);
     }
@@ -268,8 +298,29 @@ export class SceneView {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** Moves the few real lights to whatever is nearest, and dims each before it has to jump. */
+  private lightStreet(): void {
+    const { x, z } = this.focus, away = (f: Spot) => Math.hypot(f.x - x, f.z - z);
+    const lamps = [...this.lamps].sort((a, b) => away(a) - away(b));
+    this.lampLights.forEach((light, i) => {
+      const l = lamps[i];
+      if (!l) return;
+      const t = this.time * 9 + l.x, stutter = l.failing && Math.sin(t) + Math.sin(t * 2.7) + Math.sin(t * 0.31) > 1.1 ? 0.12 : 1;
+      light.position.set(l.x, 4.8, l.z);
+      light.target.position.set(l.x, 0, l.z);
+      light.intensity = 62 * stutter * clamp((32 - away(l)) / 8, 0, 1);
+    });
+    const car = [...this.patrolCars].sort((a, b) => away(a) - away(b))[0];
+    if (car) {
+      const beat = (this.time * 1.7) % 1;
+      this.beacon.color.setHex(beat < 0.5 ? 0xff1a10 : 0x1e4cff);
+      this.beacon.position.set(car.x, 2.3, car.z);
+      this.beacon.intensity = Math.abs(Math.sin(beat * Math.PI * 4)) * 42 * clamp((32 - away(car)) / 8, 0, 1);
+    }
+  }
+
   private lightFires(): void {
-    const { x, z } = this.focus, away = (f: { x: number; z: number }) => Math.hypot(f.x - x, f.z - z);
+    const { x, z } = this.focus, away = (f: Spot) => Math.hypot(f.x - x, f.z - z);
     const nearest = [...this.fires].sort((a, b) => away(a) - away(b));
     this.fireLights.forEach((light, i) => {
       const f = nearest[i];
@@ -294,14 +345,19 @@ export class SceneView {
     this.stride += speed * dt * 2.3 * way;
     const swing = Math.sin(this.stride) * 0.75 * Math.min(1, speed / top);
     m.legL.rotation.x = swing; m.legR.rotation.x = -swing;
-    m.torso.position.y = 0.86 + Math.abs(Math.cos(this.stride)) * 0.05 * Math.min(1, speed / top);
+    m.torso.position.y = m.hip + Math.abs(Math.cos(this.stride)) * 0.05 * Math.min(1, speed / top);
     this.kick = Math.max(0, this.kick - dt * 9);
     const reloading = p.reloading > 0 ? Math.sin(this.world.reloadProgress * Math.PI) : 0;
-    m.hand.position.z = 0.5 - this.kick * 0.12;
+    const gun = this.world.weapon.id, shouldered = hasModels && (gun === 'rifle' || gun === 'shotgun');
+    m.hand.position.set(shouldered ? -0.07 : 0, hasModels ? GUN_HEIGHT + 0.03 - m.hip : 0.42, this.weapons[gun].hold - this.kick * 0.09);
     m.hand.rotation.set(-this.kick * 0.12 + reloading * 0.7, 0, reloading * 0.5);
-    m.armL.rotation.x = -1.45 + reloading * 0.5 + Math.sin(this.time * 14) * 0.12 * reloading;
+    if (m.body) {
+      m.hold(gun, reloading);
+      const moving = Math.min(1, speed / top);
+      m.body.shinL.rotation.x = kneeBend(this.stride * way, moving); m.body.shinR.rotation.x = kneeBend(this.stride * way + Math.PI, moving);
+      m.head.rotation.x = 0.12;
+    } else m.armL.rotation.x = -1.45 + reloading * 0.5 + Math.sin(this.time * 14) * 0.12 * reloading;
     for (const id of WEAPON_ORDER) this.weapons[id].root.visible = id === this.world.weapon.id;
-    m.grip(this.world.weapon.id);
 
     this.deadFor = p.dead ? this.deadFor + dt : 0;
     m.root.rotation.x = p.dead ? -(Math.min(1, this.deadFor * 2.4) ** 2) * (Math.PI / 2) : 0;
@@ -309,9 +365,10 @@ export class SceneView {
 
     const sx = Math.sin(p.heading), sz = Math.cos(p.heading);
     // Hiding a light would recompile every material, so it is dimmed instead.
-    this.torch.intensity = p.dead ? 0 : 130;
+    this.torch.intensity = p.dead ? 0 : TORCH;
     this.torch.position.set(p.x + sx * 0.4, 1.9, p.z + sz * 0.4);
     this.torch.target.position.set(p.x + sx * 9, 0.4, p.z + sz * 9);
+    this.bounce.position.set(p.x + sx * 0.7, 2.5, p.z + sz * 0.7 + 0.5);
     this.laser.visible = showLaser && !p.dead;
     this.laser.position.set(p.x + sx * 0.9, GUN_HEIGHT, p.z + sz * 0.9);
     this.laser.rotation.y = p.heading;
@@ -361,8 +418,19 @@ export class SceneView {
     m.torso.rotation.x += (lean - m.torso.rotation.x) * ease;
     m.torso.rotation.z = Math.sin(t * 1.7) * 0.07;
     m.head.rotation.z = Math.sin(t * 1.3) * 0.22;
+    if (m.body) {
+      // No two shamble alike: one arm trails, one leg drags.
+      const odd = (z.id * 7) % 5 / 5, chase = z.state !== 'idle', swinging = z.state === 'windup' || z.state === 'recover';
+      m.body.shinL.rotation.x = kneeBend(view.stride, chase ? 1 : 0.2); m.body.shinR.rotation.x = kneeBend(view.stride + Math.PI, chase ? 0.35 + odd : 0.2);
+      m.body.foreL.rotation.x = swinging ? -0.25 : (chase ? -0.45 : -0.2) - odd * 0.5;
+      m.body.foreR.rotation.x = swinging ? -0.25 : (chase ? -0.9 : -0.35) + odd * 0.6;
+      if (chase && !swinging) m.armR.rotation.x += (0.15 + odd * 0.8) * ease;
+      m.armL.rotation.z = 0.1; m.armR.rotation.z = -0.1 - odd * 0.12;
+      m.head.rotation.x = chase ? -0.12 : 0.35;
+      m.root.rotation.z = Math.sin(view.stride) * 0.05;
+    }
     view.flash = Math.max(0, view.flash - dt * 9);
-    m.material.emissive.setRGB(view.flash * 0.9, view.flash * 0.75, view.flash * 0.65);
+    m.material.emissive.setRGB(view.flash * 0.3, view.flash * 0.16, view.flash * 0.12);
   }
 
   private updateCorpses(dt: number): void {
@@ -384,6 +452,7 @@ export class SceneView {
   private discard(model: ZombieModel): void {
     this.dynamic.remove(model.root);
     model.material.dispose();
+    model.body?.dispose();
   }
 
   private updatePickups(): void {
@@ -417,12 +486,12 @@ export class SceneView {
     if (weapon) model.rotation.z = 0.25;
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.62, 0.74, 28).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false }),
     );
     ring.position.y = 0.04;
     const halo = new THREE.Mesh(
       new THREE.CircleGeometry(1.5, 20).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: softDisc(), color, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ map: softDisc(), color, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
     halo.position.y = 0.035;
     group.add(model, halo, ring);
@@ -472,6 +541,17 @@ export class SceneView {
       for (const c of group.children) if ((c as THREE.Mesh).material !== material) c.visible = solid;
     }
   }
+}
+
+/** The knee folds while its leg swings forward. */
+const kneeBend = (stride: number, amount: number) => 0.12 + Math.max(0, -Math.cos(stride)) * 0.85 * amount;
+
+/** Damp air lit up under a street lamp: a cone that fades as it falls. */
+function lampHaze(): THREE.Mesh {
+  const g = new THREE.CylinderGeometry(0.18, 2.6, 4.8, 28, 6, true).translate(0, -2.4, 0), p = g.getAttribute('position'), c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) c.fill((1 + p.getY(i) / 4.8) ** 1.6, i * 3, i * 3 + 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x5a3c1e, vertexColors: true, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 }
 
 let disc: THREE.Texture | undefined;

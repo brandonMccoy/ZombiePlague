@@ -8,3 +8,4 @@ dist/
 *.glb
 *.gltf
 art/renders/
+src/assets/models/

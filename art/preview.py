@@ -4,8 +4,6 @@ import bpy
 from mathutils import Matrix, Vector
 from lib import TO_BLENDER, linear, rot
 
-ZPOSE = dict(armL=(-75, 0, 0), armR=(-62, 0, 0), legL=(-22, 0, 0), legR=(22, 0, 0), head=(0, 0, 9), torso=(12, 0, 0))
-PPOSE = dict(armL=(-83.08, -24.06, 0), armR=(-83.08, 24.06, 0), legL=(-20, 0, 0), legR=(20, 0, 0), head=(0, 0, 0), torso=(0, 0, 0))
 
 
 def b3(m):
@@ -60,20 +58,9 @@ def at(x, y, z, r=(0, 0, 0), scale=1):
     return Matrix.Translation(TO_BLENDER @ Vector((x, y, z))) @ b3(rot(*r)).to_4x4() @ Matrix.Scale(scale, 4)
 
 
-def character(s, name, x, z, turn=0, tint=0xffffff, pose=None, gun=None, long=False):
-    pose = pose or (PPOSE if name == 'player' else ZPOSE)
-    base = at(x, 0, z, (0, turn, 0))
-    loc = lambda part: bpy.data.objects[f'{name}.{part}'].location.copy()
-    hip = loc('torso')
-    torso = base @ Matrix.Translation(hip) @ b3(rot(*pose['torso'])).to_4x4()
-    for part in ('legL', 'legR'):
-        put(s, f'{name}.{part}', base @ Matrix.Translation(loc(part)) @ b3(rot(*pose[part])).to_4x4(), tint)
-    put(s, f'{name}.torso', torso, tint)
-    for part in ('head', 'armL', 'armR'):
-        src = 'armLong' if long and part == 'armL' else part
-        put(s, f'{name}.{src}', torso @ Matrix.Translation(loc(part) - hip) @ b3(rot(*pose[part])).to_4x4(), tint)
-    if gun:
-        put(s, gun, torso @ at(0, .42, .5))
+def character(s, name, x, z, turn=0, tint=0xffffff):
+    """Standing as modelled. The game bends the joints, and adds the textures, which these renders lack."""
+    put(s, name, at(x, 0, z, (0, turn, 0)), tint)
 
 
 def shoot(s, path, target, distance, pitch=54, fov=34, size=(1920, 1080), yaw=0, samples=48):

@@ -1,6 +1,6 @@
 # ZombiePlague
 
-A 3/4 view twin stick zombie shooter that runs in the browser. The 3D models are made in Blender by scripts. Everything else you see and hear is made in code.
+A 3/4 view twin stick zombie shooter that runs in the browser. It is set at night. The 3D models and textures are made in Blender by scripts. Everything else you see and hear is made in code.
 
 ## Play
 
@@ -35,22 +35,25 @@ Press a button on the controller once so the browser notices it. Pages that embe
 | `src/input` | Controller, keyboard and mouse |
 | `tests` | Rule tests, plus checks that the street can be walked |
 
-## 3D models
+## 3D models and textures
 
-The models are not in this repository, because of their size. `.gitignore` leaves out the Blender file, the exported `src/assets/models/city.glb`, the renders and `dist`. The scripts in `art` that make them are here, so anyone with Blender 5.2 can rebuild them:
+The models and textures are not in this repository, because of their size. `.gitignore` leaves out the Blender file, the exported files in `src/assets/models`, the renders and `dist`. The scripts in `art` that make them are here, so anyone with Blender 5.2 can rebuild them:
 
 ```
 blender --background --python art/build.py
 npm run build
 ```
 
-Without `city.glb` the game still runs, and uses simpler models built in code. Every build packs the models into `dist/index.html`, so it opens with a double click.
+That makes `city.glb` (models), `surface.jpg` (colours) and `relief.jpg` (bumps and shine). The two pictures are only painted when missing. Add `-- --textures` to the end of the Blender command after changing `art/textures.py`.
+
+Without these files the game still runs, and uses simpler models built in code. Every build packs the models into `dist/index.html`, so it opens with a double click.
 
 | File | Holds |
 |---|---|
-| `art/characters.py` | The player, 6 walkers, 3 runners and 3 brutes, in parts that `src/view/scene.ts` moves |
+| `art/characters.py` | The player, 6 walkers, 3 runners and 3 brutes, each one mesh with joints that `src/assets/body.ts` bends |
 | `art/weapons.py` | The four guns |
 | `art/props.py` | Vehicles, street furniture, pickups and the pieces buildings are made from |
+| `art/textures.py` | 16 tiling surfaces, such as asphalt, brick, rust, cloth and skin. `src/assets/surface.ts` has the same list |
 | `art/lib.py` | Shapes, colours and the shadows baked into them |
 | `art/preview.py` | Test renders |
 

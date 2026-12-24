@@ -1,13 +1,19 @@
 """Guns. The grip is at the origin and the barrel points along +z, ending at the muzzle distance in src/assets/characters.ts."""
 from lib import Part, finish, fresh
 
-STEEL, BLACK, WOOD, BRIGHT = 0x5b636d, 0x2a2e34, 0x8a5430, 0xc8ccd0
+STEEL, BLACK, WOOD, BRIGHT = 0x4a4f55, 0x24272b, 0x6a4428, 0x8f9498
+
+
+def Gun():
+    p = Part()
+    p.mat, p.mats = 'gun', {WOOD: 'wood', 0x5e3820: 'wood', 0x4a3426: 'leather', 0x1b1c1f: 'rubber', 0x3a3226: 'cloth', 0x66724a: 'metal', 0x4d5638: 'metal'}
+    return p
 
 
 def guns():
     c = fresh('weapons')
 
-    p = Part()
+    p = Gun()
     p.box(.062, .07, .34, 0, .075, .145, STEEL, bevel=.012, taper=(.8, 1))
     p.box(.056, .045, .31, 0, .025, .135, BLACK, bevel=.008)
     for i in range(5):
@@ -22,7 +28,7 @@ def guns():
     p.box(.034, .02, .014, 0, .118, .0, 0x15171a, bevel=0)
     finish(p, 'pistol', c, reach=.15)
 
-    p = Part()
+    p = Gun()
     p.cyl(.03, .03, .62, 0, .085, .53, STEEL, r=(90, 0, 0), sides=10)
     p.cyl(.036, .036, .035, 0, .085, .822, 0x3a4048, r=(90, 0, 0), sides=10)
     p.cyl(.027, .027, .5, 0, .022, .45, BLACK, r=(90, 0, 0), sides=8)
@@ -42,7 +48,7 @@ def guns():
     p.ball(.01, 0, .122, .825, 0xd8b04a)
     finish(p, 'shotgun', c, reach=.15)
 
-    p = Part()
+    p = Gun()
     p.box(.075, .105, .42, 0, .055, .1, BLACK, bevel=.018)
     p.box(.045, .025, .36, 0, .118, .1, STEEL, bevel=.006)
     p.cyl(.02, .02, .2, 0, .055, .4, STEEL, r=(90, 0, 0), sides=8)
@@ -59,7 +65,7 @@ def guns():
     p.cyl(.02, .02, .006, 0, .16, .112, 0xff5040, r=(90, 0, 0), sides=8, slot='glow')
     finish(p, 'smg', c, reach=.15)
 
-    p = Part()
+    p = Gun()
     green = 0x66724a
     p.box(.075, .12, .36, 0, .05, .06, green, bevel=.018)
     p.box(.076, .085, .3, 0, .06, .39, 0x4d5638, bevel=.02)

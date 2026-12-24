@@ -2,17 +2,20 @@ import * as THREE from 'three';
 import type { WeaponId } from '../data/weapons';
 import type { ZombieId } from '../data/zombies';
 import type { Rng } from '../sim/math';
-import { Kit, makePaint } from './kit';
-import { getModel, hasModels, variants } from './models';
+import { makeBody, reachFor, shapeOf, type Body } from './body';
+import { Kit, makePaint, type Paint } from './kit';
+import { hasModels, variants } from './models';
 
 /** Characters stand on y = 0 and face +z. Limbs pivot at the shoulder or hip. */
 export interface Rig {
   root: THREE.Group;
   /** Everything above the hips, for leaning and turning. */
-  torso: THREE.Group;
-  head: THREE.Group;
-  armL: THREE.Group; armR: THREE.Group;
-  legL: THREE.Group; legR: THREE.Group;
+  torso: THREE.Object3D;
+  head: THREE.Object3D;
+  armL: THREE.Object3D; armR: THREE.Object3D;
+  legL: THREE.Object3D; legR: THREE.Object3D;
+  /** Elbows and knees, which only the Blender characters have. */
+  body?: Body;
 }
 
 function assemble(parts: { torso: Kit; head: Kit; armL: Kit; armR: Kit; leg: () => Kit }, dims: { hip: number; shoulder: number; neck: number; armX: number; legX: number }, material?: THREE.Material): Rig {
@@ -31,36 +34,33 @@ function assemble(parts: { torso: Kit; head: Kit; armL: Kit; armR: Kit; leg: () 
   return { root, torso, head, armL, armR, legL, legR };
 }
 
-/** Puts a Blender character together from its parts, each placed at its own joint. */
-function rigFromModel(name: string, material?: THREE.Material, tint?: number): Rig {
-  const root = new THREE.Group();
-  const make = (part: string) => {
-    const group = new Kit().model(`${name}.${part}`, 0, 0, 0, { tint }).build(material);
-    group.name = part;
-    group.position.copy(getModel(`${name}.${part}`).origin);
-    return group;
-  };
-  const torso = make('torso'), head = make('head'), armL = make('armL'), armR = make('armR'), legL = make('legL'), legR = make('legR');
-  for (const part of [head, armL, armR]) { part.position.sub(torso.position); torso.add(part); }
-  root.add(torso, legL, legR);
-  return { root, torso, head, armL, armR, legL, legR };
-}
-
 export interface PlayerModel extends Rig {
   /** Attach weapon models here. */
   hand: THREE.Group;
-  /** Moves the left hand to where this weapon is held. */
-  grip(id: WeaponId): void;
+  /** Height of the hips at rest. */
+  hip: number;
+  /** Puts both hands on this weapon. `reload` runs 0 to 1 and back while the left hand fetches a magazine. Call after moving the hand. */
+  hold(id: WeaponId, reload: number): void;
 }
+
+/** Where the left wrist goes on each gun, measured from the grip. */
+const FOREND: Record<WeaponId, [number, number, number]> = {
+  pistol: [0.035, -0.09, -0.05], shotgun: [0.03, -0.045, 0.24], smg: [0.03, -0.08, 0.13], rifle: [0.03, -0.045, 0.22],
+};
+const RIGHT_POLE = new THREE.Vector3(-0.75, -1, -0.25), LEFT_POLE = new THREE.Vector3(0.7, -1, -0.1), HIP_POUCH = new THREE.Vector3(0.16, 0.02, 0.16);
 
 export function makePlayer(): PlayerModel {
   if (hasModels) {
-    const rig = rigFromModel('player');
-    const near = new THREE.Group().add(...rig.armL.children), far = new Kit().model('player.armLong').build();
-    rig.armL.add(near, far);
+    const body = makeBody('player', makePaint()), hand = new THREE.Group(), target = new THREE.Vector3();
+    body.torso.add(hand);
     return {
-      ...rig, hand: addHand(rig),
-      grip: (id) => { far.visible = id === 'shotgun' || id === 'rifle'; near.visible = !far.visible; },
+      ...body, body, hand, hip: body.torso.position.y,
+      hold(id, reload) {
+        hand.updateMatrix();
+        reachFor(body.armR, body.foreR, body.upper, body.lower, target.set(-0.02, -0.085, -0.075).applyMatrix4(hand.matrix), RIGHT_POLE);
+        target.set(...FOREND[id]).applyMatrix4(hand.matrix).lerp(HIP_POUCH, reload);
+        reachFor(body.armL, body.foreL, body.upper, body.lower, target, LEFT_POLE);
+      },
     };
   }
   const jacket = 0xc9682c, dark = 0x2b3038, skin = 0xd9a27c, pants = 0x3d4a63;
@@ -76,14 +76,14 @@ export function makePlayer(): PlayerModel {
     armL: arm(), armR: arm(),
     leg: () => new Kit().box(0.2, 0.42, 0.22, 0, -0.2, 0, pants).box(0.17, 0.36, 0.18, 0, -0.55, 0, pants).box(0.19, 0.14, 0.3, 0, -0.78, 0.05, dark),
   }, { hip: 0.86, shoulder: 1.4, neck: 1.5, armX: 0.34, legX: 0.13 });
-  return { ...rig, hand: addHand(rig), grip: () => {} };
+  return { ...rig, hand: addHand(rig), hip: 0.86, hold: () => {} };
 }
 
 function addHand(rig: Rig): THREE.Group {
   const hand = new THREE.Group();
   hand.position.set(0, 0.42, 0.5);
   rig.torso.add(hand);
-  // Both arms reach forward to the weapon. art/characters.py uses the same angles.
+  // Both arms reach forward to the weapon.
   rig.armR.rotation.set(-1.45, 0.42, 0);
   rig.armL.rotation.set(-1.45, -0.42, 0);
   return hand;
@@ -94,16 +94,18 @@ const SHIRTS = [0x6d3f3f, 0x46586b, 0x70654a, 0x5a4a63, 0x8a8474, 0x3f5c50];
 const TROUSERS = [0x2f3440, 0x4a4238, 0x39424a];
 const BLOOD = 0x6b1212;
 
-export interface ZombieModel extends Rig { material: THREE.MeshLambertMaterial }
+export interface ZombieModel extends Rig { material: Paint }
 
 const LOOKS = 6;
 const looks = new Map<ZombieId, ZombieModel[]>();
+/** Blender looks: which model, and its shirt colour. */
+const outfits = new Map<ZombieId, { name: string; tint: number }[]>();
 
 /** Builds every zombie look up front, so one appearing mid fight only needs a cheap copy. */
 export function prepareZombies(rng: Rng): void {
   for (const kind of ['walker', 'runner', 'brute'] as const) {
     if (looks.has(kind)) continue;
-    if (hasModels) looks.set(kind, variants(kind, '.torso').flatMap((name) => zombieFromModel(name, rng)));
+    if (hasModels) dress(kind, rng);
     else looks.set(kind, Array.from({ length: kind === 'brute' ? 3 : LOOKS }, () => buildZombie(kind, rng)));
   }
 }
@@ -111,6 +113,11 @@ export function prepareZombies(rng: Rng): void {
 /** A copy that shares geometry with its look but has its own material, for the hit flash. */
 export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
   prepareZombies(rng);
+  if (hasModels) {
+    const wear = outfits.get(kind)!, { name, tint } = wear[Math.floor(rng() * wear.length)];
+    const material = makePaint(), body = makeBody(name, material, tint);
+    return { ...body, body, material };
+  }
   const options = looks.get(kind)!, look = options[Math.floor(rng() * options.length)];
   const material = look.material.clone(), root = look.root.clone(true);
   root.traverse((o) => { if (o instanceof THREE.Mesh && o.material === look.material) o.material = material; });
@@ -118,13 +125,15 @@ export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
   return { root, material, torso: part('torso'), head: part('head'), armL: part('armL'), armR: part('armR'), legL: part('legL'), legR: part('legR') };
 }
 
-/** Two shirt colours for each Blender zombie. Those with a fixed outfit ignore it. */
-function zombieFromModel(name: string, rng: Rng): ZombieModel[] {
-  const first = Math.floor(rng() * SHIRTS.length);
-  return [0, 3].map((step) => {
-    const material = makePaint();
-    return { ...rigFromModel(name, material, SHIRTS[(first + step) % SHIRTS.length]), material };
+/** Two shirt colours for each model. Those with a fixed outfit ignore it. */
+function dress(kind: ZombieId, rng: Rng): void {
+  if (outfits.has(kind)) return;
+  const list = variants(kind).flatMap((name) => {
+    const first = Math.floor(rng() * SHIRTS.length);
+    return [0, 3].map((step) => ({ name, tint: SHIRTS[(first + step) % SHIRTS.length] }));
   });
+  for (const { name, tint } of list) shapeOf(name, tint);
+  outfits.set(kind, list);
 }
 
 function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
@@ -165,31 +174,34 @@ function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
   return { ...rig, material };
 }
 
-export interface WeaponModel { root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number }
+export interface WeaponModel { /** How far in front of the chest it is held. */ hold: number; root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number }
 
 /** Matches where each Blender barrel ends. */
 const MUZZLE: Record<WeaponId, number> = { pistol: 0.32, shotgun: 0.84, smg: 0.52, rifle: 0.8 };
+/** Long guns sit back against the shoulder. */
+const HOLD: Record<WeaponId, number> = { pistol: 0.5, shotgun: 0.36, smg: 0.4, rifle: 0.36 };
 
 export function makeWeapon(id: WeaponId): WeaponModel {
-  if (hasModels) return { root: new Kit().model(id).build(), muzzle: MUZZLE[id] };
+  if (hasModels) return { root: new Kit().model(id).build(), muzzle: MUZZLE[id], hold: HOLD[id] };
+  const hold = 0.5;
   const steel = 0x3a4048, black = 0x22262b, wood = 0x7a4a28;
   const k = new Kit();
   switch (id) {
     case 'pistol':
       k.box(0.08, 0.09, 0.36, 0, 0.05, 0.12, steel).box(0.07, 0.2, 0.09, 0, -0.06, 0, black).box(0.03, 0.03, 0.03, 0, 0.11, 0.27, 0xd8d8d8);
-      return { root: k.build(), muzzle: 0.32 };
+      return { hold, root: k.build(), muzzle: 0.32 };
     case 'shotgun':
       k.cyl(0.035, 0.035, 0.8, 0, 0.08, 0.42, steel, { rx: Math.PI / 2 }).cyl(0.03, 0.03, 0.6, 0, 0.01, 0.36, black, { rx: Math.PI / 2 })
         .box(0.1, 0.1, 0.24, 0, 0, 0.36, wood).box(0.09, 0.13, 0.3, 0, 0.03, 0, steel).box(0.08, 0.13, 0.36, 0, -0.04, -0.3, wood, { rx: 0.15 });
-      return { root: k.build(), muzzle: 0.84 };
+      return { hold, root: k.build(), muzzle: 0.84 };
     case 'smg':
       k.box(0.1, 0.13, 0.44, 0, 0.04, 0.1, black).cyl(0.03, 0.03, 0.2, 0, 0.05, 0.4, steel, { rx: Math.PI / 2 })
         .box(0.06, 0.3, 0.09, 0, -0.14, 0.18, steel).box(0.07, 0.17, 0.08, 0, -0.09, -0.06, black).box(0.05, 0.08, 0.24, 0, 0.02, -0.24, steel);
-      return { root: k.build(), muzzle: 0.52 };
+      return { hold, root: k.build(), muzzle: 0.52 };
     case 'rifle':
       k.box(0.1, 0.14, 0.5, 0, 0.04, 0.08, 0x4d5638).cyl(0.026, 0.026, 0.46, 0, 0.06, 0.54, steel, { rx: Math.PI / 2 })
         .box(0.1, 0.1, 0.28, 0, 0.05, 0.4, 0x4d5638).box(0.06, 0.24, 0.12, 0, -0.12, 0.16, black, { rx: -0.2 })
         .box(0.08, 0.15, 0.32, 0, 0, -0.3, black).box(0.05, 0.07, 0.2, 0, 0.16, 0.06, black);
-      return { root: k.build(), muzzle: 0.8 };
+      return { hold, root: k.build(), muzzle: 0.8 };
   }
 }

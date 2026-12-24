@@ -15,6 +15,7 @@ const hud = new Hud();
 const sound = new Sound();
 let world = new World(LEVEL, Date.now());
 await loadModels();
+document.body.removeAttribute('data-loading');
 const view = new SceneView(canvas, world);
 const perf = new PerfMonitor(view.renderer.getContext());
 const governor = new ResolutionGovernor();

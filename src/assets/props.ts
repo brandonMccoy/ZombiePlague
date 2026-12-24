@@ -3,7 +3,7 @@ import type { BuildingDef } from '../data/level';
 import type { ItemId } from '../data/pickups';
 import type { PropId } from '../data/props';
 import type { Rng } from '../sim/math';
-import { Kit, textPlane } from './kit';
+import { Kit, textPlane, type Paint } from './kit';
 import { hasModels, variants } from './models';
 
 const TIRE = 0x1b1c1f, GLASS = 0x26343f, RUST = 0x6e4028;
@@ -98,12 +98,12 @@ export function makeProp(id: PropId, rng: Rng): THREE.Group {
 }
 
 /** Origin at the footprint centre. Its front, with door and sign, faces +z. */
-export function makeBuilding(def: BuildingDef, rng: Rng, material: THREE.Material): THREE.Group {
+export function makeBuilding(def: BuildingDef, rng: Rng, material: Paint): THREE.Group {
   const group = hasModels ? modelledBuilding(def, rng, material) : boxBuilding(def, rng, material);
   if (def.sign) {
     const sign = textPlane(def.sign, 1.15, '#fff3d6', `#${(def.trim ?? 0x444444).toString(16).padStart(6, '0')}`);
     sign.position.set(0, 4, (def.z1 - def.z0) / 2 + 0.3);
-    (sign.material as THREE.MeshBasicMaterial).color.setScalar(0.72);
+    (sign.material as THREE.MeshBasicMaterial).color.setScalar(hasModels ? 0.12 : 0.72);
     group.add(sign);
   }
   return group;
@@ -112,11 +112,12 @@ export function makeBuilding(def: BuildingDef, rng: Rng, material: THREE.Materia
 const STOREY = 2.7;
 
 /** Plain walls dressed with Blender windows, shopfronts, cornices and rooftop pieces. */
-function modelledBuilding(def: BuildingDef, rng: Rng, material: THREE.Material): THREE.Group {
+function modelledBuilding(def: BuildingDef, rng: Rng, material: Paint): THREE.Group {
   const w = def.x1 - def.x0, d = def.z1 - def.z0, h = def.h, trim = def.trim ?? 0x5d574e, k = new Kit();
   const wall = new THREE.Color(def.color), shade = (by: number) => wall.clone().multiplyScalar(by).getHex();
   const pick = <T>(list: T[]) => list[Math.floor(rng() * list.length)];
-  k.box(w, h, d, 0, h / 2, 0, def.color).box(w + 0.12, 0.45, d + 0.12, 0, 0.22, 0, shade(0.45));
+  const mat = h > 6 || rng() < 0.4 ? 'brick' : 'concrete';
+  k.box(w, h, d, 0, h / 2, 0, def.color, { mat }).box(w + 0.12, 0.45, d + 0.12, 0, 0.22, 0, shade(0.6), { mat: 'concrete' });
 
   /** The four walls: a turn, how wide it is, and how far out it stands. */
   const walls = [
@@ -132,12 +133,6 @@ function modelledBuilding(def: BuildingDef, rng: Rng, material: THREE.Material):
     on(i, 'cornice', 0, h + 0.3, { sx: wide + 0.5 });
     for (let x = -wide / 2 + 0.7; x < wide / 2; x += 1.4) if (i === 0) on(i, 'corbel', x, h + 0.3);
     for (const side of [-1, 1]) on(i, 'pilaster', side * (wide / 2 - 0.27), 0, { sy: h - 0.3, tint: shade(0.8) });
-    // Patches of darker and paler brick.
-    for (let n = 0; n < wide / 2.5; n++) {
-      const px = (rng() - 0.5) * (wide - 2.4), py = 0.8 + rng() * (h - 2), { ry, out } = walls[i];
-      const c = Math.cos(ry), s = Math.sin(ry);
-      k.box(0.5 + rng() * 0.9, 0.16 + rng() * 0.3, 0.03, px * c + out * s, py, out * c - px * s, shade(rng() < 0.6 ? 0.76 : 1.15), { ry });
-    }
   });
 
   // Upper floors. The back wall can never be seen from the game's camera.
@@ -147,7 +142,7 @@ function modelledBuilding(def: BuildingDef, rng: Rng, material: THREE.Material):
       const n = Math.floor((walls[i].wide - 1) / 2.4);
       for (let c = 0; c < n; c++) {
         const r = rng();
-        on(i, r < 0.12 ? 'window.lit' : r < 0.3 ? 'window.boarded' : r < 0.55 ? 'window.broken' : r < 0.67 ? 'window.ac' : 'window.dark', (c - (n - 1) / 2) * 2.4, y);
+        on(i, r < 0.05 ? 'window.lit' : r < 0.3 ? 'window.boarded' : r < 0.55 ? 'window.broken' : r < 0.67 ? 'window.ac' : 'window.dark', (c - (n - 1) / 2) * 2.4, y);
       }
     }
   }
@@ -158,11 +153,11 @@ function modelledBuilding(def: BuildingDef, rng: Rng, material: THREE.Material):
     for (const side of [-1, 1]) {
       const wide = w / 2 - 1.7, bays = Math.round(wide / 1.5), size = wide / bays, awning = Math.floor(wide);
       for (let b = 0; b < bays; b++) {
-        on(0, pick(['bay.dark', 'bay.lit', 'bay.boarded', 'bay.boarded', 'bay.smashed']), side * (1.05 + size * (b + 0.5)), 0, { sx: size, tint: trim });
+        on(0, pick(['bay.dark', 'bay.boarded', 'bay.boarded', 'bay.smashed', 'bay.smashed']), side * (1.05 + size * (b + 0.5)), 0, { sx: size, tint: trim });
       }
       for (let a = 0; a < awning; a++) on(0, 'awning', side * (1.05 + (wide / awning) * (a + 0.5)), 3.15, { sx: wide / awning, tint: trim });
     }
-    k.box(w - 0.6, 0.35, 0.16, 0, 3.33, d / 2 + 0.06, trim);
+    k.box(w - 0.6, 0.35, 0.16, 0, 3.33, d / 2 + 0.06, trim, { mat: 'metal' });
   } else if (!tall) {
     on(0, 'door', w * 0.2, 0, { tint: trim });
     for (const x of [-0.32, -0.12, 0.38]) on(0, pick(['window.boarded', 'window.broken', 'window.dark']), w * x, 1.9);
@@ -171,10 +166,10 @@ function modelledBuilding(def: BuildingDef, rng: Rng, material: THREE.Material):
 
   // Roof with a low wall around it.
   const edge = 0x5e5a52;
-  k.box(w - 0.3, 0.06, d - 0.3, 0, h + 0.03, 0, 0x4d4f52);
-  for (const s of [-1, 1]) k.box(w + 0.1, 0.5, 0.3, 0, h + 0.25, s * (d / 2 - 0.1), edge).box(0.3, 0.5, d - 0.3, s * (w / 2 - 0.1), h + 0.25, 0, edge);
+  k.box(w - 0.3, 0.06, d - 0.3, 0, h + 0.03, 0, 0x4d4f52, { mat: 'asphalt' });
+  for (const s of [-1, 1]) k.box(w + 0.1, 0.5, 0.3, 0, h + 0.25, s * (d / 2 - 0.1), edge, { mat: 'concrete' }).box(0.3, 0.5, d - 0.3, s * (w / 2 - 0.1), h + 0.25, 0, edge, { mat: 'concrete' });
   for (let i = 0; i < (w * d) / 40; i++) {
-    k.box(1 + rng() * 2.4, 0.02, 0.8 + rng() * 1.8, (rng() - 0.5) * (w - 4), h + 0.066 + i * 0.002, (rng() - 0.5) * (d - 4), pick([0x45474a, 0x565759, 0x3e4043]));
+    k.box(1 + rng() * 2.4, 0.02, 0.8 + rng() * 1.8, (rng() - 0.5) * (w - 4), h + 0.066 + i * 0.002, (rng() - 0.5) * (d - 4), pick([0x45474a, 0x565759, 0x3e4043]), { mat: 'rubber' });
   }
   const taken: { x: number; z: number; r: number }[] = [];
   /** `back` keeps tall pieces off the rear edge, where they would hide the lane behind. */
@@ -195,7 +190,7 @@ function modelledBuilding(def: BuildingDef, rng: Rng, material: THREE.Material):
   return k.build(material);
 }
 
-function boxBuilding(def: BuildingDef, rng: Rng, material: THREE.Material): THREE.Group {
+function boxBuilding(def: BuildingDef, rng: Rng, material: Paint): THREE.Group {
   const w = def.x1 - def.x0, d = def.z1 - def.z0, h = def.h, k = new Kit(), front = d / 2, trim = def.trim ?? 0x4a4640;
   k.box(w, h, d, 0, h / 2, 0, def.color).box(w + 0.3, 0.4, d + 0.3, 0, h - 0.1, 0, 0x4c4a48);
   k.box(w - 0.5, 0.1, d - 0.5, 0, h + 0.1, 0, 0x45474a);

@@ -1,8 +1,10 @@
 """Modelling helpers. Everything is written in game axes: x right, y up, z forward, in metres."""
 import math, random
+import numpy as np
 import bpy, bmesh
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
+from textures import INDEX, LAYERS
 
 SLOTS = ('paint', 'tint', 'glow')  # tint is multiplied by a colour the game picks
 TO_BLENDER = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
@@ -17,6 +19,13 @@ def linear(hexa):
     return tuple(out)
 
 
+def grade(hexa, wash=.42, dim=.8):
+    """Takes the shine off a colour: everything here has spent months in the rain."""
+    r, g, b = linear(hexa)
+    grey = r * .3 + g * .59 + b * .11
+    return tuple((c + (grey - c) * wash) * dim for c in (r, g, b))
+
+
 def rot(rx=0, ry=0, rz=0):
     """Degrees, in the same order as a three.js Euler."""
     r = math.radians
@@ -29,26 +38,36 @@ class Part:
     def __init__(self, pivot=(0, 0, 0), pose=None):
         self.pivot, self.pose = Vector(pivot), pose
         self.v, self.f, self.c, self.s = [], [], [], []
+        self.m, self.b, self.g = [], [], []  # per face: surface, bone, and the piece it belongs to
         self.flip = 1     # -1 mirrors x
         self.slot = 'paint'
+        self.mat, self.mats = 'plain', {}  # surface to use, and exceptions by colour
+        self.bone, self.pieces = 1, 0
 
-    def _add(self, bm, color, at=(0, 0, 0), r=(0, 0, 0), slot=None, var=0.0):
+    def _add(self, bm, color, at=(0, 0, 0), r=(0, 0, 0), slot=None, var=0.0, mat=None):
         m, at, n = rot(*r), Vector(at), len(self.v)
+        mat = INDEX[mat or self.mats.get(color, self.mat)]
+        self.pieces += 1
         bm.verts.index_update()
         for v in bm.verts:
             p = m @ v.co + at
             self.v.append(Vector((p.x * self.flip, p.y, p.z)))
-        base = linear(color)
+        base = linear(color) if (slot or self.slot) == 'glow' or color == 0xffffff else grade(color)
+        if mat == INDEX['rust']:  # this one brings its own colour
+            base = tuple(b * .25 + .3 for b in base)
         for f in bm.faces:
             idx = [n + v.index for v in f.verts]
             self.f.append(idx if self.flip > 0 else idx[::-1])
             k = 1 + rnd.uniform(-var, var)
             self.c.append(tuple(min(1, b * k) for b in base))
             self.s.append(SLOTS.index(slot or self.slot))
+            self.m.append(mat)
+            self.b.append(self.bone)
+            self.g.append(self.pieces)
         bm.free()
         return self
 
-    def box(self, w, h, d, x, y, z, color, r=(0, 0, 0), taper=1, bevel=0.015, shift=(0, 0), **kw):
+    def box(self, w, h, d, x, y, z, color, r=(0, 0, 0), taper=1, bevel=0.015, shift=(0, 0), segs=2, **kw):
         """`taper` scales the top face (or a pair for x and z), `shift` slides it."""
         tx, tz = taper if isinstance(taper, tuple) else (taper, taper)
         bm = bmesh.new()
@@ -58,7 +77,7 @@ class Part:
             v.co = Vector((v.co.x * w * (tx if top else 1) + (shift[0] if top else 0), v.co.y * h,
                            v.co.z * d * (tz if top else 1) + (shift[1] if top else 0)))
         if bevel:
-            bmesh.ops.bevel(bm, geom=list(bm.edges), offset=min(bevel, min(w, h, d) * 0.3), segments=1, affect='EDGES', profile=0.5)
+            bmesh.ops.bevel(bm, geom=list(bm.edges), offset=min(bevel, min(w, h, d) * 0.3), segments=segs if bevel > .02 else 1, affect='EDGES', profile=0.5)
         return self._add(bm, color, (x, y, z), r, **kw)
 
     def rings(self, rings, color, at=(0, 0, 0), r=(0, 0, 0), sides=8, square=1.0, twist=0.5, **kw):
@@ -112,7 +131,7 @@ class Part:
             v.co = Vector((v.co.x * scale[0] * k, v.co.y * scale[1] * k, v.co.z * scale[2] * k))
         return self._add(bm, color, (x, y, z), r, **kw)
 
-    def prism(self, outline, depth, color, at=(0, 0, 0), r=(0, 0, 0), bevel=0.0, inset=None, **kw):
+    def prism(self, outline, depth, color, at=(0, 0, 0), r=(0, 0, 0), bevel=0.0, inset=None, segs=1, **kw):
         """Side view outline of (x, y), counter clockwise, pushed out along z. `inset(y)` scales the depth at a height."""
         bm = bmesh.new()
         k = inset or (lambda y: 1)
@@ -125,7 +144,7 @@ class Part:
             j = (i + 1) % n
             bm.faces.new((back[i], back[j], front[j], front[i]))
         if bevel:
-            bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1, affect='EDGES', profile=0.5)
+            bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=segs, affect='EDGES', profile=0.5)
         return self._add(bm, color, at, r, **kw)
 
 
@@ -199,6 +218,40 @@ def shade(me, reach, ground, strength):
             colors[li].color = (c[0] * k, c[1] * k ** 0.96, c[2] * k ** 0.88, 1)
 
 
+def tile(me, layer_of, piece_of=None):
+    """Lays the tiling textures on by looking at each face along its main axis. Also stores the surface number."""
+    uv = me.uv_layers.new(name='tile')
+    info = me.uv_layers.new(name='info')
+    back = TO_BLENDER.inverted()
+    co = [back @ v.co for v in me.vertices]
+    names = list(LAYERS)
+    long_axis = {}
+    if piece_of:
+        spans = {}
+        for p in me.polygons:
+            lo, hi = spans.setdefault(piece_of(p.index), ([9e9] * 3, [-9e9] * 3))
+            for v in p.vertices:
+                for a in range(3):
+                    lo[a], hi[a] = min(lo[a], co[v][a]), max(hi[a], co[v][a])
+        long_axis = {k: max(range(3), key=lambda a: hi[a] - lo[a]) for k, (lo, hi) in spans.items()}
+    for p in me.polygons:
+        n = back @ p.normal
+        main = max(range(3), key=lambda a: abs(n[a]))
+        u, v = ((2, 1), (0, 2), (0, 1))[main]
+        layer = layer_of(p.index)
+        name = names[layer % 32]
+        shift = 0
+        if piece_of and name in ('wood', 'cloth'):
+            k = piece_of(p.index)
+            shift = k * .37
+            if name == 'wood' and long_axis[k] == u:
+                u, v = v, u
+        size = LAYERS[name]
+        for li, vi in zip(p.loop_indices, p.vertices):
+            uv.data[li].uv = (co[vi][u] / size + shift, co[vi][v] / size + shift * .7)
+            info.data[li].uv = (layer, 0)
+
+
 def finish(part, name, collection, reach=0.5, ground=None, strength=0.75):
     inv = part.pose.inverted() if part.pose else Matrix.Identity(3)
     coords = [TO_BLENDER @ (inv @ (v - part.pivot)) for v in part.v]
@@ -226,6 +279,7 @@ def finish(part, name, collection, reach=0.5, ground=None, strength=0.75):
     done.color_attributes.active_color = done.color_attributes['Color']
     shade(done, reach, ground, strength)
     ob.location = TO_BLENDER @ part.pivot
+    tile(done, lambda i: part.m[i], lambda i: part.g[i])
     ob['tris'] = sum(len(p.vertices) - 2 for p in done.polygons)
     return ob
 
@@ -243,3 +297,171 @@ def fresh(name):
     c = bpy.data.collections.new(name)
     bpy.context.scene.collection.children.link(c)
     return c
+
+
+# ---------------------------------------------------------------- bodies
+
+BONES = ('root', 'torso', 'head', 'armL', 'foreL', 'armR', 'foreR', 'legL', 'shinL', 'legR', 'shinR')
+BONE = {n: i for i, n in enumerate(BONES)}
+EMIT = 32  # added to a surface number: lights itself
+
+
+def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, voxel=.0095, tris=7000, folds=1.0, seed=0, spread=35):
+    """Fuses overlapping shapes into one sculpted, creased and bloodied body, ready to bend at its joints.
+
+    Arms are modelled `spread` degrees out so they do not fuse with the ribs, then lowered to hang.
+    blood: (x, y, z, radius) splashes. carve: (x, y, z, radius, depth) hollows pushed into the surface.
+    """
+    raw = bpy.data.meshes.new('raw')
+    raw.from_pydata([tuple(v) for v in soft.v], [], soft.f)
+    ob = bpy.data.objects.new('raw', raw)
+    collection.objects.link(ob)
+    mod = ob.modifiers.new('fuse', 'REMESH')
+    mod.mode, mod.voxel_size = 'VOXEL', voxel
+    mod = ob.modifiers.new('soften', 'SMOOTH')
+    mod.factor, mod.iterations = .5, 2
+    evaluate = lambda: (bpy.context.view_layer.update(), bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())))[1]
+    dense = evaluate()
+    tree = BVHTree.FromPolygons(soft.v, soft.f)
+    off = Vector((seed * 3.1, seed * 1.7, seed * 2.3))
+    kinds = {INDEX[k]: k for k in INDEX}
+    normals = [v.normal.copy() for v in dense.vertices]
+    for v, n in zip(dense.vertices, normals):
+        p = v.co.copy()
+        kind = kinds[soft.m[tree.find_nearest(p)[2]] % 32]
+        if kind in ('cloth', 'leather'):
+            q = Vector((p.x * 9, p.y * 13, p.z * 9)) + off
+            ridge = 1 - abs(noise.noise(q + noise.noise_vector(p * 5 + off) * .8)) * 2
+            d = (ridge * .011 + noise.noise(p * 34 + off) * .003 - .003) * folds
+        elif kind == 'gore':
+            d = noise.noise(p * 60 + off) * .008 - .002
+        elif kind == 'leaf':  # hair
+            d = noise.noise(Vector((p.x * 70, p.y * 12, p.z * 70)) + off) * .009
+        else:
+            d = noise.noise(p * 30 + off) * .0028
+        for x, y, z, r, depth in carve:
+            k = (p - Vector((x, y, z))).length / r
+            if k < 1:
+                d -= depth * (1 - k * k) ** 2
+        v.co = p + n * d
+    ob.modifiers.clear()
+    ob.data = dense
+    mod = ob.modifiers.new('fewer', 'DECIMATE')
+    dense.calc_loop_triangles()
+    mod.ratio = min(1, tris / len(dense.loop_triangles))
+    mod.use_collapse_triangulate = True
+    me = evaluate()
+    bpy.data.objects.remove(ob)
+    bpy.data.meshes.remove(raw)
+    bpy.data.meshes.remove(dense)
+
+    me.validate()
+
+    # What each face is made of comes from the shape it was sculpted out of.
+    n_soft = len(me.polygons)
+    source = [tree.find_nearest(p.center)[2] for p in me.polygons]
+    verts, faces = [v.co.copy() for v in me.vertices], [list(p.vertices) for p in me.polygons]
+    vn = [v.normal.copy() for v in me.vertices]
+    one = np.zeros((len(verts), len(BONES)))
+    for i, v in enumerate(verts):
+        one[i, soft.b[tree.find_nearest(v)[2]]] = 1
+    edges = np.array([e.vertices for e in me.edges])
+    for _ in range(5):
+        total, count = one.copy(), np.ones(len(verts))
+        np.add.at(total, edges[:, 0], one[edges[:, 1]]); np.add.at(total, edges[:, 1], one[edges[:, 0]])
+        np.add.at(count, edges[:, 0], 1); np.add.at(count, edges[:, 1], 1)
+        one = total / count[:, None]
+
+    # Occlusion, measured while the arms are still apart from the body.
+    body = BVHTree.FromPolygons(verts, faces)
+    ao = []
+    for v, n in zip(verts, vn):
+        q = Vector((0, 0, 1)).rotation_difference(n)
+        hit = 0
+        for d in RAYS:
+            loc, _, _, dist = body.ray_cast(v + n * .008, q @ d, .22)
+            if loc is not None:
+                hit += 1 - dist / .22
+        ao.append(1 - .9 * min(1, hit / len(RAYS) * 1.7))
+
+    def splash(p):
+        best = 0
+        for x, y, z, r in blood:
+            k = (p - Vector((x, y, z))).length / r
+            best = max(best, 1 - k + noise.noise(p * 14 + off) * .55 + noise.noise(p * 45 + off) * .3)
+        return min(1, max(0, best * 2.2))
+    wet = [splash(v) for v in verts]
+
+    # Lower the arms.
+    for side, m in (('L', 1), ('R', -1)):
+        turn = Matrix.Rotation(math.radians(-spread * m), 3, 'Z')
+        pivot = Vector(joints['arm' + side])
+        cols = [BONE['arm' + side], BONE['fore' + side]]
+        for i, v in enumerate(verts):
+            w = one[i, cols].sum()
+            if w > .001:
+                verts[i] = v.lerp(pivot + turn @ (v - pivot), w)
+        for j in ('fore' + side, 'hand' + side):
+            joints[j] = tuple(pivot + turn @ (Vector(joints[j]) - pivot))
+
+    base = len(verts)
+    verts += list(hard.v)
+    faces += [[i + base for i in f] for f in hard.f]
+    out = bpy.data.meshes.new(name)
+    out.from_pydata([TO_BLENDER @ (v * size) for v in verts], [], faces)
+    for m in materials():
+        out.materials.append(m)
+    col = out.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER')
+    red, dry = Vector(linear(0x4a0d0a)), Vector(linear(0x24100c))
+    surface = []
+    for p in out.polygons:
+        p.use_smooth = True
+        if p.index < n_soft:
+            s = source[p.index]
+            c, layer = Vector(soft.c[s]), soft.m[s]
+            p.material_index = soft.s[s] if soft.s[s] != 2 else 0
+            if soft.s[s] == 2:
+                layer += EMIT
+            soaked = sum(wet[v] for v in p.vertices) / 3
+            if soaked > .62 and layer < EMIT:
+                layer, p.material_index = INDEX['gore'], 0
+        else:
+            s = p.index - n_soft
+            c, layer = Vector(hard.c[s]), hard.m[s] + (EMIT if hard.s[s] == 2 else 0)
+            p.material_index = hard.s[s] if hard.s[s] != 2 else 0
+            soaked = 0
+        surface.append(layer)
+        for li, vi in zip(p.loop_indices, p.vertices):
+            k = c.copy()
+            if vi < base and layer < EMIT:
+                v = verts[vi]
+                grime = max(0, noise.noise(v * 7 + off)) * .5 + max(0, .35 - v.y) * 1.1
+                k = k.lerp(Vector(linear(0x2a2018)), min(.6, grime))
+                w = wet[vi]
+                k = red.lerp(dry, .5 + .5 * noise.noise(v * 20 + off)) * (1.7 if layer == INDEX['gore'] else 1) if layer == INDEX['gore'] and soaked > .62 else k.lerp(dry, w)
+                k = k * ao[vi]
+            col.data[li].color = (*k, 1)
+    out.set_sharp_from_angle(angle=math.radians(62))
+    tile(out, lambda i: surface[i], lambda i: 0 if i < n_soft else hard.g[i - n_soft])
+    info, skin = out.uv_layers['info'], out.uv_layers.new(name='skin')
+    for p in out.polygons:
+        for li, vi in zip(p.loop_indices, p.vertices):
+            if vi < base:
+                b, a = np.argsort(one[vi])[-2:]
+                share = one[vi, b] / (one[vi, a] + one[vi, b])
+            else:
+                a = b = hard.b[p.index - n_soft]
+                share = 0
+            info.data[li].uv = (surface[p.index], float(a + b * 16))
+            skin.data[li].uv = (float(share), 0)
+    out.color_attributes.active_color = out.color_attributes['Color']
+    ob = bpy.data.objects.new(name, out)
+    collection.objects.link(ob)
+    ob['tris'] = len(out.polygons)
+    for j, at in joints.items():
+        e = bpy.data.objects.new(f'{name}.joint.{j}', None)
+        e.empty_display_size = .04
+        e.location = TO_BLENDER @ (Vector(at) * size)
+        collection.objects.link(e)
+    bpy.data.meshes.remove(me)
+    return ob
