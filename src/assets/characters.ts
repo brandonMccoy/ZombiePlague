@@ -120,9 +120,9 @@ export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
     const material = makePaint(), body = makeBody(name, material, tint);
     // Soaked in their own bile. Weathering and torchlight would leave them grey.
     if (kind === 'bloater') material.color.setRGB(0.6, 1, 0.25);
-    // Raw, bruised skin, which the torch would bleach to chalk.
-    if (kind === 'matron') material.color.setRGB(0.82, 0.52, 0.46);
-    if (kind === 'crawler') material.color.setRGB(1, 0.6, 0.54);
+    // The torch would bleach pale skin to chalk.
+    if (kind === 'matron') material.color.setRGB(0.8, 0.62, 0.54);
+    if (kind === 'crawler') material.color.setRGB(0.85, 0.67, 0.6);
     return { ...body, body, material };
   }
   const options = looks.get(kind)!, look = options[Math.floor(rng() * options.length)];

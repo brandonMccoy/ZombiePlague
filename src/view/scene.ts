@@ -488,22 +488,22 @@ export class SceneView {
     view.model.material.emissive.setRGB(view.flash * 0.3, view.flash * 0.16, view.flash * 0.12);
   }
 
-  /** On hands and knees, scuttling like an insect. The model itself stands upright. */
+  /** On hands and knees, each hand moving with the opposite knee. The model itself stands upright. */
   private poseCrawler(z: Zombie, view: ZombieView): void {
     const { model: m } = view, flying = z.state === 'thrown', step = view.stride * 3.4 + z.id, amount = z.state === 'chase' ? 1 : 0.2;
     if (view.thrown && !flying) this.effects.stain(z.x, z.z, 0.3 + this.rng() * 0.2);
     view.thrown = flying;
     // Bites by rearing up and dropping on its prey.
-    const bite = z.state === 'windup' ? 1 - clamp(z.timer / ZOMBIES.crawler.windup, 0, 1) : 0, twist = Math.sin(step) * 0.16 * amount;
+    const bite = z.state === 'windup' ? 1 - clamp(z.timer / ZOMBIES.crawler.windup, 0, 1) : 0, twist = Math.sin(step) * 0.1 * amount;
     m.root.position.y = CRAWLING;
     m.root.scale.setScalar(CRAWLER_SCALE);
     m.root.rotation.set(0, z.heading, 0, 'YXZ');
     m.torso.rotation.set(1.22 - bite * 0.6, 0, twist);
-    m.head.rotation.set(-0.95 + bite * 0.35, 0, Math.sin(this.time * 9 + z.id * 2) * 0.22);
-    m.armL.rotation.set(-1.25 + Math.sin(step) * 0.6 * amount - bite * 0.9, 0, 0.4);
-    m.armR.rotation.set(-1.25 - Math.sin(step) * 0.6 * amount - bite * 0.9, 0, -0.4);
-    m.legL.rotation.set(-0.25 - Math.sin(step) * 0.5 * amount, 0, 0.35);
-    m.legR.rotation.set(-0.25 + Math.sin(step) * 0.5 * amount, 0, -0.35);
+    m.head.rotation.set(-0.95 + bite * 0.35, 0, Math.sin(this.time * 3 + z.id * 2) * 0.12);
+    m.armL.rotation.set(-1.2 + Math.sin(step) * 0.5 * amount - bite * 0.9, 0, 0.14);
+    m.armR.rotation.set(-1.2 - Math.sin(step) * 0.5 * amount - bite * 0.9, 0, -0.14);
+    m.legL.rotation.set(-0.25 - Math.sin(step) * 0.45 * amount, 0, 0.12);
+    m.legR.rotation.set(-0.25 + Math.sin(step) * 0.45 * amount, 0, -0.12);
     if (m.body) {
       m.body.foreL.rotation.x = m.body.foreR.rotation.x = -0.25;
       m.body.shinL.rotation.x = m.body.shinR.rotation.x = 1.55;
