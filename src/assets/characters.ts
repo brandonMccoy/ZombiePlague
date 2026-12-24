@@ -5,6 +5,7 @@ import type { Rng } from '../sim/math';
 import { makeBody, reachFor, shapeOf, type Body } from './body';
 import { Kit, makePaint, type Paint } from './kit';
 import { hasModels, variants } from './models';
+import { makeFlesh } from './surface';
 
 /** Characters stand on y = 0 and face +z. Limbs pivot at the shoulder or hip. */
 export interface Rig {
@@ -92,9 +93,9 @@ function addHand(rig: Rig): THREE.Group {
 const SKINS = [0x8ea877, 0x7f9a80, 0x9aa382, 0x86a08f];
 const SHIRTS = [0x6d3f3f, 0x46586b, 0x70654a, 0x5a4a63, 0x8a8474, 0x3f5c50];
 const TROUSERS = [0x2f3440, 0x4a4238, 0x39424a];
-const BLOOD = 0x6b1212;
+const BLOOD = 0x6b1212, GOWN = 0x5f7472;
 
-export interface ZombieModel extends Rig { material: Paint }
+export interface ZombieModel extends Rig { material: Paint; /** How far its fat hangs back, metres. Only matrons have it. */ sway?: THREE.Vector3 }
 
 const LOOKS = 6;
 const looks = new Map<ZombieId, ZombieModel[]>();
@@ -117,13 +118,12 @@ export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
   const wear = outfits.get(kind);
   if (wear) {
     const { name, tint } = wear[Math.floor(rng() * wear.length)];
-    const material = makePaint(), body = makeBody(name, material, tint);
+    const flesh = kind === 'matron' ? makeFlesh() : null, material = flesh?.material ?? makePaint(), body = makeBody(name, material, tint);
     // Soaked in their own bile. Weathering and torchlight would leave them grey.
     if (kind === 'bloater') material.color.setRGB(0.6, 1, 0.25);
     // The torch would bleach pale skin to chalk.
-    if (kind === 'matron') material.color.setRGB(0.8, 0.62, 0.54);
     if (kind === 'crawler') material.color.setRGB(0.85, 0.67, 0.6);
-    return { ...body, body, material };
+    return { ...body, body, material, sway: flesh?.sway };
   }
   const options = looks.get(kind)!, look = options[Math.floor(rng() * options.length)];
   const material = look.material.clone(), root = look.root.clone(true);
@@ -183,12 +183,12 @@ function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
     const arm = () => new Kit().box(0.24, 0.36, 0.24, 0, -0.14, 0, green).box(0.2, 0.36, 0.2, 0, -0.46, 0, green).box(0.2, 0.16, 0.12, 0, -0.7, 0, BLOOD);
     const rig = assemble({
       torso: new Kit()
-        .box(0.94, 0.62, 0.88, 0, 0.24, 0.12, green).box(0.72, 0.3, 0.6, 0, 0.62, 0, mother ? BLOOD : shirt)
+        .box(0.94, 0.62, 0.88, 0, 0.24, 0.12, mother ? GOWN : green).box(0.72, 0.3, 0.6, 0, 0.62, 0, mother ? GOWN : shirt)
         .glowBox(0.1, 0.1, 0.04, 0.24, 0.34, 0.57, boil).glowBox(0.08, 0.08, 0.04, -0.2, 0.14, 0.57, boil).glowBox(0.07, 0.07, 0.04, -0.3, 0.42, 0.57, boil)
         .box(0.24, 0.2, 0.03, 0.04, 0.16, 0.57, BLOOD),
       head: face(new Kit().box(0.34, 0.3, 0.3, 0, 0.14, 0, green).box(0.42, 0.14, 0.34, 0, 0, 0.03, green), 1.05),
       armL: arm(), armR: arm(),
-      leg: () => new Kit().box(0.32, 0.42, 0.34, 0, -0.18, 0, mother ? BLOOD : pants).box(0.26, 0.36, 0.28, 0, -0.55, 0, mother ? green : pants).box(0.24, 0.13, 0.34, 0, -0.8, 0.05, 0x26221f),
+      leg: () => new Kit().box(0.32, 0.42, 0.34, 0, -0.18, 0, mother ? GOWN : pants).box(0.26, 0.36, 0.28, 0, -0.55, 0, mother ? green : pants).box(0.24, 0.13, 0.34, 0, -0.8, 0.05, 0x26221f),
     }, { hip: 0.88, shoulder: 1.56, neck: 1.66, armX: 0.56, legX: 0.2 }, material);
     return { ...rig, material };
   }

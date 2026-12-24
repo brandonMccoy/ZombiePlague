@@ -393,10 +393,11 @@ BONE = {n: i for i, n in enumerate(BONES)}
 EMIT = 32  # added to a surface number: lights itself
 
 
-def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, voxel=.0095, tris=7000, folds=1.0, seed=0, spread=35):
+def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, voxel=.0095, tris=7000, folds=1.0, seed=0, spread=35, tears=(), under=0):
     """Fuses overlapping shapes into one sculpted, creased and bloodied body, ready to bend at its joints.
 
     Arms are modelled `spread` degrees out so they do not fuse with the ribs, then lowered to hang.
+    tears: (x, y, z, radius) ragged holes in the cloth, showing skin of colour `under`. Blood then soaks in instead of lying on top.
     blood: (x, y, z, radius) splashes. carve: (x, y, z, radius, depth) hollows pushed into the surface.
     """
     raw = bpy.data.meshes.new('raw')
@@ -420,6 +421,9 @@ def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, v
             a = Vector(joints[key + s])
             b = Vector(joints[{'fore': 'hand', 'arm': 'fore', 'shin': 'leg', 'leg': 'shin'}[key] + s])
             bends.append((a, (b - a).normalized(), reach))
+    def torn(p):
+        return max((1 - (p - Vector(t[:3])).length / t[3] for t in tears), default=-1) + noise.noise(p * 16 + off) * .38 + noise.noise(p * 47 + off) * .22
+
     precise = ob.vertex_groups.new(name='precise')
     for v, n in zip(dense.vertices, normals):
         p = v.co.copy()
@@ -434,6 +438,9 @@ def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, v
                     d += math.sin((p - a).dot(axis) * 82 + noise.noise(p * 9 + off) * 11) * .0052 * (1 - k * k) * folds
             if .1 < p.y < .24:  # trousers piled on the shoes
                 d += math.sin(p.y * 105 + noise.noise(p * 10 + off) * 9) * .005 * folds
+            if tears:  # the skin lies a little below the cloth
+                k = min(1, max(0, torn(p) * 9 + .5))
+                d = d * (1 - k) - .016 * k
         elif kind == 'gore':
             d = noise.noise(p * 60 + off) * .008 - .002
         elif kind == 'leaf':  # hair
@@ -464,6 +471,10 @@ def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, v
     # What each face is made of comes from the shape it was sculpted out of.
     n_soft = len(me.polygons)
     source = [tree.find_nearest(p.center)[2] for p in me.polygons]
+    looks = [(Vector(soft.c[s]), soft.m[s]) for s in source]
+    if tears:
+        bare = (Vector(grade(under)), INDEX['skin'])
+        looks = [bare if look[1] == INDEX['cloth'] and torn(p.center) > 0 else look for look, p in zip(looks, me.polygons)]
     verts, faces = [v.co.copy() for v in me.vertices], [list(p.vertices) for p in me.polygons]
     vn = [v.normal.copy() for v in me.vertices]
     one = np.zeros((len(verts), len(BONES)))
@@ -516,24 +527,25 @@ def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, v
     for m in materials():
         out.materials.append(m)
     col = out.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER')
+    fresh_red = Vector(linear(0x5c0b08))
     red, dry = Vector(linear(0x360806)), Vector(linear(0x1c0c09))
     # Hairlines, lips and collars fade into the skin instead of following the edges of triangles.
     blend, near = [Vector((0, 0, 0)) for _ in range(base)], [0] * base
     for i in range(n_soft):
         if soft.s[source[i]] == 0:
             for v in faces[i]:
-                blend[v] += Vector(soft.c[source[i]]); near[v] += 1
+                blend[v] += looks[i][0]; near[v] += 1
     surface = []
     for p in out.polygons:
         p.use_smooth = True
         if p.index < n_soft:
             s = source[p.index]
-            c, layer = Vector(soft.c[s]), soft.m[s]
+            c, layer = looks[p.index]
             p.material_index = soft.s[s] if soft.s[s] != 2 else 0
             if soft.s[s] == 2:
                 layer += EMIT
             soaked = sum(wet[v] for v in p.vertices) / 3
-            if soaked > .62 and layer < EMIT:
+            if soaked > .62 and layer < EMIT and not tears:
                 layer, p.material_index = INDEX['gore'], 0
         else:
             s = p.index - n_soft
@@ -555,6 +567,9 @@ def figure(name, collection, soft, hard, joints, blood=(), carve=(), size=1.0, v
                 elif kind in ('cloth', 'leather'):
                     k = k * (.74 + .42 * noise.noise(v * 5 - off) + .2 * noise.noise(v * 17 + off))
                 w = wet[vi]
+                if tears:
+                    k = k.lerp(fresh_red.lerp(red, .5 + .5 * noise.noise(v * 11 + off)), w)
+                    w = 0
                 k = red.lerp(dry, .5 + .5 * noise.noise(v * 20 + off)) if layer == INDEX['gore'] and soaked > .62 else k.lerp(dry, w)
                 k = k * ao[vi]
             col.data[li].color = (*k, 1)

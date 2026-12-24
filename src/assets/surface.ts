@@ -116,6 +116,62 @@ export function makeSurface(decals?: THREE.Texture, area?: THREE.Vector4): THREE
   return m;
 }
 
+/** What a matron wears, and skin seen on a big body: blood settled in the lower legs, veins, stretch marks and pores. Metres are those of the model at rest. */
+const FLESH = `
+  if (sheet == 8.0) {
+    // The torch would bleach pale skin to chalk.
+    diffuseColor.rgb *= vec3(0.58, 0.43, 0.36);
+    vec2 at = vec2(vRest.x + vRest.z * 0.6, vRest.y + vRest.z * 0.35);
+    float patchy = drift(at * 0.31 + 0.4), grain = texture(skins, vec3(vTile * 2.7, 8.0)).g * 2.0 / 1.48;
+    diffuseColor.rgb *= mix(1.0, grain, 0.45);
+    // Cooler where little blood is left, warmer in patches.
+    diffuseColor.rgb *= mix(vec3(0.93, 1.0, 1.02), vec3(1.1, 0.9, 0.87), smoothstep(-0.5, 0.7, patchy));
+    float settled = smoothstep(0.62, 0.08, vRest.y + patchy * 0.12);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.42, 0.52), settled * 0.75);
+    // Two branching lines, one finer than the other.
+    float vein = 1.0 - smoothstep(0.02, 0.11, abs(drift(at * 0.42 + 0.17)));
+    vein = max(vein, 0.7 * (1.0 - smoothstep(0.02, 0.13, abs(drift(at.yx * 0.77 + 0.53)))));
+    vein *= smoothstep(-0.1, 0.5, drift(at * 0.23 + 0.71));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.7, 0.86), vein * 0.85);
+    // Stretch marks run up the belly and hips.
+    float zone = smoothstep(0.72, 0.84, vRest.y) * (1.0 - smoothstep(1.02, 1.2, vRest.y)) * smoothstep(0.08, 0.24, abs(vRest.x));
+    float mark = smoothstep(0.35, 0.8, drift(vec2(vRest.x * 2.6 + vRest.z * 1.9, vRest.y * 0.24)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, 1.12, 1.12), mark * zone);
+  } else if (sheet == 6.0) {
+    // Filthy cloth, darker than it looks here because the torch bleaches it too. Blood is what is far redder than it is green.
+    float bloody = smoothstep(1.6, 4.0, diffuseColor.r / max(diffuseColor.g, 0.001));
+    vec2 at = vec2(vRest.x + vRest.z, vRest.y);
+    float grime = smoothstep(-0.3, 0.8, drift(at * 0.27 + 0.6) + smoothstep(0.9, 0.45, vRest.y) * 0.5);
+    diffuseColor.rgb *= mix(mix(vec3(0.34), vec3(0.18, 0.15, 0.11), grime), vec3(0.26, 0.07, 0.06) * (1.0 - 0.55 * grime), bloody);
+    // Spatter, thickest down the front.
+    float drops = smoothstep(0.45, 0.75, drift(at * 1.9 + 0.23)) * smoothstep(-0.1, 0.25, vRest.z);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.001, 0.001), drops * 0.85);
+  } else if (sheet == 15.0) {
+    // Strands, dark between them.
+    float strand = drift(vec2(atan(vRest.x, vRest.z + 0.02) * 1.9, vRest.y * 0.11));
+    diffuseColor.rgb *= mix(0.06, 0.34, smoothstep(-0.5, 0.8, strand));
+  }`;
+
+/** Skin and fat for one zombie. `sway` is how far its soft parts lag behind the bones, metres. */
+export function makeFlesh(): { material: THREE.MeshStandardMaterial; sway: THREE.Vector3 } {
+  const material = makeSurface(), sway = new THREE.Vector3(), surface = material.onBeforeCompile;
+  material.onBeforeCompile = (s, renderer) => {
+    surface.call(material, s, renderer);
+    s.uniforms.sway = { value: sway };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 sway;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float band = smoothstep(0.72, 0.88, position.y) * (1.0 - smoothstep(1.22, 1.5, position.y));
+        transformed += sway * band * max(smoothstep(0.08, 0.42, position.z), 0.6 * smoothstep(-0.08, -0.26, position.z));`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>${FLESH}`)
+      // Matted hair and dirty cloth, which would shine grey in the torch.
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (sheet == 15.0 || sheet == 6.0) { material.specularColor *= 0.12; material.specularColorBlended *= 0.12; material.specularF90 *= 0.12; }');
+  };
+  material.customProgramCacheKey = () => 'flesh';
+  return { material, sway };
+}
+
 /** What wet and shiny things reflect: a black sky, a glow over the rooftops, and a few distant lamps. */
 export function nightSky(renderer: THREE.WebGLRenderer): THREE.Texture {
   const room = new THREE.Scene();

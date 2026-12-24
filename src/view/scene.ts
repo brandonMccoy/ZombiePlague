@@ -37,7 +37,7 @@ const MAX_PIXELS = 2560 * 1440;
 const TORCH = 210;
 
 interface Spot { x: number; z: number }
-interface ZombieView { model: ZombieModel; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean }
+interface ZombieView { model: ZombieModel; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3 }
 interface Corpse { model: ZombieModel; crawler: boolean; age: number; vx: number; vz: number; spin: number }
 
 /** Draws a World. It reads the simulation and never changes it. */
@@ -182,11 +182,15 @@ export class SceneView {
   /** Compiles every material before play, including see-through walls, so none does it mid fight. */
   private warmUp(): void {
     const { material } = this.buildings[0];
+    // Matrons have a shader to themselves. This one's material is never disposed of, because the last one to go takes the shader with it.
+    const matron = makeZombie('matron', this.rng);
+    this.scene.add(matron.root);
     this.renderer.compile(this.scene, this.camera);
     material.transparent = true;
     this.renderer.compile(this.scene, this.camera);
     material.transparent = false;
     material.needsUpdate = true;
+    this.scene.remove(matron.root);
   }
 
   /** Points the view at a fresh World after a restart. */
@@ -250,7 +254,8 @@ export class SceneView {
         }
         case 'zombieHit': {
           const view = this.zombies.get(e.id);
-          if (view) view.flash = 1;
+          // The hit sends a ripple through whatever is soft.
+          if (view) { view.flash = 1; view.swing.z = Math.max(-1.2, view.swing.z - 0.7); }
           this.effects.spray(e.x, e.kind === 'crawler' ? CRAWLER_HEIGHT : 1.2, e.z, e.heading, 5, 0x4a0a08, 4);
           break;
         }
@@ -423,7 +428,7 @@ export class SceneView {
       alive.add(z.id);
       let view = this.zombies.get(z.id);
       if (!view) {
-        view = { model: makeZombie(z.kind, this.rng), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false };
+        view = { model: makeZombie(z.kind, this.rng), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
         this.zombies.set(z.id, view);
         this.dynamic.add(view.model.root);
       }
@@ -440,14 +445,14 @@ export class SceneView {
     const { model: m } = view, def: ZombieDef = ZOMBIES[z.kind], t = this.time + z.id;
     m.root.position.set(z.x, 0, z.z);
     m.root.rotation.y = z.heading;
-    view.stride += Math.min(0.2, Math.hypot(z.x - view.lastX, z.z - view.lastZ)) * 2.6;
+    view.stride += Math.min(0.2, Math.hypot(z.x - view.lastX, z.z - view.lastZ)) * (z.kind === 'matron' ? 3.8 : 2.6);
     view.lastX = z.x; view.lastZ = z.z;
     if (z.kind === 'crawler') { this.poseCrawler(z, view); this.flashHit(view, dt); return; }
     const swing = Math.sin(view.stride) * (z.kind === 'runner' ? 0.68 : z.kind === 'walker' ? 0.4 : 0.3) * (z.state === 'chase' ? 1 : 0.15);
     m.legL.rotation.x = swing; m.legR.rotation.x = -swing;
 
     // Arms hang while idle, reach out in a chase, rise and slam down in an attack.
-    let reach = z.state === 'idle' ? -0.15 : -1.3, lean = z.state === 'idle' ? 0.12 : 0.24;
+    let reach = z.state === 'idle' ? -0.15 : z.kind === 'matron' ? -0.65 : -1.3, lean = z.state === 'idle' ? 0.12 : 0.24;
     if (z.state === 'windup') {
       const k = 1 - clamp(z.timer / def.windup, 0, 1);
       reach = lerp(-1.3, -2.7, k); lean = lerp(0.24, -0.22, k);
@@ -480,7 +485,24 @@ export class SceneView {
       // Arms rest on the belly instead of inside it.
       m.armL.rotation.z = 0.5; m.armR.rotation.z = -0.5;
     }
+    if (z.kind === 'matron') this.waddle(z, view, dt);
     if (z.state === 'windup') this.spasm(m, 1 - clamp(z.timer / def.windup, 0, 1), z);
+  }
+
+  /** Rocks from foot to foot under her own weight, and lets her fat follow a moment later. */
+  private waddle(z: Zombie, view: ZombieView, dt: number): void {
+    const { model: m, stride, swing } = view, going = z.state === 'chase' ? 1 : 0, side = Math.sin(stride);
+    m.root.rotation.z = side * 0.085 * going;
+    m.torso.rotation.z = -side * 0.06 * going + Math.sin(this.time * 0.9 + z.id) * 0.025;
+    m.torso.rotation.y = side * 0.1 * going;
+    m.head.rotation.z = side * 0.05 * going + Math.sin(this.time * 0.7 + z.id) * 0.08;
+    if (!m.sway || dt <= 0) return;
+    const shaking = z.state === 'windup' ? 0.03 : 0, t = this.time * 21 + z.id;
+    const x = side * 0.02 * going + Math.sin(t) * shaking, y = Math.cos(stride * 2) * 0.018 * going + Math.sin(t * 1.3) * shaking;
+    swing.x += ((x - m.sway.x) * 160 - swing.x * 5) * dt;
+    swing.y += ((y - m.sway.y) * 160 - swing.y * 5) * dt;
+    swing.z += (-m.sway.z * 160 - swing.z * 5) * dt;
+    m.sway.addScaledVector(swing, dt).clampLength(0, 0.07);
   }
 
   private flashHit(view: ZombieView, dt: number): void {
