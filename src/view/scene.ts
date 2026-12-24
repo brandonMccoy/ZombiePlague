@@ -225,7 +225,7 @@ export class SceneView {
           for (const r of e.rays) {
             const ex = e.x + Math.sin(r.heading) * r.length, ez = e.z + Math.cos(r.heading) * r.length;
             if (r.length > muzzle) this.effects.tracer(mx, mz, ex, ez, GUN_HEIGHT);
-            if (r.hitWall) this.effects.spray(ex, GUN_HEIGHT, ez, r.heading + Math.PI, 5, 0xd8c49a, 3.5);
+            if (r.surface) this.effects.spray(ex, GUN_HEIGHT, ez, r.heading + Math.PI, 5, 0xd8c49a, 3.5);
           }
           this.effects.muzzle(mx, GUN_HEIGHT, mz);
           this.kick = 1;

@@ -1,14 +1,14 @@
 import type { LevelDef } from '../data/level';
-import { PROPS, type PropDef } from '../data/props';
+import { PROPS, type PropDef, type Surface } from '../data/props';
 import { rad } from './math';
 
-interface Shape { x: number; z: number; /** Bullets pass over low shapes. */ low: boolean }
+interface Shape { x: number; z: number; /** Bullets pass over low shapes. */ low: boolean; surface: Surface }
 export interface BoxCollider extends Shape { kind: 'box'; hx: number; hz: number; cos: number; sin: number }
 export interface CircleCollider extends Shape { kind: 'circle'; r: number }
 export type Collider = BoxCollider | CircleCollider;
 
-function box(x: number, z: number, hx: number, hz: number, rot = 0, low = false): BoxCollider {
-  return { kind: 'box', x, z, hx, hz, cos: Math.cos(rot), sin: Math.sin(rot), low };
+function box(x: number, z: number, hx: number, hz: number, rot = 0, low = false, surface: Surface = 'brick'): BoxCollider {
+  return { kind: 'box', x, z, hx, hz, cos: Math.cos(rot), sin: Math.sin(rot), low, surface };
 }
 
 export function buildColliders(level: LevelDef): Collider[] {
@@ -17,10 +17,10 @@ export function buildColliders(level: LevelDef): Collider[] {
     out.push(box((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2));
   }
   for (const p of level.props) {
-    const def: PropDef = PROPS[p.prop];
+    const def: PropDef = PROPS[p.prop], surface = def.surface ?? 'brick';
     if (def.solid === false) continue;
-    if (def.round) out.push({ kind: 'circle', x: p.x, z: p.z, r: def.size[0] / 2, low: !!def.low });
-    else out.push(box(p.x, p.z, def.size[0] / 2, def.size[1] / 2, rad(p.rot ?? 0), !!def.low));
+    if (def.round) out.push({ kind: 'circle', x: p.x, z: p.z, r: def.size[0] / 2, low: !!def.low, surface });
+    else out.push(box(p.x, p.z, def.size[0] / 2, def.size[1] / 2, rad(p.rot ?? 0), !!def.low, surface));
   }
   const { x0, z0, x1, z1 } = level.bounds;
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, t = 2;
@@ -104,11 +104,16 @@ function rayBox(b: BoxCollider, ox: number, oz: number, dx: number, dz: number):
 
 /** Distance a bullet travels before hitting something tall, up to `max`. */
 export function raycast(colliders: readonly Collider[], ox: number, oz: number, dx: number, dz: number, max: number): number {
-  let best = max;
+  return firstHit(colliders, ox, oz, dx, dz, max).distance;
+}
+
+/** Like `raycast`, and also says what was hit. Null means nothing was in the way. */
+export function firstHit(colliders: readonly Collider[], ox: number, oz: number, dx: number, dz: number, max: number): { distance: number; surface: Surface | null } {
+  let distance = max, surface: Surface | null = null;
   for (const c of colliders) {
     if (c.low) continue;
     const t = c.kind === 'circle' ? rayCircle(ox, oz, dx, dz, c.x, c.z, c.r) : rayBox(c, ox, oz, dx, dz);
-    if (t < best) best = t;
+    if (t < distance) { distance = t; surface = c.surface; }
   }
-  return best;
+  return { distance, surface };
 }

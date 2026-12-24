@@ -64,6 +64,13 @@ The gunshots in `src/assets/sounds` are real guns: a Walther PPQ, a PPSh, a Winc
 
 The reloads and the shotgun pump in `src/assets/sounds/reload` are real guns too: a Glock 17, a Remington 870, a Weatherby PA-08 and an AR-15. The SMG is put together from an M&P 40 and an AK-47. They are CC0 recordings from freesound.org, and `art/reloads.py` lists each one and cuts them. `src/view/handling.ts` sets when each step is heard.
 
+## Zombies and impacts
+
+The voices and impacts in `src/assets/sounds/street` are CC0 recordings from freesound.org. `art/street.py` lists each one and cuts them.
+
+- `src/view/horde.ts` decides which zombies are heard: how many at once, who cuts off whom, how long they rest, and the pitch of each kind.
+- `src/view/street.ts` plays each sound from where it happens. `surface` in `src/data/props.ts` says what a prop sounds like when shot.
+
 ## Level up choices
 
 Each level up freezes the street and offers three cards. `src/data/upgrades.json` holds the XP per zombie, the level curve, every upgrade, its rarity and limit, and the rules for which cards are offered.

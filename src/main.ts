@@ -28,6 +28,7 @@ const go = (next: Screen) => { screen = next; hud.show(screen, world); };
 function restart(): void {
   world = new World(LEVEL, Date.now());
   view.reset(world);
+  sound.clear();
   go('playing');
 }
 
@@ -39,10 +40,9 @@ function offerCards(): boolean {
   return true;
 }
 
-function react(): void {
+function react(dt: number): void {
   const events = world.drainEvents();
   view.handle(events);
-  let flesh = false;
   for (const e of events) {
     switch (e.type) {
       case 'shot': {
@@ -51,9 +51,6 @@ function react(): void {
         input.rumble(heavy ? 0.8 : 0.3, heavy ? 140 : 60);
         break;
       }
-      case 'zombieHit': flesh = true; break;
-      case 'zombieDied': sound.fall(); break;
-      case 'zombieAlert': sound.groan(); break;
       case 'zombieSwing': sound.swing(); break;
       case 'empty': hud.toast('Out of ammo'); sound.click(); break;
       case 'reloaded': sound.reloaded(e.weapon); break;
@@ -70,7 +67,7 @@ function react(): void {
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
   }
-  if (flesh) sound.flesh();
+  sound.streets(world, events, dt);
 }
 
 // For trying things from the browser console with `npm run dev`. Left out of builds.
@@ -96,7 +93,7 @@ function frame(now: number): void {
         // Button taps count once, not once per step.
         player.reload = false; player.cycleWeapon = 0; player.selectWeapon = null;
       }
-      react();
+      react(dt);
       sound.reload(world.weapon.id, world.reloadProgress);
       if (world.player.dead) {
         deadFor += dt;

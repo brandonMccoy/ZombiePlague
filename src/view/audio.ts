@@ -1,13 +1,15 @@
 import { WEAPON_ORDER, type WeaponId } from '../data/weapons';
+import type { GameEvent, World } from '../sim/world';
 import { inStreet, recordings, SAMPLE_RATE } from './gunfire';
 import { clips, dueSounds, PUMP_AT } from './handling';
+import { Street, streetClips } from './street';
 
 /** Loudness of each gun. The SMG sits lower because its shots pile up. */
 const SHOT_GAIN: Record<WeaponId, number> = { pistol: 0.5, smg: 0.38, shotgun: 0.8, rifle: 0.62 };
 /** Loudness of reloads, well under the shots. */
 const HANDLING_GAIN: Record<WeaponId, number> = { pistol: 0.24, smg: 0.2, shotgun: 0.27, rifle: 0.25 };
 
-/** Gunshots and reloads are recordings, see gunfire.ts and handling.ts. Every other sound is made on the fly from noise and oscillators. */
+/** Guns, zombies and impacts are recordings, see gunfire.ts, handling.ts and street.ts. Every other sound is made on the fly from noise and oscillators. */
 export class Sound {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
@@ -17,6 +19,8 @@ export class Sound {
   private readonly takes: Record<WeaponId, AudioBuffer[]> = { pistol: [], smg: [], shotgun: [], rifle: [] };
   private lastTake = -1;
   private readonly handling = new Map<string, AudioBuffer>();
+  private readonly heard = new Map<string, AudioBuffer[]>();
+  private street: Street | null = null;
   private progress = 1;
   private pump: AudioBufferSourceNode | null = null;
   private readonly turns = new Map<string, number>();
@@ -27,6 +31,10 @@ export class Sound {
     // Decoding needs a context, and this kind works before the first click.
     const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
     for (const [name, file] of clips()) this.handling.set(name, await decoder.decodeAudioData(file.buffer));
+    for (const [kind, file] of streetClips()) {
+      const buffer = await decoder.decodeAudioData(file.buffer);
+      this.heard.set(kind, [...(this.heard.get(kind) ?? []), buffer]);
+    }
     for (const id of WEAPON_ORDER) {
       for (const [take, file] of recordings(id).entries()) {
         const ears = inStreet((await decoder.decodeAudioData(file.buffer)).getChannelData(0), id, take);
@@ -53,6 +61,7 @@ export class Sound {
       const ceiling = ctx.createDynamicsCompressor();
       ceiling.threshold.value = -5; ceiling.knee.value = 4; ceiling.ratio.value = 20; ceiling.attack.value = 0.001; ceiling.release.value = 0.09;
       this.guns.connect(ceiling).connect(ctx.destination);
+      this.street = new Street(ctx, this.guns, this.heard);
       this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -147,14 +156,14 @@ export class Sound {
   }
 
   click(): void { this.burst(3000, 0.2, 0.04, 'highpass'); }
-  flesh(): void { this.burst(700, 0.22, 0.09); }
-  swing(): void { this.burst(900, 0.16, 0.2, 'bandpass'); }
-  hurt(): void { this.tone(190, 80, 0.4, 0.25, 'sawtooth', 0, 700); this.burst(500, 0.4, 0.15); }
-  groan(volume = 1): void {
-    const f = 62 + Math.random() * 46;
-    this.tone(f * 1.25, f * 0.7, 0.2 * volume, 0.9 + Math.random() * 0.5, 'sawtooth', 0, 420 + Math.random() * 300);
-  }
-  fall(): void { this.burst(260, 0.4, 0.25); this.groan(0.7); }
+  /** Zombies, and whatever the bullets hit. Call every frame of play. */
+  streets(world: World, events: readonly GameEvent[], dt: number): void { if (!this.waiting) this.street?.update(world, events, dt); }
+  /** A new game began. */
+  clear(): void { this.street?.clear(); }
+
+  swing(): void { this.burst(900, 0.09, 0.2, 'bandpass'); }
+  /** The blow itself comes from the street. This is the thud felt by the player. */
+  hurt(): void { this.tone(95, 45, 0.5, 0.2, 'sine'); this.burst(500, 0.3, 0.15); }
   pickup(): void { this.tone(520, 540, 0.12, 0.09); this.tone(780, 800, 0.12, 0.14, 'square', 0.08); }
   levelUp(): void { [392, 494, 587, 784].forEach((f, i) => this.tone(f, f, 0.16, 0.35, 'triangle', i * 0.09)); }
   cardMove(): void { this.tone(620, 600, 0.07, 0.05, 'triangle'); }

@@ -1,10 +1,11 @@
+import type { Surface } from '../data/props';
 import type { LevelDef } from '../data/level';
 import { DROPS, DROP_LIFETIME, ITEMS, type PickupKind } from '../data/pickups';
 import { PLAYER } from '../data/player';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
 import { OFFER, type Upgrade } from '../data/upgrades';
 import { DIRECTOR, ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
-import { buildColliders, rayCircle, raycast, resolveCircle, type Collider } from './collision';
+import { buildColliders, rayCircle, firstHit, raycast, resolveCircle, type Collider } from './collision';
 import { angleDelta, clamp, headingOf, makeRng, rad, turnToward, type Rng } from './math';
 import { NavGrid } from './navgrid';
 import { makeOffer } from './offers';
@@ -77,13 +78,13 @@ export interface Pickup { id: number; kind: PickupKind; x: number; z: number; /*
 
 /** Things that happened during a step. Graphics, sound and rumble react to these. */
 export type GameEvent =
-  | { type: 'shot'; weapon: WeaponId; x: number; z: number; heading: number; rays: { heading: number; length: number; hitWall: boolean }[] }
+  | { type: 'shot'; weapon: WeaponId; x: number; z: number; heading: number; rays: { heading: number; length: number; /** What stopped the bullet, or null for a zombie or thin air. */ surface: Surface | null }[] }
   | { type: 'reload'; weapon: WeaponId }
   /** The magazine is full, or the reserve ran out. Not sent when a reload is cut short. */
   | { type: 'reloaded'; weapon: WeaponId }
   | { type: 'empty' }
   | { type: 'switch'; weapon: WeaponId }
-  | { type: 'zombieHit'; id: number; x: number; z: number; heading: number; damage: number }
+  | { type: 'zombieHit'; id: number; x: number; z: number; heading: number; damage: number; /** False for fire and explosions. */ bullet: boolean }
   | { type: 'zombieDied'; id: number; kind: ZombieId; x: number; z: number; heading: number; push: number; xp: number }
   | { type: 'zombieAlert'; id: number; x: number; z: number }
   | { type: 'zombieSwing'; id: number }
@@ -323,7 +324,7 @@ export class World {
 
   private shootRay(heading: number, shot: Shot) {
     const p = this.player, xp = this.progression, dx = Math.sin(heading), dz = Math.cos(heading), { pierce } = shot;
-    const wall = raycast(this.colliders, p.x, p.z, dx, dz, shot.range);
+    const { distance: wall, surface } = firstHit(this.colliders, p.x, p.z, dx, dz, shot.range);
     const hits = this.zombies
       .map((z) => ({ z, t: rayCircle(p.x, p.z, dx, dz, z.x, z.z, ZOMBIES[z.kind].radius + 0.08) }))
       .filter((h) => h.t < wall)
@@ -341,7 +342,7 @@ export class World {
       this.damageZombie(z, damage, heading, shot.knockback, shot.weapon);
     });
     const stopped = hits.length > pierce;
-    return { heading, length: stopped ? hits[pierce].t : wall, hitWall: !stopped && wall < shot.range };
+    return { heading, length: stopped ? hits[pierce].t : wall, surface: stopped ? null : surface };
   }
 
   /** Bends the shot to the best visible zombie inside a narrow cone. */
@@ -454,7 +455,7 @@ export class World {
     z.kx += Math.sin(heading) * knockback * def.pushability;
     z.kz += Math.cos(heading) * knockback * def.pushability;
     if (z.state === 'idle') this.alert(z);
-    this.events.push({ type: 'zombieHit', id: z.id, x: z.x, z: z.z, heading, damage });
+    this.events.push({ type: 'zombieHit', id: z.id, x: z.x, z: z.z, heading, damage, bullet: weapon !== null });
     if (z.health > 0) return;
 
     this.zombies = this.zombies.filter((o) => o !== z);
