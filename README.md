@@ -56,6 +56,7 @@ Without these files the game still runs, and uses simpler models built in code. 
 | `art/props.py` | Street furniture, trees, pickups and the pieces buildings are made from |
 | `art/textures.py` | 16 tiling surfaces, such as asphalt, brick, rust, cloth and skin. `src/assets/surface.ts` has the same list |
 | `art/lib.py` | Shapes, colours and the shadows baked into them |
+| `art/icons.py` | The pictures on the level up cards |
 | `art/preview.py` | Test renders |
 
 ## Gunshots
@@ -77,4 +78,4 @@ Each level up freezes the street and offers three cards. `src/data/upgrades.json
 
 - A stat upgrade is a list of `modifiers` on the stats in `src/data/player.ts`. Adding one needs only the JSON and an icon.
 - A performance upgrade has an `effect`. Its numbers are in the JSON, and `src/sim/world.ts` does the work. `adds` names the number that grows with each repeat pick.
-- Icons are SVG drawings in `src/assets/icons.ts`, keyed by upgrade id. A test fails if one is missing.
+- The picture on each card is `src/assets/icons/<upgrade id>.webp`, about 20 KB each and kept in the repository. `art/icons.py` builds and renders them in Blender: `blender --background --python art/icons.py -- <upgrade id>` redoes one. A test fails if one is missing.

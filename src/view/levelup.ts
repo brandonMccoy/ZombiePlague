@@ -1,4 +1,4 @@
-import { iconSvg } from '../assets/icons';
+import { ICONS, preloadIcons } from '../assets/icons';
 import { OFFER, RARITIES, type Upgrade } from '../data/upgrades';
 import type { FrameInput } from '../input/input';
 import type { World } from '../sim/world';
@@ -21,7 +21,7 @@ export class LevelUpScreen {
   private clicked: number | null = null;
   private guard = 0;
 
-  constructor(private readonly onMove: () => void) {}
+  constructor(private readonly onMove: () => void) { preloadIcons(); }
 
   open(world: World): void {
     const { progression: xp } = world;
@@ -60,8 +60,10 @@ export class LevelUpScreen {
     el.dataset.id = id;
     el.style.setProperty('--rarity', rarity.color);
     el.style.setProperty('--order', String(index));
-    const icon = make('span', 'icon');
-    icon.innerHTML = iconSvg(id);
+    const icon = make('img', 'icon') as HTMLImageElement;
+    icon.src = ICONS[id];
+    icon.alt = '';
+    icon.draggable = false;
     const kind = !upgrade ? 'Supplies' : upgrade.kind === 'stat' ? 'Stat' : 'Performance';
     el.append(icon, make('span', 'kind', upgrade ? `${rarity.name} · ${kind}` : kind), make('b', 'name', name), make('span', 'effect', text));
     if (upgrade) {

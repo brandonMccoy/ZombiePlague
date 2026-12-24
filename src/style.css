@@ -59,26 +59,29 @@ body[data-device="gamepad"] { cursor: none; }
 body:not([data-screen="playing"]) #crosshair { display: none; }
 @media (max-width: 700px) { #vitals, #weapon { bottom: 16px; } #vitals { left: 16px; } #weapon, #score { right: 16px; } #progress { left: 16px; transform: none; } }
 
-#menu-levelup { position: fixed; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-  padding: 2vh 2vw; background: rgba(14, 10, 14, .74); text-align: center; }
+#menu-levelup { position: fixed; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 2vh 2vw; background: radial-gradient(ellipse at center, rgba(6, 6, 8, .66), rgba(4, 4, 6, .93) 80%); text-align: center; text-shadow: 0 1px 4px #000; }
 body[data-screen="levelup"] #menu-levelup { display: flex; }
-#menu-levelup h2 { font-size: clamp(36px, 7vmin, 68px); line-height: 1; text-transform: uppercase; color: var(--amber); }
-#levelup-hint { font-size: 22px; }
+#menu-levelup h2 { font-size: clamp(40px, 8vmin, 80px); line-height: .95; text-transform: uppercase; color: var(--bone); }
+#levelup-hint { font-size: 21px; color: var(--amber); }
 #menu-levelup .start { font-size: 18px; color: var(--dim); }
-#cards { display: flex; justify-content: center; gap: clamp(8px, 1.8vw, 26px); margin: 2.5vh 0; width: 100%; }
-.card { flex: 0 1 290px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 0 18px;
-  font: inherit; color: var(--bone); background: #2a232b; border: 3px solid #4a3f49; cursor: pointer; transition: transform .12s, border-color .12s;
-  animation: deal .28s calc(var(--order) * 70ms) backwards ease-out; }
-.card > :not(.icon) { padding: 0 16px; }
-.card .icon { width: 100%; padding: clamp(10px, 3vh, 26px) 0; background: radial-gradient(circle, color-mix(in srgb, var(--rarity) 42%, #1d181e), #1d181e 72%); border-bottom: 4px solid var(--rarity); }
-.card .icon svg { display: block; width: min(62%, 24vh); margin: auto; }
-.card .kind { margin-top: 6px; font-size: 16px; color: var(--rarity); }
-.card .name { font-size: clamp(20px, 2.3vw, 30px); line-height: 1.05; }
-.card .effect { flex: 1; font-size: clamp(15px, 1.5vw, 19px); }
-.card .pips { display: flex; gap: 6px; }
-.card .pips i { width: 20px; height: 7px; background: #4a3f49; }
-.card .pips .owned { background: var(--rarity); } .card .pips .next { background: none; box-shadow: inset 0 0 0 2px var(--rarity); }
-.card .count { font-size: 15px; color: var(--dim); }
-.card.on { transform: translateY(-10px) scale(1.03); border-color: var(--bone); background: #382e38; }
+#cards { display: flex; justify-content: center; gap: clamp(8px, 1.6vw, 22px); margin: 2.6vh 0; width: 100%; }
+/* Scuffed black steel. The noise is one small tile, drawn once. */
+.card { position: relative; flex: 0 1 310px; min-width: 0; display: flex; flex-direction: column; padding: 0 0 16px; overflow: hidden; text-align: left;
+  font: inherit; color: var(--bone); text-shadow: inherit; cursor: pointer; border: 1px solid #3a3733; border-top: 4px solid var(--rarity);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .5' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8 0 0 0 0 .74 0 0 0 0 .66 .5 0 0 0 -.2'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E"), #141315;
+  box-shadow: 0 14px 34px #000; transition: transform .12s, border-color .12s, box-shadow .12s; animation: deal .28s calc(var(--order) * 70ms) backwards ease-out; }
+.card > :not(.icon) { padding: 0 18px; }
+.card .icon { display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 40vh; object-fit: cover; margin-bottom: -14px;
+  -webkit-mask-image: linear-gradient(#000 74%, transparent); mask-image: linear-gradient(#000 74%, transparent); filter: brightness(.72) saturate(.75); transition: filter .12s; }
+.card .kind { position: relative; font-size: 16px; color: var(--rarity); }
+.card .name { font-size: clamp(21px, 2.5vw, 33px); line-height: 1; text-transform: uppercase; }
+.card .effect { flex: 1; margin: 8px 0 14px; font-size: clamp(15px, 1.5vw, 19px); color: #d8ccb6; }
+.card .pips { display: flex; gap: 4px; }
+.card .pips i { flex: 0 1 34px; height: 5px; background: #38342f; }
+.card .pips .owned { background: var(--rarity); } .card .pips .next { background: none; box-shadow: inset 0 0 0 1px var(--rarity); }
+.card .count { margin-top: 5px; font-size: 15px; color: var(--dim); }
+.card.on { transform: translateY(-8px) scale(1.035); border-color: var(--bone); border-top-color: var(--rarity); box-shadow: 0 0 0 1px var(--bone), 0 20px 60px #000, 0 0 70px rgba(255, 170, 80, .2); }
+.card.on .icon { filter: brightness(1.15); }
 @keyframes deal { from { opacity: 0; translate: 0 40px; } }
-@media (prefers-reduced-motion: reduce) { .card { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .card, .card .icon { animation: none; transition: none; } }

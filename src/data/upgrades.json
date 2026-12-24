@@ -5,9 +5,9 @@
     "curve": { "base": 80, "linear": 45, "quadratic": 2 }
   },
   "rarities": {
-    "common": { "name": "Common", "color": "#c9d1d9" },
-    "rare": { "name": "Rare", "color": "#4a9df8" },
-    "epic": { "name": "Epic", "color": "#c678f0" }
+    "common": { "name": "Common", "color": "#a9a294" },
+    "rare": { "name": "Rare", "color": "#79a9cb" },
+    "epic": { "name": "Epic", "color": "#e07a35" }
   },
   "offer": {
     "choices": 3,
