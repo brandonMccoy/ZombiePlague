@@ -62,6 +62,8 @@ Without these files the game still runs, and uses simpler models built in code. 
 
 The gunshots in `src/assets/sounds` are real guns: a Walther PPQ, a PPSh, a Winchester Model 12 and an AR-15. They come from [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney, released under CC0. `art/gunshots.py` cuts them out of the library, which is a 194 MB download and not kept here. `src/view/gunfire.ts` adds the echo of the street.
 
+The reloads and the shotgun pump in `src/assets/sounds/reload` are real guns too: a Glock 17, a Remington 870 and an AR-15. The SMG is put together from an M&P 40 and an AK-47. They are CC0 recordings from freesound.org, and `art/reloads.py` lists each one and cuts them. `src/view/handling.ts` sets when each step is heard.
+
 ## Level up choices
 
 Each level up freezes the street and offers three cards. `src/data/upgrades.json` holds the XP per zombie, the level curve, every upgrade, its rarity and limit, and the rules for which cards are offered.

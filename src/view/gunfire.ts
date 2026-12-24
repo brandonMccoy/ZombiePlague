@@ -17,10 +17,12 @@ const STREET: Record<WeaponId, { gain: number; length: number }> = {
   rifle: { gain: 0.34, length: 2.1 },
 };
 
+/** Turns a file Vite packed as text back into bytes. */
+export const unpack = (packed: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(packed.slice(packed.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+
 /** Every recording of one gun, as WAV files. */
 export function recordings(id: WeaponId): Uint8Array<ArrayBuffer>[] {
-  return Object.keys(files).filter((path) => path.includes(`/${id}`)).sort()
-    .map((path) => Uint8Array.from(atob(files[path].slice(files[path].indexOf(',') + 1)), (c) => c.charCodeAt(0)));
+  return Object.keys(files).filter((path) => path.includes(`/${id}`)).sort().map((path) => unpack(files[path]));
 }
 
 const TAU = Math.PI * 2;

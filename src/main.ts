@@ -46,7 +46,7 @@ function react(): void {
   for (const e of events) {
     switch (e.type) {
       case 'shot': {
-        sound.shot(e.weapon);
+        sound.shot(e.weapon, world.progression.stats.fireRate);
         const heavy = e.weapon === 'shotgun';
         input.rumble(heavy ? 0.8 : 0.3, heavy ? 140 : 60);
         break;
@@ -55,9 +55,8 @@ function react(): void {
       case 'zombieDied': sound.fall(); break;
       case 'zombieAlert': sound.groan(); break;
       case 'zombieSwing': sound.swing(); break;
-      case 'reload': sound.reload(); break;
       case 'empty': hud.toast('Out of ammo'); sound.click(); break;
-      case 'switch': sound.click(); break;
+      case 'switch': sound.swap(); break;
       case 'pickup':
         sound.pickup();
         if ('weapon' in e.kind) hud.toast(`${e.label} found`);
@@ -97,6 +96,7 @@ function frame(now: number): void {
         player.reload = false; player.cycleWeapon = 0; player.selectWeapon = null;
       }
       react();
+      sound.reload(world.weapon.id, world.reloadProgress);
       if (world.player.dead) {
         deadFor += dt;
         // Leave time to see the fall, and to let go of the trigger.

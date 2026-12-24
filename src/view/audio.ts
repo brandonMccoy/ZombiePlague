@@ -1,10 +1,13 @@
 import { WEAPON_ORDER, type WeaponId } from '../data/weapons';
 import { inStreet, recordings, SAMPLE_RATE } from './gunfire';
+import { clips, dueSounds, PUMP_AT } from './handling';
 
 /** Loudness of each gun. The SMG sits lower because its shots pile up. */
 const SHOT_GAIN: Record<WeaponId, number> = { pistol: 0.5, smg: 0.38, shotgun: 0.8, rifle: 0.62 };
+/** Loudness of reloads, well under the shots. */
+const HANDLING_GAIN: Record<WeaponId, number> = { pistol: 0.24, smg: 0.2, shotgun: 0.27, rifle: 0.25 };
 
-/** Gunshots are recordings, prepared in gunfire.ts. Every other sound is made on the fly from noise and oscillators. */
+/** Gunshots and reloads are recordings, see gunfire.ts and handling.ts. Every other sound is made on the fly from noise and oscillators. */
 export class Sound {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
@@ -13,12 +16,17 @@ export class Sound {
   private guns!: GainNode;
   private readonly takes: Record<WeaponId, AudioBuffer[]> = { pistol: [], smg: [], shotgun: [], rifle: [] };
   private lastTake = -1;
+  private readonly handling = new Map<string, AudioBuffer>();
+  private reloaded = 1;
+  private pump: AudioBufferSourceNode | null = null;
+  private pumps = 0;
 
   constructor() { void this.loadGuns(); }
 
   private async loadGuns(): Promise<void> {
     // Decoding needs a context, and this kind works before the first click.
     const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+    for (const [name, file] of clips()) this.handling.set(name, await decoder.decodeAudioData(file.buffer));
     for (const id of WEAPON_ORDER) {
       for (const [take, file] of recordings(id).entries()) {
         const ears = inStreet((await decoder.decodeAudioData(file.buffer)).getChannelData(0), id, take);
@@ -93,7 +101,30 @@ export class Sound {
     src.start(); lfo.start();
   }
 
-  shot(id: WeaponId): void {
+  /** Plays one hand on the gun: a magazine, a shell, a slide. */
+  private handle(name: string, delay = 0): AudioBufferSourceNode | null {
+    const buffer = this.handling.get(name);
+    if (this.waiting || !buffer) return null;
+    const ctx = this.ctx!, src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = 0.97 + Math.random() * 0.06;
+    g.gain.value = HANDLING_GAIN[name.split('-')[0] as WeaponId];
+    src.connect(g).connect(this.guns);
+    src.start(ctx.currentTime + delay);
+    return src;
+  }
+
+  /** Call every frame. `progress` runs from 0 to 1 over a reload and is 1 otherwise, so a pause or a weapon swap also stops the sound. */
+  reload(id: WeaponId, progress: number): void {
+    for (const name of dueSounds(id, this.reloaded, progress)) this.handle(name);
+    this.reloaded = progress;
+  }
+
+  /** The gun in hand changed, so its pump will not be heard. */
+  swap(): void { this.pump?.stop(); this.pump = null; this.click(); }
+
+  /** `fireRate` is how much faster than normal the gun is firing. */
+  shot(id: WeaponId, fireRate = 1): void {
     const takes = this.takes[id];
     if (this.waiting || !takes.length) return;
     // Any take but the last one, at a slightly different speed.
@@ -106,9 +137,10 @@ export class Sound {
     g.gain.value = SHOT_GAIN[id] * (0.93 + Math.random() * 0.07);
     src.connect(g).connect(this.guns);
     src.start();
+    this.pump?.stop();
+    this.pump = id === 'shotgun' ? this.handle(`shotgun-pump${1 + (this.pumps++ % 2)}`, PUMP_AT / fireRate) : null;
   }
 
-  reload(): void { this.burst(2600, 0.2, 0.05, 'highpass'); this.burst(1800, 0.25, 0.06, 'highpass', 0.35); }
   click(): void { this.burst(3000, 0.2, 0.04, 'highpass'); }
   flesh(): void { this.burst(700, 0.22, 0.09); }
   swing(): void { this.burst(900, 0.16, 0.2, 'bandpass'); }
