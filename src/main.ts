@@ -414,7 +414,7 @@ function frame(now: number): void {
   // A longer gap means the tab was in the background, not that the game was slow.
   if (elapsed > 0 && elapsed < 400) {
     perf.update(elapsed, performance.now() - started, canvas.width, canvas.height);
-    if (screen === 'playing' && governor.update(elapsed, elapsed / 1000)) view.setQuality(governor.scale);
+    if (screen === 'playing' && !view.climbing && governor.update(elapsed, elapsed / 1000)) view.setQuality(governor.scale);
   }
 }
 

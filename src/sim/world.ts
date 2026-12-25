@@ -277,7 +277,10 @@ export class World {
 
   /** Brings out the placed zombies near the player, and puts away those left standing far behind. */
   private rouse(): void {
-    const p = this.player, { wake = Infinity } = this.level, away = (o: { x: number; z: number }) => Math.hypot(o.x - p.x, o.z - p.z);
+    const p = this.player, { wake = Infinity, storeys } = this.level;
+    // From a ramp both of its floors can be seen.
+    const beyond = storeys?.ramps.find((r) => within(r, p.x, p.z))?.copy ?? 0;
+    const away = (o: { x: number; z: number }) => Math.min(Math.hypot(o.x - p.x, o.z - p.z), Math.hypot(o.x - p.x - beyond, o.z - p.z));
     const near = this.asleep.filter((o) => away(o) <= wake);
     if (near.length) {
       this.asleep = this.asleep.filter((o) => away(o) > wake);

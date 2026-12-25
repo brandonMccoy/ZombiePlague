@@ -7,7 +7,7 @@ import type { Person } from '../assets/people';
 import { nightSky, storey } from '../assets/surface';
 import { makeGarage } from '../assets/garage';
 import { clutter, makeBuilding, makeGate, makeItem, makeProp } from '../assets/props';
-import { deckAt, footingAt, slopeAt, within, type BuildingDef, type Rect } from '../data/level';
+import { deckAt, footingAt, slopeAt, within, type BuildingDef, type Ramp, type Rect } from '../data/level';
 import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
 import { explosive, PROPS, shocking, type ExplosiveId, type PropDef, type Surface } from '../data/props';
 import { ITEMS } from '../data/pickups';
@@ -26,7 +26,7 @@ import { PlayerBody, ROLL_SECONDS, ZombieBody, rollShare, tumble } from './actin
 import { Effects, MARK, Marks } from './effects';
 import { DOG_HEIGHT, DogBody } from './hound';
 import { Ragdoll } from './motion';
-import { Post } from './post';
+import { Post, type Join } from './post';
 import { Rain } from './sprites';
 import { makeThrowable, Throwing } from './throwing';
 
@@ -64,6 +64,8 @@ const MAX_PIXELS = 2560 * 1440;
 
 const TORCH = 210;
 const MOON = 1.6;
+/** Metres from the foot of a ramp to where the picture is cut between its floors, and how far the cut comes to meet whoever climbs, so that it is off screen at both ends. */
+const CUT = 8.9, CUT_MOVES = 3.3;
 /** What ice and acid turn a body toward. */
 const FROST = new THREE.Color(0.5, 0.85, 1.35);
 const SOUR = new THREE.Color(0.55, 0.8, 0.12);
@@ -208,6 +210,12 @@ export class SceneView {
   /** Height of the storey a spot is on: 0 in the street, kerbs left out. */
   private base(x: number, z: number): number { return footingAt(this.world.level, x, z); }
 
+  /** The same for a spot in front of the player, who may be looking off a ramp onto the floor at its other end. */
+  private baseAhead(x: number, z: number): number {
+    const { ramp: r } = this, there = !r ? 0 : z > r.z1 ? Math.min(0, r.copy) : z < r.z0 ? Math.max(0, r.copy) : 0;
+    return this.base(x + there, z);
+  }
+
   /** Everything that belongs to one level, so another can take its place. */
   private street: THREE.Object3D[] = [];
 
@@ -283,6 +291,20 @@ export class SceneView {
     this.scene.updateMatrixWorld();
     this.street = this.scene.children.filter((o) => !before.has(o));
     for (const o of this.street) if (o instanceof THREE.Group) o.traverse((c) => { c.matrixAutoUpdate = false; });
+    this.unsent = [];
+    if (storeys) for (const o of this.street) o.traverse((c) => { if (c instanceof THREE.Mesh && c.frustumCulled) this.unsent.push(c); });
+    const west = new Map(this.unsent.map((m) => [m, new THREE.Box3().setFromObject(m).min.x]));
+    this.unsent.sort((a, b) => west.get(b)! - west.get(a)!);
+  }
+
+  /** What the graphics card may not have yet of a level with floors, the lowest last. The next floor comes into sight all at once, so it is sent ahead, one thing a frame. */
+  private unsent: THREE.Mesh[] = [];
+  private sending?: THREE.Mesh;
+  private sendAhead(): void {
+    if (this.sending) this.sending.frustumCulled = true;
+    this.sending = this.unsent.pop();
+    // Whatever is not left out for being off screen is drawn, and so sent.
+    if (this.sending) this.sending.frustumCulled = false;
   }
 
   /** What the first days of the outbreak left on the street. */
@@ -326,6 +348,7 @@ export class SceneView {
     // One real picture, because compiling alone leaves out what shadows need.
     this.updateCamera(0);
     this.renderer.render(this.scene, this.camera);
+    this.post.warmUp();
     this.scene.remove(...rare);
     this.renderer.setRenderTarget(null);
   }
@@ -414,10 +437,10 @@ export class SceneView {
     return { x: at.x - player.x, z: at.z - player.z };
   }
 
-  /** The player went over to the other copy of a ramp. The view goes along, so all that changes is that the floor above comes into sight, or goes. */
+  /** The player went over to the other copy of a ramp. The view goes along, and nothing on screen changes, because from a ramp both floors are shown. */
   private changeFloors(from: Rect, dx: number): void {
-    this.post.melt(this.time);
     this.focus.x += dx;
+    this.ramp = this.rampNow();
     this.effects.move(from, dx);
     for (const view of this.zombies.values()) if (within(from, view.lastX, view.lastZ)) view.lastX += dx;
     for (const c of this.corpses) {
@@ -616,6 +639,7 @@ export class SceneView {
   /** `showLaser` draws the aiming line, which replaces the mouse crosshair on a controller. */
   render(dt: number, showLaser: boolean): void {
     this.time += dt;
+    this.ramp = this.rampNow();
     this.updatePlayer(dt, showLaser);
     this.updateZombies(dt);
     this.updateCorpses(dt);
@@ -624,11 +648,11 @@ export class SceneView {
     this.updatePickups();
     this.effects.update(dt, this.camera);
     this.acid.update(this.world.puddles, this.time, dt, (x, z) => this.effects.bubble(x, z));
-    this.throwing.update(this.world, this.time, dt, this.effects, (x, z) => Math.abs(x - this.focus.x) < 22 && Math.abs(z - this.focus.z) < 18);
+    this.throwing.update(this.world, this.time, dt, this.effects, (x, z) => this.near({ x, z }, 22, 18));
     this.lightFires();
     this.lightStreet();
     for (const p of this.fires) {
-      if (Math.abs(p.x - this.focus.x) > 20 || Math.abs(p.z - this.focus.z) > 16) continue;
+      if (!this.near(p, 20, 16)) continue;
       if (!p.size) { if (this.rng() < dt * 15) this.effects.flame(p.x, p.y, p.z); continue; }
       // A heap burns in tongues of every size, tallest in the middle.
       if (this.rng() < dt * 34) {
@@ -642,7 +666,60 @@ export class SceneView {
     this.rain.update(this.time, this.focus.x, this.focus.y, this.focus.z);
     this.post.ground = this.focus.y;
     this.lightAir(dt);
-    this.post.render(this.scene, this.camera, this.time);
+    this.sendAhead();
+    const join = this.ramp && this.joins(this.ramp);
+    if (join) this.renderBeyond(this.ramp!, join);
+    this.post.render(this.scene, this.camera, this.time, join);
+  }
+
+  /** The ramp the player is on. */
+  private ramp?: Ramp;
+  /** On a ramp two floors are drawn, which says nothing about how fast the rest of the level is. */
+  get climbing(): boolean { return !!this.ramp; }
+  private rampNow(): Ramp | undefined { const { level, player: p } = this.world; return this.portrait ? undefined : level.storeys?.ramps.find((r) => within(r, p.x, p.z)); }
+
+  /** Whether something is close enough to the middle of the picture to be seen, on either floor when the player is on a ramp. */
+  private near(o: Spot, w: number, d: number): boolean {
+    const x = o.x - this.focus.x;
+    return Math.abs(o.z - this.focus.z) < d && (Math.abs(x) < w || (!!this.ramp && Math.abs(x - this.ramp.copy) < w));
+  }
+
+  /** How the ramp's two floors share the picture, or nothing while only the one the player is on is in it. */
+  private joins(r: Ramp): Join | undefined {
+    // Narrow windows see further.
+    const wide = this.pullBack() - 1, moves = CUT_MOVES + CUT * wide, climbed = clamp((r.z1 - this.world.player.z) / (r.z1 - r.z0), 0, 1), z = (r.z0 + r.z1) / 2;
+    const cut = r.z1 - CUT - lerp(moves, -moves, climbed), up = r.copy > 0, slope = (z: number) => lerp(r.y1, r.y0, clamp((r.z1 - z) / (r.z1 - r.z0), 0, 1));
+    this.camera.updateMatrixWorld();
+    // The ramp lies lower in the picture than the upper floor, and what stands on that floor reaches higher.
+    const row = new THREE.Vector3(this.focus.x, up ? slope(cut + 2.3) : r.y0 + 5, up ? cut + 2.3 : cut - 1.9).project(this.camera).y / 2 + 0.5;
+    const from = up ? clamp(row - 0.03, 0, 1) : 0, to = up ? 1 : clamp(row + 0.03, 0, 1);
+    if (to - from < 0.001) return undefined;
+    return { beyond: Math.sign(r.copy), x: (r.x0 + r.x1) / 2, z, from, to, w: (r.x1 - r.x0) / 2 - 0.32, d: (r.z1 - r.z0) / 2 - 0.4, cut: cut - z };
+  }
+
+  /** Draws the ramp's other floor from the same place on it, with the same torch. */
+  private renderBeyond(r: Ramp, join: Join): void {
+    const shade = this.shade;
+    this.stepAside(r.copy);
+    this.shade = this.indoors(r.copy);
+    this.shine();
+    this.post.render(this.scene, this.camera, this.time, { ...join, x: join.x + r.copy }, true);
+    this.stepAside(-r.copy);
+    this.shade = shade;
+    this.shine();
+  }
+  private stepAside(dx: number): void {
+    this.focus.x += dx;
+    for (const o of [this.camera, this.player.root, this.torch, this.torch.target, this.bounce, this.laser, this.moon, this.moon.target]) o.position.x += dx;
+    this.effects.shine(dx);
+  }
+  /** Lights what is in view after a step to another floor. */
+  private shine(): void {
+    this.lightFires();
+    this.lightStreet();
+    this.moon.intensity = MOON * (1 - 0.6 * this.shade);
+    this.rain.update(this.time, this.focus.x, this.focus.y, this.focus.z);
+    this.lightAir(0);
   }
 
   /** Tells the mist, smoke and rain what is shining. */
@@ -775,7 +852,7 @@ export class SceneView {
     this.laser.visible = showLaser && !p.dead && !p.aiming && !this.roll;
     this.laser.position.set(p.x + sx * 0.9, y + GUN_HEIGHT, p.z + sz * 0.9);
     const long = Math.max(0.1, this.world.sightLength() - 0.9), end = long + 0.9;
-    this.laser.rotation.set(-Math.atan2(this.base(p.x + sx * end, p.z + sz * end) - y, long), p.heading, 0, 'YXZ');
+    this.laser.rotation.set(-Math.atan2(this.baseAhead(p.x + sx * end, p.z + sz * end) - y, long), p.heading, 0, 'YXZ');
     this.laser.scale.z = long;
   }
 
@@ -845,7 +922,7 @@ export class SceneView {
    * Buildup shows as a few embers, drops, sparks or flakes, and an ailment as many.
    */
   private showAilments({ buildup, active }: Ailing, x: number, z: number, spread: number, tall: number, size: number, dt: number, vx = 0, vz = 0): void {
-    if (Math.abs(x - this.focus.x) > 22 || Math.abs(z - this.focus.z) > 18) return;
+    if (!this.near({ x, z }, 22, 18)) return;
     for (const id of ELEMENT_IDS) {
       const rate = active[id] ? (id === 'fire' ? 34 : id === 'ice' ? 6 : 16) : buildup[id] > 0.15 ? buildup[id] * 9 : 0;
       if (!rate || this.rng() > dt * rate) continue;
@@ -897,7 +974,7 @@ export class SceneView {
   }
 
   private drawBolts(dt: number): void {
-    const { bolts, world, time } = this, near = (o: Spot) => Math.abs(o.x - this.focus.x) < 22 && Math.abs(o.z - this.focus.z) < 18;
+    const { bolts, world, time } = this, near = (o: Spot) => this.near(o, 22, 18);
     const luck = (n: number) => { const v = Math.sin(n * 91.7) * 43758.5453; return v - Math.floor(v); };
     bolts.begin(this.camera, time);
     for (const o of world.objects) {
@@ -996,7 +1073,7 @@ export class SceneView {
     if (view.body) { 
       view.lastX = z.x; view.lastZ = z.z; view.late += dt; view.moved += moved;
       // Out of sight they only need to be posed now and then.
-      if ((Math.abs(z.x - this.focus.x) < 20 && Math.abs(z.z - this.focus.z) < 16) || view.late > 0.12) { view.body.pose(view.late, z, def, view.moved, this.time, flat); view.late = view.moved = 0; }
+      if (this.near(z, 20, 16) || view.late > 0.12) { view.body.pose(view.late, z, def, view.moved, this.time, flat); view.late = view.moved = 0; }
       if (def.bursts) {
         const k = z.state === 'windup' ? 1 - clamp(z.timer / def.windup, 0, 1) : 0;
         m.person!.swell.value = k * k * (0.9 + 0.1 * Math.sin(k * k * 46)) + (k ? 0 : 0.06 + 0.06 * Math.sin(t * 2.2));
@@ -1225,6 +1302,8 @@ export class SceneView {
   /** The main menu looks the player in the face instead of down on them. */
   portrait = false;
 
+  private pullBack(): number { return clamp(1.6 / this.camera.aspect, 1, 1.5); }
+
   private updateCamera(dt: number): void {
     if (this.portrait) { this.posePortrait(); return; }
     const p = this.world.player, ahead = p.dead ? 0 : CAMERA.lookAhead, ease = 1 - Math.exp(-5 * dt);
@@ -1237,7 +1316,7 @@ export class SceneView {
     const jolt = this.shake ** 1.5 * 1.6;
     const jx = Math.sin(this.time * 71) * jolt, jy = Math.sin(this.time * 93 + 1) * jolt;
     // Narrow windows pull back, so the sides of the street stay in view.
-    const dist = CAMERA.distance * clamp(1.6 / this.camera.aspect, 1, 1.5);
+    const dist = CAMERA.distance * this.pullBack();
     const pitch = rad(CAMERA.pitch);
     this.camera.position.set(this.focus.x + jx, this.focus.y + Math.sin(pitch) * dist + jy, this.focus.z + Math.cos(pitch) * dist);
     this.camera.lookAt(this.focus.x + jx, this.focus.y + 1, this.focus.z);
@@ -1249,12 +1328,12 @@ export class SceneView {
   private lean = 0;
   /** 1 on a floor with another above it, 0 under the sky. */
   private shade = 0;
-  private indoors(): number { const { player: p, level } = this.world, deck = deckAt(level, p.x, p.z); return deck && !deck.open ? 1 : 0; }
+  private indoors(dx = 0): number { const { player: p, level } = this.world, deck = deckAt(level, p.x + dx, p.z); return deck && !deck.open ? 1 : 0; }
 
   private followGround(dt: number): void {
     const { player: p, level } = this.world;
-    if (level.storeys) this.lean += (this.base(p.x + Math.sin(p.heading) * 9, p.z + Math.cos(p.heading) * 9) - this.base(p.x, p.z) - this.lean) * (1 - Math.exp(-9 * dt));
-    this.shade += (this.indoors() - this.shade) * (1 - Math.exp(-2.5 * dt));
+    if (level.storeys) this.lean += (this.baseAhead(p.x + Math.sin(p.heading) * 9, p.z + Math.cos(p.heading) * 9) - this.base(p.x, p.z) - this.lean) * (1 - Math.exp(-9 * dt));
+    this.shade += (this.indoors() - this.shade) * (this.ramp ? 1 : 1 - Math.exp(-2.5 * dt));
     this.moon.intensity = MOON * (1 - 0.6 * this.shade);
   }
 

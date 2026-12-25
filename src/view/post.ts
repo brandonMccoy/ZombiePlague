@@ -151,7 +151,7 @@ const UP = /* glsl */`
 /** Develops the picture: air, reflections, lens glow, film curve, colour grade, vignette and grain. */
 const DEVELOP = /* glsl */`
   ${COMMON}
-  uniform sampler2D map, air, mirror, bloom, was; uniform vec2 size; uniform float exposure, hurt, slow, past;
+  uniform sampler2D map, air, mirror, bloom, was, spots; uniform vec2 size; uniform vec4 ramp; uniform vec2 rows; uniform float exposure, hurt, slow, beyond, cut;
   // The film curve three.js calls AgX, with a little more punch.
   vec3 curve(vec3 x) { vec3 a = x * x, b = a * a; return 15.5 * b * a - 40.14 * b * x + 31.96 * b - 6.868 * a * x + 0.4298 * a + 0.1191 * x - 0.00232; }
   vec3 film(vec3 c) {
@@ -164,6 +164,19 @@ const DEVELOP = /* glsl */`
     return max(back * c, 0.0);
   }
   vec3 light(vec2 uv) { return max(texture2D(map, uv).rgb, 0.0); }
+  // One picture of the two floors a ramp joins, cut across it: the upper floor north of the cut, the lower one south of it, in shadow
+  // where the upper one begins. Here is what this view shows and there the other one, both measured from the middle of the ramp.
+  vec3 join(vec3 c, vec3 other, vec3 here, vec3 there) {
+    vec3 at = eye - vec3(ramp.x, 0.0, ramp.y);
+    // Only this view shows who and what is on the ramp.
+    if (abs(here.x) < ramp.z && abs(here.z) < ramp.w && distance(at, here) < distance(at, there) + 0.12) return c;
+    bool up = beyond > 0.0;
+    float south = (up ? there.z : here.z) - cut;
+    vec3 seen = (up ? c : other) * smoothstep(-1.0, 2.2, south) + (up ? other : c) * smoothstep(1.0, -1.8, south);
+    // The street and the ramp are the same in both but for the lamps that reach them.
+    vec3 alike = mix(up ? c : other, up ? other : c, smoothstep(1.0, -1.0, south));
+    return mix(alike, seen, smoothstep(0.12, 0.5, distance(here, there)));
+  }
   void main() {
     vec2 off = vUv - 0.5, px = 1.0 / size; float rim = dot(off, off);
     // Lenses split colours slightly toward the corners.
@@ -194,12 +207,27 @@ const DEVELOP = /* glsl */`
     c += noise * (0.022 * (1.0 - l) + 0.006);
     // Already in display space: AgX ends there once raised back to linear and encoded.
     c = clamp(c, 0.0, 1.0);
-    if (past > 0.0) c = mix(c, texture2D(was, vUv).rgb, past);
+    if (beyond != 0.0 && vUv.y > rows.x && vUv.y < rows.y) c = join(c, texture2D(was, vUv).rgb, worldAt(vUv, texture2D(depth, vUv).r) - vec3(ramp.x, 0.0, ramp.y), texture2D(spots, vUv).xyz);
     gl_FragColor = vec4(c, 1.0);
   }`;
 
-/** Seconds one picture takes to melt into the next, see `melt`. */
-const MELTS = 0.45;
+/** Where each spot of the picture is, measured from the middle of the ramp. */
+const SPOTS = /* glsl */`
+  ${COMMON}
+  uniform vec4 ramp;
+  void main() { gl_FragColor = vec4(worldAt(vUv, texture2D(depth, vUv).r) - vec3(ramp.x, 0.0, ramp.y), 1.0); }`;
+
+/** The two floors a ramp joins, seen at once. The floor the player is on is drawn last, over a picture of the other. */
+export interface Join {
+  /** 1 when the other floor is the upper one, -1 when it is the lower one. */
+  beyond: number;
+  /** Middle of the ramp on this floor, and half its size inside its walls. */
+  x: number; z: number; w: number; d: number;
+  /** Where the lower floor gives way to the upper one, metres south of the middle. */
+  cut: number;
+  /** Which rows of the picture show the other floor, from 0 at the bottom to 1 at the top. */
+  from: number; to: number;
+}
 const LEVELS = 6;
 
 /** Draws the scene in high dynamic range and develops it into the picture on screen. */
@@ -215,9 +243,9 @@ export class Post {
   private readonly scene: THREE.WebGLRenderTarget;
   private readonly rough: THREE.WebGLRenderTarget;
   private readonly air: THREE.WebGLRenderTarget;
-  /** The last picture before the view changed, and when that was. */
+  /** The other floor of a ramp, and where each spot of it is. */
   private readonly was = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
-  private melted = -Infinity;
+  private readonly spots = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   private readonly mirror: THREE.WebGLRenderTarget;
   private readonly down: THREE.WebGLRenderTarget[] = [];
   private readonly up: THREE.WebGLRenderTarget[] = [];
@@ -225,7 +253,7 @@ export class Post {
     depth: { value: null as THREE.Texture | null }, unproject: { value: new THREE.Matrix4() }, viewProjection: { value: new THREE.Matrix4() },
     eye: { value: new THREE.Vector3() }, ground: { value: 0 }, time: { value: 0 }, cloud: { value: clouds() },
   };
-  private readonly passes: Record<'air' | 'smooth' | 'mirror' | 'down' | 'up' | 'develop', THREE.ShaderMaterial>;
+  private readonly passes: Record<'air' | 'smooth' | 'mirror' | 'down' | 'up' | 'develop' | 'spots', THREE.ShaderMaterial>;
   private readonly quad: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
@@ -250,7 +278,8 @@ export class Post {
       mirror: pass(MIRROR, { map: tex() }),
       down: pass(DOWN, { map: tex(), px: u(new THREE.Vector2()), first: u(0) }),
       up: pass(UP, { map: tex(), below: tex(), px: u(new THREE.Vector2()), spread: u(1) }),
-      develop: pass(DEVELOP, { map: tex(), air: tex(), mirror: tex(), bloom: tex(), size: u(new THREE.Vector2()), exposure: u(1), hurt: u(0), slow: u(0), was: tex(), past: u(0) }),
+      develop: pass(DEVELOP, { map: tex(), air: tex(), mirror: tex(), bloom: tex(), size: u(new THREE.Vector2()), exposure: u(1), hurt: u(0), slow: u(0), was: tex(), spots: tex(), ramp: u(new THREE.Vector4()), beyond: u(0), rows: u(new THREE.Vector2()), cut: u(0) }),
+      spots: pass(SPOTS, { ramp: u(new THREE.Vector4()) }),
     };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.passes.air);
     this.quad.frustumCulled = false;
@@ -274,22 +303,27 @@ export class Post {
     this.renderer.render(this.quad, this.flat);
   }
 
-  /** Keeps the picture on screen, and lets it melt into the ones that follow. */
-  melt(time: number): void {
-    const { develop } = this.passes;
-    if (!develop.uniforms.map.value) return;
-    this.was.setSize(this.scene.width, this.scene.height);
-    this.draw(develop, this.was, { was: null, past: 0 });
-    this.melted = time;
+  /** Gets ready to draw a ramp's other floor, which would otherwise hold up the first step onto one. */
+  warmUp(): void {
+    const { develop, spots } = this.passes;
+    this.draw(develop, this.was, { beyond: 0 });
+    this.draw(spots, this.spots, {});
   }
 
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number): void {
+  /** `aside` keeps the picture of a ramp's other floor for the next one, instead of showing it. */
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number, join?: Join, aside = false): void {
     const { renderer, shared, passes, torch } = this;
     const a = passes.air.uniforms;
     airUniforms.torchAt.value.copy(torch.position);
     airUniforms.torchWay.value.copy(torch.target.position).sub(torch.position).normalize();
     airUniforms.torchColor.value.copy(torch.color).multiplyScalar(torch.intensity * 0.00095);
     this.lights.forEach((l, i) => { a.lights.value[i].set(l.x, l.y, l.z, Number(l.cone)); a.tints.value[i].set(l.color.r, l.color.g, l.color.b, l.power); });
+    if (aside) for (const t of [this.was, this.spots]) t.setSize(this.scene.width, this.scene.height);
+    // Only the rows that will be seen are drawn. The rest keep the last picture, whose glow is close enough.
+    for (const t of [this.scene, this.rough, this.was, this.spots]) {
+      t.scissorTest = aside;
+      if (aside) t.scissor.set(0, Math.floor(join!.from * t.height), t.width, Math.ceil((join!.to - join!.from) * t.height));
+    }
     renderer.setRenderTarget(this.scene);
     renderer.render(scene, camera);
     shared.viewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -316,8 +350,11 @@ export class Post {
       from = this.up[i];
     }
     passes.develop.uniforms.size.value.set(this.scene.width, this.scene.height);
-    const past = Math.min(1, Math.max(0, 1 - (time - this.melted) / MELTS));
-    this.draw(passes.develop, null, { map: this.scene.texture, air: this.air.texture, mirror: this.mirror.texture, bloom: from.texture, exposure: this.exposure, hurt: this.hurt, slow: this.slow, was: this.was.texture, past: past * past * (3 - 2 * past) });
+    if (join) for (const p of [passes.develop, passes.spots]) p.uniforms.ramp.value.set(join.x, join.z, join.w, join.d);
+    if (aside) this.draw(passes.spots, this.spots, {});
+    const both = join && !aside;
+    if (both) passes.develop.uniforms.rows.value.set(join.from, join.to);
+    this.draw(passes.develop, aside ? this.was : null, { map: this.scene.texture, air: this.air.texture, mirror: this.mirror.texture, bloom: from.texture, exposure: this.exposure, hurt: this.hurt, slow: this.slow, was: both ? this.was.texture : null, spots: both ? this.spots.texture : null, beyond: both ? join.beyond : 0, cut: join?.cut ?? 0 });
   }
 }
 

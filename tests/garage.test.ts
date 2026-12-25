@@ -101,6 +101,16 @@ describe('the parking garage', () => {
     expect(v.zombies.filter((z) => floorOf(GARAGE, z.x) !== to).map((z) => `${z.kind} ${spot(z.x, z.z)}`)).toEqual([]);
   });
 
+  it('has the zombies near both ends of a ramp there before the player changes floors, since both floors are seen', () => {
+    const v = new World(GARAGE), up = storeys.ramps[0];
+    v.player.x = (up.x0 + up.x1) / 2; v.player.z = (up.z0 + up.z1) / 2 + 2;
+    v.step(NO_INPUT, 1 / 60);
+    const floors = v.zombies.map((z) => floorOf(GARAGE, z.x));
+    expect(floorOf(GARAGE, v.player.x)).toBe(0);
+    expect(floors).toContain(0);
+    expect(floors).toContain(1);
+  });
+
   it('leaves nothing on the ground that shuts an aisle', () => {
     expect(GARAGE.zombies.some((z) => z.zombie === 'bloater')).toBe(false);
     expect([...GARAGE.props, ...storeys.below].filter((o) => (PROPS[o.prop] as PropDef).fires || (PROPS[o.prop] as PropDef).explodes?.ground)).toEqual([]);

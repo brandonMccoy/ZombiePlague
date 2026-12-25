@@ -245,6 +245,9 @@ export class Effects {
   private stand(x: number, z: number): number { return (this.sprites.ground = this.scraps.ground = this.cases.ground = this.base(x, z)); }
 
   /** What the mist should glow with. */
+  /** Moves the flashes, for a picture of a ramp's other floor. */
+  shine(dx: number): void { this.flash.position.x += dx; this.fire.position.x += dx; }
+
   lights(slots: AirLight[]): void {
     [this.flash, this.fire].forEach((l, i) => {
       const s = slots[i];
