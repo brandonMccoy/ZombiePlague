@@ -8,6 +8,8 @@ const MOST = 512;
 const HEIGHT = 900, HEALTH = 7, AILMENT = 5, GAP = 1;
 /** Buildup too slight to show. */
 const SLIGHT = 0.02;
+/** Those that are always on show are a boss's: their bars are thicker, and stay in the picture when a head rears up out of it. */
+const THICK = 1.6, ROOM = 70;
 const HEALTH_COLOR = new THREE.Color('#d8392e').convertLinearToSRGB();
 const COLORS = Object.fromEntries(ELEMENT_IDS.map((id) => [id, new THREE.Color(ELEMENTS[id].color).convertLinearToSRGB()]));
 
@@ -56,12 +58,12 @@ export class EnemyBars {
 
   /**
    * One enemy, or one part of it with health of its own, such as a boss's head. The bars stand on the point (x, y, z), `width` points wide.
-   * `health` is the share left. An enemy that is unhurt and free of ailments shows nothing, unless `always` is set.
+   * `health` is the share left. An enemy that is unhurt and free of ailments shows nothing, unless `always` is set, which is for bosses.
    */
   add(x: number, y: number, z: number, width: number, health: number, ailing: Ailing, always = false): void {
     if (!this.on) return;
     const at = this.at.set(x, y, z).project(this.camera);
-    if (at.z > 1 || Math.abs(at.x) > 1.1 || Math.abs(at.y) > 1.1) return;
+    if (at.z > 1 || Math.abs(at.x) > 1.1 || (Math.abs(at.y) > 1.1 && !always)) return;
     let began = this.began.get(ailing), any = false;
     for (const id of ELEMENT_IDS) {
       const left = secondsLeft(ailing, id);
@@ -72,15 +74,19 @@ export class EnemyBars {
       any ||= left > 0 || ailing.buildup[id] > SLIGHT;
     }
     if (!any && !always && health >= 0.999) return;
-    const left = (at.x + 1) / 2 * this.wide.value - width / 2;
-    let up = (at.y + 1) / 2 * HEIGHT;
-    this.bar(left, up, width, HEALTH, HEALTH_COLOR, 1, health);
-    up += HEALTH + GAP;
+    const thick = always ? THICK : 1;
+    let left = (at.x + 1) / 2 * this.wide.value - width / 2, up = (at.y + 1) / 2 * HEIGHT;
+    if (always) {
+      left = Math.max(12, Math.min(this.wide.value - width - 12, left));
+      up = Math.max(12, Math.min(HEIGHT - ROOM, up));
+    }
+    this.bar(left, up, width, HEALTH * thick, HEALTH_COLOR, 1, health);
+    up += HEALTH * thick + GAP;
     for (const id of ELEMENT_IDS) {
       const seconds = secondsLeft(ailing, id), buildup = ailing.buildup[id];
       if (seconds <= 0 && buildup <= SLIGHT) continue;
       // Building up it is thin and dim. Once it has set in it is thick and bright, and runs down.
-      const active = seconds > 0, tall = active ? HEALTH : AILMENT;
+      const active = seconds > 0, tall = (active ? HEALTH : AILMENT) * thick;
       this.bar(left, up, width, tall, COLORS[id], active ? 1 : 0.8, active ? seconds / (began?.[id] || AILMENTS[id].seconds) : buildup);
       up += tall + GAP;
     }
