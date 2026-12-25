@@ -7,7 +7,7 @@ import { ROOM, loadScans, loadSurfaces, SCAN } from './surface';
  * then `hasModels` is false and every model is built in code instead.
  * Vite packs the files into the page as text, because a page opened from disk may not fetch files.
  */
-const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers}/*.webp'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest}/*.webp'], { query: '?inline', import: 'default', eager: true });
 const file = (name: string) => files[`./models/${name}`] as string | undefined;
 export const hasModels = !!(file('city.glb') && file('surface/00-plain.webp'));
 
@@ -50,9 +50,13 @@ export async function loadModels(): Promise<void> {
   await loadScanned();
 }
 
-/** Scanned props take the place of the ones made by hand. art/scans.py, art/explosives.py and art/blockers.py each make a file and a folder of pictures. */
+const SETS = ['scans', 'explosives', 'blockers', 'forest'], starts = new Map<string, number>();
+/** Which of the scanned pictures is the first of a set. */
+export const firstSheet = (set: string): number => starts.get(set) ?? 0;
+
+/** Scanned props take the place of the ones made by hand. art/scans.py, art/explosives.py, art/blockers.py and art/forest.py each make a file and a folder of pictures. */
 async function loadScanned(): Promise<void> {
-  const sets = ['scans', 'explosives', 'blockers'].filter((set) => file(`${set}.glb`));
+  const sets = SETS.filter((set) => file(`${set}.glb`));
   if (!sets.length) return;
   const pictures = sets.map((set) => Object.keys(files).filter((f) => f.startsWith(`./models/${set}/`)).sort().map((f) => f.slice('./models/'.length))), sheets = pictures.flat();
   const [scenes] = await Promise.all([
@@ -60,6 +64,7 @@ async function loadScanned(): Promise<void> {
     loadScans(sheets.filter((f) => !f.endsWith('-r.webp')).map(bytes), sheets.filter((f) => f.endsWith('-r.webp')).map(bytes)),
   ]);
   const replaced = new Set<string>();
+  sets.forEach((set, i) => starts.set(set, pictures.slice(0, i).flat().length / 2));
   // The pictures of one set follow those of the set before it. Each has two, for colour and relief.
   scenes.forEach((scene, set) => scene.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;

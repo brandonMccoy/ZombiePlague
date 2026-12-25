@@ -109,6 +109,18 @@ export const PROPS = {
   rubblesmall: { size: [5, 4], surface: 'brick' },
   barricade: { size: [5, 1.8], surface: 'wood' },
   sawhorse: { size: [2.4, 0.7], low: true },
+  // For the woods, see src/assets/woods.ts. The forest beside the way fills itself, so these stand in it.
+  pine: { size: [0.9, 0.9], round: true, surface: 'wood' },
+  firetree: { size: [0.9, 0.9], round: true, surface: 'wood' },
+  fallentree: { size: [9, 1.6], surface: 'wood' },
+  brushfire: { size: [8, 3], surface: 'wood' },
+  boulders: { size: [5, 3.5], surface: 'brick' },
+  boulder: { size: [2.2, 1.8], surface: 'brick' },
+  thicket: { size: [5, 2.2], surface: 'wood' },
+  stump: { size: [1, 1], round: true, low: true },
+  log: { size: [4, 0.8], low: true },
+  fern: { size: [1, 1], solid: false },
+  deadwood: { size: [1.6, 1], solid: false },
   // For the parking garage, see src/assets/garage.ts.
   pillar: { size: [0.56, 0.56], surface: 'brick' },
   booth: { size: [2.4, 1.7], surface: 'metal' },

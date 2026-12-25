@@ -3,6 +3,7 @@ import { AXIS, makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerMo
 import { groundAt, groundTime, makeGround } from '../assets/ground';
 import { glow, makePaint, mergeModels, spill, textPlane, type Paint } from '../assets/kit';
 import { hasModels } from '../assets/models';
+import { makeWoods, stirWoods, woodland } from '../assets/woods';
 import type { Person } from '../assets/people';
 import { nightSky, storey } from '../assets/surface';
 import { makeGarage } from '../assets/garage';
@@ -20,11 +21,15 @@ import { angleDelta, clamp, lerp, makeRng, rad } from '../sim/math';
 import { makeExplosive, makePowerUnit, TERMINALS, Wrecks } from './wrecks';
 import { Bolts, type Bolt } from './bolts';
 import { Grip, seizeModel } from './seizure';
-import { burns, live, patchRadius, type GameEvent, type Pickup, type StreetObject, type World, type Zombie } from '../sim/world';
+import { burns, live, parts, patchRadius, type GameEvent, type Pickup, type StreetObject, type World, type Zombie } from '../sim/world';
 import { Acid } from './acid';
 import { PlayerBody, ROLL_SECONDS, ZombieBody, rollShare, tumble } from './acting';
 import { Effects, MARK, Marks } from './effects';
-import { DOG_HEIGHT, DogBody } from './hound';
+import { DOG_HEIGHT, DogBody, type BeastBody } from './hound';
+import { GATOR_HEIGHT, GatorBody } from './reptile';
+import { DEER_HEIGHT, DeerBody } from './stag';
+import { wakes } from './water';
+import { CREEK } from '../data/woods';
 import { Ragdoll } from './motion';
 import { Post, type Join } from './post';
 import { Rain } from './sprites';
@@ -64,6 +69,8 @@ const MAX_PIXELS = 2560 * 1440;
 
 const TORCH = 210;
 const MOON = 1.6;
+/** Brighter and bluer over the woods, where no lamp helps. */
+const WOODS_MOON = 2.7;
 /** Metres from the foot of a ramp to where the picture is cut between its floors, and how far the cut comes to meet whoever climbs, so that it is off screen at both ends. */
 const CUT = 8.9, CUT_MOVES = 3.3;
 /** What ice and acid turn a body toward. */
@@ -72,9 +79,9 @@ const SOUR = new THREE.Color(0.55, 0.8, 0.12);
 
 interface Spot { x: number; z: number }
 /** How high each low kind is hit. */
-const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT };
-interface ZombieView { model: ZombieModel; body?: ZombieBody; hound?: DogBody; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
-interface Corpse { model: ZombieModel; hound?: DogBody; fall?: Ragdoll; bled?: boolean; crawler: boolean; age: number; vx: number; vz: number; spin: number }
+const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT };
+interface ZombieView { model: ZombieModel; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
+interface Corpse { model: ZombieModel; hound?: BeastBody; fall?: Ragdoll; bled?: boolean; crawler: boolean; age: number; vx: number; vz: number; spin: number }
 
 /** Seconds it takes to hit the ground, and to get up again at the end. */
 const FALLS = 0.28, RISES = 0.6;
@@ -102,7 +109,7 @@ export class SceneView {
   private readonly raycaster = new THREE.Raycaster();
   private readonly moon = new THREE.DirectionalLight(0xa9bbd8, MOON);
   private readonly torch = new THREE.SpotLight(0xfff0d6, TORCH, 32, 0.52, 0.55, TORCH_DECAY);
-  private readonly fires: { x: number; y: number; z: number; size?: number }[] = [];
+  private readonly fires: { x: number; y: number; z: number; size?: number; /** Its flames are part of the forest. */ drawn?: true }[] = [];
   private readonly fireLights: THREE.PointLight[] = [];
   /** Where each street lamp hangs, and which of them are failing. */
   private readonly lamps: (Spot & { y: number; failing: boolean; /** On a pillar in the garage: whiter, and nearer the ground. */ cold?: true })[] = [];
@@ -238,7 +245,11 @@ export class SceneView {
     const { storeys } = level;
     storey.value = storeys ? storeys.decks[1].y - storeys.decks[0].y : 0;
     this.rain.shelter(storeys?.decks.filter((d) => !d.open) ?? []);
-    this.scene.add(makeGround(level, rng));
+    if (level.woods && hasModels) {
+      const { objects, fires } = makeWoods(level, rng);
+      this.scene.add(...objects);
+      this.fires.push(...fires);
+    } else this.scene.add(makeGround(level, rng));
     if (storeys) {
       this.scene.add(...makeGarage(level, rng));
       for (const l of storeys.lights) { const turn = rad(l.turn); this.lamps.push({ x: l.x + Math.sin(turn) * 0.7, y: this.base(l.x, l.z) + 2.7, z: l.z + Math.cos(turn) * 0.7, failing: !!l.failing, cold: true }); }
@@ -250,10 +261,10 @@ export class SceneView {
       this.scene.add(group);
       this.buildings.push({ def, material, group });
     }
-    if ('reach' in level.goal) this.scene.add(makeGate(level.goal.gate, (x, z) => this.floor(x, z)));
+    if ('reach' in level.goal && level.goal.gate) this.scene.add(makeGate(level.goal.gate, (x, z) => this.floor(x, z)));
     const scenery: THREE.Object3D[] = clutter(level, rng);
     for (const p of level.props) {
-      if (explosive(p.prop)) continue; // These come and go, see updateObjects.
+      if (explosive(p.prop) || woodland(level, p.prop)) continue; // The first come and go, see updateObjects. The others stand in the forest already.
       const model = makeProp(p.prop, rng);
       model.position.set(p.x, this.floor(p.x, p.z), p.z);
       const lampTurn = p.rot ?? 0;
@@ -322,12 +333,13 @@ export class SceneView {
 
   /** Compiles every material before play, including see-through walls, so none does it mid fight. */
   async warmUp(progress: (share: number) => Promise<void>): Promise<void> {
-    const { material } = this.buildings[0];
+    const material = this.buildings[0]?.material ?? makePaint();
     // Matrons have a shader to themselves. This one's material is never disposed of, because the last one to go takes the shader with it.
     const matron = makeZombie('matron', this.rng);
     const dog = makeZombie('dog', this.rng); // And so do dogs.
     const crawler = makeZombie('crawler', this.rng);
-    const rare = [matron.root, dog.root, crawler.root];
+    const gator = makeZombie('gator', this.rng), deer = makeZombie('deer', this.rng); // Their pictures go to the graphics card as well.
+    const rare = [matron.root, dog.root, crawler.root, gator.root, deer.root];
     rare.forEach((o, i) => o.position.set(this.focus.x + i * 2 - 2, this.focus.y, this.focus.z));
     this.scene.add(...rare);
     this.renderer.setRenderTarget(this.post.target);
@@ -378,6 +390,7 @@ export class SceneView {
     this.focus.set(world.player.x, this.base(world.player.x, world.player.z), world.player.z);
     this.lean = 0;
     this.shade = this.indoors();
+    this.moon.intensity = this.moonlight * (1 - 0.6 * this.shade);
   }
 
   resize(): void {
@@ -496,7 +509,7 @@ export class SceneView {
             this.effects.meatFrom(e.x, LOW[e.kind] ?? 1.1, e.z, e.heading, Math.PI, 12, 5);
             this.shake = Math.max(this.shake, 0.2);
           }
-          if (!crawler) this.effects.label(`+${e.xp} XP`, e.x, view?.hound ? 1.5 : 2.1, e.z, '#ffd84a');
+          if (!crawler) this.effects.label(`+${e.xp} XP`, e.x, view?.hound?.tall ?? 2.1, e.z, '#ffd84a');
           // Nothing is left to fall over. The burst that follows does the rest.
           if ((ZOMBIES[e.kind] as ZombieDef).bursts) break;
           if (e.shatters) { if (view) { this.discard(view.model); this.zombies.delete(e.id); } break; }
@@ -518,6 +531,7 @@ export class SceneView {
           if (!view?.model.person) this.effects.pool(e.x + Math.sin(e.heading) * fallen, e.z + Math.cos(e.heading) * fallen, size * (1.4 + this.rng() * 0.6));
           break;
         }
+        case 'surfaced': this.effects.water(e.x, -CREEK.water, e.z, 1); this.shake = Math.max(this.shake, 0.08); break;
         case 'burst': {
           const view = this.zombies.get(e.id);
           if (view) { this.discard(view.model); this.zombies.delete(e.id); }
@@ -653,6 +667,7 @@ export class SceneView {
     this.lightStreet();
     for (const p of this.fires) {
       if (!this.near(p, 20, 16)) continue;
+      if (p.drawn) { if (this.rng() < dt * 3.5) this.effects.ember(p.x + (this.rng() - 0.5) * 3, p.y, p.z + (this.rng() - 0.5) * 2); continue; }
       if (!p.size) { if (this.rng() < dt * 15) this.effects.flame(p.x, p.y, p.z); continue; }
       // A heap burns in tongues of every size, tallest in the middle.
       if (this.rng() < dt * 34) {
@@ -663,6 +678,7 @@ export class SceneView {
     this.updateCamera(dt);
     this.fadeBuildings(dt);
     groundTime.value = this.time % 1000;
+    if (this.world.level.woods) stirWoods(this.time, this.world.player.x, this.world.player.z);
     this.rain.update(this.time, this.focus.x, this.focus.y, this.focus.z);
     this.post.ground = this.focus.y;
     this.lightAir(dt);
@@ -717,7 +733,7 @@ export class SceneView {
   private shine(): void {
     this.lightFires();
     this.lightStreet();
-    this.moon.intensity = MOON * (1 - 0.6 * this.shade);
+    this.moon.intensity = this.moonlight * (1 - 0.6 * this.shade);
     this.rain.update(this.time, this.focus.x, this.focus.y, this.focus.z);
     this.lightAir(0);
   }
@@ -745,6 +761,7 @@ export class SceneView {
   /** Moves the few real lights to whatever is nearest, and dims each before it has to jump. */
   private lightStreet(): void {
     const { x, z } = this.focus, away = (f: Spot) => Math.hypot(f.x - x, f.z - z);
+    if (this.world.level.woods) this.lightWoods(away);
     const lamps = [...this.lamps].sort((a, b) => away(a) - away(b));
     this.lampLights.forEach((light, i) => {
       const l = lamps[i];
@@ -763,6 +780,21 @@ export class SceneView {
       this.beacon.intensity = Math.abs(Math.sin(beat * Math.PI * 4)) * 42 * clamp((32 - away(car)) / 8, 0, 1);
     }
   }
+
+  /** With no street lamps about, their lights glow over the fires next in line after those that lightFires() takes. */
+  private lightWoods(away: (f: Spot) => number): void {
+    const more = [...this.fires].sort((a, b) => away(a) - away(b)).slice(FIRE_LIGHTS);
+    this.lampLights.forEach((light, i) => {
+      const f = more[i];
+      if (!f) { light.intensity = 0; return; }
+      light.position.set(f.x, f.y + 4.2, f.z);
+      light.target.position.set(f.x, 0, f.z);
+      light.color.setHex(0xff7a2c);
+      light.intensity = (54 + Math.sin(this.time * 12 + f.x) * 9 + Math.sin(this.time * 29 + f.z) * 9) * clamp((30 - away(f)) / 8, 0, 1);
+    });
+  }
+
+  private get moonlight(): number { return this.world.level.woods ? WOODS_MOON : MOON; }
 
   private lightFires(): void {
     const { x, z } = this.focus, away = (f: Spot) => Math.hypot(f.x - x, f.z - z);
@@ -894,18 +926,27 @@ export class SceneView {
     }
   }
 
+  private beast({ dog, gator, deer }: ZombieModel, z: Zombie): BeastBody | undefined {
+    if (dog) return new DogBody(dog, z.id, ZOMBIES[z.kind].speed);
+    if (deer) return new DeerBody(deer, z.id);
+    return gator && new GatorBody(gator, z.id, (x, y) => (this.world.wet(x, y) > 0.3 ? CREEK.bed - CREEK.water : 0));
+  }
+
   private updateZombies(dt: number): void {
     const alive = new Set<number>();
+    wakes.length = 0;
     for (const z of this.world.zombies) {
       alive.add(z.id);
       let view = this.zombies.get(z.id);
       if (!view) {
         const model = makeZombie(z.kind, this.rng);
-        view = { model, late: 0, moved: 0, hound: model.dog && new DogBody(model.dog, z.id, ZOMBIES[z.kind].speed), body: model.person && new ZombieBody(model.person, z.kind, z.id, ZOMBIES[z.kind].speed), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
+        view = { model, late: 0, moved: 0, hound: this.beast(model, z), body: model.person && new ZombieBody(model.person, z.kind, z.id, ZOMBIES[z.kind].speed), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
         this.zombies.set(z.id, view);
         this.dynamic.add(view.model.root);
       }
       this.poseZombie(z, view, dt);
+      this.stir(z, view, dt);
+      if (z.under) continue;
       const { radius, speed } = ZOMBIES[z.kind], going = z.state === 'chase' ? speed * 0.85 * pace(z.ailing) : 0;
       this.showAilments(z.ailing, z.x, z.z, radius * 0.7, (LOW[z.kind] ?? 0.8) * 1.5, 0.45 + radius, dt, Math.sin(z.heading) * going, Math.cos(z.heading) * going);
       this.tint(view.model.material, z.ailing);
@@ -915,6 +956,23 @@ export class SceneView {
       this.discard(view.model);
       this.zombies.delete(id);
     }
+  }
+
+  /** What a body does to the water it is in: a wake above one that swims under it, and splashes round one that wades. */
+  private stir(z: Zombie, view: ZombieView, dt: number): void {
+    const { woods } = this.world.level;
+    if (!woods || !this.near(z, 22, 18)) return;
+    if (z.kind === 'gator') {
+      const near = clamp(1.4 - Math.hypot(z.x - this.world.player.x, z.z - this.world.player.z) / 14, 0, 1);
+      // Lying still it gives itself away only by a faint ring, and only from close by.
+      const want = !z.under ? 0 : z.state === 'idle' ? 0.25 * near : 1;
+      view.wake = (view.wake ?? 0) + (want - (view.wake ?? 0)) * (1 - Math.exp(-(want ? 3.5 : 6) * dt));
+      if (view.wake > 0.03) wakes.push({ x: z.x, z: z.z, heading: z.heading, strength: view.wake });
+      if (z.under) return;
+    }
+    if (this.world.wet(z.x, z.z) < 0.3) return;
+    const speed = z.state === 'charge' ? 3 : z.state === 'leap' ? 3 : z.state === 'surface' ? 2 : z.state === 'chase' ? 0.7 : 0;
+    if (this.rng() < dt * speed * 6) for (const o of parts(z)) this.effects.water(o.x, -CREEK.water, o.z, 0.16 + speed * 0.05);
   }
 
   /**
@@ -1013,12 +1071,12 @@ export class SceneView {
     }
     const p = world.player;
     if (p.ailing.active.electric && !p.dead) this.shootThrough(this.hero ? { person: this.hero.person } : { model: this.player }, 0, dt);
-    for (const z of world.zombies) { const view = this.zombies.get(z.id); if (view && z.ailing.active.electric && near(z)) this.shootThrough(view.model.person ? { person: view.model.person } : { model: view.model }, z.id, dt); }
+    for (const z of world.zombies) { const view = this.zombies.get(z.id); if (view && z.ailing.active.electric && near(z)) this.shootThrough(view.model.person ? { person: view.model.person } : { model: view.model, hound: view.hound }, z.id, dt); }
     bolts.end();
   }
 
   /** Current running through a body, from limb to limb. */
-  private shootThrough({ person, model }: { person?: Person; model?: Pick<ZombieModel, 'root' | 'torso' | 'head' | 'armL' | 'armR' | 'legL' | 'legR' | 'dog' | 'body'> }, seed: number, dt: number): void {
+  private shootThrough({ person, model, hound }: { person?: Person; hound?: BeastBody; model?: Pick<ZombieModel, 'root' | 'torso' | 'head' | 'armL' | 'armR' | 'legL' | 'legR' | 'body'> }, seed: number, dt: number): void {
     const root = person?.root ?? model!.root, of = (o: THREE.Object3D, x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld);
     root.updateMatrixWorld(true);
     let ways: THREE.Vector3[][];
@@ -1026,15 +1084,14 @@ export class SceneView {
       const { bones: b } = person, crown = of(b.head, 0, 0.16, 0.05);
       const arm = (S: 'L' | 'R') => [of(b[`grip${S}`]), of(b[`fore${S}`]), of(b[`arm${S}`]), of(b.chest)], leg = (S: 'L' | 'R') => [of(b.hips), of(b[`thigh${S}`]), of(b[`calf${S}`]), of(b[`foot${S}`])];
       ways = [[...arm('L'), ...leg('R')], [...arm('R'), ...leg('L')], [crown, of(b.neck), of(b.chest), of(b.hips), ...leg('L').slice(1)], [...arm('L'), ...arm('R').reverse().slice(1)], [crown, of(b.neck), ...arm('R').reverse()]];
-    } else if (model!.dog) {
-      const { bones: b } = model!.dog, back = [of(b.chest), of(b.spine), of(b.hips)], fore = (S: 'L' | 'R') => [of(b[`fingers${S}`]), of(b[`fore${S}`]), of(b[`arm${S}`])], hind = (S: 'L' | 'R') => [of(b[`shin${S}`]), of(b[`hock${S}`]), of(b[`toes${S}`])];
-      ways = [[of(b.jaw), of(b.head), of(b.neck), ...back, of(b.tail2), of(b.tail3)], [...fore('L'), ...back, ...hind('R')], [...fore('R'), ...back, ...hind('L')], [of(b.head), of(b.neck), of(b.chest), ...fore('L').reverse()]];
+    } else if (hound) {
+      ways = hound.chains.map((way) => way.map((o) => of(o)));
     } else {
       const m = model!, { body } = m, belly = of(m.torso, 0, 0.12), chest = of(m.torso, 0, 0.42), crown = of(m.head, 0, 0.2);
       const arm = (S: 'L' | 'R') => [of(body ? body[`fore${S}`] : m[`arm${S}`], 0, -0.26), of(m[`arm${S}`], 0, body ? -body.upper : -0.2), of(m[`arm${S}`])], leg = (S: 'L' | 'R') => [of(m[`leg${S}`]), body ? of(body[`shin${S}`]) : of(m[`leg${S}`], 0, -0.4), body ? of(body[`shin${S}`], 0, -0.38) : of(m[`leg${S}`], 0, -0.8)];
       ways = [[...arm('L'), chest, belly, ...leg('R')], [...arm('R'), chest, belly, ...leg('L')], [crown, chest, belly, ...leg('R')], [...arm('L'), chest, ...arm('R').reverse()]];
     }
-    const small = root.scale.y < 0.9 || !!model?.dog, turn = Math.floor(this.time * 9), look: Omit<Bolt, 'seed'> = { width: small ? 0.17 : 0.24, jag: 0.26, bend: 0.06, over: 0.42 };
+    const small = root.scale.y < 0.9 || !!hound, turn = Math.floor(this.time * 9), look: Omit<Bolt, 'seed'> = { width: small ? 0.17 : 0.24, jag: 0.26, bend: 0.06, over: 0.42 };
     // The path changes a few times a second, and there are always two at once.
     for (let i = 0; i < 2; i++) this.bolts.through(ways[(turn + i * 2 + seed) % ways.length], { ...look, seed: seed + i * 9, forks: 2, power: i ? 0.75 : 1.2 });
     if (this.rng() < dt * 14) {
@@ -1234,6 +1291,8 @@ export class SceneView {
     model.body?.dispose();
     model.person?.dispose();
     model.dog?.dispose();
+    model.gator?.dispose();
+    model.deer?.dispose();
   }
 
   private updatePickups(): void {
@@ -1334,7 +1393,7 @@ export class SceneView {
     const { player: p, level } = this.world;
     if (level.storeys) this.lean += (this.baseAhead(p.x + Math.sin(p.heading) * 9, p.z + Math.cos(p.heading) * 9) - this.base(p.x, p.z) - this.lean) * (1 - Math.exp(-9 * dt));
     this.shade += (this.indoors() - this.shade) * (this.ramp ? 1 : 1 - Math.exp(-2.5 * dt));
-    this.moon.intensity = MOON * (1 - 0.6 * this.shade);
+    this.moon.intensity = this.moonlight * (1 - 0.6 * this.shade);
   }
 
   private posePortrait(): void {

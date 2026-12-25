@@ -25,7 +25,7 @@ const DUCK = { from: 0.03, full: 0.16, most: 0.5 };
 /** Seconds for the mood to follow a threat up, and back down. */
 const RISE = 1.2, FALL = 6;
 
-const WEIGHT: Record<ZombieId, number> = { walker: 1, runner: 1.4, brute: 3, bloater: 2, matron: 3, dog: 1.6, crawler: 0.5 };
+const WEIGHT: Record<ZombieId, number> = { walker: 1, runner: 1.4, brute: 3, bloater: 2, matron: 3, dog: 1.6, gator: 2.5, deer: 2, crawler: 0.5 };
 /** Metres at which a zombie counts in full, and no longer at all. */
 const CLOSE = 6, FAR = 22;
 

@@ -1,11 +1,14 @@
-import type { LevelDef } from '../data/level';
+import type { LevelDef, Rect } from '../data/level';
+import { insideWoods } from '../data/woods';
 import { PROPS, type PropDef, type Surface } from '../data/props';
 import { rad } from './math';
 
 interface Shape { x: number; z: number; /** Bullets pass over low shapes. */ low: boolean; surface: Surface; /** A drop: bullets that get here are gone. */ air?: true }
 export interface BoxCollider extends Shape { kind: 'box'; hx: number; hz: number; cos: number; sin: number }
 export interface CircleCollider extends Shape { kind: 'circle'; r: number }
-export type Collider = BoxCollider | CircleCollider;
+/** The trees all round a trail, as one shape. `open` is how many metres a spot is from the nearest of them, below zero in among them. */
+export interface WoodsCollider extends Shape { kind: 'woods'; open(x: number, z: number): number }
+export type Collider = BoxCollider | CircleCollider | WoodsCollider;
 
 function box(x: number, z: number, hx: number, hz: number, rot = 0, low = false, surface: Surface = 'brick'): BoxCollider {
   return { kind: 'box', x, z, hx, hz, cos: Math.cos(rot), sin: Math.sin(rot), low, surface };
@@ -13,8 +16,12 @@ function box(x: number, z: number, hx: number, hz: number, rot = 0, low = false,
 
 /** Metres a bullet flies on past the edge of a floor. */
 const DROP_EDGE = 2.5;
+/** Metres from the middle of the bridge to its rails. */
+export const DECK = 8.4;
+/** Metres after which a ray through the woods gives up, well past the range of any gun. */
+const RAY_END = 80;
 
-export function propCollider(p: LevelDef['props'][number]): Collider {
+export function propCollider(p: LevelDef['props'][number]): BoxCollider | CircleCollider {
   const def: PropDef = PROPS[p.prop], surface = def.surface ?? 'brick';
   if (def.round) return { kind: 'circle', x: p.x, z: p.z, r: def.size[0] / 2, low: !!def.low, surface };
   return box(p.x, p.z, def.size[0] / 2, def.size[1] / 2, rad(p.rot ?? 0), !!def.low, surface);
@@ -34,6 +41,12 @@ export function buildColliders(level: LevelDef): Collider[] {
       // Whatever flies out over the edge ends here, so nothing reaches the floor across the street.
       out.push({ ...box(x, z, Math.max(0.1, hx - DROP_EDGE), Math.max(0.1, hz - DROP_EDGE)), air: true });
     }
+  }
+  if (level.woods) {
+    const { woods } = level, { river, bridge, highway } = woods, shore = { ...highway, x0: river.x0 - 4, x1: river.x0 + 4 }, within = (r: Rect, x: number, z: number) => Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z);
+    // Bullets fly out over the river and along the bridge. A low bank keeps bodies out of the water, with a gap where the deck begins.
+    out.push({ kind: 'woods', x: 0, z: 0, low: false, surface: 'wood', open: (x, z) => Math.max(insideWoods(woods, x, z), within(river, x, z), within(shore, x, z)) });
+    for (const [z0, z1] of [[river.z0, bridge.z - DECK], [bridge.z + DECK, river.z1]]) out.push(box((river.x0 + river.x1) / 2, (z0 + z1) / 2, (river.x1 - river.x0) / 2, (z1 - z0) / 2, 0, true));
   }
   for (const p of level.props) {
     if ((PROPS[p.prop] as PropDef).solid !== false) out.push(propCollider(p));
@@ -55,6 +68,7 @@ const localZ = (b: BoxCollider, dx: number, dz: number) => dx * b.sin + dz * b.c
 export function distanceTo(c: Collider, x: number, z: number): number {
   const dx = x - c.x, dz = z - c.z;
   if (c.kind === 'circle') return Math.hypot(dx, dz) - c.r;
+  if (c.kind === 'woods') return c.open(x, z);
   const ox = Math.abs(localX(c, dx, dz)) - c.hx, oz = Math.abs(localZ(c, dx, dz)) - c.hz;
   if (ox <= 0 && oz <= 0) return Math.max(ox, oz);
   return Math.hypot(Math.max(ox, 0), Math.max(oz, 0));
@@ -65,6 +79,14 @@ export function resolveCircle(colliders: readonly Collider[], pos: { x: number; 
   for (let pass = 0; pass < 2; pass++) {
     for (const c of colliders) {
       const dx = pos.x - c.x, dz = pos.z - c.z;
+      if (c.kind === 'woods') {
+        const open = c.open(pos.x, pos.z);
+        if (open >= r) continue;
+        // Back the way the ground opens up.
+        const gx = c.open(pos.x + 0.05, pos.z) - c.open(pos.x - 0.05, pos.z), gz = c.open(pos.x, pos.z + 0.05) - c.open(pos.x, pos.z - 0.05), g = Math.hypot(gx, gz);
+        if (g > 1e-6) { pos.x += (gx / g) * (r - open); pos.z += (gz / g) * (r - open); }
+        continue;
+      }
       if (c.kind === 'circle') {
         const d = Math.hypot(dx, dz), min = r + c.r;
         if (d >= min) continue;
@@ -118,9 +140,19 @@ function rayBox(b: BoxCollider, ox: number, oz: number, dx: number, dz: number):
   return near <= far ? near : Infinity;
 }
 
+/** Goes as far as the open ground surely reaches, again and again, until it stands before a tree. */
+function rayWoods(c: WoodsCollider, ox: number, oz: number, dx: number, dz: number): number {
+  for (let t = 0; t < RAY_END;) {
+    const open = c.open(ox + dx * t, oz + dz * t);
+    if (open < 0.02) return t;
+    t += Math.max(0.05, open * 0.9);
+  }
+  return Infinity;
+}
+
 /** Distance along a unit ray to a shape, or Infinity. */
 export const rayShape = (c: Collider, ox: number, oz: number, dx: number, dz: number): number =>
-  (c.kind === 'circle' ? rayCircle(ox, oz, dx, dz, c.x, c.z, c.r) : rayBox(c, ox, oz, dx, dz));
+  (c.kind === 'woods' ? rayWoods(c, ox, oz, dx, dz) : c.kind === 'circle' ? rayCircle(ox, oz, dx, dz, c.x, c.z, c.r) : rayBox(c, ox, oz, dx, dz));
 
 /** Distance a bullet travels before hitting something tall, up to `max`. */
 export function raycast(colliders: readonly Collider[], ox: number, oz: number, dx: number, dz: number, max: number): number {

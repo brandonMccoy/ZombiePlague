@@ -4,7 +4,7 @@
 
 Its body is one smooth distance field, so any spot on it can be asked for its height, slope and colour. That gives the mesh and
 its pictures alike. Writes src/assets/models/dog/: dog.json (mesh, bones), coat1.webp and coat2.webp (colour, alpha for hair)
-and relief.webp (bumps, roughness). Axes are the game's: x to its left, y up, z the way it faces. Metres.
+and relief.webp (bumps, roughness). gator.py and deer.py bring a body, paint and bones of their own to the same steps. Axes are the game's: x to its left, y up, z the way it faces. Metres.
 """
 import base64, json, math, os
 from concurrent.futures import ThreadPoolExecutor
@@ -13,9 +13,10 @@ import bpy
 import openvdb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, '..', 'src', 'assets', 'models', 'dog')
+MODELS = os.path.join(HERE, '..', 'src', 'assets', 'models')
 SIZE, BODY = 1024, .86  # the body fills this share of the picture from the top, hair and teeth the rest
 TRIS = 8200
+BLEND = .013  # how far apart two bones still share a corner
 rng = np.random.default_rng(11)
 V = lambda *a: np.array(a, np.float32)
 
@@ -337,9 +338,17 @@ def body_plain(p):
 
 
 # ---------------------------------------------------------------- meshes
+BOX = .004, V(-.17, -.02, -.65), V(.17, 1.02, .72)
+
+
+def delicate(co):
+    """The corners that keep more triangles: head, paws and wound."""
+    return (co[:, 2] > .44) & (co[:, 1] > .7) | (co[:, 1] < .08) | (flank(co) < .3)
+
+
 def surface():
     """The distance field as a mesh, then with few enough triangles for the game."""
-    vox, lo, hi = .004, V(-.17, -.02, -.65), V(.17, 1.02, .72)
+    vox, lo, hi = BOX
     dims = np.ceil((hi - lo) / vox).astype(int)
     field = np.empty(dims, np.float32)
     y, z = np.meshgrid(np.arange(dims[1]), np.arange(dims[2]), indexing='ij')
@@ -365,9 +374,8 @@ def surface():
     me = ob.data
     fine = ob.vertex_groups.new(name='fine')
     co = np.array([v.co for v in me.vertices], np.float32)
-    keep = (co[:, 2] > .44) & (co[:, 1] > .7) | (co[:, 1] < .08) | (flank(co) < .3)
-    fine.add(np.nonzero(keep)[0].tolist(), 1, 'REPLACE')
-    # Evenly at first, then sparing the head, paws and wound.
+    fine.add(np.nonzero(delicate(co))[0].tolist(), 1, 'REPLACE')
+    # Evenly at first, then sparing what is delicate.
     for want in (22000, TRIS):
         ob.data.calc_loop_triangles()
         d = ob.modifiers.new('fewer', 'DECIMATE')
@@ -562,19 +570,24 @@ def hard_parts():
     return out
 
 
-def tufts(co, nor, tri):
-    """Cards of hair standing off the back, neck, haunches and tail, lit as if they were the skin below."""
-    P = co[tri]
-    area = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
-    mid = P.mean(1)
+def hairy(mid):
+    """How thick the hair stands at each spot."""
     m = np.abs(mid[:, 0])
-    want = np.full(len(tri), .16)
+    want = np.full(len(mid), .16)
     want += 2.6 * step(.6, .66, mid[:, 1]) * step(.05, .02, m) * step(.42, .36, mid[:, 2])                 # crest of the back
     want += 1.7 * step(.12, .22, mid[:, 2]) * step(.44, .36, mid[:, 2]) * step(.5, .6, mid[:, 1])          # ruff
     want += .8 * step(-.26, -.34, mid[:, 2]) * step(.36, .42, mid[:, 1])                                   # haunches
     want += 3.2 * step(-.44, -.47, mid[:, 2]) * step(.27, .3, mid[:, 1]) * (m < .04)                       # tail
     want += 1. * step(.45, .4, mid[:, 1]) * step(.38, .41, mid[:, 1]) * (m < .06)                          # belly
-    want *= (mid[:, 1] > .3) & ~((mid[:, 2] > .43) & (mid[:, 1] > .7)) & (flank(mid) > .5) & (bald(mid) < .4)
+    return want * ((mid[:, 1] > .3) & ~((mid[:, 2] > .43) & (mid[:, 1] > .7)) & (flank(mid) > .5) & (bald(mid) < .4))
+
+
+def tufts(co, nor, tri):
+    """Cards of hair standing off the back, neck, haunches and tail, lit as if they were the skin below."""
+    P = co[tri]
+    area = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
+    mid = P.mean(1)
+    want = hairy(mid)
     pick = rng.choice(len(tri), 620, p=area * want / (area * want).sum())
     out = []
     for t in pick:
@@ -602,6 +615,15 @@ def tufts(co, nor, tri):
     return out
 
 
+def hold(d, co, names):
+    """Settles which side of the bite a corner is on."""
+    head = (co[:, 2] > .478) & (co[:, 1] > .7)
+    upper = co[:, 1] > np.where(co[:, 2] > .478, .7845 - (co[:, 2] - .47) * .16, 0)
+    d[head & upper, names.index('jaw')] += .2
+    d[head & ~upper, names.index('head')] += .2
+    d[~head, names.index('jaw')] += .05
+
+
 def weights(co, bones):
     """How much each bone moves each corner: whichever are nearest, counting how thick the limb is."""
     d = np.stack([cone(co, a, b, r, r) for _, a, b, r in bones.values()], 1)
@@ -609,13 +631,8 @@ def weights(co, bones):
     for i, n in enumerate(names):
         if n[-1] in 'LR':
             d[(co[:, 0] < 0) == (n[-1] == 'L'), i] += .2
-    head = (co[:, 2] > .478) & (co[:, 1] > .7)
-    # Above or below the bite.
-    upper = co[:, 1] > np.where(co[:, 2] > .478, .7845 - (co[:, 2] - .47) * .16, 0)
-    d[head & upper, names.index('jaw')] += .2
-    d[head & ~upper, names.index('head')] += .2
-    d[~head, names.index('jaw')] += .05
-    w = np.exp(-(d - d.min(1, keepdims=True)) / .013)
+    hold(d, co, names)
+    w = np.exp(-(d - d.min(1, keepdims=True)) / BLEND)
     keep = np.sort(w, 1)[:, -4][:, None]
     w = np.where(w >= np.maximum(keep, .02), w, 0)
     return w / w.sum(1, keepdims=True)
@@ -637,7 +654,10 @@ def save(path, px, quality, light=False):
     return os.path.getsize(path)
 
 
-def main():
+def main(name='dog', **own):
+    """`own` takes the place of what is up here under the same names, for another animal."""
+    globals().update(own)
+    out = os.path.join(MODELS, name)
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
     co, nor, tri, uv = surface()
@@ -660,9 +680,12 @@ def main():
             colors[k].append(np.array(c[k]))
         base += len(p)
 
-    for bone, (p, n, u, f) in hard_parts():
-        add(p, n, u, np.eye(len(names))[[names.index(bone)] * len(p)], f, [np.ones((len(p), 3))] * 2)
+    for bone, (p, n, u, f), *tone in hard_parts():
+        add(p, n, u, np.eye(len(names))[[names.index(bone)] * len(p)], f, [tone[0] if tone else np.ones((len(p), 3))] * len(COATS))
     hair = tufts(co, nor, tri)
+    if not hair:
+        # A card nobody sees, so that the lines below have something to work on.
+        hair = [(co[0], nor[0], [co[0]] * 4, [(0, 1)] * 4)]
     roots, up = np.array([h[0] for h in hair], np.float32), np.array([h[1] for h in hair], np.float32)
     ws, tones = weights(roots, BONES), [np.clip(paint(roots, up, c, False)[0] * 1.55, 0, 1) for c in COATS]
     for i, (_, n, p, u) in enumerate(hair):
@@ -681,11 +704,11 @@ def main():
         **{c: pack(np.round(np.sqrt(np.concatenate(colors[k])) * 255), 'u1') for k, c in enumerate(COATS)},
         'joints': pack(top, 'u1'), 'weights': pack(part, 'u1'), 'index': pack(faces, '<u2'),
     }
-    os.makedirs(OUT, exist_ok=True)
-    with open(os.path.join(OUT, 'dog.json'), 'w') as f:
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, f'{name}.json'), 'w') as f:
         json.dump(data, f)
-    sizes = [save(os.path.join(OUT, f'{c}.webp'), s, 88, True) for c, s in zip(COATS, sheets)] + [save(os.path.join(OUT, 'relief.webp'), relief, 88)]
-    print('DOG done', len(pos), 'corners', len(faces), 'triangles, bytes', os.path.getsize(os.path.join(OUT, 'dog.json')), sizes)
+    sizes = [save(os.path.join(out, f'{c}.webp'), s, 88, True) for c, s in zip(COATS, sheets)] + [save(os.path.join(out, 'relief.webp'), relief, 88)]
+    print('DOG done', len(pos), 'corners', len(faces), 'triangles, bytes', os.path.getsize(os.path.join(out, f'{name}.json')), sizes)
 
 
 if __name__ == '__main__':

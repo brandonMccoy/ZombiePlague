@@ -2,6 +2,7 @@ import type { ItemId } from './pickups';
 import type { PropId } from './props';
 import type { ThrowableId } from './throwables';
 import type { WeaponId } from './weapons';
+import type { Woods } from './woods';
 import type { ZombieId } from './zombies';
 
 /**
@@ -48,7 +49,7 @@ export interface Storeys {
 }
 
 /** What beats a level: getting to a place. A boss will be another kind of goal here. `waves` never ends. */
-export type Goal = { waves: true } | { reach: Rect; /** What the place is called, as in "Reach the parking lot". */ name: string; /** Marked with lights on the ground and a sign. The way in runs from +x to -x between `z0` and `z1`. */ gate: { x: number; z0: number; z1: number; sign: string; /** Entered from the west instead. */ east?: true } }
+export type Goal = { waves: true } | { reach: Rect; /** What the place is called, as in "Reach the parking lot". */ name: string; /** Marked with lights on the ground and a sign, if nothing else shows where it is. The way in runs from +x to -x between `z0` and `z1`. */ gate?: { x: number; z0: number; z1: number; sign: string; /** Entered from the west instead. */ east?: true } }
 
 export interface LevelDef {
   goal: Goal;
@@ -58,6 +59,8 @@ export interface LevelDef {
   headStart?: number;
   /** Zombies the street never sends here. */
   without?: readonly ZombieId[];
+  /** Kinds it sends here more often than anywhere else, added to their weights. See DIRECTOR. */
+  sends?: Partial<Record<ZombieId, number>>;
   bounds: Rect;
   start: { x: number; z: number; facing: number };
   roads: Rect[];
@@ -66,6 +69,7 @@ export interface LevelDef {
   parks: Rect[];
   buildings: BuildingDef[];
   storeys?: Storeys;
+  woods?: Woods;
   props: PropPlacement[];
   weapons: { weapon: WeaponId; x: number; z: number }[];
   throwables: { throwable: ThrowableId; x: number; z: number }[];

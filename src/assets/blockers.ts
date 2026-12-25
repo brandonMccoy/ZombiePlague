@@ -95,6 +95,19 @@ export function plainBlocker(id: PropId, rng: Rng): THREE.Group {
       for (const x of [-3.75, -1.25, 1.25, 3.75]) k.box(2.4, 0.95, 0.6, x, 0.48, 0, 0xa19c90, {}, 0.8);
       k.box(9.8, 0.5, 0.5, 0, 1.25, 0, 0x55595c);
       break;
+    case 'pine': case 'firetree':
+      k.cyl(0.12, 0.32, 4, 0, 2, 0, id === 'pine' ? 0x4f3b2a : 0x1c1512);
+      if (id === 'pine') for (let i = 0; i < 4; i++) k.cyl(0.05, 2.2 - i * 0.45, 2.4, 0, 4.2 + i * 1.5, 0, 0x2f4430); else k.glowBox(0.3, 1.6, 0.3, 0, 1.4, 0.2, 0xff7a22);
+      break;
+    case 'fallentree': k.cyl(0.4, 0.62, 9, 0, 0.75, 0, 0x4f3b2a, { rz: Math.PI / 2 }); heap(9, 1.6, 1.3, 14, 0.7, [0x3a4a2c, 0x4f3b2a]); break;
+    case 'brushfire': heap(8, 3, 1.4, 34, 0.9, [0x1c1512, 0x2c2018]); k.glowBox(6, 0.1, 1, 0, 0.8, 0.9, 0xff7a22); break;
+    case 'boulders': heap(5, 3.5, 2, 12, 1.9, [0x6f7068, 0x5c5e58]); break;
+    case 'boulder': k.ball(0.95, 0, 0.6, 0, 0x6f7068, 1); break;
+    case 'thicket': heap(5, 2.2, 1.7, 30, 0.8, [0x3a4a2c, 0x2f3d26]); break;
+    case 'stump': k.cyl(0.42, 0.5, 0.6, 0, 0.3, 0, 0x5c4632); break;
+    case 'log': k.cyl(0.3, 0.36, 4, 0, 0.34, 0, 0x4f3b2a, { rz: Math.PI / 2 }); break;
+    case 'fern': for (let i = 0; i < 5; i++) k.box(0.9, 0.03, 0.2, 0, 0.3, 0, 0x46602f, { ry: i * 1.26, rz: 0.4 }); break;
+    case 'deadwood': for (let i = 0; i < 4; i++) k.box(1.3, 0.07, 0.07, any(0.3), 0.08, any(0.5), 0x5c4a38, { ry: any(1.2) }); break;
   }
   return k.build();
 }

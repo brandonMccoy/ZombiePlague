@@ -71,7 +71,7 @@ function boxes(): THREE.BufferGeometry {
 const eyes = mergeGeometries([-1, 1].map((m) => new THREE.SphereGeometry(0.0112, 10, 8).translate(m * 0.0375, 0.857, 0.5305)));
 const eyeball = new THREE.MeshStandardMaterial({ color: 0xb9b48c, roughness: 0.12, emissive: 0x9aa64a, emissiveIntensity: 0.4 });
 
-const WOUNDS = 4;
+export const WOUNDS = 4;
 
 /** One dog. Its bones all lie along the axes when it stands, so every turn is measured from there. */
 export class Dog {
@@ -90,7 +90,7 @@ export class Dog {
       bone.position.copy(AT[b]);
       if (parent) { bone.position.sub(AT[parent]); this.bones[parent].add(bone); }
     }
-    this.material = coatOf(coat, this.wounds);
+    this.material = hide(maps.coats[coat] ?? null, maps.relief, this.wounds);
     this.material.color.setHSL(0.6, 0.06, 0.4 + rng() * 0.14);
     this.mesh = new THREE.SkinnedMesh(bodies[coat], this.material);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
@@ -109,10 +109,10 @@ export class Dog {
   dispose(): void { this.material.dispose(); this.mesh.skeleton.dispose(); }
 }
 
-function coatOf(coat: number, wounds: THREE.Vector4[]): THREE.MeshStandardMaterial {
-  const { relief } = maps;
+/** The skin of a beast made in code: hair and hide, bumps with roughness in the blue channel, and bullet wounds. */
+export function hide(coat: THREE.Texture | null, relief: THREE.Texture | null, wounds: THREE.Vector4[]): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: relief ? 1 : 0.85, map: maps.coats[coat] ?? null, normalMap: relief, side: relief ? THREE.DoubleSide : THREE.FrontSide, alphaTest: relief ? 0.42 : 0,
+    vertexColors: true, roughness: relief ? 1 : 0.85, map: coat, normalMap: relief, side: relief ? THREE.DoubleSide : THREE.FrontSide, alphaTest: relief ? 0.42 : 0,
   });
   m.normalScale.set(1, -1);
   m.onBeforeCompile = (s) => {

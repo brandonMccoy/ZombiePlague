@@ -44,7 +44,7 @@ describe('the parking garage', () => {
 
   it('has one way up: shut any stretch of it, and the roof is out of reach', () => {
     CLIMB.forEach((way, floor) => way.slice(1).forEach(([x, z], i) => {
-      const [px, pz] = way[i], flat = z === pz, cx = way === CLIMB.at(-1) && i === 1 ? goal.gate.x - 1.2 : (x + px) / 2, cz = (z + pz) / 2, street = z > 0 && pz > 0;
+      const [px, pz] = way[i], flat = z === pz, cx = way === CLIMB.at(-1) && i === 1 ? goal.gate!.x - 1.2 : (x + px) / 2, cz = (z + pz) / 2, street = z > 0 && pz > 0;
       const wall = { kind: 'box' as const, x: cx, z: cz, hx: flat ? 1 : 3.6, hz: street ? 9.6 : flat ? 3.8 : 1, cos: 1, sin: 0, low: false, surface: 'brick' as const };
       const copies = storeys.ramps.filter((r) => within(r, cx, cz)).map((r) => ({ ...wall, x: cx + r.copy }));
       expect(grid([...solid, wall, ...copies]).distancesTo(top.x, top.z)(start.x, start.z), `stretch ${i + 1} on floor ${floor + 1}`).toBe(Infinity);

@@ -6,16 +6,17 @@ import { Horde, PITCH, VOICES, type Voice } from './horde';
 import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
 
-/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
+/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
+const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
 
 export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
-  | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute';
+  | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute' | 'snap' | 'hoofs' | 'splash' | 'wade' | 'gator-hiss' | 'deer-snort';
 const IMPACT_GAIN: Record<Impact, number> = {
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
   gurgle: 0.34, burst: 0.62, sizzle: 0.24, scorch: 0.2, gush: 0.6, tear: 0.42,
   pin: 0.3, bottle: 0.5, whoosh: 0.6, crackle: 0.3, icebreak: 0.55, freeze: 0.4, tumble: 0.3, footing: 0.24, zap: 0.34, arcing: 0.26, electrocute: 0.3,
+  snap: 0.5, hoofs: 0.3, splash: 0.5, wade: 0.2, 'gator-hiss': 0.2, 'deer-snort': 0.26,
 };
 
 /** Kind and file of every take, such as `roam` for roam3.ogg. */
@@ -40,7 +41,7 @@ const FALL = 0.27;
 /** A push this strong tears the body open. The shotgun and explosions manage it. */
 const TEARS = 4.5;
 
-/** Crawlers and dogs have cries of their own. */
+/** Crawlers and beasts have cries of their own. */
 const CRAWLER_VOICES: Record<Voice, string> = {
   roam: 'crawler-chase', chase: 'crawler-chase', alert: 'crawler-chase', pain: 'crawler-chase', attack: 'crawler-attack', die: 'crawler-die',
 };
@@ -48,6 +49,18 @@ const CRAWLER_VOICES: Record<Voice, string> = {
 const DOG_VOICES: Record<Voice, string> = {
   roam: 'dog-growl', chase: 'dog-snarl', alert: 'dog-bark', pain: 'dog-yelp', attack: 'dog-attack', die: 'dog-die',
 };
+
+const GATOR_VOICES: Record<Voice, string> = {
+  roam: 'gator-growl', chase: 'gator-growl', alert: 'gator-bellow', pain: 'gator-growl', attack: 'gator-attack', die: 'gator-die',
+};
+
+const DEER_VOICES: Record<Voice, string> = {
+  roam: 'deer-groan', chase: 'deer-groan', alert: 'deer-roar', pain: 'deer-scream', attack: 'deer-scream', die: 'deer-die',
+};
+
+const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES };
+/** Seconds between two strides of a charging deer. */
+const STRIDE = 0.3;
 
 interface Playing {
   source: AudioBufferSourceNode; gain: GainNode; length: number; place: Place;
@@ -69,6 +82,9 @@ export class Street {
   private crackle = 0;
   /** The same for a broken power unit. */
   private arcing = 0;
+  /** The same for the hooves of deer that charge, and for beasts that wade. */
+  private hoofs = 0;
+  private wading = 0;
 
   constructor(private readonly ctx: AudioContext, private readonly out: AudioNode, private readonly takes: ReadonlyMap<string, AudioBuffer[]>, private readonly output: () => Output) {}
 
@@ -107,8 +123,22 @@ export class Street {
             this.impact('gurgle', z.x - ear.x, z.z - ear.z, 0);
             break;
           }
-          if (z) this.voice(z.id, z.kind, e.type === 'zombieAlert' ? 'alert' : 'attack', z.x - ear.x, z.z - ear.z);
+          if (z) this.voice(z.id, z.kind, e.type === 'zombieAlert' || z.charging ? 'alert' : 'attack', z.x - ear.x, z.z - ear.z);
+          // It snorts and paws the ground, a warning before it runs.
+          if (z?.charging && e.type === 'zombieSwing') { this.impact('deer-snort', z.x - ear.x, z.z - ear.z, 0.25); break; }
+          if (z?.kind === 'gator' && e.type === 'zombieSwing') {
+            this.impact('gator-hiss', z.x - ear.x, z.z - ear.z, 0);
+            // The jaws close as the lunge ends.
+            this.impact('snap', z.x - ear.x, z.z - ear.z, ZOMBIES.gator.windup + ZOMBIES.gator.leaps.seconds, 0.75);
+            break;
+          }
           if (z && e.type === 'zombieSwing') this.impact('swing', z.x - ear.x, z.z - ear.z, ZOMBIES[z.kind].windup * 0.6);
+          break;
+        }
+        case 'surfaced': {
+          const z = find(e.id);
+          this.impact('splash', e.x - ear.x, e.z - ear.z, 0);
+          if (z) this.voice(z.id, z.kind, 'alert', e.x - ear.x, e.z - ear.z);
           break;
         }
         // One kill can set off a chain, so the blasts follow each other.
@@ -164,6 +194,15 @@ export class Street {
       const near = world.objects.filter(live).sort((a, b) => Math.hypot(a.x - ear.x, a.z - ear.z) - Math.hypot(b.x - ear.x, b.z - ear.z))[0];
       if (near) { this.arcing = 1.05; this.impact('arcing', near.x - ear.x, near.z - ear.z, 0); }
     }
+    if ((this.hoofs -= dt) <= 0) {
+      this.hoofs = STRIDE;
+      for (const z of world.zombies.filter((o) => o.state === 'charge').slice(0, 3)) this.impact('hoofs', z.x - ear.x, z.z - ear.z, Math.random() * 0.05);
+    }
+    if ((this.wading -= dt) <= 0) {
+      this.wading = 0.5;
+      const near = world.zombies.find((o) => (o.kind === 'gator' || o.kind === 'deer') && !o.under && o.state !== 'idle' && Math.hypot(o.x - ear.x, o.z - ear.z) < 14 && world.wet(o.x, o.z) > 0.3);
+      if (near) this.impact('wade', near.x - ear.x, near.z - ear.z, 0);
+    }
     const cry = this.horde.step(dt, world.zombies, ear), z = cry && find(cry.id);
     if (cry && z) this.voice(z.id, z.kind, cry.voice, z.x - ear.x, z.z - ear.z);
   }
@@ -205,7 +244,7 @@ export class Street {
     if (!cut) return;
     // Every zombie keeps its own pitch for life.
     const own = 0.93 + ((id * 0.618034) % 1) * 0.14;
-    const playing = this.play(kind === 'crawler' ? CRAWLER_VOICES[voice] : kind === 'dog' ? DOG_VOICES[voice] : voice, VOICES[voice].gain, PITCH[kind] * own * (0.98 + Math.random() * 0.04), dx, dz, 0);
+    const playing = this.play(OWN_VOICES[kind]?.[voice] ?? voice, VOICES[voice].gain, PITCH[kind] * own * (0.98 + Math.random() * 0.04), dx, dz, 0);
     if (!playing) return;
     cut.forEach((other) => this.hush(other));
     this.horde.speak(id, voice, playing.length, cut);

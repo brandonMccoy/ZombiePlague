@@ -490,6 +490,13 @@ export class Effects {
     for (let i = 0; i < count; i++) { const a = heading + r() * cone, v = speed * (0.4 + Math.random()); this.drop(x, y, z, Math.sin(a) * v, 0.6 + Math.random() * 2.6, Math.cos(a) * v, color); }
   }
 
+  /** Water thrown up: a burst of drops and spray, 1 for a big body breaking the surface. */
+  water(x: number, y: number, z: number, size: number): void {
+    this.stand(x, z);
+    for (let i = 0; i < 46 * size; i++) { const a = Math.random() * 6.28, d = Math.random() * 0.7 * size, v = 0.6 + Math.random() * 2.4 * size; this.scraps.add({ x: x + Math.sin(a) * d, y, z: z + Math.cos(a) * d, vx: Math.sin(a) * v, vy: (1.2 + Math.random() * 4.4) * size ** 0.5, vz: Math.cos(a) * v, life: 0.7 + Math.random() * 0.5, size: 0.018 + Math.random() * 0.03, bounce: 0 }, i % 3 ? 0xc4d6e2 : 0xffffff); }
+    for (let i = 0; i < 9 * size + 1; i++) { const a = Math.random() * 6.28, v = Math.random() * 1.5 * size; this.sprites.add({ look: 'puff', cell: 16, last: 40, x: x + Math.sin(a) * 0.4 * size, y: y + 0.1, z: z + Math.cos(a) * 0.4 * size, vx: Math.sin(a) * v, vy: 0.5 + Math.random() * 1.6 * size, vz: Math.cos(a) * v, size: 0.4 * size, end: 1.3 * size, life: 0.4 + Math.random() * 0.4, turn: Math.random() * 6, spin: r() * 0.5, drag: 2.5, color: 0xb9cad4, alpha: 0.2 * Math.min(1, size + 0.3), hold: 0.05 }); }
+  }
+
   /** Motes of light, for pickups and levels. */
   motes(x: number, y: number, z: number, count: number, color: number): void {
     this.stand(x, z);

@@ -13,14 +13,16 @@ TEXTURES = '''asphalt_02 asphalt_04 asphalt_06 worn_asphalt clean_asphalt aerial
 concrete_wall_006 cracked_concrete concrete_layers_02 worn_brick_wall red_brick_03 factory_brick brick_wall_10 painted_worn_brick brown_brick_02 mixed_brick_wall
 rusty_painted_metal green_metal_rust metal_plate rusty_metal_02 rusty_metal_03 rust_coarse_01 corrugated_iron_02 painted_metal_shutter blue_metal_plate
 denim_fabric denim_fabric_04 fabric_pattern_07 dirty_carpet fabric_leather_02 brown_leather weathered_planks wood_peeling_paint_weathered wood_planks_grey
-park_dirt brown_mud_leaves_01 withered_grass leafy_grass forest_leaves_03 dry_decay_leaves bark_brown_02 damaged_plaster worn_plaster_wall tarred_gravel rubber_tiles plywood'''.split()
+park_dirt brown_mud_leaves_01 withered_grass leafy_grass forest_leaves_03 dry_decay_leaves bark_brown_02 damaged_plaster worn_plaster_wall tarred_gravel rubber_tiles plywood
+pine_bark forest_ground_04 forrest_ground_01 burned_ground_01 rocks_ground_02 river_small_rocks brown_mud'''.split()
 PROPS = '''street_lamp_01 street_lamp_02 fire_hydrant concrete_road_barrier concrete_road_barrier_02 trashbag metal_trash_can cardboard_box_01 exterior_aircon_unit
 modular_fire_escape modular_urban_apartments_facade modular_factory_facade modular_chainlink_fence modular_street_seating modular_electric_cables rollershutter_door rollershutter_window_01
 rollershutter_window_02 painted_wooden_bench wooden_crate_01 wooden_crate_02 old_military_crate barrel_03 Barrel_01 Barrel_02 old_tyre covered_car water_manhole_cover utility_box_01 utility_box_02
 service_pistol bolt_action_rifle_7_62 ammo_box medical_box can_rusted plastic_crate_01 plastic_crate_02 dead_tree_trunk dead_quiver_trunk island_tree_02 tree_small_02 jacaranda_tree
 shrub_01 shrub_02 grass_medium_01 weed_plant_02 dry_branches_medium_01 rusted_wheel_rim_01 security_camera_01 modular_industrial_pipes_01 modular_airduct_rectangular_01 modular_metal_gutter
 propane_tank portable_generator metal_jerrycan old_gas_mask wooden_military_crate plastic_monobloc_chair_01 korean_public_payphone_01 power_box_01 street_rat cement_bag large_iron_gate
-Sofa_01 sofa_02 sofa_03 old_bed_frame painted_wooden_cabinet painted_wooden_cabinet_02 painted_wooden_shelves painted_wooden_table painted_wooden_chair_01 painted_wooden_chair_02 wooden_bookshelf_worn steel_frame_shelves_01 WoodenTable_01 metal_office_desk drawer_cabinet electric_stove Television_01 wooden_ladder hand_truck vintage_suitcase small_lpg_tank tire_pump bark_debris_01 wooden_picnic_table dead_tree_trunk_02'''.split()
+Sofa_01 sofa_02 sofa_03 old_bed_frame painted_wooden_cabinet painted_wooden_cabinet_02 painted_wooden_shelves painted_wooden_table painted_wooden_chair_01 painted_wooden_chair_02 wooden_bookshelf_worn steel_frame_shelves_01 WoodenTable_01 metal_office_desk drawer_cabinet electric_stove Television_01 wooden_ladder hand_truck vintage_suitcase small_lpg_tank tire_pump bark_debris_01 wooden_picnic_table dead_tree_trunk_02
+fir_sapling pine_sapling_small fern_02 grass_medium_02 shrub_03 shrub_04 tree_stump_01 tree_stump_02 root_cluster_01 boulder_01 rock_moss_set_01 rock_moss_set_02 namaqualand_boulder_02 namaqualand_boulder_05 nettle_plant'''.split()
 
 
 def get(url, path, md5=None):
@@ -56,6 +58,11 @@ def prop(name):
     get(e['url'], os.path.join(folder, f'{name}.gltf'), e['md5'])
     for path, inc in e['include'].items():
         get(inc['url'], os.path.join(folder, os.path.normpath(path)), inc['md5'])
+    # The .gltf leaves out which parts of a leaf picture are see-through.
+    clear = next((k for k in ('Alpha', 'twig_alpha') if k in f), None)
+    if clear:
+        e = f[clear]['1k']['jpg' if 'jpg' in f[clear]['1k'] else 'png']
+        get(e['url'], os.path.join(folder, 'alpha' + os.path.splitext(e['url'])[1]), e['md5'])
     return name
 
 

@@ -35,7 +35,7 @@ export class NavGrid {
     this.queues = [0, 1, 2].map(() => new Int32Array(this.w * this.h));
     for (const c of colliders) {
       // Only the cells this one could reach.
-      const r = (c.kind === 'circle' ? c.r : Math.hypot(c.hx, c.hz)) + clearance + 1, from = (v: number) => Math.max(0, Math.floor(v - r));
+      const r = (c.kind === 'woods' ? Infinity : c.kind === 'circle' ? c.r : Math.hypot(c.hx, c.hz)) + clearance + 1, from = (v: number) => Math.max(0, Math.floor(v - r));
       for (let cz = from(c.z - bounds.z0); cz < Math.min(this.h, c.z - bounds.z0 + r); cz++) for (let cx = from(c.x - bounds.x0); cx < Math.min(this.w, c.x - bounds.x0 + r); cx++) {
         const i = cz * this.w + cx;
         if (!this.blocked[i] && distanceTo(c, this.cellX(i), this.cellZ(i)) < clearance) this.blocked[i] = 1;

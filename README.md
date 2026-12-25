@@ -56,10 +56,12 @@ That makes `city.glb` (streets, cars, guns, the matron and the crawlers). The re
 |---|---|---|
 | `art/fetch.py` | Nothing itself. It downloads the CC0 scans from Poly Haven and ambientCG into `art/library` | Internet |
 | `art/people.py` | `people.glb` and `people/`: the player, walkers, runners, brutes and bloaters | The MPFB add-on for Blender and its CC0 asset packs in `art/library/humans` |
+| `art/gator.py`, `art/deer.py` | `gator/` and `deer/`: the same for the alligator and the deer, with the tools in `art/dog.py`. About a minute each | Only Blender |
 | `art/dog.py` | `dog/`: the dog, its two coats and its bones. About a minute | Only Blender |
 | `art/scans.py` | `scans.glb` and `scans/`: scanned street furniture and litter | The downloads |
 | `art/explosives.py` | `explosives.glb` and `explosives/`: the barrel, propane tank, fuel drum and power unit, whole and blown open. Seconds | The downloads |
 | `art/blockers.py` | `blockers.glb` and `blockers/`: what closes a street, such as rubble, burning garbage, a pile of bodies and razor wire. About a minute; `-- --drop` lets the bodies fall again, which takes minutes more | The downloads, `people.blend` |
+| `art/forest.py` | `forest.glb` and `forest/`: the trees, undergrowth, rocks, burning wood and bridge entrance of level 3. About a minute | The downloads |
 | `art/surfaces.py` | `surface/`: brick, asphalt, metal and the other surfaces | The downloads |
 | `tools/moves.mjs` | `moves.json`: how people and zombies move. Run it with Node | The recordings, by `art/fetch.py mocap` |
 
@@ -98,7 +100,7 @@ The minigun is two recordings of real M134 miniguns, and its barrels wind up and
 
 ## Zombies and impacts
 
-The voices and impacts in `src/assets/sounds/street` are CC0 recordings from freesound.org. `art/street.py` lists each one and cuts them. `art/hound.py` does the same for the dog in `src/assets/sounds/dog`, and `art/effects.py` for pickups, blasts, menus, wind and the player in `src/assets/sounds/effects`. `art/bloater.py` cuts the bursts and acid in `src/assets/sounds/bloater`, and `art/matron.py` the blood and the crawlers' cries in `src/assets/sounds/matron`.
+The voices and impacts in `src/assets/sounds/street` are CC0 recordings from freesound.org. `art/street.py` lists each one and cuts them. `art/hound.py` does the same for the dog in `src/assets/sounds/dog`, `art/beast_sounds.py` for the alligator and the deer in `src/assets/sounds/beasts`, and `art/effects.py` for pickups, blasts, menus, wind and the player in `src/assets/sounds/effects`. `art/bloater.py` cuts the bursts and acid in `src/assets/sounds/bloater`, and `art/matron.py` the blood and the crawlers' cries in `src/assets/sounds/matron`.
 
 - `src/view/horde.ts` decides which zombies are heard: how many at once, who cuts off whom, how long they rest, and the pitch of each kind.
 - `src/view/street.ts` plays each sound from where it happens. `surface` in `src/data/props.ts` says what a prop sounds like when shot.
@@ -128,6 +130,7 @@ While the game loads, blood flows along a bar. `src/main.ts` says how far each s
 - `goal` in `src/data/level.ts` says what beats a level: `{ reach }`, a place to get to. `{ waves }` is the endless mode. `World.beatLevel()` ends it, so a boss only has to call that when it dies.
 - `src/data/wayout.ts` is the first level, The Way Out. `ROUTE` is the way through, and `shut()` closes a street from wall to wall, 19 m. `tests/wayout.test.ts` checks that there is no shortcut, that nothing lies inside a wall, and that zombies get everywhere.
 - `src/data/garage.ts` is the second level, Parking Garage: a street, four parking floors and the roof of one building, joined by straight ramps in its middle. The rules know no height, so floors that stand on top of each other lie in a row on the map, `pitch` apart, each with the same streets round it. A ramp is listed on both floors it joins, and halfway up `World.changeFloors` takes the player and all that is on the ramp from one to the other. Nobody sees that, because from a ramp both floors are shown: `SceneView.renderBeyond` draws the other one from the same place on its copy, and `join` in `src/view/post.ts` puts the two pictures together along a cut across the ramp, which comes into view and leaves it as the player walks. New things that can lie or stand on a ramp have to be carried along there, and in `changeFloors` in `src/view/scene.ts`. Height is only for the picture: `heightAt`, `footingAt` and `slopeAt` in `src/data/level.ts` give it. `src/assets/garage.ts` builds the concrete. `tests/garage.test.ts` checks that the floors really stack, the length against level 1, that there is one way up and room to walk it, that zombies follow up and down the ramps, and that nothing on the ground shuts an aisle.
+- `src/data/forest.ts` is the third level, The Burning Woods: out of a burning field, along a trail over three creeks, to the entrance of a highway bridge. `TRAIL` is the way through, `ENDS` are dead ends, and most things are placed by metres along the trail and to the right of it. Everything outside the open ground is one solid shape (`woods` in `src/sim/collision.ts`), so the trees need no colliders. Alligators notice the player from 14 m, so place them within about 11 m of a crossing, in water that stays open for 16 m to both sides. `tests/forest.test.ts` checks the length, that there is one way through, and that nothing is out of reach or wedged against the trees.
 - `wake` is how near the player has to be before placed zombies appear, for levels too long to hold them all at once. `headStart` makes the street send as many zombies as it would after that many seconds.
 - Open `index.html#all-levels` to try any level without beating the ones before it.
 - `src/data/save.ts` is the save, which the browser keeps. It is written only when a level is beaten, and holds weapons, ammo, throwables, armor, XP and upgrades. Continue starts the first level the saved game has not beaten.
@@ -150,6 +153,15 @@ The endless mode is played in the street of `src/data/level.ts`, starts with a p
 ## Dogs
 
 Dogs come in packs of three and outrun the player. One crouches, then leaps in a straight line, so stepping aside makes it miss. Their numbers are under `dog` in `src/data/zombies.ts`, and `src/view/hound.ts` moves them.
+
+## Alligators and deer
+
+Both live in the forest level. Their numbers are under `gator` and `deer` in `src/data/zombies.ts`.
+
+- An alligator that starts in a creek (`lurks`) is under water: nothing can hurt it, and only the wake on the surface gives it away. It comes up 6.8 m from the player and does not bite until a plain pistol has had time to kill it. They come up one at a time. After that it hunts on land like any other zombie.
+- A deer (`charges`) that is 5 to 10.5 m away lowers its antlers, paws the ground and runs in a nearly straight line. Right next to the player it rears up and strikes with its hooves. In between it only stalks. Running into something solid stuns it.
+
+`src/view/reptile.ts` and `src/view/stag.ts` move them, `src/assets/beast.ts` holds their skeletons, and `tests/beasts.test.ts` checks the timing.
 
 ## Bloaters
 

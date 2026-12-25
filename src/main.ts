@@ -5,6 +5,7 @@ import { LEVELS, MENU_SCENE, WAVES_ENTRY } from './data/levels';
 import { floorOf, type LevelDef } from './data/level';
 import { loadScores, placeOf, storeScores, withScore, type Score } from './data/scores';
 import { continued, levelAfter, loadSave, newGame, replayed, storeSave, waveGame, won, type Session } from './data/save';
+import { loadBeasts } from './assets/beast';
 import { loadDog } from './assets/dog';
 import { loadModels } from './assets/models';
 import { loadPeople } from './assets/people';
@@ -47,7 +48,7 @@ document.getElementById('version')!.textContent = `v${__VERSION__} beta`;
 await flowTo(0.38, 1700);
 await loadModels();
 await flowTo(0.42, 400);
-await Promise.all([loadPeople(), loadDog()]);
+await Promise.all([loadPeople(), loadDog(), loadBeasts()]);
 await flowTo(0.58, 1700);
 const view = new SceneView(canvas, world);
 await view.warmUp(async (share) => {

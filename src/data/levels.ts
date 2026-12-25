@@ -1,4 +1,5 @@
 import { LEVEL, type LevelDef } from './level';
+import { FOREST } from './forest';
 import { GARAGE } from './garage';
 import { WAY_OUT } from './wayout';
 import type { ZombieId } from './zombies';
@@ -9,6 +10,7 @@ export interface LevelEntry { id: string; name: string; def: LevelDef }
 export const LEVELS: readonly LevelEntry[] = [
   { id: 'way-out', name: 'The Way Out', def: WAY_OUT },
   { id: 'garage', name: 'Parking Garage', def: GARAGE },
+  { id: 'forest', name: 'The Burning Woods', def: FOREST },
 ];
 
 /** The endless mode. It was the first level once, so older saves may name `crossroads` as beaten, which does no harm. */

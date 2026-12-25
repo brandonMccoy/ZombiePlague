@@ -1,7 +1,7 @@
 {
   "version": 1,
   "xp": {
-    "perZombie": { "walker": 10, "runner": 15, "brute": 60, "bloater": 25, "matron": 30, "crawler": 3, "dog": 12 },
+    "perZombie": { "walker": 10, "runner": 15, "brute": 60, "bloater": 25, "matron": 30, "crawler": 3, "dog": 12, "gator": 35, "deer": 20 },
     "curve": { "base": 80, "linear": 45, "quadratic": 2 }
   },
   "rarities": {

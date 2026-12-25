@@ -14,7 +14,7 @@ export const VOICES: Record<Voice, { rank: number; gain: number; gap: number }> 
 };
 
 /** Playback speed, which also sets the pitch: runners are shrill and brutes deep. */
-export const PITCH: Record<ZombieId, number> = { walker: 1, runner: 1.16, brute: 0.74, bloater: 0.82, matron: 1.1, crawler: 0.88, dog: 0.9 };
+export const PITCH: Record<ZombieId, number> = { walker: 1, runner: 1.16, brute: 0.74, bloater: 0.82, matron: 1.1, crawler: 0.88, dog: 0.9, gator: 1, deer: 1 };
 
 /** Zombies heard at once. More than this turns into a drone. */
 export const MAX_VOICES = 6;
@@ -23,7 +23,7 @@ export const EARSHOT = 24;
 /** Seconds a zombie rests after roaming or chasing noises, plus up to as much again. */
 const REST = 4;
 
-interface Speaker { id: number; x: number; z: number; state: string }
+interface Speaker { id: number; x: number; z: number; state: string; /** Under water, where it makes no sound. */ under?: boolean }
 
 /** Decides which zombies make a noise, so a crowd sounds like individuals. Knows nothing about audio. */
 export class Horde {
@@ -41,7 +41,7 @@ export class Horde {
     for (const [id, t] of this.talking) if (t.until <= this.time) this.talking.delete(id);
     for (const [id, t] of this.rested) if (t <= this.time) this.rested.delete(id);
     if (this.time < this.quietUntil) return null;
-    const near = zombies.filter((z) => Math.hypot(z.x - ear.x, z.z - ear.z) < EARSHOT);
+    const near = zombies.filter((z) => !z.under && Math.hypot(z.x - ear.x, z.z - ear.z) < EARSHOT);
     const ready = near.filter((z) => (z.state === 'idle' || z.state === 'chase') && !this.rested.has(z.id) && !this.talking.has(z.id));
     if (!ready.length) return null;
     const z = ready[Math.floor(this.rng() * ready.length)];

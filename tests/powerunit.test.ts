@@ -93,7 +93,7 @@ describe('power unit', () => {
 
 describe('electrocution', () => {
   it.each(KINDS)('paralyzes a %s until it wears off', (kind) => {
-    const w = new World(EMPTY), z = w.addZombie(kind, 12, 0);
+    const w = new World(EMPTY), z = w.addZombie(kind, 14, 0);
     z.health = 1e6;
     run(w, {}, 0.3);
     w['damageZombie'](z, 0, 0, 0, null, { electric: 1000 });

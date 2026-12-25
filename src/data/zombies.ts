@@ -1,7 +1,7 @@
 import type { Affinity, Elemental } from './elements';
 import { XP } from './upgrades';
 
-export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog';
+export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -15,6 +15,40 @@ export interface Burst {
   acid?: boolean;
   /** Zombies thrown out of it, and how many. */
   brood?: { kind: ZombieId; count: number };
+}
+
+/** Swims at the player unseen and unhurt, but has to come up before it can bite. */
+export interface Lurk {
+  speed: number;
+  /** Metres from the player at which it comes up, or sooner where the water ends. */
+  surfaces: number;
+  /** Seconds it takes to come up. It can be shot from the first of them. */
+  rise: number;
+  /** Seconds after it starts to come up in which it never attacks, however close the player gets. */
+  guard: number;
+  /** Seconds between two of them coming up, so that a pistol can deal with one after the other. */
+  apart: number;
+}
+
+/** A run in a nearly straight line with the head down. */
+export interface Charge {
+  /** Gap to the player at which it can start, metres. */
+  from: number;
+  to: number;
+  /** Speed at which it comes closer from within `to`. */
+  stalk: number;
+  windup: number;
+  speed: number;
+  /** Radians a second it can still turn. */
+  turn: number;
+  /** Metres it runs on past the spot where the player stood. */
+  past: number;
+  damage: number;
+  recover: number;
+  /** The same after running into something solid. */
+  stunned: number;
+  /** Seconds from one charge to the next. */
+  wait: number;
 }
 
 export interface ZombieDef {
@@ -42,6 +76,12 @@ export interface ZombieDef {
   bursts?: Burst;
   /** Springs at the player from `reach` metres away instead of swinging, and bites whoever it lands on. */
   leaps?: { speed: number; seconds: number };
+  /** Long bodies reach this many metres ahead of and behind their middle, with `radius` round each end. */
+  long?: number;
+  /** Placed in water it hides under it. */
+  lurks?: Lurk;
+  /** Runs the player down from afar. From closer it only stalks, until `reach`. */
+  charges?: Charge;
   /** How many the director sends at a time. */
   pack?: number;
   /** Never leaves an item, or a swarm would shower the player with them. */
@@ -104,6 +144,23 @@ export const ZOMBIES = {
     leaps: { speed: 11, seconds: 0.34 }, pack: 3,
     affinity: { ice: 1.5, electric: 1.25 },
   },
+  /**
+   * Nothing can hurt it under water. It comes up with time enough for someone with a plain pistol to see it and kill it before it bites:
+   * 7 bullets take 1.4 seconds, and the first bite comes 2.5 seconds after it shows, at the earliest.
+   */
+  gator: {
+    name: 'Alligator', health: 120, tolerance: 40, speed: 2.3, radius: 0.45, long: 0.8, damage: 22, reach: 1.9,
+    windup: 0.55, recover: 1.1, xp: XP.perZombie.gator, pushability: 0.25, senseRadius: 14,
+    leaps: { speed: 7.5, seconds: 0.3 }, lurks: { speed: 3.2, surfaces: 6.8, rise: 0.8, guard: 2, apart: 3.2 },
+    affinity: { fire: 0.75, ice: 1.5, electric: 1.5 },
+  },
+  /** Runs at the player with its antlers from far off, and rears up to strike with its hooves from close by. In between it only stalks. */
+  deer: {
+    name: 'Deer', health: 72, tolerance: 25, speed: 4.2, radius: 0.4, long: 0.5, damage: 14, reach: 0.45,
+    windup: 0.7, recover: 0.8, xp: XP.perZombie.deer, pushability: 0.6, senseRadius: 16,
+    charges: { from: 5, to: 10.5, stalk: 1.9, windup: 0.9, speed: 10.5, turn: 0.7, past: 3.5, damage: 22, recover: 1.1, stunned: 1.8, wait: 2.5 },
+    affinity: { fire: 1.5 },
+  },
 } satisfies Record<ZombieId, ZombieDef>;
 
 export const PUDDLE = {
@@ -138,5 +195,8 @@ export const DIRECTOR = {
     dog: { base: 0.4, perMinute: 0.5 },
     // Only ever born from a matron.
     crawler: { base: 0, perMinute: 0 },
+    // Only where a level places them, or asks for them in `sends`.
+    gator: { base: 0, perMinute: 0 },
+    deer: { base: 0, perMinute: 0 },
   } satisfies Record<ZombieId, { base: number; perMinute: number }>,
 };

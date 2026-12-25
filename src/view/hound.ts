@@ -3,6 +3,7 @@ import { AT, DOG_BONES, parentOf, type Dog, type DogBone } from '../assets/dog';
 import type { ZombieDef } from '../data/zombies';
 import { clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
+import { bendLeg, flat, less, plus, smooth, turned, wrap, type Flat } from './limb';
 import { Grip, shake, surge } from './seizure';
 
 /** Drawn a little larger than life, or it is lost among grown people. */
@@ -11,17 +12,6 @@ export const DOG_SCALE = 1.16;
 export const DOG_HEIGHT = 0.62;
 
 const TAU = Math.PI * 2;
-const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-
-/** A point or vector seen from the side: up and forward. Turning by a positive angle tips the nose down. */
-type Flat = [y: number, z: number];
-const flat = (v: THREE.Vector3): Flat => [v.y, v.z];
-const less = (a: Flat, b: Flat): Flat => [a[0] - b[0], a[1] - b[1]];
-const plus = (a: Flat, b: Flat): Flat => [a[0] + b[0], a[1] + b[1]];
-const turned = ([y, z]: Flat, t: number): Flat => [y * Math.cos(t) - z * Math.sin(t), y * Math.sin(t) + z * Math.cos(t)];
-const angle = ([y, z]: Flat) => Math.atan2(z, y);
-const wrap = (a: number) => a - TAU * Math.round(a / TAU);
-
 interface Limb {
   bones: [girdle: DogBone | null, upper: DogBone, lower: DogBone, cannon: DogBone, paw: DogBone];
   front: boolean;
@@ -48,8 +38,24 @@ const LAND = stance({ rise: -0.09, pitch: 0.12, neck: 0.4, head: -0.35, jaw: 0.2
 /** Electrocuted: up on stiff legs, back arched, head wrenched up, tail like a rod. */
 const SEIZED = stance({ rise: 0.02, back: -0.02, pitch: -0.06, neck: 0.05, head: -0.45, jaw: 0.34, tail: 1.35, reachF: 0.13, reachH: -0.11, gait: 0 });
 
+/** What the scene asks of any beast on four legs. */
+export interface BeastBody {
+  /** Metres per second it still slides at when it dies. */
+  readonly carried: number;
+  /** How far above it its label floats. */
+  readonly tall: number;
+  /** Ways a current takes through it. */
+  readonly chains: THREE.Object3D[][];
+  struck(heading: number, force: number): void;
+  pierce(heading: number, rng: () => number): void;
+  pose(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number): void;
+  tip(flat: number): void;
+  fall(age: number, ground: number): void;
+}
+
 /** Moves a dog's bones: a gallop whose paws stay put while they are down, and the crouch, leap and bite. */
-export class DogBody {
+export class DogBody implements BeastBody {
+  readonly tall = 1.5;
   private readonly now: Stance = { ...IDLE };
   private readonly side: number;
   private phase: number;
@@ -66,6 +72,11 @@ export class DogBody {
     this.side = id % 2 ? 1 : -1;
     dog.root.scale.setScalar(DOG_SCALE * (0.94 + ((id * 0.37) % 1) * 0.12));
     dog.root.rotation.order = 'YXZ';
+  }
+
+  get chains(): THREE.Object3D[][] {
+    const { bones: b } = this.dog, back = [b.chest, b.spine, b.hips], fore = (S: 'L' | 'R') => [b[`fingers${S}`], b[`fore${S}`], b[`arm${S}`]], hind = (S: 'L' | 'R') => [b[`shin${S}`], b[`hock${S}`], b[`toes${S}`]];
+    return [[b.jaw, b.head, b.neck, ...back, b.tail2, b.tail3], [...fore('L'), ...back, ...hind('R')], [...fore('R'), ...back, ...hind('L')], [b.head, b.neck, b.chest, ...fore('L').reverse()]];
   }
 
   /** Metres per second it still slides at when it dies. */
@@ -139,14 +150,7 @@ export class DogBody {
       } else { from = plus(pelvis, turned(less(flat(AT[upper]), flat(AT.hips)), g.hips)); base = g.hips; }
       // The last long bone tips back as the paw trails, and folds up as it swings through.
       const fold = clamp(-(along + off) * 1.5, -0.35, 0.9) + (up + raise * 0.3) * (front ? 6.5 : 3.5);
-      const joint = less(foot, turned(less(rest, flat(AT[cannon])), fold));
-      const u = less(flat(AT[lower]), flat(AT[upper])), l = less(flat(AT[cannon]), flat(AT[lower])), a = Math.hypot(...u), b = Math.hypot(...l), to = less(joint, from);
-      const d = clamp(Math.hypot(...to), Math.abs(a - b) + 0.02, (a + b) * 0.995), open = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
-      const way = angle(to) + (front ? open : -open), elbow = plus(from, [Math.cos(way) * a, Math.sin(way) * a]);
-      const end = plus(from, [Math.cos(angle(to)) * d, Math.sin(angle(to)) * d]);
-      g[upper] = base + wrap(way - angle(u) - base);
-      g[lower] = g[upper] + wrap(angle(less(end, elbow)) - angle(l) - g[upper]);
-      g[cannon] = fold;
+      bendLeg(AT, g, [upper, lower, cannon, paw], from, base, foot, fold, front);
       g[paw] = fold * (up + raise > 0.02 ? 1.15 : 0);
     }
     this.apply();

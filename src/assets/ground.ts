@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { around, heightAt, within, type FloorPaint, type LevelDef, type Rect } from '../data/level';
+import { creekAt, groundIn, insideWoods } from '../data/woods';
 import type { Rng } from '../sim/math';
 import { hasModels } from './models';
 import { layerOf, makeSurface, sheets, tileSize, type Surface } from './surface';
@@ -10,14 +11,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const PX = 20; // pixels per metre, without the Blender files
 const MARGIN = 12; // metres drawn past the playable area, so the fog has something to cover
 
-export const makeGround = (level: LevelDef, rng: Rng): THREE.Object3D => (hasModels ? texturedGround(level, rng) : paintedGround(level, rng));
+export const makeGround = (level: LevelDef, rng: Rng): THREE.Object3D => (level.woods ? plainWoods(level) : hasModels ? texturedGround(level, rng) : paintedGround(level, rng));
 
 /** How far everything beside the road stands above it, metres. */
 const KERB = hasModels ? 0.13 : 0;
 /** Metres inside the nearest road. Below zero beside it. */
 const intoRoad = (level: LevelDef, x: number, z: number) => Math.max(...level.roads.map((r) => Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z)));
 /** Height of the street, floor or ramp under a spot. Feet ride over a kerb instead of jumping. */
-export const groundAt = (level: LevelDef, x: number, z: number): number => heightAt(level, x, z) ?? KERB * clamp(0.5 - intoRoad(level, x, z) / 0.36, 0, 1);
+export const groundAt = (level: LevelDef, x: number, z: number): number => level.woods ? groundIn(level.woods, x, z) : heightAt(level, x, z) ?? KERB * clamp(0.5 - intoRoad(level, x, z) / 0.36, 0, 1);
 
 /** Pixels per metre of the picture that says where road paint and repairs are. */
 const PLAN = 14;
@@ -450,6 +451,22 @@ function paintedGround(level: LevelDef, rng: Rng): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map }));
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(left + w / 2, 0, top + h / 2);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** The woods without the Blender files: one coat of paint for each kind of ground. See woods.ts for the real ones. */
+function plainWoods(level: LevelDef): THREE.Mesh {
+  const woods = level.woods!, { x0, z0, x1, z1 } = level.bounds, g = new THREE.PlaneGeometry(x1 - x0 + 24, z1 - z0 + 24, x1 - x0 + 24, z1 - z0 + 24).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+  const p = g.getAttribute('position'), rgb = new Float32Array(p.count * 3), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    p.setY(i, groundIn(woods, x, z));
+    c.setHex(creekAt(woods, x, z) > 0 || x > woods.river.x0 ? 0x24404a : within(woods.highway, x, z) ? 0x46484b : within(woods.field, x, z) ? 0x8a7f48 : insideWoods(woods, x, z) > 0 ? 0x6a5a40 : 0x2c3a22).toArray(rgb, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
   mesh.receiveShadow = true;
   return mesh;
 }
