@@ -2,7 +2,7 @@ import { THROWABLES, THROWABLE_ORDER, type ThrowableId } from './throwables';
 import { UPGRADES } from './upgrades';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from './weapons';
 import { PLAYER } from './player';
-import { LEVELS, type LevelEntry } from './levels';
+import { LEVELS, WAVES_ENTRY, type LevelEntry } from './levels';
 
 /** What the player takes from one level into the next. Health starts full again. */
 export interface Carried {
@@ -35,6 +35,9 @@ export const EMPTY_SAVE: Readonly<Save> = { beaten: [], run: null };
 const KEY = 'zombieplague.save';
 
 export const newGame = (): Session => ({ level: LEVELS[0], carried: null, beaten: [], replay: false });
+
+/** The endless mode starts with a pistol each time, and never touches the save. */
+export const waveGame = (): Session => ({ ...newGame(), level: WAVES_ENTRY });
 
 /** The first level this run has not beaten, or null once it has beaten them all. */
 export const levelAfter = (beaten: readonly string[], levels = LEVELS): LevelEntry | null => levels.find((l) => !beaten.includes(l.id)) ?? null;

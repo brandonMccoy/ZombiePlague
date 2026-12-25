@@ -293,6 +293,8 @@ export class Sound {
     else { this.play('draw'); this.handle(RACK[kind.weapon], 0.14); }
   }
 
+  /** A wave begins. */
+  wave(): void { this.play('laststand'); }
   levelUp(): void { this.play('level'); }
   cardMove(): void { this.play('move'); }
   cardPick(): void { this.play('pick'); }

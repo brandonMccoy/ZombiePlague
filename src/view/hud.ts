@@ -22,7 +22,7 @@ function changed(key: string, value: string, write: (value: string) => void): vo
 const text = (id: string, value: string) => changed(id, value, (v) => { $(id).textContent = v; });
 const width = (id: string, share: number) => changed(id, `${(share * 100).toFixed(1)}%`, (v) => { $(id).style.width = v; });
 
-export type Screen = 'start' | 'splash' | 'menu' | 'levels' | 'playing' | 'paused' | 'levelup' | 'beaten' | 'dead' | 'settings' | 'quit';
+export type Screen = 'start' | 'splash' | 'loading' | 'menu' | 'levels' | 'playing' | 'paused' | 'levelup' | 'beaten' | 'dead' | 'waves' | 'name' | 'over' | 'settings' | 'quit';
 
 /** Health, ammo, XP and menus, drawn as HTML over the game. */
 export class Hud {
@@ -62,9 +62,15 @@ export class Hud {
     width('xp-fill', xp.xp / xp.xpNeeded);
     text('level', `Level ${xp.level}`);
     text('xp-text', `${xp.xp} / ${xp.xpNeeded} XP`);
-    const { goal } = world.level;
-    text('kills', 'kills' in goal ? String(world.kills) : `${Math.round(world.toGoal ?? 0)} m`);
-    text('kills-goal', 'kills' in goal ? `/ ${goal.kills} kills` : `to ${goal.name}`);
+    const { goal } = world.level, { wave } = world;
+    if (wave) {
+      const left = world.zombies.length + wave.coming.reduce((sum, g) => sum + g.count, 0);
+      text('score-main', wave.number ? `Wave ${wave.number}` : 'Get ready');
+      text('score-more', wave.rest > 0 ? `next in ${Math.ceil(wave.rest)}` : `${left} left`);
+    } else {
+      text('score-main', `${Math.round(world.toGoal ?? 0)} m`);
+      text('score-more', 'name' in goal ? `to ${goal.name}` : '');
+    }
     // A gun loaded shell by shell can fire at any point, so its count stays on show.
     const { shells }: WeaponDef = WEAPONS[w.id], reloading = p.reloading > 0;
     text('mag', reloading && !shells ? '…' : String(w.mag));
@@ -105,10 +111,25 @@ export class Hud {
 
   flashHurt(): void { this.hurt = 0.9; }
 
-  toast(text: string): void {
-    $('toast').textContent = text;
+  /** `more` is a smaller second line. */
+  toast(text: string, more = '', seconds = 2.2): void {
+    const small = document.createElement('small');
+    small.textContent = more;
+    $('toast').replaceChildren(text, small);
     $('toast').classList.add('on');
-    this.toastTimer = 2.2;
+    this.toastTimer = seconds;
+  }
+
+  /** An arrow at the edge of the screen toward the newest gun while that is out of view. `at` is where it is on the screen. */
+  pointer(name: string | null, at: { x: number; y: number }, metres: number): void {
+    const inView = Math.abs(at.x) < 0.94 && Math.abs(at.y) < 0.9;
+    $('pointer').hidden = !name || inView;
+    if (!name || inView) return;
+    // Shorter at the bottom and top, where the bars and the ammo are.
+    const shrink = Math.min(0.88 / Math.max(Math.abs(at.x), 1e-6), 0.62 / Math.max(Math.abs(at.y), 1e-6));
+    $('pointer').style.transform = `translate(${((at.x * shrink + 1) / 2) * innerWidth}px, ${((1 - at.y * shrink) / 2) * innerHeight}px) translate(-50%, -50%)`;
+    $('pointer-arrow').style.transform = `rotate(${Math.atan2(at.x * innerWidth, at.y * innerHeight)}rad)`;
+    text('pointer-name', `${name} ${Math.round(metres)} m`);
   }
 
   show(screen: Screen, world: World): void {

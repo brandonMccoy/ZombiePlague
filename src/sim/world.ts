@@ -7,6 +7,7 @@ import { PLAYER } from '../data/player';
 import { GROUND_TICK, THROW, THROWABLES, THROWABLE_ORDER, type GroundDef, type ThrowableDef, type ThrowableId } from '../data/throwables';
 import { SPIN_DOWN, WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
 import { OFFER, type Upgrade } from '../data/upgrades';
+import { WAVES, newcomer, planWave, waveCrowd, waveGun, waveInterval, waveStrength } from '../data/waves';
 import { BROOD, DIRECTOR, PUDDLE, ZOMBIES, type Burst, type ZombieDef, type ZombieId } from '../data/zombies';
 import { buildUp, healthy, inflict, pace, updateAilments, type Ailing } from './ailments';
 import { buildColliders, distanceTo, propCollider, rayCircle, rayShape, firstHit, raycast, resolveCircle, type Collider } from './collision';
@@ -167,7 +168,24 @@ export type GameEvent =
   | { type: 'swapThrowable'; kind: ThrowableId }
   | { type: 'shove'; x: number; z: number; radius: number }
   | { type: 'burn'; x: number; z: number }
-  | { type: 'lastStand' };
+  | { type: 'lastStand' }
+  /** A wave begins. `joins` comes for the first time, and `gun` now lies in the street. */
+  | { type: 'wave'; wave: number; joins: ZombieId | null; gun: WeaponId | null }
+  | { type: 'waveCleared'; wave: number };
+
+/** Where the endless mode stands. */
+export interface WaveState {
+  /** The wave going on, or the last one. 0 before the first. */
+  number: number;
+  /** Who has still to come. */
+  coming: { kind: ZombieId; count: number }[];
+  /** Seconds until the next wave, 0 while one is going on. */
+  rest: number;
+  /** Seconds since a zombie last came or died. */
+  quiet: number;
+  /** The newest gun in the street, until it is taken. */
+  gun: Pickup | null;
+}
 
 export class World {
   readonly player: Player;
@@ -193,6 +211,10 @@ export class World {
   kills = 0;
   /** The level is won, by its `goal`. Whatever decides that calls `beatLevel`, and the game saves. */
   beaten = false;
+  /** Null in a level that can be beaten. */
+  readonly wave: WaveState | null = null;
+  /** What a zombie's health, damage and speed are multiplied by. */
+  private strength = { health: 1, damage: 1, speed: 1 };
   private nextId = 1;
   private spawnTimer = 0;
   private readonly rng: Rng;
@@ -219,7 +241,9 @@ export class World {
     }
     if (carried) this.unpack(carried);
     else this.giveWeapon(PLAYER.startingWeapon);
-    for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
+    if ('waves' in level.goal) this.wave = { number: 0, coming: [], rest: WAVES.first, quiet: 0, gun: null };
+    // The waves bring out the guns one by one.
+    else for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
     for (const t of level.throwables) this.addPickup({ throwable: t.throwable }, t.x, t.z);
     for (const i of level.items) this.addPickup({ item: i.item }, i.x, i.z);
     this.asleep = level.zombies;
@@ -290,7 +314,7 @@ export class World {
       this.collectPickups();
       this.checkGoal();
       this.rouse();
-      this.runDirector(dt);
+      if (this.wave) this.runWaves(this.wave, dt); else this.runDirector(dt);
     }
     this.nav.setTarget(this.player.x, this.player.z);
     this.updateZombies(dt);
@@ -311,16 +335,18 @@ export class World {
 
   addZombie(kind: ZombieId, x: number, z: number, state: ZombieState = 'chase'): Zombie {
     const zombie: Zombie = {
-      id: this.nextId++, kind, x, z, heading: this.rng() * Math.PI * 2, health: ZOMBIES[kind].health,
-      state, timer: 0, kx: 0, kz: 0, pace: 0.88 + this.rng() * 0.24,
+      id: this.nextId++, kind, x, z, heading: this.rng() * Math.PI * 2, health: ZOMBIES[kind].health * this.strength.health,
+      state, timer: 0, kx: 0, kz: 0, pace: (0.88 + this.rng() * 0.24) * this.strength.speed,
       slowed: 0, ailing: healthy(),
     };
     this.zombies.push(zombie);
     return zombie;
   }
 
-  addPickup(kind: PickupKind, x: number, z: number, life = Infinity): void {
-    this.pickups.push({ id: this.nextId++, kind, x, z, life });
+  addPickup(kind: PickupKind, x: number, z: number, life = Infinity): Pickup {
+    const pickup = { id: this.nextId++, kind, x, z, life };
+    this.pickups.push(pickup);
+    return pickup;
   }
 
   // ---- level up
@@ -680,7 +706,7 @@ export class World {
   /** A zombie's own blow. Armor with thorns hurts it back. */
   private strikePlayer(z: Zombie): void {
     const p = this.player, def: ZombieDef = ZOMBIES[z.kind];
-    if (!this.damagePlayer(def.damage, def.elemental)) return;
+    if (!this.damagePlayer(def.damage * this.strength.damage, def.elemental)) return;
     const thorns = this.progression.effect('armorThorns');
     if (thorns) this.damageZombie(z, thorns.damage, headingOf(z.x - p.x, z.z - p.z), THORN_KNOCKBACK, null);
   }
@@ -780,7 +806,7 @@ export class World {
 
     this.zombies = this.zombies.filter((o) => o !== z);
     this.kills++;
-    if ('kills' in this.level.goal && this.kills >= this.level.goal.kills) this.beatLevel();
+    if (this.wave) this.wave.quiet = 0;
     const xp = Math.round(def.xp * this.progression.stats.xpGain);
     this.events.push({ type: 'zombieDied', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, push: Math.hypot(z.kx, z.kz), xp });
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
@@ -802,7 +828,7 @@ export class World {
     this.zombies = this.zombies.filter((o) => o !== z);
     if (acid) this.puddles.push({ id: this.nextId++, x: z.x, z: z.z, age: 0 });
     this.events.push({ type: 'burst', id: z.id, kind: z.kind, x: z.x, z: z.z, radius });
-    if (this.inBlast(z, p, radius + PLAYER.radius)) this.damagePlayer(def.damage, def.elemental);
+    if (this.inBlast(z, p, radius + PLAYER.radius)) this.damagePlayer(def.damage * this.strength.damage, def.elemental);
     // Walk a copy, because one burst can set off the next.
     for (const o of [...this.zombies]) {
       if (this.inBlast(z, o, radius)) this.damageZombie(o, zombieDamage, headingOf(o.x - z.x, o.z - z.z), knockback, null, zombieElemental);
@@ -1043,15 +1069,71 @@ export class World {
     const allowed = DIRECTOR.baseHunters + Math.floor((this.time + (this.level.headStart ?? 0) - DIRECTOR.graceTime) / DIRECTOR.secondsPerExtraHunter);
     if (hunters >= allowed || this.zombies.length >= DIRECTOR.maxAlive) return;
 
+    const spot = this.arrival();
+    if (!spot) return;
+    const kind = this.pickKind(), { pack = 1 }: ZombieDef = ZOMBIES[kind];
+    this.arrive(kind, Math.min(pack, DIRECTOR.maxAlive - this.zombies.length), spot);
+  }
+
+  /** One of the nearest places zombies come from that the player cannot see. */
+  private arrival(): { x: number; z: number } | null {
+    const p = this.player;
     const nearby = this.level.spawns
       .map((s) => ({ s, d: Math.hypot(s.x - p.x, s.z - p.z), walk: this.nav.distanceAt(s.x, s.z) }))
       .filter((o) => o.d > DIRECTOR.minSpawnDistance && o.walk < Infinity)
       .sort((a, b) => a.walk - b.walk)
       .slice(0, 4);
-    if (!nearby.length) return;
-    const spot = nearby[Math.floor(this.rng() * nearby.length)].s;
-    const kind = this.pickKind(), { pack = 1 }: ZombieDef = ZOMBIES[kind];
-    for (let i = 0; i < pack && this.zombies.length < DIRECTOR.maxAlive; i++) this.addZombie(kind, spot.x + this.rng() - 0.5, spot.z + this.rng() - 0.5);
+    return nearby.length ? nearby[Math.floor(this.rng() * nearby.length)].s : null;
+  }
+
+  private arrive(kind: ZombieId, count: number, spot: { x: number; z: number }): void {
+    for (let i = 0; i < count; i++) this.addZombie(kind, spot.x + this.rng() - 0.5, spot.z + this.rng() - 0.5);
+  }
+
+  /** Sends the waves. One is over when everyone in it has come and none is left. */
+  private runWaves(wave: WaveState, dt: number): void {
+    if (wave.gun && !this.pickups.includes(wave.gun)) wave.gun = null;
+    if (wave.rest > 0) {
+      if ((wave.rest = Math.max(0, wave.rest - dt)) === 0) this.nextWave(wave);
+      return;
+    }
+    if (!wave.coming.length && !this.zombies.length) {
+      wave.rest = WAVES.rest;
+      this.events.push({ type: 'waveCleared', wave: wave.number });
+      return;
+    }
+    wave.quiet += dt;
+    this.spawnTimer -= dt;
+    if (wave.coming.length) {
+      if (this.spawnTimer > 0 || this.zombies.length + wave.coming[0].count > waveCrowd(wave.number)) return;
+      const spot = this.arrival();
+      if (!spot) return;
+      const { kind, count } = wave.coming.shift()!;
+      this.arrive(kind, count, spot);
+      this.spawnTimer = waveInterval(wave.number);
+      wave.quiet = 0;
+    } else if (wave.quiet > WAVES.recallAfter) {
+      wave.quiet = 0;
+      for (const z of this.zombies) {
+        const lost = Math.hypot(z.x - this.player.x, z.z - this.player.z) > DIRECTOR.minSpawnDistance + 3 || this.nav.distanceAt(z.x, z.z) === Infinity, spot = lost && this.arrival();
+        if (spot) { z.x = spot.x + this.rng() - 0.5; z.z = spot.z + this.rng() - 0.5; z.state = 'chase'; }
+      }
+    }
+  }
+
+  private nextWave(wave: WaveState): void {
+    const n = ++wave.number;
+    wave.coming = planWave(n, this.rng);
+    wave.quiet = this.spawnTimer = 0;
+    this.strength = waveStrength(n);
+    const gun = waveGun(n), taken = (o: { x: number; z: number }) => this.pickups.some((p) => p.x === o.x && p.z === o.z);
+    // Its own place in the street. A gun still lying there from last time is enough.
+    const at = this.level.weapons.find((o) => o.weapon === gun);
+    if (at) wave.gun = this.pickups.find((p) => p.x === at.x && p.z === at.z) ?? this.addPickup({ weapon: gun }, at.x, at.z);
+    const some = <T extends { x: number; z: number }>(list: T[], count: number) => list.filter((o) => !taken(o)).map((o) => ({ o, r: this.rng() })).sort((a, b) => a.r - b.r).slice(0, count).map(({ o }) => o);
+    for (const o of some(this.level.items, WAVES.restock.items)) this.addPickup({ item: o.item }, o.x, o.z);
+    for (const o of some(this.level.throwables, WAVES.restock.throwables)) this.addPickup({ throwable: o.throwable }, o.x, o.z);
+    this.events.push({ type: 'wave', wave: n, joins: newcomer(n), gun: wave.gun && gun });
   }
 
   private pickKind(): ZombieId {

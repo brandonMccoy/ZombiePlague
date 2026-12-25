@@ -20,7 +20,7 @@
       <div class="row"><span id="level">Level 1</span><span id="xp-text"></span></div>
       <div class="bar" id="xp"><i id="xp-fill"></i></div>
     </section>
-    <section id="score"><b id="kills">0</b><span id="kills-goal">kills</span></section>
+    <section id="score"><b id="score-main"></b><span id="score-more"></span></section>
     <section id="weapon">
       <div id="slots"></div>
       <div id="ammo"><b id="mag">12</b><span id="reserve">∞</span></div>
@@ -28,6 +28,7 @@
       <div id="throwables"></div>
     </section>
     <div id="toast" role="status"></div>
+    <div id="pointer" hidden><svg id="pointer-arrow" viewBox="-12 -12 24 24" width="30" height="30" aria-hidden="true"><path d="M0-10 9 8 0 3-9 8Z"/></svg><span id="pointer-name"></span></div>
   </div>
   <div id="crosshair"></div>
   <aside id="perf">
@@ -97,6 +98,27 @@
     <div class="list"></div>
     <p class="hint"></p>
   </main>
+  <main class="menu choices" id="menu-waves" aria-label="Zombie Waves">
+    <h2>Zombie Waves</h2>
+    <ol class="scores"></ol>
+    <div class="list"></div>
+    <p class="hint"></p>
+  </main>
+  <main id="menu-name" aria-label="Enter your name">
+    <h2 id="name-title"></h2>
+    <p id="name-hint">Enter your name</p>
+    <div id="name"></div>
+    <div id="letters"></div>
+    <p class="start pad">Left stick to move, A to choose, B to delete, Menu when done</p><p class="start keys">Type your name and press Enter, or click the letters</p>
+  </main>
+  <main class="menu choices" id="menu-over" aria-label="Zombie Waves result">
+    <h2></h2>
+    <p class="result"></p>
+    <ol class="scores"></ol>
+    <div class="list"></div>
+    <p class="hint"></p>
+  </main>
+  <p id="loading">Loading…</p>
   <main class="menu" id="menu-quit">
     <h1>Goodbye</h1>
     <p class="result">Your browser does not let the game close this tab. You can close it now.</p>

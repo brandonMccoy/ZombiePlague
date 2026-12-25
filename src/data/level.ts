@@ -5,15 +5,15 @@ import type { WeaponId } from './weapons';
 import type { ZombieId } from './zombies';
 
 /**
- * One city block around a crossroads. +x is right on screen, +z is toward the camera.
+ * Zombie Waves is played here: one city block around a crossroads. +x is right on screen, +z is toward the camera.
  * All positions are in metres, rotations in degrees.
  */
 export interface Rect { x0: number; z0: number; x1: number; z1: number }
 export interface BuildingDef extends Rect { h: number; color: number; sign?: string; trim?: number }
 export interface PropPlacement { prop: PropId; x: number; z: number; rot?: number }
 
-/** What beats a level: putting down this many, or getting to a place. A boss will be another kind of goal here. */
-export type Goal = { kills: number } | { reach: Rect; /** What the place is called, as in "Reach the parking lot". */ name: string; /** Marked with lights on the ground and a sign. The way in runs from +x to -x between `z0` and `z1`. */ gate: { x: number; z0: number; z1: number; sign: string } }
+/** What beats a level: getting to a place. A boss will be another kind of goal here. `waves` never ends. */
+export type Goal = { waves: true } | { reach: Rect; /** What the place is called, as in "Reach the parking lot". */ name: string; /** Marked with lights on the ground and a sign. The way in runs from +x to -x between `z0` and `z1`. */ gate: { x: number; z0: number; z1: number; sign: string } }
 
 export interface LevelDef {
   goal: Goal;
@@ -29,6 +29,7 @@ export interface LevelDef {
   parks: Rect[];
   buildings: BuildingDef[];
   props: PropPlacement[];
+  /** In the wave mode these are the places where the waves bring them. */
   weapons: { weapon: WeaponId; x: number; z: number }[];
   throwables: { throwable: ThrowableId; x: number; z: number }[];
   items: { item: ItemId; x: number; z: number }[];
@@ -41,7 +42,7 @@ export const b = (x0: number, z0: number, x1: number, z1: number, h: number, col
 export const p = (prop: PropId, x: number, z: number, rot = 0): PropPlacement => ({ prop, x, z, rot });
 
 export const LEVEL: LevelDef = {
-  goal: { kills: 500 },
+  goal: { waves: true },
   bounds: { x0: -62, z0: -46, x1: 62, z1: 46 },
   start: { x: -52, z: 2, facing: 90 },
 
@@ -155,19 +156,8 @@ export const LEVEL: LevelDef = {
     { item: 'ammo', x: -45.5, z: -20 },
   ],
 
-  zombies: [
-    { zombie: 'walker', x: -36, z: -1 }, { zombie: 'walker', x: -33, z: 1.8 },
-    { zombie: 'walker', x: -24, z: -6 }, { zombie: 'walker', x: -28, z: 19 }, { zombie: 'walker', x: -25, z: 21 },
-    { zombie: 'runner', x: -14, z: 0 }, { zombie: 'walker', x: -11, z: 4 },
-    { zombie: 'walker', x: 2, z: -21 }, { zombie: 'walker', x: -3, z: -24 }, { zombie: 'runner', x: 0, z: -30 },
-    { zombie: 'walker', x: 1, z: 18 }, { zombie: 'walker', x: 4, z: 29 },
-    { zombie: 'walker', x: 20, z: 0 }, { zombie: 'walker', x: 28, z: -2 }, { zombie: 'runner', x: 31, z: 4 },
-    { zombie: 'brute', x: 49, z: -1 }, { zombie: 'walker', x: 53, z: 22 }, { zombie: 'runner', x: 50, z: 25 },
-    { zombie: 'brute', x: -30, z: 33 },
-    { zombie: 'bloater', x: -16, z: -4 }, { zombie: 'bloater', x: 6, z: -28 }, { zombie: 'bloater', x: 38, z: 1 }, { zombie: 'bloater', x: -20, z: 26 },
-    { zombie: 'matron', x: -21, z: -1 }, { zombie: 'matron', x: 2, z: 33 }, { zombie: 'matron', x: 44, z: -7 }, { zombie: 'matron', x: -35, z: 24 },
-    { zombie: 'dog', x: -1, z: -12 }, { zombie: 'dog', x: 0.5, z: -13.5 }, { zombie: 'dog', x: 23, z: -4 }, { zombie: 'dog', x: 24.5, z: -3 }, { zombie: 'dog', x: -1, z: 26 },
-  ],
+  // They come in waves.
+  zombies: [],
 
   spawns: [
     { x: -45.5, z: -24.5 }, { x: -27.5, z: -21 }, { x: 25.5, z: -24.5 }, { x: 44.5, z: -24.5 },

@@ -3,7 +3,7 @@ import type { PropId } from './props';
 import type { ZombieId } from './zombies';
 
 /**
- * The second level: one way through a blocked city, to a parking lot.
+ * The first level: one way through a blocked city, to a parking lot.
  * Streets run on a grid. At every crossroads all but one way out is shut, so the route below is the only one there is.
  * Streets that would lead back onto the route are shut in the middle, and leave a dead end worth looking into.
  */
@@ -68,7 +68,6 @@ export const WAY_OUT: LevelDef = {
   bounds: BOUNDS,
   start: { x: -32, z: 1, facing: 90 },
   wake: 28,
-  headStart: 150,
   roads, sidewalks,
   // The parking lot, and one behind the shops of the second street.
   lots: [{ x0: -9.5, z0: -114, x1: 36.5, z1: -68 }, { x0: 61, z0: 9.5, x1: 77, z1: 22 }],

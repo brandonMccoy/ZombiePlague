@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { NAME_LENGTH, TOP, parseScores, placeOf, withScore, type Score } from '../src/data/scores';
+import { LEVEL } from '../src/data/level';
+import { WAVES, newcomer, planWave, waveCrowd, waveGun, waveInterval, waveSize, waveStrength } from '../src/data/waves';
+import { WEAPON_ORDER } from '../src/data/weapons';
+import { ZOMBIES } from '../src/data/zombies';
+import { makeRng } from '../src/sim/math';
+import { NO_INPUT, World } from '../src/sim/world';
+
+const kinds = (wave: number) => new Set(planWave(wave, makeRng(wave)).map((g) => g.kind));
+/** Lets time pass for a player nothing can hurt. */
+function wait(w: World, seconds: number, each?: () => void): void {
+  for (let t = 0; t < seconds; t += 1 / 30) { w.player.invulnerable = 1e9; w.step(NO_INPUT, 1 / 30); each?.(); }
+}
+/** Kills whatever comes until this wave has begun. */
+function reach(w: World, wave: number): void {
+  for (let i = 0; i < 20_000 && w.wave!.number < wave; i++) wait(w, 0.01, () => { w.zombies = []; w.puddles = []; });
+  expect(w.wave!.number).toBe(wave);
+}
+
+describe('planning waves', () => {
+  it('brings in walkers, runners, brutes, bloaters, dogs and matrons, in that order', () => {
+    const order = ['walker', 'runner', 'brute', 'bloater', 'dog', 'matron'];
+    order.forEach((kind, i) => {
+      expect(newcomer(i + 1)).toBe(kind);
+      expect([...kinds(i + 1)].sort()).toEqual(order.slice(0, i + 1).sort());
+    });
+    expect(newcomer(7)).toBeNull();
+    expect(kinds(40).size).toBe(6);
+  });
+  it('gets harder with every wave, without end', () => {
+    for (let n = 1; n < 60; n++) {
+      const total = (w: number) => { const s = waveStrength(w); return waveSize(w) * s.health * s.damage / waveInterval(w); };
+      expect(total(n + 1), `wave ${n + 1}`).toBeGreaterThan(total(n));
+      expect(waveInterval(n + 1)).toBeLessThanOrEqual(waveInterval(n));
+      expect(waveCrowd(n + 1)).toBeGreaterThanOrEqual(waveCrowd(n));
+      expect(planWave(n, makeRng(n)).reduce((sum, g) => sum + g.count, 0)).toBe(waveSize(n));
+    }
+  });
+  it('offers every gun but the pistol once before any comes again', () => {
+    const first = WAVES.guns.map((_, i) => waveGun(i + 1));
+    expect([...first].sort()).toEqual(WEAPON_ORDER.filter((id) => id !== 'pistol').sort());
+    expect(waveGun(WAVES.guns.length + 1)).toBe(first[0]);
+    for (const gun of first) expect(LEVEL.weapons.some((o) => o.weapon === gun), gun).toBe(true);
+  });
+});
+
+describe('playing waves', () => {
+  it('starts with a pistol and an empty street, and puts out one gun a wave', () => {
+    const w = new World(LEVEL), guns = () => w.pickups.filter((p) => 'weapon' in p.kind).length;
+    expect([w.player.weapons.length, w.zombies.length, guns(), w.wave!.number]).toEqual([1, 0, 0, 0]);
+    for (const n of [1, 2, 3]) { reach(w, n); expect(guns()).toBe(n); expect(w.wave!.gun!.kind).toEqual({ weapon: waveGun(n) }); }
+  });
+  it('waits for the last zombie, then rests, then goes on', () => {
+    const w = new World(LEVEL);
+    reach(w, 1);
+    wait(w, 40);
+    expect(w.wave!.coming.length + w.zombies.length).toBe(waveSize(1));
+    expect([w.wave!.number, w.wave!.rest]).toEqual([1, 0]);
+    wait(w, 25, () => { w.zombies = []; });
+    expect(w.wave!.number).toBe(2);
+    expect(w.drainEvents().filter((e) => e.type === 'wave' || e.type === 'waveCleared').map((e) => e.type)).toEqual(['wave', 'waveCleared', 'wave']);
+    expect(w.beaten).toBe(false);
+  });
+  it('brings a straggler nearer', () => {
+    const w = new World(LEVEL);
+    reach(w, 1);
+    w.wave!.coming = [];
+    w.zombies = [];
+    const z = w.addZombie('walker', 58, -24.5);
+    z.pace = 0;
+    wait(w, WAVES.recallAfter + 1);
+    expect(Math.hypot(z.x - w.player.x, z.z - w.player.z)).toBeLessThan(60);
+  });
+  it('frees one caught where it cannot walk out', () => {
+    const w = new World(LEVEL);
+    reach(w, 1);
+    w.wave!.coming = [];
+    w.player.x = w.player.z = 0;
+    // Born beside a barrier, close enough not to count as far away.
+    w.zombies = [];
+    const z = w.addZombie('crawler', 20.4, 5.9), caught = () => w.nav.distanceAt(z.x, z.z) === Infinity;
+    z.pace = 0;
+    wait(w, 1);
+    expect(caught()).toBe(true);
+    wait(w, WAVES.recallAfter);
+    expect(caught()).toBe(false);
+  });
+  it('makes later zombies tougher', () => {
+    const w = new World(LEVEL);
+    reach(w, 8);
+    expect(waveStrength(8).health).toBeGreaterThan(1);
+    expect(w.addZombie('walker', 0, 0).health).toBeCloseTo(ZOMBIES.walker.health * waveStrength(8).health);
+  });
+  it('puts used up supplies back', () => {
+    const w = new World(LEVEL);
+    w.pickups = [];
+    reach(w, 1);
+    expect(w.pickups.filter((p) => 'item' in p.kind)).toHaveLength(WAVES.restock.items);
+    expect(w.pickups.filter((p) => 'throwable' in p.kind)).toHaveLength(WAVES.restock.throwables);
+  });
+});
+
+describe('the top ten', () => {
+  const score = (wave: number, kills = 0, name = 'A'): Score => ({ name, wave, kills, seconds: 1 });
+  const full = Array.from({ length: TOP }, (_, i) => score(20 - i, 5));
+  it('ranks by wave, then kills, and leaves the older ahead', () => {
+    const list = [score(3, 9, 'OLD'), score(5), score(3, 10)].reduce<Score[]>((all, s) => withScore(all, s), []);
+    expect(list.map((s) => [s.wave, s.kills])).toEqual([[5, 0], [3, 10], [3, 9]]);
+    expect(placeOf(list, score(3, 9, 'NEW'))).toBe(3);
+    expect(withScore(list, score(3, 9, 'NEW'))[3].name).toBe('NEW');
+  });
+  it('holds ten, and turns away what does not make it', () => {
+    expect(placeOf(full, score(11, 5))).toBeNull();
+    expect(placeOf(full, score(11, 6))).toBe(9);
+    expect(withScore(full, score(30))).toHaveLength(TOP);
+    expect(placeOf([], score(0))).toBeNull();
+  });
+  it('reads broken lists', () => {
+    for (const bad of [null, '', '{', '[]', '7', 'null', '{"list":4}']) expect(parseScores(bad)).toEqual({ list: [], name: '' });
+    const odd = parseScores('{"name":"<b>bob the builder","list":[null,{"wave":"x"},{"name":"","wave":4.7,"kills":-3}]}');
+    expect(odd.list).toEqual([{ name: 'NO NAME', wave: 4, kills: 0, seconds: 0 }]);
+    expect(odd.name).toHaveLength(NAME_LENGTH);
+  });
+});

@@ -120,12 +120,20 @@ The version stands at the bottom left of the main menu and comes from `package.j
 `src/main.ts` fills the menus and moves between screens, and `src/view/menu.ts` is the list they all share. The first press starts the sound, then comes the splash screen, then the main menu.
 
 - `src/data/levels.ts` lists the levels in order, and sets the picture behind the main menu. To add a level, add it there.
-- `goal` in `src/data/level.ts` says what beats a level: `{ kills }` or `{ reach }`, a place to get to. `World.beatLevel()` ends it, so a boss only has to call that when it dies.
-- `src/data/wayout.ts` is the second level, The Way Out. `ROUTE` is the way through, and `shut()` closes a street from wall to wall, 19 m. `tests/wayout.test.ts` checks that there is no shortcut, that nothing lies inside a wall, and that zombies get everywhere.
+- `goal` in `src/data/level.ts` says what beats a level: `{ reach }`, a place to get to. `{ waves }` is the endless mode. `World.beatLevel()` ends it, so a boss only has to call that when it dies.
+- `src/data/wayout.ts` is the first level, The Way Out. `ROUTE` is the way through, and `shut()` closes a street from wall to wall, 19 m. `tests/wayout.test.ts` checks that there is no shortcut, that nothing lies inside a wall, and that zombies get everywhere.
 - `wake` is how near the player has to be before placed zombies appear, for levels too long to hold them all at once. `headStart` makes the street send as many zombies as it would after that many seconds.
 - Open `index.html#all-levels` to try any level without beating the ones before it.
 - `src/data/save.ts` is the save, which the browser keeps. It is written only when a level is beaten, and holds weapons, ammo, throwables, armor, XP and upgrades. Continue starts the first level the saved game has not beaten.
 - Replaying a level uses the saved gear and changes nothing in the save.
+
+## Zombie Waves
+
+The endless mode is played in the street of `src/data/level.ts`, starts with a pistol every time and never touches the save.
+
+- `src/data/waves.ts` holds when each kind of zombie joins, how many come and how fast, how much tougher they get, and which gun each wave brings. `World.runWaves()` sends them.
+- A gun lies where `weapons` in `src/data/level.ts` has it. After the last gun they come round again, for the ammo.
+- `src/data/scores.ts` is the top ten, which the browser keeps apart from the save. `src/view/scores.ts` draws it, and the letters to enter a name with a controller.
 
 ## Settings
 

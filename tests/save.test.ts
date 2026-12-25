@@ -3,7 +3,7 @@ import { LEVEL } from '../src/data/level';
 import { LEVELS, type LevelEntry } from '../src/data/levels';
 import { continued, EMPTY_SAVE, levelAfter, newGame, parseSave, replayed, won, type Save } from '../src/data/save';
 import { UPGRADES } from '../src/data/upgrades';
-import { NO_INPUT, World } from '../src/sim/world';
+import { World } from '../src/sim/world';
 
 const levels: LevelEntry[] = ['a', 'b', 'c'].map((id) => ({ id, name: id, def: LEVEL }));
 const [a, b] = levels;
@@ -68,13 +68,19 @@ describe('going through the levels', () => {
   it('gives every level its own id', () => expect(new Set(LEVELS.map((l) => l.id)).size).toBe(LEVELS.length));
 });
 
-it('the last kill of the goal beats the level', () => {
-  const w = new World({ ...LEVEL, goal: { kills: 2 }, props: [], zombies: [], spawns: [], start: { x: 0, z: 0, facing: 90 } });
-  const shoot = () => { w.addZombie('walker', 4, 0).health = 1; for (let i = 0; i < 40; i++) w.step({ ...NO_INPUT, aimX: 1, fire: i % 20 < 10 }, 1 / 60); };
-  shoot();
-  expect([w.kills, w.beaten]).toEqual([1, false]);
-  shoot();
-  expect([w.kills, w.beaten]).toEqual([2, true]);
+describe('saves from when The Crossroads was the first level', () => {
+  const carried = veteran().carry();
+  it('go on with The Way Out and keep their gear', () => {
+    const next = continued(stored({ beaten: ['crossroads'], run: { beaten: ['crossroads'], carried } }))!;
+    expect(next.level.id).toBe('way-out');
+    expect(new World(next.level.def, 1, next.carried).carry()).toEqual(carried);
+  });
+  it('still count The Way Out as beaten', () => {
+    const save = stored({ beaten: ['crossroads', 'way-out'], run: { beaten: ['crossroads', 'way-out'], carried } });
+    expect(levelAfter(save.run!.beaten)).toBeNull();
+    expect(continued(save)!.level.id).toBe('way-out');
+    expect(save.beaten).toContain(LEVELS[0].id);
+  });
 });
 
 it('only the living beat a level', () => {

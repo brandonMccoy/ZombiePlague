@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVEL, type LevelDef } from '../src/data/level';
+import { WAY_OUT } from '../src/data/wayout';
 import { DIRECTOR, ZOMBIES } from '../src/data/zombies';
 import { NO_INPUT, World, type GameEvent, type PlayerInput } from '../src/sim/world';
 
@@ -57,7 +58,7 @@ describe('dog', () => {
   it('arrives as a pack', () => {
     const saved = structuredClone(DIRECTOR.weights);
     for (const k of Object.keys(saved) as (keyof typeof saved)[]) DIRECTOR.weights[k] = { base: k === 'dog' ? 1 : 0, perMinute: 0 };
-    const w = new World({ ...EMPTY, spawns: [{ x: 30, z: 0 }] });
+    const w = new World({ ...EMPTY, goal: WAY_OUT.goal, spawns: [{ x: 30, z: 0 }] });
     for (let t = 0; t < DIRECTOR.graceTime + 1 && !w.zombies.length; t += 1 / 60) w.step(NO_INPUT, 1 / 60);
     Object.assign(DIRECTOR.weights, saved);
     expect(w.zombies.map((z) => z.kind)).toEqual(['dog', 'dog', 'dog']);

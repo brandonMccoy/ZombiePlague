@@ -1,7 +1,11 @@
 import './style.css';
 import { loadSettings, saveSettings } from './data/settings';
-import { LEVELS, MENU_SCENE } from './data/levels';
-import { continued, levelAfter, loadSave, newGame, replayed, storeSave, won, type Session } from './data/save';
+import { LEVELS, MENU_SCENE, WAVES_ENTRY } from './data/levels';
+import type { LevelDef } from './data/level';
+import { loadScores, placeOf, storeScores, withScore, type Score } from './data/scores';
+import { WEAPONS } from './data/weapons';
+import { ZOMBIES } from './data/zombies';
+import { continued, levelAfter, loadSave, newGame, replayed, storeSave, waveGame, won, type Session } from './data/save';
 import { loadDog } from './assets/dog';
 import { loadModels } from './assets/models';
 import { loadPeople } from './assets/people';
@@ -14,6 +18,7 @@ import { LevelUpScreen } from './view/levelup';
 import { Menu, type MenuItem } from './view/menu';
 import { PerfMonitor, ResolutionGovernor } from './view/perf';
 import { SceneView } from './view/scene';
+import { NameScreen, clock, showScores } from './view/scores';
 import { SettingsScreen } from './view/settings';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -23,10 +28,11 @@ const sound = new Sound();
 const settings = loadSettings();
 sound.apply(settings);
 let save = loadSave();
+const scores = loadScores();
 let session: Session = newGame();
 /** The street behind the menu. It never moves on, and the hero in it carries what was saved. */
 function menuWorld(): World {
-  const w = new World(LEVELS[0].def, Date.now(), save.run?.carried), p = w.player, { x, z, facing, dead } = MENU_SCENE;
+  const w = new World(WAVES_ENTRY.def, Date.now(), save.run?.carried), p = w.player, { x, z, facing, dead } = MENU_SCENE;
   p.x = x; p.z = z; p.heading = facing * Math.PI / 180;
   const turn = p.heading + 0.56, sin = Math.sin(turn), cos = Math.cos(turn); // Seen from the menu's camera.
   w.zombies = [];
@@ -46,10 +52,11 @@ let screen: Screen = 'start';
 let deadFor = 0;
 
 const levelUp = new LevelUpScreen(() => sound.cardMove());
+const nameScreen = new NameScreen({ move: () => sound.cardMove(), pick: () => sound.cardPick() });
 
 const go = (next: Screen) => {
   screen = next;
-  view.portrait = screen === 'start' || screen === 'splash' || screen === 'menu' || screen === 'levels' || screen === 'quit' || (screen === 'settings' && settingsFrom === 'menu');
+  view.portrait = screen === 'start' || screen === 'splash' || screen === 'menu' || screen === 'levels' || screen === 'waves' || screen === 'quit' || (screen === 'settings' && settingsFrom === 'menu');
   hud.show(screen, world);
 };
 
@@ -87,7 +94,7 @@ if (settings.display === 'fullscreen') display.apply('fullscreen');
 
 // ---- menus
 
-const menus = Object.fromEntries((['main', 'levels', 'paused', 'dead', 'beaten'] as const).map((id) => [id, new Menu(`menu-${id}`, () => sound.cardMove())])) as Record<'main' | 'levels' | 'paused' | 'dead' | 'beaten', Menu>;
+const menus = Object.fromEntries((['main', 'levels', 'paused', 'dead', 'beaten', 'waves', 'over'] as const).map((id) => [id, new Menu(`menu-${id}`, () => sound.cardMove())])) as Record<'main' | 'levels' | 'paused' | 'dead' | 'beaten' | 'waves' | 'over', Menu>;
 /** Choosing something makes a sound. */
 const item = (label: string, press: () => void, more: Partial<MenuItem> = {}): MenuItem => ({ label, press: () => { sound.cardPick(); press(); }, ...more });
 
@@ -104,16 +111,26 @@ function play(next: Session): void {
   stage(new World(session.level.def, Date.now(), session.carried));
   go('playing');
   const { goal } = world.level;
-  hud.toast('kills' in goal ? `Put down ${goal.kills} zombies` : `Reach ${goal.name}`);
+  if ('name' in goal) hud.toast(`Reach ${goal.name}`);
 }
+
+/** Another street takes a second or two to build, and the page stands still meanwhile. So it says so first. */
+function load(level: LevelDef, then: () => void): void {
+  if (level === world.level) { then(); return; }
+  go('loading');
+  // The first of these still comes before the word is on the screen.
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(then)));
+}
+const begin = (next: Session) => load(next.level.def, () => play(next));
 
 function fillMain(selected?: number): void {
   const next = continued(save);
   menus.main.open([
-    item('Start new game', () => play(newGame()), { hint: save.run ? 'Starts over with a pistol. Your saved game stays until you beat a level.' : 'One pistol, and a city full of the dead.' }),
-    item('Continue game', () => { const at = continued(save); if (at) play(at); }, {
+    item('Start new game', () => begin(newGame()), { hint: save.run ? 'Starts over with a pistol. Your saved game stays until you beat a level.' : 'One pistol, and a city full of the dead.' }),
+    item('Continue game', () => { const at = continued(save); if (at) begin(at); }, {
       off: !next, note: next?.level.name ?? 'No saved game', hint: levelAfter(next?.beaten ?? []) ? 'Goes on from the last level you beat.' : 'You have beaten every level there is so far. Play the last one again with your gear.',
     }),
+    item('Zombie Waves', openWaves, { hint: 'Endless waves, each worse than the last. See how far you get.' }),
     item('Level selection', openLevels, { hint: 'Play a level you have beaten again.' }),
     item('Settings', openSettings, { hint: 'Sound and video.' }),
     item('Quit', quit, { hint: 'Closes this tab.' }),
@@ -122,7 +139,7 @@ function fillMain(selected?: number): void {
 
 function openMain(selected?: number): void { fillMain(selected); go('menu'); }
 
-function leaveGame(): void { stage(menuWorld()); openMain(); }
+function leaveGame(): void { load(WAVES_ENTRY.def, () => { stage(menuWorld()); openMain(); }); }
 
 /** For trying a level out: index.html#all-levels opens every one of them. */
 const allLevels = location.hash === '#all-levels';
@@ -131,25 +148,63 @@ function openLevels(): void {
   menus.levels.open([
     ...LEVELS.map((level, i) => {
       const beaten = save.beaten.includes(level.id);
-      return item(`${i + 1}. ${level.name}`, () => play(replayed(save, level)), { off: !beaten && !allLevels, note: beaten ? 'Beaten' : allLevels ? 'Open for testing' : 'Locked', hint: 'Starts with your saved gear. A replay does not change your saved game.' });
+      return item(`${i + 1}. ${level.name}`, () => begin(replayed(save, level)), { off: !beaten && !allLevels, note: beaten ? 'Beaten' : allLevels ? 'Open for testing' : 'Locked', hint: 'Starts with your saved gear. A replay does not change your saved game.' });
     }),
-    item('Back', () => openMain(2), { hint: save.beaten.length ? '' : 'Beat a level to unlock it here.' }),
+    item('Back', () => openMain(3), { hint: save.beaten.length ? '' : 'Beat a level to unlock it here.' }),
   ]);
   go('levels');
+}
+
+function openWaves(): void {
+  showScores('menu-waves', scores.list);
+  menus.waves.open([
+    item('Start', () => begin(waveGame()), { hint: 'You start with a pistol. Every wave brings a new gun into the street.' }),
+    item('Back', () => openMain(2)),
+  ]);
+  go('waves');
 }
 
 function pause(): void {
   menus.paused.open([
     item('Resume', () => go('playing')),
     item('Settings', openSettings),
-    item('Main menu', leaveGame, { hint: 'Ends this level. What you did in it is not saved.' }),
+    world.wave ? item('End this run', endWaves, { hint: 'The wave you reached still counts for the top ten.' })
+      : item('Main menu', leaveGame, { hint: 'Ends this level. What you did in it is not saved.' }),
   ]);
   go('paused');
 }
 
+/** The run that just ended, while its player enters a name. */
+let ended: Score = { name: '', wave: 0, kills: 0, seconds: 0 };
+
+/** A run of the endless mode is over. One good enough for the top ten asks for a name first. */
+function endWaves(): void {
+  ended = { name: '', wave: world.wave?.number ?? 0, kills: world.kills, seconds: Math.floor(world.time) };
+  const place = placeOf(scores.list, ended);
+  if (place === null) { showResult(null, ''); return; }
+  nameScreen.open(scores.name, `Wave ${ended.wave}, number ${place + 1}`);
+  go('name');
+}
+
+function enterScore(name: string): void {
+  const place = placeOf(scores.list, ended);
+  scores.name = name;
+  scores.list = withScore(scores.list, { ...ended, name: name || 'NO NAME' });
+  showResult(place, storeScores(scores) ? '' : 'This browser refuses to save. The list lasts until you close the tab.');
+}
+
+function showResult(place: number | null, hint: string): void {
+  document.querySelector('#menu-over h2')!.textContent = ended.wave ? `You reached wave ${ended.wave}` : 'It had not even begun';
+  document.querySelector('#menu-over .result')!.textContent = `You put down ${ended.kills} ${ended.kills === 1 ? 'zombie' : 'zombies'} in ${clock(ended.seconds)}.`;
+  showScores('menu-over', scores.list, place);
+  menus.over.open([item('Play again', () => begin(waveGame()), { hint }), item('Main menu', leaveGame, { hint })], 0, 0.4);
+  go('over');
+}
+
 function die(): void {
+  if (world.wave) { endWaves(); return; }
   menus.dead.open([
-    item('Try again', () => play(session), { hint: 'Starts this level over.' }),
+    item('Try again', () => begin(session), { hint: 'Starts this level over.' }),
     item('Main menu', leaveGame),
   ], 0, 0.4);
   go('dead');
@@ -160,7 +215,7 @@ function win(): void {
   const kept = storeSave(save), next = session.replay ? null : levelAfter(save.run!.beaten);
   const saved = !kept ? 'This browser refuses to save. Your progress lasts until you close the tab.' : session.replay ? '' : 'Your game is saved.';
   menus.beaten.open([
-    ...(next ? [item('Next level', () => play(continued(save)!), { note: next.name, hint: saved })] : [item('Play again', () => play(session.replay ? session : continued(save)!), { hint: saved })]),
+    ...(next ? [item('Next level', () => begin(continued(save)!), { note: next.name, hint: saved })] : [item('Play again', () => begin(session.replay ? session : continued(save)!), { hint: saved })]),
     item('Main menu', leaveGame, { hint: saved }),
   ], 0, 0.6);
   sound.levelUp();
@@ -220,6 +275,12 @@ function react(dt: number): void {
         sound.pickup(e.kind);
         if ('weapon' in e.kind) hud.toast(`${e.label} found`);
         break;
+      case 'wave':
+        hud.toast(`Wave ${e.wave}`, [e.joins && e.wave > 1 ? `${ZOMBIES[e.joins].name}s join in.` : '', e.gun ? `${WEAPONS[e.gun].name} in the street.` : ''].join(' ').trim(), 4);
+        sound.wave();
+        input.rumble(0.5, 300);
+        break;
+      case 'waveCleared': hud.toast(`Wave ${e.wave} cleared`); break;
       case 'levelUp': sound.levelUp(); break;
       case 'explosion': input.rumble(0.7, 160); break;
       case 'thrown': input.rumble(0.25, 60); break;
@@ -237,6 +298,18 @@ function react(dt: number): void {
 
 // For trying things from the browser console with `npm run dev`. Left out of builds.
 if (import.meta.env.DEV) Object.assign(window, { game: { view, world: () => world, levels: LEVELS, play: (level = LEVELS[0]) => play({ ...newGame(), level }) } });
+
+/** What the arrow at the edge of the screen shows the way to in the endless mode: the last few zombies of a wave, or else its gun. */
+function wanted(): { name: string; x: number; z: number; away: number } | null {
+  const { wave, zombies, player: p } = world;
+  if (!wave) return null;
+  const away = (o: { x: number; z: number }) => Math.hypot(o.x - p.x, o.z - p.z);
+  if (!wave.rest && !wave.coming.length && zombies.length && zombies.length <= 3) {
+    const { kind, x, z } = zombies.reduce((a, b) => (away(b) < away(a) ? b : a));
+    return { name: ZOMBIES[kind].name, x, z, away: away({ x, z }) };
+  }
+  return wave.gun && 'weapon' in wave.gun.kind ? { name: WEAPONS[wave.gun.kind.weapon].name, x: wave.gun.x, z: wave.gun.z, away: away(wave.gun) } : null;
+}
 
 let last = performance.now();
 let lateFrames = 0;
@@ -276,6 +349,8 @@ function frame(now: number): void {
       sound.cardPick();
       if (!offerCards()) go('playing');
     }
+  } else if (screen === 'loading') {
+    // Nothing to do but wait.
   } else if (screen === 'settings') {
     if (settingsScreen.update(dt, controls)) { sound.endTest(); go(settingsFrom); }
   } else if (controls.settings && (screen === 'menu' || screen === 'paused')) {
@@ -290,7 +365,12 @@ function frame(now: number): void {
     if (controls.pause || controls.back) go('playing');
     else menus.paused.update(dt, controls);
   } else if (screen === 'levels' && controls.back) {
+    openMain(3);
+  } else if (screen === 'waves' && controls.back) {
     openMain(2);
+  } else if (screen === 'name') {
+    const name = nameScreen.update(dt, controls);
+    if (name !== null) enterScore(name);
   } else {
     menus[screen === 'menu' ? 'main' : screen].update(dt, controls);
   }
@@ -298,11 +378,13 @@ function frame(now: number): void {
   sound.spin(screen === 'playing' ? world.player.spin : 0);
   const still = screen === 'settings' ? settingsFrom : screen;
   sound.music(world, still === 'playing' ? 'play' : still === 'paused' || still === 'levelup' ? 'held'
-    : still === 'menu' || still === 'levels' ? 'menu' : still === 'dead' || still === 'beaten' ? 'quiet' : 'off', dt);
+    : still === 'menu' || still === 'levels' || still === 'waves' ? 'menu' : still === 'dead' || still === 'beaten' || still === 'name' || still === 'over' ? 'quiet' : 'off', dt);
   hud.update(world, dt);
   hud.prompts(input.device, input.gamepadBlocked, refused && screen === 'start' && sound.waiting);
   hud.crosshair(input.pointer.x, input.pointer.y);
-  const frozen = screen === 'paused' || screen === 'levelup' || (screen === 'settings' && settingsFrom === 'paused');
+  const mark = screen === 'playing' ? wanted() : null;
+  hud.pointer(mark?.name ?? null, mark ? view.onScreen(mark.x, mark.z) : { x: 0, y: 0 }, mark?.away ?? 0);
+  const frozen = screen === 'paused' || screen === 'levelup' || ((screen === 'name' || screen === 'over') && !world.player.dead) || (screen === 'settings' && settingsFrom === 'paused');
   // The splash film covers the street, so a few pictures a second are enough to have the menu ready beneath it.
   if (screen !== 'splash') view.render(frozen ? 0 : dt, input.device === 'gamepad' && screen === 'playing');
   else if (++lateFrames % 6 === 0) view.render(dt * 6, false);
@@ -322,4 +404,4 @@ go('start');
 requestAnimationFrame(frame);
 
 // Handle for browser tests and for poking at the game from the console.
-Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, levels: LEVELS, play: (level = LEVELS[0]) => play({ ...newGame(), level }) } });
+Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, levels: LEVELS, waves: () => play(waveGame()), play: (level = LEVELS[0]) => play({ ...newGame(), level }) } });

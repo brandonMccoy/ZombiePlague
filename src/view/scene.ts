@@ -342,6 +342,14 @@ export class SceneView {
     return { x: origin.x + direction.x * t - this.world.player.x, z: origin.z + direction.z * t - this.world.player.z };
   }
 
+  /** Where something in the street is on the screen, from -1 to 1 while it is in view. */
+  onScreen(x: number, z: number): { x: number; y: number } {
+    const at = new THREE.Vector3(x, 1, z).applyMatrix4(this.camera.matrixWorldInverse), behind = at.z > -1;
+    if (behind) at.z = -1; // The camera looks down, so only things toward it get there.
+    at.applyMatrix4(this.camera.projectionMatrix);
+    return { x: at.x, y: at.y };
+  }
+
   /** The spot of ground under the pointer, from the player. */
   spotAt(pointer: { x: number; y: number }): { x: number; z: number } {
     this.raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), this.camera);

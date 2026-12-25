@@ -24,6 +24,8 @@ export interface FrameInput {
   /** Moving through a list: a step up or down, and whether left or right is still held. */
   menuRow: number; menuHeld: number;
   settings: boolean; back: boolean;
+  /** What was typed on a keyboard, for entering a name: single characters, `Enter` and `Backspace`. */
+  typed: string[];
 }
 
 /** Merges controller, keyboard and mouse. The device used last decides aiming and button prompts. */
@@ -39,6 +41,7 @@ export class Input {
   private readonly padHeld = new Map<number, boolean[]>();
   private padIndex = -1;
   private wheel = 0;
+  private typed: string[] = [];
   /** Which way the sticks lean, so one push moves one card. */
   private lean = 0;
   private leanRow = 0;
@@ -47,6 +50,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'F3'].includes(e.code)) e.preventDefault();
       if (!e.repeat) this.tapped.add(e.code);
+      if (e.key === 'Backspace' || (!e.repeat && !e.ctrlKey && !e.metaKey && (e.key.length === 1 || e.key === 'Enter'))) this.typed.push(e.key);
       this.keys.add(e.code);
       this.device = 'keyboard';
     });
@@ -84,6 +88,7 @@ export class Input {
       menuHeld: 0,
       settings: tap('KeyO') || !!pad?.tapped(PAD.y),
       back: tap('Escape', 'Backspace') || !!pad?.tapped(PAD.b) || !!pad?.tapped(PAD.start),
+      typed: this.typed,
     };
     const digit = [1, 2, 3].find((n) => tap(`Digit${n}`, `Numpad${n}`));
     if (digit) out.menuPick = digit - 1;
@@ -123,6 +128,7 @@ export class Input {
       player.selectWeapon = slot >= 0 ? (WEAPON_ORDER[slot] as WeaponId) : null;
     }
     this.tapped.clear();
+    this.typed = [];
     this.wheel = 0;
     return out;
   }
