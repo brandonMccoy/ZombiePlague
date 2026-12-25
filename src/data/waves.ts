@@ -16,8 +16,10 @@ export const WAVES = {
     dog: { base: 0.14, perWave: 0.004, most: 0.18 },
     matron: { base: 0.05, perWave: 0.004, most: 0.09 },
   } as Partial<Record<ZombieId, { base: number; perWave: number; most: number }>>,
-  /** One of these lies in the street from each wave on. After the last they come round again, for the ammo. */
+  /** Each wave puts the next of these somewhere in the street, and the player is not told which. After the last they come round again, for the ammo. */
   guns: ['shotgun', 'smg', 'rifle', 'flamethrower', 'minigun'] as WeaponId[],
+  /** Metres a new gun keeps from the player, from other guns, and from walls and wrecks. */
+  gunPlace: { away: 25, apart: 12, room: 0.9 },
   /** Used up items and throwables that come back with each wave. */
   restock: { items: 2, throwables: 2 },
   /** Zombies still far away, or caught somewhere, after this many seconds without a death come in from nearer by, so nobody has to go looking for the last one. */

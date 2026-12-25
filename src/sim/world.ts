@@ -169,8 +169,8 @@ export type GameEvent =
   | { type: 'shove'; x: number; z: number; radius: number }
   | { type: 'burn'; x: number; z: number }
   | { type: 'lastStand' }
-  /** A wave begins. `joins` comes for the first time, and `gun` now lies in the street. */
-  | { type: 'wave'; wave: number; joins: ZombieId | null; gun: WeaponId | null }
+  /** A wave begins. `joins` comes for the first time. */
+  | { type: 'wave'; wave: number; joins: ZombieId | null }
   | { type: 'waveCleared'; wave: number };
 
 /** Where the endless mode stands. */
@@ -183,8 +183,6 @@ export interface WaveState {
   rest: number;
   /** Seconds since a zombie last came or died. */
   quiet: number;
-  /** The newest gun in the street, until it is taken. */
-  gun: Pickup | null;
 }
 
 export class World {
@@ -241,7 +239,7 @@ export class World {
     }
     if (carried) this.unpack(carried);
     else this.giveWeapon(PLAYER.startingWeapon);
-    if ('waves' in level.goal) this.wave = { number: 0, coming: [], rest: WAVES.first, quiet: 0, gun: null };
+    if ('waves' in level.goal) this.wave = { number: 0, coming: [], rest: WAVES.first, quiet: 0 };
     // The waves bring out the guns one by one.
     else for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
     for (const t of level.throwables) this.addPickup({ throwable: t.throwable }, t.x, t.z);
@@ -1092,7 +1090,6 @@ export class World {
 
   /** Sends the waves. One is over when everyone in it has come and none is left. */
   private runWaves(wave: WaveState, dt: number): void {
-    if (wave.gun && !this.pickups.includes(wave.gun)) wave.gun = null;
     if (wave.rest > 0) {
       if ((wave.rest = Math.max(0, wave.rest - dt)) === 0) this.nextWave(wave);
       return;
@@ -1126,14 +1123,25 @@ export class World {
     wave.coming = planWave(n, this.rng);
     wave.quiet = this.spawnTimer = 0;
     this.strength = waveStrength(n);
-    const gun = waveGun(n), taken = (o: { x: number; z: number }) => this.pickups.some((p) => p.x === o.x && p.z === o.z);
-    // Its own place in the street. A gun still lying there from last time is enough.
-    const at = this.level.weapons.find((o) => o.weapon === gun);
-    if (at) wave.gun = this.pickups.find((p) => p.x === at.x && p.z === at.z) ?? this.addPickup({ weapon: gun }, at.x, at.z);
+    const taken = (o: { x: number; z: number }) => this.pickups.some((p) => p.x === o.x && p.z === o.z);
+    // Guns nobody took stay where they are. The new one is the next in turn that is not lying about already.
+    const gun = WAVES.guns.map((_, i) => waveGun(n + i)).find((id) => !this.pickups.some((p) => 'weapon' in p.kind && p.kind.weapon === id)), at = gun && this.hidingPlace();
+    if (gun && at) this.addPickup({ weapon: gun }, at.x, at.z);
     const some = <T extends { x: number; z: number }>(list: T[], count: number) => list.filter((o) => !taken(o)).map((o) => ({ o, r: this.rng() })).sort((a, b) => a.r - b.r).slice(0, count).map(({ o }) => o);
     for (const o of some(this.level.items, WAVES.restock.items)) this.addPickup({ item: o.item }, o.x, o.z);
     for (const o of some(this.level.throwables, WAVES.restock.throwables)) this.addPickup({ throwable: o.throwable }, o.x, o.z);
-    this.events.push({ type: 'wave', wave: n, joins: newcomer(n), gun: wave.gun && gun });
+    this.events.push({ type: 'wave', wave: n, joins: newcomer(n) });
+  }
+
+  /** Anywhere the player can walk to, but not right beside them or on top of something else. Null only in a level with no room. */
+  private hidingPlace(): { x: number; z: number } | null {
+    const { x0, z0, x1, z1 } = this.level.bounds, p = this.player, { away, apart, room } = WAVES.gunPlace;
+    for (let i = 0; i < 500; i++) {
+      const at = { x: x0 + this.rng() * (x1 - x0), z: z0 + this.rng() * (z1 - z0) };
+      if (Math.hypot(at.x - p.x, at.z - p.z) > away && this.nav.distanceAt(at.x, at.z) < Infinity
+        && !this.pickups.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < ('weapon' in o.kind ? apart : 2.5)) && !this.colliders.some((c) => distanceTo(c, at.x, at.z) < room)) return at;
+    }
+    return null;
   }
 
   private pickKind(): ZombieId {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVEL, type LevelDef } from '../src/data/level';
 import { SPIN_DOWN, WEAPONS } from '../src/data/weapons';
-import { resolveCircle } from '../src/sim/collision';
 import { NO_INPUT, World, type PlayerInput } from '../src/sim/world';
 
 const EMPTY: LevelDef = { ...LEVEL, props: [], zombies: [], weapons: [], throwables: [], items: [], spawns: [] };
@@ -59,11 +58,5 @@ describe('the minigun', () => {
     run(w, { fire: true }, 0.3);
     run(w, { selectWeapon: 'pistol' }, 0.02);
     expect(w.player.spin).toBe(0);
-  });
-
-  it('lies somewhere the player can reach', () => {
-    const w = new World({ ...LEVEL, zombies: [] }), at = LEVEL.weapons.find((p) => p.weapon === 'minigun')!, spot = { x: at.x, z: at.z };
-    resolveCircle(w.colliders, spot, 0.4);
-    expect(spot).toEqual({ x: at.x, z: at.z });
   });
 });

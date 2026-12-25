@@ -29,7 +29,6 @@ export interface LevelDef {
   parks: Rect[];
   buildings: BuildingDef[];
   props: PropPlacement[];
-  /** In the wave mode these are the places where the waves bring them. */
   weapons: { weapon: WeaponId; x: number; z: number }[];
   throwables: { throwable: ThrowableId; x: number; z: number }[];
   items: { item: ItemId; x: number; z: number }[];
@@ -129,13 +128,8 @@ export const LEVEL: LevelDef = {
     p('propane', -34.6, 27.4), p('fueldrum', -25.2, 31.4), p('barrel', -17.5, 27),
   ],
 
-  weapons: [
-    { weapon: 'shotgun', x: -27, z: 16 },
-    { weapon: 'smg', x: 0, z: -17.5 },
-    { weapon: 'rifle', x: 55.5, z: -4.5 },
-    { weapon: 'minigun', x: -32, z: 38 },
-    { weapon: 'flamethrower', x: 3, z: -36 },
-  ],
+  // The waves put them in places of their own choosing.
+  weapons: [],
   throwables: [
     { throwable: 'frag', x: -47, z: 2 }, { throwable: 'molotov', x: -43, z: -1.5 }, { throwable: 'ice', x: -41.5, z: 1.5 },
     { throwable: 'frag', x: 3.4, z: -20 }, { throwable: 'molotov', x: 27, z: 8.2 }, { throwable: 'ice', x: 3, z: 20.5 },

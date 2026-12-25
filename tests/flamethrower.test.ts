@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { LEVEL, type LevelDef } from '../src/data/level';
 import { AILMENTS } from '../src/data/elements';
 import { WEAPONS } from '../src/data/weapons';
-import { resolveCircle } from '../src/sim/collision';
 import { NO_INPUT, World, type GameEvent, type PlayerInput } from '../src/sim/world';
 
 const EMPTY: LevelDef = {
@@ -55,11 +54,5 @@ describe('flamethrower', () => {
     z.health = 1;
     run(w, {}, 1);
     expect(w.kills).toBe(1);
-  });
-
-  it('lies somewhere the player can reach', () => {
-    const w = new World({ ...LEVEL, zombies: [] }), at = LEVEL.weapons.find((p) => p.weapon === 'flamethrower')!, spot = { x: at.x, z: at.z };
-    resolveCircle(w.colliders, spot, 0.4);
-    expect(spot).toEqual({ x: at.x, z: at.z });
   });
 });

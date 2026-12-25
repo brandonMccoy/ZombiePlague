@@ -120,7 +120,7 @@ export class Hud {
     this.toastTimer = seconds;
   }
 
-  /** An arrow at the edge of the screen toward the newest gun while that is out of view. `at` is where it is on the screen. */
+  /** An arrow at the edge of the screen toward what `name` stands for, while that is out of view. `at` is where it is on the screen. */
   pointer(name: string | null, at: { x: number; y: number }, metres: number): void {
     const inView = Math.abs(at.x) < 0.94 && Math.abs(at.y) < 0.9;
     $('pointer').hidden = !name || inView;

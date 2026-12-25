@@ -4,6 +4,7 @@ import { LEVEL } from '../src/data/level';
 import { WAVES, newcomer, planWave, waveCrowd, waveGun, waveInterval, waveSize, waveStrength } from '../src/data/waves';
 import { WEAPON_ORDER } from '../src/data/weapons';
 import { ZOMBIES } from '../src/data/zombies';
+import { distanceTo } from '../src/sim/collision';
 import { makeRng } from '../src/sim/math';
 import { NO_INPUT, World } from '../src/sim/world';
 
@@ -41,15 +42,44 @@ describe('planning waves', () => {
     const first = WAVES.guns.map((_, i) => waveGun(i + 1));
     expect([...first].sort()).toEqual(WEAPON_ORDER.filter((id) => id !== 'pistol').sort());
     expect(waveGun(WAVES.guns.length + 1)).toBe(first[0]);
-    for (const gun of first) expect(LEVEL.weapons.some((o) => o.weapon === gun), gun).toBe(true);
   });
 });
 
 describe('playing waves', () => {
-  it('starts with a pistol and an empty street, and puts out one gun a wave', () => {
-    const w = new World(LEVEL), guns = () => w.pickups.filter((p) => 'weapon' in p.kind).length;
-    expect([w.player.weapons.length, w.zombies.length, guns(), w.wave!.number]).toEqual([1, 0, 0, 0]);
-    for (const n of [1, 2, 3]) { reach(w, n); expect(guns()).toBe(n); expect(w.wave!.gun!.kind).toEqual({ weapon: waveGun(n) }); }
+  const lying = (w: World) => w.pickups.filter((p) => 'weapon' in p.kind);
+  const kindsOf = (w: World) => lying(w).map((p) => 'weapon' in p.kind && p.kind.weapon);
+  it('starts with a pistol and an empty street, and leaves guns nobody took beside each new one', () => {
+    const w = new World(LEVEL);
+    expect([w.player.weapons.length, w.zombies.length, lying(w).length, w.wave!.number]).toEqual([1, 0, 0, 0]);
+    for (const n of [1, 2, 3]) {
+      const before = lying(w);
+      reach(w, n);
+      expect(kindsOf(w)).toEqual(WAVES.guns.slice(0, n));
+      expect(lying(w).slice(0, n - 1)).toEqual(before);
+    }
+  });
+  it('puts out another gun when the one in turn still lies there', () => {
+    const w = new World(LEVEL);
+    reach(w, 5);
+    w.pickups = w.pickups.filter((p) => !('weapon' in p.kind) || p.kind.weapon !== 'rifle');
+    reach(w, 6);
+    expect([...kindsOf(w)].sort()).toEqual([...WAVES.guns].sort());
+    reach(w, 7);
+    expect(lying(w)).toHaveLength(5);
+  });
+  it('hides guns in places that differ, in the open and within reach', () => {
+    const places = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) {
+      const w = new World(LEVEL, seed);
+      reach(w, 1);
+      const [gun] = lying(w);
+      expect(gun, `seed ${seed}`).toBeDefined();
+      expect(w.nav.distanceAt(gun.x, gun.z)).toBeLessThan(Infinity);
+      expect(w.colliders.every((c) => distanceTo(c, gun.x, gun.z) >= WAVES.gunPlace.room)).toBe(true);
+      expect(Math.hypot(gun.x - w.player.x, gun.z - w.player.z)).toBeGreaterThan(20);
+      places.add(`${Math.round(gun.x)},${Math.round(gun.z)}`);
+    }
+    expect(places.size).toBeGreaterThan(50);
   });
   it('waits for the last zombie, then rests, then goes on', () => {
     const w = new World(LEVEL);
