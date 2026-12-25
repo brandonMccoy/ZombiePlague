@@ -172,6 +172,9 @@ export const WAY_OUT: LevelDef = {
     p('fueldrum', 110.6, -43), p('barrel', 117, -44.4), p('propane', 123.2, -43.6), p('barrel', 137.4, -68.4), p('fueldrum', 137.8, -76.2), p('barrel', 136, -61.2),
     p('barrel', 118.2, -88), p('fueldrum', 111, -87.4), p('propane', 112.6, -101.4), p('barrel', 92.2, -105.4), p('fueldrum', 92.6, -112.6),
     p('barrel', 70, -134.2), p('propane', 64, -130.4), p('fueldrum', 77.2, -133.2), p('barrel', 46.6, -114.8), p('barrel', 47.2, -106.8), p('fueldrum', 46, -101.6),
+    // ---- power units, their backs to the wall
+    p('powerunit', -14, -8.65), p('powerunit', 29, -52.65), p('powerunit', 54.6, -24, -90), p('powerunit', 65.6, -8.65), p('powerunit', 100.6, -20, -90), p('powerunit', 111, -52.65),
+    p('powerunit', 146.6, -68, -90), p('powerunit', 112, -79.4, 180), p('powerunit', 83.4, -109.6, 90), p('powerunit', 74, -140.6), p('powerunit', 37.4, -118.4, 90),
   ],
 
   weapons: [

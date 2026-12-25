@@ -7,6 +7,7 @@ import type { ZombieDef, ZombieId } from '../data/zombies';
 import { angleDelta, clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import { armAt, armTo, chestOf, chestTo, head, Jolt, Legs, spine, type Stance } from './motion';
+import { Grip, seizePerson } from './seizure';
 
 const legs = new Legs(), q = new THREE.Quaternion(), look = new THREE.Quaternion(), at = new THREE.Vector3(), euler = new THREE.Euler();
 const turn = (out: THREE.Quaternion, x: number, y: number, z: number) => out.setFromEuler(euler.set(x, y, z, 'YXZ'));
@@ -80,6 +81,7 @@ export class PlayerBody {
   private round = 0;
   private face = 0;
   readonly jolt = new Jolt();
+  readonly grip = new Grip();
   constructor(readonly person: Person) {}
 
   /** Swaps the legs for those of someone running. Backward is the same run played in reverse, sideways it is turned under the chest. */
@@ -119,6 +121,17 @@ export class PlayerBody {
     let sunk = 0;
     for (const j of JOINTS) sunk = Math.max(sunk, (THICK[j] ?? 0.06) - (at.setFromMatrixPosition(p.bones[j].matrixWorld).y - p.root.position.y));
     p.bones.hips.position.y += sunk * body;
+    inRoot(palm).multiply(held).decompose(gun.position, gun.quaternion, one);
+  }
+
+  /** Electrocuted. Call last. The right hand cannot let go of the gun, so the gun shakes along. */
+  seize(dt: number, on: boolean, time: number, gun: THREE.Object3D): void {
+    const p = this.person, k = this.grip.update(dt, on);
+    if (!k) return;
+    const inRoot = (out: THREE.Matrix4) => { p.bones.hips.updateWorldMatrix(true, true); return out.copy(p.root.matrixWorld).invert().multiply(p.bones.handR.matrixWorld); };
+    gun.updateMatrix();
+    held.copy(inRoot(palm).invert()).multiply(gun.matrix);
+    seizePerson(p, k, time, 0.5, true);
     inRoot(palm).multiply(held).decompose(gun.position, gun.quaternion, one);
   }
 
@@ -177,6 +190,7 @@ const ARMS: ReadonlySet<Joint> = new Set<Joint>(['clavL', 'armL', 'foreL', 'hand
 export class ZombieBody {
   step: number;
   readonly jolt = new Jolt();
+  readonly grip = new Grip();
   private readonly habit: Habit;
   private readonly mood = { raiseL: 0.1, raiseR: 0.1, bendL: 0.3, bendR: 0.3, lean: 0.1, twist: 0, nod: 0.3, going: 0 };
   private lunge = 0;
@@ -252,7 +266,12 @@ export class ZombieBody {
   }
 
   pose(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number): void {
-    if (this.takes) return this.act(dt, z, def, moved, time, this.takes);
+    if (this.takes) this.act(dt, z, def, moved, time, this.takes); else this.sums(dt, z, def, moved, time);
+    seizePerson(this.person, this.grip.update(dt, !!z.ailing.active.electric), time, this.id);
+  }
+
+  /** Moves without any recording. */
+  private sums(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number): void {
     const { person: p, habit: h, mood: m, kind } = this, t = time * h.rush + this.id * 1.7, runner = kind === 'runner', brute = kind === 'brute', chase = z.state !== 'idle';
     const speed = dt > 0 ? moved / dt : 0, fast = clamp(speed / def.speed, 0, 1.3);
     const stride = runner ? 2.3 : brute ? 1.75 : lerp(0.95, 1.25, h.raise);

@@ -9,7 +9,7 @@ import { makeGarage } from '../assets/garage';
 import { clutter, makeBuilding, makeGate, makeItem, makeProp } from '../assets/props';
 import { deckAt, footingAt, slopeAt, type BuildingDef } from '../data/level';
 import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
-import { explosive, PROPS, type ExplosiveId, type PropDef, type Surface } from '../data/props';
+import { explosive, PROPS, shocking, type ExplosiveId, type PropDef, type Surface } from '../data/props';
 import { ITEMS } from '../data/pickups';
 import { THROWABLES, THROWABLE_ORDER } from '../data/throwables';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
@@ -17,8 +17,10 @@ import { BROOD, ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
 import { pace, type Ailing } from '../sim/ailments';
 import { distanceTo } from '../sim/collision';
 import { angleDelta, clamp, lerp, makeRng, rad } from '../sim/math';
-import { makeExplosive, Wrecks } from './wrecks';
-import { burns, patchRadius, type GameEvent, type Pickup, type StreetObject, type World, type Zombie } from '../sim/world';
+import { makeExplosive, makePowerUnit, TERMINALS, Wrecks } from './wrecks';
+import { Bolts, type Bolt } from './bolts';
+import { Grip, seizeModel } from './seizure';
+import { burns, live, patchRadius, type GameEvent, type Pickup, type StreetObject, type World, type Zombie } from '../sim/world';
 import { Acid } from './acid';
 import { PlayerBody, ROLL_SECONDS, ZombieBody, rollShare, tumble } from './acting';
 import { Effects, MARK, Marks } from './effects';
@@ -69,7 +71,7 @@ const SOUR = new THREE.Color(0.55, 0.8, 0.12);
 interface Spot { x: number; z: number }
 /** How high each low kind is hit. */
 const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT };
-interface ZombieView { model: ZombieModel; body?: ZombieBody; hound?: DogBody; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3 }
+interface ZombieView { model: ZombieModel; body?: ZombieBody; hound?: DogBody; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
 interface Corpse { model: ZombieModel; hound?: DogBody; fall?: Ragdoll; bled?: boolean; crawler: boolean; age: number; vx: number; vz: number; spin: number }
 
 /** Draws a World. It reads the simulation and never changes it. */
@@ -112,6 +114,10 @@ export class SceneView {
   private readonly wrecks: Wrecks;
   /** Whatever can explode and has not. */
   private readonly barrels = new Map<number, THREE.Object3D>();
+  private readonly bolts: Bolts;
+  /** Bolts that jumped to a body a moment ago, and the last discharge of units that blew up. */
+  private leaps: { from: THREE.Vector3; victim: number; x: number; z: number; age: number }[] = [];
+  private discharges: { x: number; z: number; radius: number; age: number }[] = [];
   /** How ready the player is to throw, 0 to 1, and seconds left of the swing. */
   private aimed = 0;
   private swing = 0;
@@ -177,6 +183,7 @@ export class SceneView {
     this.acid = new Acid(this.scene, floor, slope);
     this.throwing = new Throwing(this.scene, floor, base, slope);
     this.wrecks = new Wrecks(this.scene, floor, base);
+    this.bolts = new Bolts(this.scene);
     prepareZombies(this.rng);
     this.resize();
     this.reset(world);
@@ -323,6 +330,7 @@ export class SceneView {
     this.acid.clear();
     this.throwing.clear();
     this.wrecks.clear();
+    this.leaps = []; this.discharges = [];
     this.barrels.clear();
     this.aimed = this.swing = 0;
     this.roll = null;
@@ -492,8 +500,24 @@ export class SceneView {
           this.effects.blast(e.x, e.z, e.radius * 0.66);
           this.effects.ring(e.x, e.z, e.radius, 0xffb070);
           if (e.prop === 'fueldrum') this.effects.splashFire(e.x, e.z, e.radius);
+          if (e.prop === 'powerunit') {
+            this.wrecks.leave(e.x, e.z, model?.rotation.y ?? 0);
+            this.effects.arc(e.x, 1.4, e.z, 3, 40);
+            this.effects.ring(e.x, e.z, e.radius, 0x4f8cff);
+            this.discharges.push({ x: e.x, z: e.z, radius: e.radius, age: 0 });
+          }
           this.wrecks.launch(e.prop, e.x, e.z, this.world.colliders);
           this.shake = Math.max(this.shake, near * (e.prop === 'propane' ? 1 : 0.8));
+          break;
+        }
+        case 'shorted':
+          this.effects.arc(e.x, 1.3, e.z, 1.8, 26);
+          this.shake = Math.max(this.shake, 0.2);
+          break;
+        case 'zapped': {
+          const unit = this.barrels.get(e.id), from = unit ? this.terminal(unit, Math.floor(this.rng() * 4)) : new THREE.Vector3(e.x, 2, e.z);
+          this.leaps.push({ from, victim: e.victim, x: e.tx, z: e.tz, age: 0 });
+          this.effects.arc(e.tx, 1.1, e.tz, 0.7, 5);
           break;
         }
         case 'shove': this.effects.ring(e.x, e.z, e.radius, 0x8cc4ff); break;
@@ -512,6 +536,7 @@ export class SceneView {
         case 'afflicted':
           this.effects.label(AILMENTS[e.element].name, e.x, e.who === 'player' ? 2.5 : 2.2, e.z, ELEMENTS[e.element].color);
           if (e.element === 'ice') this.effects.motes(e.x, 1, e.z, 16, 0xbfe6ff);
+          if (e.element === 'electric') { this.effects.arc(e.x, 1, e.z, 1.3, 14); if (e.who === 'player') this.shake = Math.max(this.shake, 0.4); }
           break;
         case 'ruined': {
           const o = this.world.objects.find((b) => b.id === e.id);
@@ -558,6 +583,7 @@ export class SceneView {
     this.updateZombies(dt);
     this.updateCorpses(dt);
     this.updateObjects(dt);
+    this.drawBolts(dt);
     this.updatePickups();
     this.effects.update(dt, this.camera);
     this.acid.update(this.world.puddles, this.time, dt, (x, z) => this.effects.bubble(x, z));
@@ -624,13 +650,17 @@ export class SceneView {
 
   private lightFires(): void {
     const { x, z } = this.focus, away = (f: Spot) => Math.hypot(f.x - x, f.z - z);
-    const nearest = [...this.fires, ...this.world.objects.filter((o) => o.ailing.active.fire), ...this.world.patches.filter((o) => burns(o) && patchRadius(o) > 1)].sort((a, b) => away(a) - away(b));
+    const blue = (o: object) => o === this.world.player || ('prop' in o && live(o as StreetObject));
+    const { player } = this.world, nearest: Spot[] = [...this.fires, ...(player.ailing.active.electric ? [player] : []), ...this.world.objects.filter((o) => o.ailing.active.fire || live(o)), ...this.world.patches.filter((o) => burns(o) && patchRadius(o) > 1)].sort((a, b) => away(a) - away(b));
     this.fireLights.forEach((light, i) => {
       const f = nearest[i];
       if (!f) { light.intensity = 0; return; }
       // Dim with distance, so a light has faded out before it moves to another fire.
       const strength = clamp((30 - away(f)) / 8, 0, 1);
-      light.position.set(f.x, this.base(f.x, f.z) + ('y' in f ? f.y + 0.65 + (f.size ?? 0) * 0.4 : 1.7), f.z);
+      light.position.set(f.x, this.base(f.x, f.z) + ('y' in f ? (f as SceneView['fires'][number]).y + 0.65 + ((f as SceneView['fires'][number]).size ?? 0) * 0.4 : blue(f) ? 2.4 : 1.7), f.z);
+      light.color.setHex(blue(f) ? 0x4a86ff : 0xff8a3a);
+      // Electricity flashes, fire flickers.
+      if (blue(f)) { light.intensity = strength * (14 + 60 * this.rng() ** 2); return; }
       light.intensity = strength * (26 + Math.sin(this.time * 13 + f.x) * 5 + Math.sin(this.time * 31 + f.z) * 5);
     });
   }
@@ -737,6 +767,8 @@ export class SceneView {
     this.tint(hero.person.material, p.ailing);
     if (!p.ailing.active.ice) hero.pose(dt, { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, top: this.world.progression.stats.moveSpeed, weapon: gun, reload, kick: this.kick, time: this.time, aim: this.aimed, swing: this.swing > 0 ? Math.sin((1 - this.swing / SWING) ** 0.6 * Math.PI) ** 0.7 : 0 }, m.hand);
     if (this.roll) hero.roll(this.roll.age, m.hand);
+    hero.seize(dt, !!p.ailing.active.electric, this.time, m.hand);
+    if (p.ailing.active.electric) this.shake = Math.max(this.shake, 0.1);
     if (p.aiming) {
       const held = this.throwing.held[p.throwable];
       hero.person.bones.gripR.getWorldPosition(held.position);
@@ -781,32 +813,34 @@ export class SceneView {
       const a = this.rng() * 6.28, d = this.rng() * spread, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, y = 0.1 + this.rng() * tall;
       if (id === 'fire') { if (active.fire) this.effects.tongue(px, y, pz, size, vx, vz); else this.effects.ember(px, y, pz); }
       else if (id === 'acid') this.effects.splash(px, y, pz, a, 1, active.acid ? 2 : 1, 0.6, 0x5a6e1c);
-      else this.effects.motes(px, y, pz, id === 'electric' && active.electric ? 3 : 1, id === 'electric' ? 0xb8a4ff : 0xcdeaff);
+      else this.effects.motes(px, y, pz, id === 'electric' && active.electric ? 2 : 1, id === 'electric' ? 0x4f8cff : 0xcdeaff);
     }
   }
 
   /** Frost creeps over a body as ice builds up, and acid leaves it green. */
   private tint(material: Paint, { buildup, active }: Ailing): void {
-    const cold = active.ice ? 1 : buildup.ice * 0.6, sour = active.acid ? 0.4 : 0;
+    const cold = active.ice ? 1 : buildup.ice * 0.6, sour = active.acid ? 0.4 : 0, lit = active.electric ? 0.012 + 0.09 * this.rng() ** 3 : 0;
     let plain = this.plain.get(material);
     if (!plain) {
-      if (!cold && !sour) return;
+      if (!cold && !sour && !lit) return;
       this.plain.set(material, (plain = material.color.clone()));
     }
     material.color.copy(plain).lerp(FROST, cold * 0.85).lerp(SOUR, sour);
     material.emissive.copy(FROST).multiplyScalar(cold * 0.09);
+    if (lit) { material.emissive.r += lit * 0.12; material.emissive.g += lit * 0.4; material.emissive.b += lit; }
   }
 
   private updateObjects(dt: number): void {
     this.wrecks.update(dt, this.effects);
     for (const o of this.world.objects) {
       if (explosive(o.prop) && !this.barrels.has(o.id)) {
-        const model = makeExplosive(o.prop as ExplosiveId);
+        const model = o.prop === 'powerunit' ? makePowerUnit() : makeExplosive(o.prop as ExplosiveId);
         model.position.set(o.x, this.floor(o.x, o.z), o.z);
-        model.rotation.y = o.id * 2.4;
+        model.rotation.y = o.shape.kind === 'box' ? Math.atan2(o.shape.sin, o.shape.cos) : o.id * 2.4;
         this.barrels.set(o.id, model);
         this.dynamic.add(model);
       }
+      if (shocking(o.prop)) { const [whole, broken] = this.barrels.get(o.id)!.children; broken.visible = live(o); whole.visible = !broken.visible; }
       const { shape } = o, long = shape.kind === 'box' ? Math.max(shape.hx, shape.hz) : shape.r, tall = shape.low ? 0.6 : o.prop === 'tree' ? 2.4 : 1.3;
       // Big things need several fires to look alight from end to end.
       for (let i = 0; i < Math.max(1, Math.round(long)); i++) {
@@ -814,6 +848,83 @@ export class SceneView {
         const ox = shape.kind === 'box' ? (along ? shape.cos * shape.hx : shape.sin * shape.hz) * k : 0, oz = shape.kind === 'box' ? (along ? -shape.sin * shape.hx : shape.cos * shape.hz) * k : 0;
         this.showAilments(o.ailing, o.x + ox, o.z + oz, 0.5, tall, 1.1, dt);
       }
+    }
+  }
+
+  /** The place in the street of one of a power unit's terminals. */
+  private terminal(unit: THREE.Object3D, i: number): THREE.Vector3 {
+    unit.updateMatrixWorld();
+    return new THREE.Vector3(...TERMINALS[i]).applyMatrix4(unit.matrixWorld);
+  }
+
+  private drawBolts(dt: number): void {
+    const { bolts, world, time } = this, near = (o: Spot) => Math.abs(o.x - this.focus.x) < 22 && Math.abs(o.z - this.focus.z) < 18;
+    const luck = (n: number) => { const v = Math.sin(n * 91.7) * 43758.5453; return v - Math.floor(v); };
+    bolts.begin(this.camera, time);
+    for (const o of world.objects) {
+      const shocks = shocking(o.prop), unit = this.barrels.get(o.id);
+      if (!shocks || !unit || !near(o)) continue;
+      const tips = [0, 1, 2, 3].map((i) => this.terminal(unit, i));
+      if (!live(o)) {
+        // Now and then the whole one hums over, which shows what it is.
+        const beat = Math.floor(time * 5) + o.id * 7;
+        if (luck(beat) < 0.05) bolts.through([tips[0], tips[2]], { width: 0.16, jag: 0.2, seed: beat, power: 0.5 });
+        continue;
+      }
+      for (let i = 0; i < 9; i++) {
+        // Each keeps its aim for a moment, then dies and strikes elsewhere.
+        const turn = time * (3.5 + luck(i + o.id) * 4) + luck(i * 3.3), beat = Math.floor(turn) + i * 101 + o.id * 13, age = turn - Math.floor(turn);
+        if (age > 0.35 + luck(beat + 0.1) * 0.5) continue;
+        const from = tips[Math.floor(luck(beat + 0.2) * 4)];
+        if (i < 2) { bolts.through([from, tips[(tips.indexOf(from) + 1 + i) % 4]], { width: 0.26, jag: 0.24, seed: beat, forks: 1 }); continue; }
+        const a = luck(beat + 0.3) * 6.28, far = 1.2 + luck(beat + 0.4) * (shocks.radius - 1.2), ground = i < 7, x = o.x + Math.sin(a) * far, z = o.z + Math.cos(a) * far;
+        const to = new THREE.Vector3(x, this.floor(x, z) + (ground ? 0.03 : 1 + luck(beat + 0.5) * 1.8), z);
+        bolts.through([from, to], { width: ground ? 0.34 : 0.26, jag: 0.17, seed: beat, forks: 2, power: ground ? 1.1 : 0.8, fades: !ground });
+        if (ground && this.rng() < dt * 16) { this.effects.arc(x, 0.08, z, 0.4, this.rng() < 0.3 ? 4 : 0); if (this.rng() < 0.04) this.effects.scorch(x, z); }
+      }
+    }
+    this.leaps = this.leaps.filter((l) => (l.age += dt) < 0.24);
+    for (const l of this.leaps) {
+      // It stays on a body that moves.
+      const at = l.victim ? world.zombies.find((z) => z.id === l.victim) : world.player, kind = l.victim ? (at as Zombie | undefined)?.kind : undefined, { x, z } = at ?? l;
+      const to = new THREE.Vector3(x, this.base(x, z) + ((kind && LOW[kind]) ?? 1.15), z);
+      for (let i = 0; i < 2; i++) bolts.through([l.from, to], { width: 0.42 - i * 0.12, jag: 0.15, seed: l.victim + i * 5, forks: 2, power: 1.5 * (1 - l.age / 0.3) });
+    }
+    this.discharges = this.discharges.filter((d) => (d.age += dt) < 0.55);
+    for (const d of this.discharges) for (let i = 0; i < 13; i++) {
+      const beat = i + Math.floor(d.age * 9) * 17, a = luck(beat) * 6.28, far = d.radius * (0.5 + luck(beat + 0.4) * 0.5), x = d.x + Math.sin(a) * far, z = d.z + Math.cos(a) * far;
+      bolts.through([new THREE.Vector3(d.x, this.base(d.x, d.z) + 0.8, d.z), new THREE.Vector3(x, this.floor(x, z) + (i % 3 ? 0.05 : 1.8), z)], { width: 0.5, jag: 0.16, seed: beat, forks: 2, power: 2 * (1 - d.age / 0.55) });
+    }
+    const p = world.player;
+    if (p.ailing.active.electric && !p.dead) this.shootThrough(this.hero ? { person: this.hero.person } : { model: this.player }, 0, dt);
+    for (const z of world.zombies) { const view = this.zombies.get(z.id); if (view && z.ailing.active.electric && near(z)) this.shootThrough(view.model.person ? { person: view.model.person } : { model: view.model }, z.id, dt); }
+    bolts.end();
+  }
+
+  /** Current running through a body, from limb to limb. */
+  private shootThrough({ person, model }: { person?: Person; model?: Pick<ZombieModel, 'root' | 'torso' | 'head' | 'armL' | 'armR' | 'legL' | 'legR' | 'dog' | 'body'> }, seed: number, dt: number): void {
+    const root = person?.root ?? model!.root, of = (o: THREE.Object3D, x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld);
+    root.updateMatrixWorld(true);
+    let ways: THREE.Vector3[][];
+    if (person) {
+      const { bones: b } = person, crown = of(b.head, 0, 0.16, 0.05);
+      const arm = (S: 'L' | 'R') => [of(b[`grip${S}`]), of(b[`fore${S}`]), of(b[`arm${S}`]), of(b.chest)], leg = (S: 'L' | 'R') => [of(b.hips), of(b[`thigh${S}`]), of(b[`calf${S}`]), of(b[`foot${S}`])];
+      ways = [[...arm('L'), ...leg('R')], [...arm('R'), ...leg('L')], [crown, of(b.neck), of(b.chest), of(b.hips), ...leg('L').slice(1)], [...arm('L'), ...arm('R').reverse().slice(1)], [crown, of(b.neck), ...arm('R').reverse()]];
+    } else if (model!.dog) {
+      const { bones: b } = model!.dog, back = [of(b.chest), of(b.spine), of(b.hips)], fore = (S: 'L' | 'R') => [of(b[`fingers${S}`]), of(b[`fore${S}`]), of(b[`arm${S}`])], hind = (S: 'L' | 'R') => [of(b[`shin${S}`]), of(b[`hock${S}`]), of(b[`toes${S}`])];
+      ways = [[of(b.jaw), of(b.head), of(b.neck), ...back, of(b.tail2), of(b.tail3)], [...fore('L'), ...back, ...hind('R')], [...fore('R'), ...back, ...hind('L')], [of(b.head), of(b.neck), of(b.chest), ...fore('L').reverse()]];
+    } else {
+      const m = model!, { body } = m, belly = of(m.torso, 0, 0.12), chest = of(m.torso, 0, 0.42), crown = of(m.head, 0, 0.2);
+      const arm = (S: 'L' | 'R') => [of(body ? body[`fore${S}`] : m[`arm${S}`], 0, -0.26), of(m[`arm${S}`], 0, body ? -body.upper : -0.2), of(m[`arm${S}`])], leg = (S: 'L' | 'R') => [of(m[`leg${S}`]), body ? of(body[`shin${S}`]) : of(m[`leg${S}`], 0, -0.4), body ? of(body[`shin${S}`], 0, -0.38) : of(m[`leg${S}`], 0, -0.8)];
+      ways = [[...arm('L'), chest, belly, ...leg('R')], [...arm('R'), chest, belly, ...leg('L')], [crown, chest, belly, ...leg('R')], [...arm('L'), chest, ...arm('R').reverse()]];
+    }
+    const small = root.scale.y < 0.9 || !!model?.dog, turn = Math.floor(this.time * 9), look: Omit<Bolt, 'seed'> = { width: small ? 0.17 : 0.24, jag: 0.26, bend: 0.06, over: 0.42 };
+    // The path changes a few times a second, and there are always two at once.
+    for (let i = 0; i < 2; i++) this.bolts.through(ways[(turn + i * 2 + seed) % ways.length], { ...look, seed: seed + i * 9, forks: 2, power: i ? 0.75 : 1.2 });
+    if (this.rng() < dt * 14) {
+      // It leaves by the feet.
+      const way = ways[turn % ways.length], end = way[way.length - 1], x = end.x + (this.rng() - 0.5) * 0.9, z = end.z + (this.rng() - 0.5) * 0.9;
+      this.effects.arc(x, 0.06, z, 0.3, this.rng() < 0.4 ? 3 : 0);
     }
   }
 
@@ -854,7 +965,8 @@ export class SceneView {
     if (view.hound) { view.lastX = z.x; view.lastZ = z.z; view.hound.pose(dt, z, def, moved, this.time); return; }
     view.stride += moved * (z.kind === 'matron' ? 3.8 : 2.6);
     view.lastX = z.x; view.lastZ = z.z;
-    if (z.kind === 'crawler') { this.poseCrawler(z, view); this.flashHit(view, dt); return; }
+    const seized = (view.grip ??= new Grip()).update(dt, !!z.ailing.active.electric);
+    if (z.kind === 'crawler') { this.poseCrawler(z, view); seizeModel(m, seized, this.time, z.id, true); this.flashHit(view, dt); return; }
     const swing = Math.sin(view.stride) * (z.kind === 'runner' ? 0.68 : z.kind === 'walker' ? 0.4 : 0.3) * (z.state === 'chase' ? 1 : 0.15);
     m.legL.rotation.x = swing; m.legR.rotation.x = -swing;
 
@@ -887,13 +999,14 @@ export class SceneView {
       m.root.rotation.z = Math.sin(view.stride) * 0.05;
     }
     this.flashHit(view, dt);
-    if (!def.bursts) return;
+    if (!def.bursts) { seizeModel(m, seized, this.time, z.id, false); return; }
     if (m.body) {
       // Arms rest on the belly instead of inside it.
       m.armL.rotation.z = 0.5; m.armR.rotation.z = -0.5;
     }
     if (z.kind === 'matron') this.waddle(z, view, dt);
     if (z.state === 'windup') this.spasm(m, 1 - clamp(z.timer / def.windup, 0, 1), z);
+    seizeModel(m, seized, this.time, z.id, false);
   }
 
   /** Rocks from foot to foot under her own weight, and lets her fat follow a moment later. */

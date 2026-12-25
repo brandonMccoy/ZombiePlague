@@ -1,21 +1,21 @@
 import type { Surface } from '../data/props';
 import { ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
-import { burns, type GameEvent, type World } from '../sim/world';
+import { burns, live, type GameEvent, type World } from '../sim/world';
 import { unpack } from './gunfire';
 import { Horde, PITCH, VOICES, type Voice } from './horde';
 import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
 
-/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/throwables_sounds.py and art/dodge_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog}/*.ogg', '../assets/sounds/{throw,player}/*.wav'], { query: '?inline', import: 'default', eager: true });
+/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
+const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
 
 export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
-  | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing';
+  | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute';
 const IMPACT_GAIN: Record<Impact, number> = {
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
   gurgle: 0.34, burst: 0.62, sizzle: 0.24, scorch: 0.2, gush: 0.6, tear: 0.42,
-  pin: 0.3, bottle: 0.5, whoosh: 0.6, crackle: 0.3, icebreak: 0.55, freeze: 0.4, tumble: 0.3, footing: 0.24,
+  pin: 0.3, bottle: 0.5, whoosh: 0.6, crackle: 0.3, icebreak: 0.55, freeze: 0.4, tumble: 0.3, footing: 0.24, zap: 0.34, arcing: 0.26, electrocute: 0.3,
 };
 
 /** Kind and file of every take, such as `roam` for roam3.ogg. */
@@ -67,13 +67,15 @@ export class Street {
   private aiming = false;
   /** Seconds until burning ground crackles again. */
   private crackle = 0;
+  /** The same for a broken power unit. */
+  private arcing = 0;
 
   constructor(private readonly ctx: AudioContext, private readonly out: AudioNode, private readonly takes: ReadonlyMap<string, AudioBuffer[]>, private readonly output: () => Output) {}
 
   /** Call once per frame of play, with what just happened. */
   update(world: World, events: readonly GameEvent[], dt: number): void {
     const ear = world.player, find = (id: number) => world.zombies.find((z) => z.id === id);
-    let wounds = 0, blasts = 0;
+    let wounds = 0, blasts = 0, bolts = 0;
     this.ear = { x: ear.x, z: ear.z };
     this.follow(find);
     for (const e of events) {
@@ -128,10 +130,14 @@ export class Street {
           else { this.impact('icebreak', dx, dz, 0); this.impact('freeze', dx, dz, 0.05); }
           break;
         }
+        case 'shorted': this.impact('zap', e.x - ear.x, e.z - ear.z, 0, 0.8); this.impact('metal', e.x - ear.x, e.z - ear.z, 0, 0.6); this.arcing = 0; break;
+        case 'zapped': if (bolts++ < 2) this.impact('zap', e.tx - ear.x, e.tz - ear.z, bolts * 0.03); break;
+        case 'afflicted': if (e.element === 'electric' && e.who !== 'object') this.impact('electrocute', e.who === 'player' ? 0 : e.x - ear.x, e.who === 'player' ? 0 : e.z - ear.z, 0); break;
         case 'detonated': {
           const dx = e.x - ear.x, dz = e.z - ear.z, late = blasts * 0.05;
           if (blasts++ < 3) this.impact('explosion', dx, dz, late, e.prop === 'propane' ? 1.15 : e.prop === 'fueldrum' ? 0.86 : 1);
           if (e.prop === 'fueldrum') this.impact('whoosh', dx, dz, late + 0.05, 0.7);
+          if (e.prop === 'powerunit') this.impact('zap', dx, dz, late + 0.04, 0.6);
           // Its shell comes back down.
           this.impact('metal', dx, dz, WRECK_FALLS[e.prop], 0.55);
           break;
@@ -150,6 +156,10 @@ export class Street {
       if (fires.length) this.crackle = 1.1;
       // The two nearest are enough to hear.
       for (const f of fires.sort((a, b) => Math.hypot(a.x - ear.x, a.z - ear.z) - Math.hypot(b.x - ear.x, b.z - ear.z)).slice(0, 2)) this.impact('crackle', f.x - ear.x, f.z - ear.z, 0);
+    }
+    if ((this.arcing -= dt) <= 0) {
+      const near = world.objects.filter(live).sort((a, b) => Math.hypot(a.x - ear.x, a.z - ear.z) - Math.hypot(b.x - ear.x, b.z - ear.z))[0];
+      if (near) { this.arcing = 1.05; this.impact('arcing', near.x - ear.x, near.z - ear.z, 0); }
     }
     const cry = this.horde.step(dt, world.zombies, ear), z = cry && find(cry.id);
     if (cry && z) this.voice(z.id, z.kind, cry.voice, z.x - ear.x, z.z - ear.z);

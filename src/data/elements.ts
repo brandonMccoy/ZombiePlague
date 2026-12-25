@@ -3,18 +3,18 @@ export const ELEMENTS = {
   fire: { name: 'Fire', color: '#ff8a34' },
   ice: { name: 'Ice', color: '#9fdcff' },
   acid: { name: 'Acid', color: '#a9cf3a' },
-  electric: { name: 'Electricity', color: '#c9b3ff' },
+  electric: { name: 'Electricity', color: '#5fa0ff' },
 } as const;
 
 export type ElementId = keyof typeof ELEMENTS;
 export const ELEMENT_IDS = Object.keys(ELEMENTS) as ElementId[];
 
-/** What sets in when enough of an element has built up: its damage each second, and how many seconds it lasts. Frozen also means unable to move. */
+/** What sets in when enough of an element has built up: its damage each second, and how many seconds it lasts. Whoever is frozen or electrocuted cannot move either. */
 export const AILMENTS: Record<ElementId, { name: string; damage: number; seconds: number }> = {
   fire: { name: 'Burning', damage: 10, seconds: 3 },
   ice: { name: 'Frozen', damage: 4, seconds: 2.5 },
   acid: { name: 'Corroded', damage: 5, seconds: 5 },
-  electric: { name: 'Shocked', damage: 12, seconds: 2 },
+  electric: { name: 'Electrocuted', damage: 12, seconds: 2 },
 };
 
 /** Seconds between the hits of an ailment. */

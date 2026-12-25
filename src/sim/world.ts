@@ -1,4 +1,4 @@
-import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, type ExplosiveId, type Harm, type PropDef, type PropId, type Surface } from '../data/props';
+import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, shocking, type ExplosiveId, type Harm, type PropDef, type PropId, type Surface } from '../data/props';
 import type { LevelDef } from '../data/level';
 import type { Carried } from '../data/save';
 import { elementalDamage, scaleElemental, type Affinity, type ElementId, type Elemental } from '../data/elements';
@@ -107,7 +107,10 @@ const THORN_KNOCKBACK = 5;
 const SHOULDER = 14;
 
 /** Something in the street that the elements can harm. */
-export interface StreetObject { id: number; prop: PropId; x: number; z: number; shape: Collider; harm: Harm; /** Ruined at 0. It still stands, but nothing harms it any more. */ health: number; ailing: Ailing; /** Seconds until it explodes, once something has set it off. */ fuse?: number }
+export interface StreetObject { id: number; prop: PropId; x: number; z: number; shape: Collider; harm: Harm; /** Ruined at 0. It still stands, but nothing harms it any more. */ health: number; ailing: Ailing; /** Seconds until it explodes, once something has set it off. */ fuse?: number; /** Seconds until a broken power unit strikes again. */ charge?: number }
+
+/** Whether it is a power unit that has broken open and strikes whoever comes close. */
+export const live = (o: StreetObject): boolean => { const s = shocking(o.prop); return !!s && o.health > 0 && o.health <= o.harm.health * s.below; };
 
 export interface Pickup { id: number; kind: PickupKind; x: number; z: number; /** Seconds left. */ life: number }
 
@@ -172,6 +175,10 @@ export type GameEvent =
   | { type: 'thrown'; kind: ThrowableId }
   /** A throwable landed and went off. */
   | { type: 'blast'; kind: ThrowableId; x: number; z: number; radius: number }
+  /** A power unit broke open. From now on it strikes whoever comes close. */
+  | { type: 'shorted'; id: number; x: number; z: number }
+  /** A bolt jumped from a power unit to a body. The id is 0 for the player. */
+  | { type: 'zapped'; id: number; x: number; z: number; victim: number; tx: number; tz: number }
   /** A barrel or tank in the street went off. It is gone from `objects`. */
   | { type: 'detonated'; id: number; prop: ExplosiveId; x: number; z: number; radius: number }
   | { type: 'dodge'; heading: number }
@@ -244,7 +251,7 @@ export class World {
     };
     for (const o of level.props) {
       const { harm }: PropDef = PROPS[o.prop];
-      if (harm) this.objects.push({ id: this.nextId++, prop: o.prop, x: o.x, z: o.z, shape: (explosive(o.prop) && this.colliders.find((c) => c.kind === 'circle' && c.x === o.x && c.z === o.z)) || propCollider(o), harm, health: harm.health, ailing: healthy() });
+      if (harm) this.objects.push({ id: this.nextId++, prop: o.prop, x: o.x, z: o.z, shape: (explosive(o.prop) && this.colliders.find((c) => c.x === o.x && c.z === o.z)) || propCollider(o), harm, health: harm.health, ailing: healthy() });
     }
     if (carried) this.unpack(carried);
     else this.giveWeapon(PLAYER.startingWeapon);
@@ -513,7 +520,7 @@ export class World {
       if (this.inBlast(at, o, radius + r)) this.damageZombie(o, damage * force(o, r) * power, headingOf(o.x - x, o.z - z), def.knockback * force(o, r), null, scaleElemental(elemental, power), power, def.buildup);
     }
     if (def.elemental) for (const o of this.objects) if (distanceTo(o.shape, x, z) < radius) this.harmObject(o, scaleElemental(elemental, power), power);
-    if (damage > 0) this.setOff(x, z, radius);
+    if (damage > 0) this.setOff(x, z, radius, damage * power);
     for (const o of this.zombies) if (o.state === 'idle' && Math.hypot(o.x - x, o.z - z) < THROW.noise) this.alert(o);
   }
 
@@ -657,7 +664,8 @@ export class World {
     for (const o of this.objects) {
       const low = o.shape.low || (PROPS[o.prop] as PropDef).solid === false;
       if ((low && !shot.flames) || rayShape(o.shape, p.x, p.z, dx, dz) > length + 1e-6) continue;
-      if (explosive(o.prop) && !shot.flames) o.fuse = 0;
+      if (shocking(o.prop)) this.harmObject(o, shot.elemental, shot.power, shot.damage);
+      else if (explosive(o.prop) && !shot.flames) o.fuse = 0;
       else this.harmObject(o, shot.elemental, shot.power);
     }
     return { heading, length, surface: stopped ? null : surface, stoppedBy: stopped ? hits[pierce].z.kind : null };
@@ -836,7 +844,7 @@ export class World {
     if (z.state === 'idle') this.alert(z);
     this.events.push({ type: 'zombieHit', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, damage, bullet: weapon !== null && !(WEAPONS[weapon] as WeaponDef).flames });
     if (z.health > 0) {
-      if (power > 0) for (const id of buildUp(z.ailing, scaleElemental(elemental, buildup), def.affinity, def.tolerance, power)) this.events.push({ type: 'afflicted', element: id, who: 'zombie', id: z.id, x: z.x, z: z.z });
+      if (power > 0) for (const id of buildUp(z.ailing, scaleElemental(elemental, buildup), def.affinity, def.tolerance, power)) this.afflicted(z, id);
       return;
     }
 
@@ -916,7 +924,7 @@ export class World {
     const blast = xp.effect('explodeOnDeath');
     if (blast && this.rng() < blast.chance) {
       this.events.push({ type: 'explosion', x: z.x, z: z.z, radius: blast.radius });
-      this.setOff(z.x, z.z, blast.radius);
+      this.setOff(z.x, z.z, blast.radius, blast.damage);
       // Walk a copy, because each kill in here can set off another blast.
       for (const o of [...this.zombies]) {
         if (this.inBlast(z, o, blast.radius)) this.damageZombie(o, blast.damage, headingOf(o.x - z.x, o.z - z.z), 5, null);
@@ -924,10 +932,19 @@ export class World {
     }
   }
 
+  private afflicted(z: Zombie, id: ElementId): void {
+    this.events.push({ type: 'afflicted', element: id, who: 'zombie', id: z.id, x: z.x, z: z.z });
+    if (id !== 'electric') return;
+    // The current breaks off a blow and drops a leaping dog where it is. A body about to burst still will.
+    const def: ZombieDef = ZOMBIES[z.kind];
+    if (z.state === 'leap') { z.state = 'recover'; z.timer = def.recover; }
+    else if (z.state === 'windup' && !def.bursts) z.state = 'chase';
+  }
+
   /** Brings on an ailment at once, without any buildup. */
   private inflictZombie(z: Zombie, id: ElementId, perSecond: number, seconds: number): void {
     if ((ZOMBIES[z.kind] as ZombieDef).affinity?.[id] === 0) return;
-    if (inflict(z.ailing, id, perSecond, seconds)) this.events.push({ type: 'afflicted', element: id, who: 'zombie', id: z.id, x: z.x, z: z.z });
+    if (inflict(z.ailing, id, perSecond, seconds)) this.afflicted(z, id);
   }
 
   private ailZombies(dt: number): void {
@@ -943,27 +960,32 @@ export class World {
 
   // ---- objects
 
-  /** The force of a blast sets off every barrel it reaches, one after another. */
-  private setOff(x: number, z: number, radius: number): void {
+  /** The force of a blast sets off every barrel it reaches, one after another. A power unit takes `damage` instead. */
+  private setOff(x: number, z: number, radius: number, damage: number): void {
     for (const o of this.objects) {
       if (!explosive(o.prop) || o.fuse !== undefined || !this.inBlast({ x, z }, o, radius + PROPS[o.prop].size[0] / 2)) continue;
-      o.fuse = CHAIN.least + this.rng() * CHAIN.most;
+      if (shocking(o.prop)) this.harmObject(o, {}, 0, damage * (1 - (1 - THROW.edge) * clamp(distanceTo(o.shape, x, z) / radius, 0, 1)));
+      if (!shocking(o.prop) || o.fuse === 0) o.fuse = CHAIN.least + this.rng() * CHAIN.most;
     }
   }
 
   private detonate(o: StreetObject): void {
     const def = explosive(o.prop)!, prop = o.prop as ExplosiveId, { x, z } = o;
     this.objects.splice(this.objects.indexOf(o), 1);
-    this.colliders.splice(this.colliders.indexOf(o.shape), 1);
-    this.nav.open(o.shape, this.colliders);
+    // A power unit leaves a stump that stops bodies, but not bullets.
+    if (shocking(o.prop)) o.shape.low = true;
+    else { this.colliders.splice(this.colliders.indexOf(o.shape), 1); this.nav.open(o.shape, this.colliders); }
     this.events.push({ type: 'detonated', id: o.id, prop, x, z, radius: def.radius });
     if (def.ground) this.patches.push({ id: this.nextId++, kind: prop, x, z, age: 0 });
     this.blast(x, z, def, 1);
   }
 
-  private harmObject(o: StreetObject, elemental: Elemental, power = 1): void {
+  /** `physical` damage only counts for a power unit. */
+  private harmObject(o: StreetObject, elemental: Elemental, power = 1, physical = 0): void {
     if (o.health <= 0) return;
-    o.health -= elementalDamage(elemental, o.harm.affinity);
+    const was = live(o);
+    o.health -= physical + elementalDamage(elemental, o.harm.affinity);
+    if (!was && live(o)) this.events.push({ type: 'shorted', id: o.id, x: o.x, z: o.z });
     if (o.health <= 0 && explosive(o.prop)) {
       o.fuse ??= 0;
     } else if (o.health <= 0) {
@@ -975,12 +997,29 @@ export class World {
     }
   }
 
+  /** Bolts jump from a broken power unit to everybody near it. */
+  private strike(o: StreetObject, dt: number): void {
+    const { radius, every, elemental, own } = shocking(o.prop)!, p = this.player;
+    if ((o.charge = (o.charge ?? 0) - dt) > 0) return;
+    o.charge += every;
+    // Those the current already runs through are left alone, or nobody would ever get away.
+    const hit = (at: { x: number; z: number; ailing: Ailing }, r: number) => !at.ailing.active.electric && this.inBlast(o, at, radius + r);
+    const bolt = (victim: number, at: { x: number; z: number }) => this.events.push({ type: 'zapped', id: o.id, x: o.x, z: o.z, victim, tx: at.x, tz: at.z });
+    if (!p.dead && !p.roll && hit(p, PLAYER.radius)) { bolt(0, p); this.damagePlayer(0, scaleElemental(elemental, own), true); }
+    for (const z of [...this.zombies]) {
+      if (z.health <= 0 || z.state === 'thrown' || !hit(z, ZOMBIES[z.kind].radius)) continue;
+      bolt(z.id, z);
+      this.damageZombie(z, 0, z.heading, 0, null, elemental);
+    }
+  }
+
   private updateObjects(dt: number): void {
     const p = this.player;
     // Walk a copy, because the ones that go off leave the list.
     for (const o of [...this.objects]) {
       if (o.fuse !== undefined && (o.fuse -= dt) <= 0) { this.detonate(o); continue; }
       if (o.health <= 0) continue;
+      if (live(o)) this.strike(o, dt);
       const due = updateAilments(o.ailing, dt);
       if (due.fire) {
         // Whoever stands right beside a burning thing heats up, and catches fire in the end.
@@ -1000,7 +1039,7 @@ export class World {
       const def: ZombieDef = ZOMBIES[z.kind];
       const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz);
       const gap = d - def.radius - PLAYER.radius;
-      // Ice slows all it does, blows included, until time stands still for it.
+      // Ice slows all it does, blows included, until time stands still for it. Electricity stops it at once.
       const own = z.state === 'thrown' ? dt : dt * pace(z.ailing);
       z.timer -= own;
       z.slowed = Math.max(0, z.slowed - dt);
@@ -1011,7 +1050,7 @@ export class World {
         continue;
       }
       if (own === 0) {
-        // Frozen solid. Blows can still push it.
+        // Frozen solid, or stiff with current. Blows can still push it.
       } else if (def.bursts && z.state === 'windup') {
         // Past the point of no return, wherever the player goes.
         if (z.timer <= 0) { this.burst(z, def.bursts); continue; }

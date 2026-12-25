@@ -3,6 +3,7 @@ import { AT, DOG_BONES, parentOf, type Dog, type DogBone } from '../assets/dog';
 import type { ZombieDef } from '../data/zombies';
 import { clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
+import { Grip, shake, surge } from './seizure';
 
 /** Drawn a little larger than life, or it is lost among grown people. */
 export const DOG_SCALE = 1.16;
@@ -44,6 +45,8 @@ const CHASE = stance({ rise: -0.045, neck: 0.42, head: -0.3, jaw: 0.02, tail: 0.
 const CROUCH = stance({ rise: -0.15, back: -0.09, pitch: 0.17, neck: 0.62, head: -0.72, jaw: 0.1, tail: 0.95, reachF: 0.1, reachH: 0.07, gait: 0 });
 const LEAP = stance({ rise: 0.07, pitch: -0.22, neck: 0.3, head: -0.12, jaw: 0.42, tail: 1.15, reachF: 0.36, liftF: 0.3, reachH: -0.36, liftH: 0.13, gait: 0 });
 const LAND = stance({ rise: -0.09, pitch: 0.12, neck: 0.4, head: -0.35, jaw: 0.28, tail: 0.6, reachF: 0.1, reachH: 0.08, gait: 0.6 });
+/** Electrocuted: up on stiff legs, back arched, head wrenched up, tail like a rod. */
+const SEIZED = stance({ rise: 0.02, back: -0.02, pitch: -0.06, neck: 0.05, head: -0.45, jaw: 0.34, tail: 1.35, reachF: 0.13, reachH: -0.11, gait: 0 });
 
 /** Moves a dog's bones: a gallop whose paws stay put while they are down, and the crouch, leap and bite. */
 export class DogBody {
@@ -55,6 +58,7 @@ export class DogBody {
   private facing: number | null = null;
   private jolt = 0;
   private joltSide = 0;
+  private readonly grip = new Grip();
   private readonly global = {} as Record<DogBone, number>;
 
   constructor(readonly dog: Dog, id: number, private readonly topSpeed: number) {
@@ -77,7 +81,8 @@ export class DogBody {
     const { dog, now } = this, k = dog.root.scale.x, t = time + z.id * 1.7;
     this.pace += ((dt > 0 ? moved / dt : 0) - this.pace) * (1 - Math.exp(-10 * dt));
     const run = clamp(this.pace / this.topSpeed, 0, 1), done = (total: number) => 1 - clamp(z.timer / total, 0, 1);
-    const [want, rate] = z.state === 'idle' ? [IDLE, 5] as const : z.state === 'windup' ? [CROUCH, 13] as const : z.state === 'leap' ? [LEAP, 24] as const : z.state === 'recover' ? [LAND, 16] as const : [CHASE, 9] as const;
+    const seized = this.grip.update(dt, !!z.ailing.active.electric);
+    const [want, rate] = z.ailing.active.electric ? [SEIZED, 30] as const : z.state === 'idle' ? [IDLE, 5] as const : z.state === 'windup' ? [CROUCH, 13] as const : z.state === 'leap' ? [LEAP, 24] as const : z.state === 'recover' ? [LAND, 16] as const : [CHASE, 9] as const;
     const ease = 1 - Math.exp(-rate * dt);
     for (const key of Object.keys(now) as (keyof Stance)[]) now[key] += (want[key] - now[key]) * ease;
 
@@ -95,15 +100,16 @@ export class DogBody {
     const arc = z.state === 'leap' && def.leaps ? Math.sin(done(def.leaps.seconds) * Math.PI) * 0.34 : 0;
     // Tears at whatever it has hold of.
     const tear = z.state === 'recover' ? Math.sin(time * 26 + z.id) * smooth(0.25, 0.9, z.timer / def.recover) : 0;
-    dog.root.position.y += arc;
-    dog.root.rotation.z = -this.lean + this.jolt * this.joltSide * -0.22 + Math.sin(beat) * 0.03 * going * (1 - bound);
+    const fit = seized * (0.4 + 0.6 * surge(time, z.id)), j = (n: number) => shake(time * 24, z.id + n) * fit;
+    dog.root.position.y += arc + Math.max(0, j(1)) * 0.05;
+    dog.root.rotation.z = -this.lean + this.jolt * this.joltSide * -0.22 + Math.sin(beat) * 0.03 * going * (1 - bound) + j(2) * 0.09;
 
     const g = this.global, breath = Math.sin(t * 3.1) * 0.012;
     // The back folds and stretches with every bound.
-    g.hips = now.pitch - flex * 0.3; g.spine = now.pitch + flex * 0.04; g.chest = now.pitch + flex * 0.26 + breath;
-    g.neck = g.chest * 0.35 + now.neck - flex * 0.1 + Math.sin(beat + 1) * 0.05 * going;
-    g.head = g.neck + now.head - flex * 0.05 + this.jolt * 0.35;
-    g.jaw = g.head + now.jaw + Math.sin(t * 7.3) * 0.035 + bound * 0.05;
+    g.hips = now.pitch - flex * 0.3 + fit * 0.24 + j(3) * 0.08; g.spine = now.pitch + flex * 0.04 + j(4) * 0.06; g.chest = now.pitch + flex * 0.26 + breath - fit * 0.24 + j(5) * 0.08;
+    g.neck = g.chest * 0.35 - fit * 0.2 + j(6) * 0.25 + now.neck - flex * 0.1 + Math.sin(beat + 1) * 0.05 * going;
+    g.head = g.neck + now.head + j(7) * 0.3 - flex * 0.05 + this.jolt * 0.35;
+    g.jaw = g.head + now.jaw + j(8) * 0.16 + Math.sin(t * 7.3) * 0.035 + bound * 0.05;
     const wag = Math.sin(beat - 1.2) * 0.25 * bound * going;
     // The tail streams out behind it at a run and hangs when it stands.
     const lift = now.tail * lerp(0.35, 1, Math.max(bound, 1 - now.gait));
@@ -121,7 +127,8 @@ export class DogBody {
       let along = 0, up = 0;
       if (p < duty) along = 0.5 - p / duty;
       else { const s = (p - duty) / (1 - duty); along = -0.5 + smooth(0, 1, s); up = Math.sin(s * Math.PI) ** 1.3 * lerp(0.07, front ? 0.2 : 0.17, bound); }
-      along *= reach * going; up *= going;
+      const n = 10 + LIMBS.indexOf(limb) * 2;
+      along = along * reach * going + j(n) * 0.07; up = up * going + Math.max(0, j(n + 1)) * 0.07;
       const rest = flat(AT[paw]), off = front ? now.reachF : now.reachH, raise = front ? now.liftF : now.liftH;
       const foot: Flat = [rest[0] + up + raise, rest[1] + along + off];
       let from: Flat, base: number;
@@ -144,7 +151,7 @@ export class DogBody {
     }
     this.apply();
     bones.neck.rotation.z = tear * 0.12; bones.neck.rotation.y = tear * 0.3 + Math.sin(t * 0.8) * 0.18 * (z.state === 'idle' ? 1 : 0.2) + this.lean * 0.6;
-    bones.head.rotation.z = tear * 0.35 + twitch * 0.35 + this.side * 0.09; bones.head.rotation.y = tear * 0.25 + twitch * 0.2 + this.jolt * this.joltSide * 0.5;
+    bones.head.rotation.z = j(20) * 0.5 + tear * 0.35 + twitch * 0.35 + this.side * 0.09; bones.head.rotation.y = j(21) * 0.4 + tear * 0.25 + twitch * 0.2 + this.jolt * this.joltSide * 0.5;
     bones.spine.rotation.y = this.lean * 0.45; bones.chest.rotation.y = this.lean * 0.35;
     bones.tail1.rotation.y = -this.lean + Math.sin(t * 2.1) * 0.12; bones.tail2.rotation.y = -this.lean * 0.8 + Math.sin(t * 2.1 - 0.7) * 0.14;
   }

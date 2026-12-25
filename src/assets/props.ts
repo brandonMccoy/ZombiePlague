@@ -107,6 +107,10 @@ export function makeProp(id: PropId, rng: Rng): THREE.Group {
       return k.cyl(0.2, 0.27, 0.12, 0, 0.66, 0, 0xc9c5b8, {}, 12).cyl(0.27, 0.27, 0.6, 0, 0.3, 0, 0xc9c5b8, {}, 12).cyl(0.14, 0.14, 0.16, 0, 0.8, 0, 0x8a877e, {}, 10).build();
     case 'fueldrum':
       return k.cyl(0.33, 0.33, 1, 0, 0.5, 0, 0xd8962a, {}, 12).cyl(0.34, 0.34, 0.24, 0, 0.52, 0, 0x1c1c1c, {}, 12).build();
+    case 'powerunit':
+      k.box(1.6, 0.16, 1.48, 0, 0.08, 0, 0x9a968c).box(1.3, 1.6, 1.2, 0, 0.94, 0, 0x5f7a55);
+      for (const x of [-0.42, 0, 0.42]) k.cyl(0.06, 0.11, 0.42, x, 1.92, 0, 0x6a3424, {}, 8);
+      return k.build();
     case 'fence':
       for (let x = -3; x <= 3; x += 0.5) k.box(0.06, 1.05, 0.06, x, 0.55, 0, 0x2f3a38);
       return k.box(6.1, 0.07, 0.08, 0, 1, 0, 0x2f3a38).box(6.1, 0.07, 0.08, 0, 0.25, 0, 0x2f3a38).build();

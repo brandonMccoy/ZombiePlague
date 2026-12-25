@@ -8,7 +8,7 @@ export type Surface = 'brick' | 'car' | 'metal' | 'pole' | 'wood';
  * Street furniture. `size` is the footprint [x, z] in metres before rotation.
  * `low` props stop bodies but bullets fly over them.
  */
-export interface PropDef { size: [number, number]; round?: boolean; low?: boolean; solid?: false; /** What bullets hit. Only matters for tall props. */ surface?: Surface; /** Left out for things that no element can harm. Bullets do them no damage. */ harm?: Harm; /** It goes off when shot, caught in a blast, or once the elements have used up its health. */ explodes?: Explosive; /** Where it burns: x, height and z from its middle, metres. It burns for good. */ fires?: [number, number, number][]; /** Police lights flash above it. */ beacon?: true }
+export interface PropDef { size: [number, number]; round?: boolean; low?: boolean; solid?: false; /** What bullets hit. Only matters for tall props. */ surface?: Surface; /** Left out for things that no element can harm. Bullets do them no damage. */ harm?: Harm; /** It goes off when shot, caught in a blast, or once the elements have used up its health. */ /** It takes many bullets instead of one, and this is what it does once damaged. */ shocks?: Shocks; explodes?: Explosive; /** Where it burns: x, height and z from its middle, metres. It burns for good. */ fires?: [number, number, number][]; /** Police lights flash above it. */ beacon?: true }
 
 /** What a barrel or tank does when it goes off. */
 export interface Explosive {
@@ -22,6 +22,19 @@ export interface Explosive {
   own: number;
   /** What is left burning. */
   ground?: GroundDef;
+}
+
+/** What a broken power unit does to whoever comes near. */
+export interface Shocks {
+  /** Share of its health at which it breaks open and starts. */
+  below: number;
+  /** Metres from its middle that its bolts reach. */
+  radius: number;
+  /** Seconds between bolts, and what each does to a zombie. */
+  every: number;
+  elemental: Elemental;
+  /** Share of that the player takes. */
+  own: number;
 }
 
 /** Seconds until a blast sets off the next barrel: at least this much, and up to this much more. */
@@ -78,6 +91,12 @@ export const PROPS = {
       ground: { radius: 3.8, lasts: 10, fades: 3, elemental: { fire: 3 }, buildup: 1, hurtsPlayer: true },
     },
   },
+  // Broken, it electrocutes whoever comes close. Destroyed, it explodes.
+  powerunit: {
+    harm: { health: 170, tolerance: 60, affinity: { ice: 0, electric: 0 } }, size: [1.6, 1.48], surface: 'metal',
+    shocks: { below: 0.6, radius: 3.3, every: 0.4, elemental: { electric: 8 }, own: 0.65 },
+    explodes: { damage: 160, elemental: { electric: 40 }, radius: 5.6, knockback: 13, own: 0.36 },
+  },
   // What closes a street, see src/assets/blockers.ts. The long ones reach across about half of it, from wall to wall.
   trashfire: { size: [10, 4], surface: 'wood', fires: [[-3.4, 1.0, 0.7], [-1.1, 1.5, 0], [1.4, 1.3, 0.6], [3.6, 0.9, 0.2]] },
   roadblock: { size: [10, 5], surface: 'car', beacon: true },
@@ -97,5 +116,6 @@ export const PROPS = {
 } satisfies Record<string, PropDef>;
 
 export type PropId = keyof typeof PROPS;
-export type ExplosiveId = 'barrel' | 'propane' | 'fueldrum';
+export type ExplosiveId = 'barrel' | 'propane' | 'fueldrum' | 'powerunit';
 export const explosive = (id: PropId): Explosive | undefined => (PROPS[id] as PropDef).explodes;
+export const shocking = (id: PropId): Shocks | undefined => (PROPS[id] as PropDef).shocks;

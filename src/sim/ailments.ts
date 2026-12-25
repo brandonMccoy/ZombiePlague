@@ -35,8 +35,8 @@ export function inflict(t: Ailing, id: ElementId, perSecond: number, seconds: nu
 export function buildUp(t: Ailing, elemental: Elemental, affinity: Affinity = {}, tolerance: number, power = 1, lasts = 1): ElementId[] {
   return ELEMENT_IDS.filter((id) => {
     const amount = (elemental[id] ?? 0) * (affinity[id] ?? 1);
-    // Something frozen solid cannot be chilled any further, so it always thaws.
-    if (amount <= 0 || (id === 'ice' && t.active.ice)) return false;
+    // What holds a body still cannot build up again meanwhile, so it always lets go.
+    if (amount <= 0 || ((id === 'ice' || id === 'electric') && t.active[id])) return false;
     t.calm[id] = 0;
     // The sliver makes up for rounding, so 5 hits of a fifth fill it.
     if ((t.buildup[id] += amount / tolerance) < 1 - 1e-9) return false;
@@ -64,5 +64,5 @@ export function secondsLeft(t: Ailing, id: ElementId): number {
   return a ? (a.ticks - 1) * AILMENT_TICK + a.next : 0;
 }
 
-/** Share of its speed a target has left: less with every bit of ice buildup, and 0 once frozen. */
-export const pace = (t: Ailing): number => (t.active.ice ? 0 : 1 - CHILL * t.buildup.ice);
+/** Share of its speed a target has left: less with every bit of ice buildup, and 0 once frozen or while current runs through it. */
+export const pace = (t: Ailing): number => (t.active.ice || t.active.electric ? 0 : 1 - CHILL * t.buildup.ice);

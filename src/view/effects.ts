@@ -480,6 +480,14 @@ export class Effects {
     }
   }
 
+  /** Where a bolt strikes: a blue flash, and sparks when `sparks` is above 0. */
+  arc(x: number, y: number, z: number, size: number, sparks = 0): void {
+    this.stand(x, z);
+    this.sprites.add({ look: 'bits', cell: CELL.glow, x, y, z, size: size * 2.6, life: 0.07, color: 0x3f7dff, heat: 0.9, glows: true });
+    this.sprites.add({ look: 'bits', cell: CELL.star + Math.floor(Math.random() * 2), x, y, z, size, life: 0.05, turn: Math.random() * 6, color: 0x9cc8ff, heat: 4, glows: true });
+    for (let i = 0; i < sparks; i++) this.spark(x, y, z, r() * 7, 1 + Math.random() * 4, r() * 7, 0.35, i % 3 ? 0x86b8ff : 0xffe0a0);
+  }
+
   /** Air pushed outward along the ground. */
   ring(x: number, z: number, radius: number, color: number): void {
     this.stand(x, z);

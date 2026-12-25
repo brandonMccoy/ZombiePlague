@@ -106,8 +106,8 @@ describe('barrels, tanks and fuel drums', () => {
 describe('where they stand', () => {
   const placed = LEVEL.props.filter((p) => explosive(p.prop)), rest = buildColliders({ ...LEVEL, props: LEVEL.props.filter((p) => !explosive(p.prop)) });
 
-  it('has all three kinds, away from the start, and in nothing else', () => {
-    expect(new Set(placed.map((p) => p.prop)).size).toBe(3);
+  it('has all four kinds, away from the start, and in nothing else', () => {
+    expect(new Set(placed.map((p) => p.prop)).size).toBe(4);
     for (const p of placed) {
       const r = PROPS[p.prop].size[0] / 2, name = `${p.prop} at ${p.x}, ${p.z}`;
       expect(Math.hypot(p.x - LEVEL.start.x, p.z - LEVEL.start.z), name).toBeGreaterThan(10);

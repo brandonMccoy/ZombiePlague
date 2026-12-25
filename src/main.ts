@@ -301,6 +301,7 @@ function react(dt: number): void {
       case 'swapThrowable': sound.swapThrowable(); break;
       case 'blast': input.rumble(e.kind === 'frag' ? 0.9 : 0.5, e.kind === 'frag' ? 260 : 160); break;
       case 'detonated': { const near = 1 - Math.hypot(e.x - world.player.x, e.z - world.player.z) / 24; if (near > 0) input.rumble(near, 280); break; }
+      case 'afflicted': if (e.who === 'player' && e.element === 'electric') input.rumble(1, 900); break;
       case 'lastStand': hud.toast('Last Stand'); sound.lastStand(); break;
       case 'burst': input.rumble(0.6, 200); break;
       case 'playerHurt': sound.hurt(!!e.slow); hud.flashHurt(); input.rumble(e.slow ? 0.4 : 0.9, e.slow ? 90 : 180); break;

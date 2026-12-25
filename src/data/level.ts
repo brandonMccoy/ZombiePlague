@@ -170,6 +170,8 @@ export const LEVEL: LevelDef = {
     p('fueldrum', 21.8, 2.8), p('barrel', 28.4, -4.7), p('propane', 30.4, 9.2), p('barrel', 45.6, -2.1), p('barrel', 46.1, -1.5), p('fueldrum', 53.6, 1.4),
     p('fueldrum', 51.4, 26.6), p('barrel', 59.2, 20.6), p('propane', 46.4, 22),
     p('propane', -34.6, 27.4), p('fueldrum', -25.2, 31.4), p('barrel', -17.5, 27),
+    // Power units, their backs to the wall.
+    p('powerunit', -38.4, -9.15), p('powerunit', 14.4, -9.15), p('powerunit', 42, -9.15), p('powerunit', -8.65, -18, 90), p('powerunit', 8.65, 22, -90),
   ],
 
   // The waves put them in places of their own choosing.

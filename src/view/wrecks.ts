@@ -12,9 +12,21 @@ const SHELL: Record<ExplosiveId, { up: number; rest: number; tip: number; middle
   barrel: { up: 7.5, rest: 0.42, tip: 0.36, middle: 0.4 },
   propane: { up: 10.5, rest: 0.33, tip: 0.2, middle: 0.33 },
   fueldrum: { up: 5, rest: 0.48, tip: 0.4, middle: 0.4 },
+  // Only its roof flies. The rest stays where it stood.
+  powerunit: { up: 8, rest: 0.42, tip: 0.5, middle: 0.6 },
 };
 /** Seconds until each shell is back on the ground. */
-export const WRECK_FALLS: Record<ExplosiveId, number> = { barrel: 15 / GRAVITY, propane: 21 / GRAVITY, fueldrum: 10 / GRAVITY };
+export const WRECK_FALLS: Record<ExplosiveId, number> = { barrel: 15 / GRAVITY, propane: 21 / GRAVITY, fueldrum: 10 / GRAVITY, powerunit: 16 / GRAVITY };
+
+/** Where the bolts of a power unit start: the tips of its insulators, and the hole in its front once it is open. Metres, before it is turned. */
+export const TERMINALS = [[-0.42, 2.12, -0.08], [0.06, 2.05, 0.2], [0.42, 2.12, -0.08], [0, 1.1, 0.66]] as const;
+
+/** A power unit, whole and broken. Only one of the two shows. */
+export function makePowerUnit(): THREE.Group {
+  const g = new THREE.Group(), whole = makeExplosive('powerunit'), broken = hasModel('powerunit.hurt') ? new Kit().model('powerunit.hurt', 0, 0, 0).build() : whole.clone();
+  broken.visible = false;
+  return g.add(whole, broken);
+}
 
 const whole = new Map<ExplosiveId, THREE.Group>();
 /** A barrel or tank waiting to be hit. Copies share their geometry. */
@@ -35,14 +47,22 @@ interface Wreck { model: THREE.Object3D; rest: number; x: number; z: number; vx:
 export class Wrecks {
   private readonly shells = {} as Record<ExplosiveId, THREE.Group>;
   private list: Wreck[] = [];
+  private stumps: THREE.Object3D[] = [];
 
   constructor(private readonly scene: THREE.Scene, private readonly floor: (x: number, z: number) => number, private readonly base: (x: number, z: number) => number) {
     for (const id of Object.keys(SHELL) as ExplosiveId[]) this.shells[id] = makeShell(id);
   }
 
   clear(): void {
-    for (const w of this.list) this.scene.remove(w.model);
-    this.list = [];
+    for (const w of [...this.list.map((w) => w.model), ...this.stumps]) this.scene.remove(w);
+    this.list = []; this.stumps = [];
+  }
+
+  /** What is left standing of a power unit. */
+  leave(x: number, z: number, turn: number): void {
+    const k = new Kit(), stump = (hasModel('powerunit.stump') ? k.model('powerunit.stump', 0, 0, 0) : k.box(1.5, 0.6, 1.4, 0, 0.3, 0, 0x1c1a18)).build();
+    stump.position.set(x, this.floor(x, z), z); stump.rotation.y = turn;
+    this.stumps.push(stump); this.scene.add(stump);
   }
 
   launch(id: ExplosiveId, x: number, z: number, colliders: readonly Collider[]): void {

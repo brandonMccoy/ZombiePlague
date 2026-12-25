@@ -58,7 +58,7 @@ That makes `city.glb` (streets, cars, guns, the matron and the crawlers). The re
 | `art/people.py` | `people.glb` and `people/`: the player, walkers, runners, brutes and bloaters | The MPFB add-on for Blender and its CC0 asset packs in `art/library/humans` |
 | `art/dog.py` | `dog/`: the dog, its two coats and its bones. About a minute | Only Blender |
 | `art/scans.py` | `scans.glb` and `scans/`: scanned street furniture and litter | The downloads |
-| `art/explosives.py` | `explosives.glb` and `explosives/`: the barrel, propane tank and fuel drum, whole and blown open. Seconds | The downloads |
+| `art/explosives.py` | `explosives.glb` and `explosives/`: the barrel, propane tank, fuel drum and power unit, whole and blown open. Seconds | The downloads |
 | `art/blockers.py` | `blockers.glb` and `blockers/`: what closes a street, such as rubble, burning garbage, a pile of bodies and razor wire. About a minute; `-- --drop` lets the bodies fall again, which takes minutes more | The downloads, `people.blend` |
 | `art/surfaces.py` | `surface/`: brick, asphalt, metal and the other surfaces | The downloads |
 | `tools/moves.mjs` | `moves.json`: how people and zombies move. Run it with Node | The recordings, by `art/fetch.py mocap` |
@@ -169,12 +169,13 @@ Fire, ice, acid and electricity come on top of physical damage. `src/data/elemen
 
 ### Ailments
 
-Elemental damage also builds up. Once it reaches the target's `tolerance`, its ailment sets in: burning, frozen, corroded or shocked. The ailment keeps hurting until its countdown ends.
+Elemental damage also builds up. Once it reaches the target's `tolerance`, its ailment sets in: burning, frozen, corroded or electrocuted. The ailment keeps hurting until its countdown ends.
 
 - `AILMENTS`, `BUILDUP` and `CHILL` in `src/data/elements.ts` hold the damage, seconds, drain and slowness. `src/sim/ailments.ts` runs them.
 - Buildup counts damage after `affinity`, so weaknesses fill it faster and resistances slower.
 - Ice slows a target more with each bit of buildup, and then freezes it solid.
-- Props with `harm` in `src/data/props.ts` can catch ailments too. Only elemental damage harms them, except for what explodes, and at 0 health they are left charred. Standing beside a burning one heats up the player and zombies.
+- Whoever is electrocuted is paralyzed: no walking, turning, attacking, shooting or rolling. It breaks off a blow and drops a leaping dog. Electricity cannot build up again until it lets go. `src/view/seizure.ts` holds the convulsions, and `shootThrough` in `src/view/scene.ts` the bolts that run through the body.
+- Props with `harm` in `src/data/props.ts` can catch ailments too. Only elemental damage harms them, except for power units and what explodes, and at 0 health they are left charred. Standing beside a burning one heats up the player and zombies.
 
 ## Barrels, propane tanks and fuel drums
 
@@ -184,6 +185,14 @@ Elemental damage also builds up. Once it reaches the target's `tolerance`, its a
 - Fire heats one up first, so it burns briefly before it goes. Ice and acid do nothing.
 - On a controller, aim assist helps with a barrel when no zombie is in line and the player is out of its reach.
 - `src/view/wrecks.ts` throws the torn shell into the air. Shells are only for show, and nobody bumps into them.
+
+## Power units
+
+A `powerunit` takes many bullets (`harm.health`). `shocks` in `src/data/props.ts` holds the share of its health at which it breaks open, and the reach, pace and damage of its bolts. `explodes` is the blast once its health is gone.
+
+- Broken, it strikes the player and every zombie in reach and in sight until they are electrocuted, and again once that wears off. A dodge roll passes through unharmed.
+- Grenades and exploding barrels damage it. The one in ruins still blocks the way, but bullets fly over it.
+- Its bolts, and all others, are drawn by `src/view/bolts.ts`. `art/electric_sounds.py` makes the sounds from numbers, without a recording.
 
 ## Throwables
 
