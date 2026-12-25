@@ -4,9 +4,10 @@ import { groundAt, groundTime, makeGround } from '../assets/ground';
 import { glow, makePaint, mergeModels, spill, textPlane, type Paint } from '../assets/kit';
 import { hasModels } from '../assets/models';
 import type { Person } from '../assets/people';
-import { nightSky } from '../assets/surface';
+import { nightSky, storey } from '../assets/surface';
+import { makeGarage } from '../assets/garage';
 import { clutter, makeBuilding, makeGate, makeItem, makeProp } from '../assets/props';
-import type { BuildingDef } from '../data/level';
+import { deckAt, footingAt, slopeAt, type BuildingDef } from '../data/level';
 import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
 import { explosive, PROPS, type ExplosiveId, type PropDef, type Surface } from '../data/props';
 import { ITEMS } from '../data/pickups';
@@ -60,6 +61,7 @@ const SCENERY_BLOCK = 20;
 const MAX_PIXELS = 2560 * 1440;
 
 const TORCH = 210;
+const MOON = 1.6;
 /** What ice and acid turn a body toward. */
 const FROST = new THREE.Color(0.5, 0.85, 1.35);
 const SOUR = new THREE.Color(0.55, 0.8, 0.12);
@@ -79,12 +81,12 @@ export class SceneView {
   private readonly camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 1, 120);
   private readonly focus = new THREE.Vector3();
   private readonly raycaster = new THREE.Raycaster();
-  private readonly moon = new THREE.DirectionalLight(0xa9bbd8, 1.6);
+  private readonly moon = new THREE.DirectionalLight(0xa9bbd8, MOON);
   private readonly torch = new THREE.SpotLight(0xfff0d6, TORCH, 32, 0.52, 0.55, TORCH_DECAY);
   private readonly fires: { x: number; y: number; z: number; size?: number }[] = [];
   private readonly fireLights: THREE.PointLight[] = [];
   /** Where each street lamp hangs, and which of them are failing. */
-  private readonly lamps: (Spot & { failing: boolean })[] = [];
+  private readonly lamps: (Spot & { y: number; failing: boolean; /** On a pillar in the garage: whiter, and nearer the ground. */ cold?: true })[] = [];
   private readonly lampLights: THREE.SpotLight[] = [];
   private readonly patrolCars: Spot[] = [];
   /** Torchlight thrown back off the ground, so the player never vanishes into the dark. */
@@ -170,17 +172,19 @@ export class SceneView {
       new THREE.MeshBasicMaterial({ color: 0xff5040, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
     this.scene.add(this.laser);
-    const floor = (x: number, z: number) => this.floor(x, z);
-    this.effects = new Effects(this.scene, floor);
-    this.acid = new Acid(this.scene, floor);
-    this.throwing = new Throwing(this.scene, floor);
-    this.wrecks = new Wrecks(this.scene, floor);
+    const floor = (x: number, z: number) => this.floor(x, z), base = (x: number, z: number) => this.base(x, z), slope = (x: number, z: number) => slopeAt(this.world.level, x, z);
+    this.effects = new Effects(this.scene, floor, base, slope);
+    this.acid = new Acid(this.scene, floor, slope);
+    this.throwing = new Throwing(this.scene, floor, base, slope);
+    this.wrecks = new Wrecks(this.scene, floor, base);
     prepareZombies(this.rng);
     this.resize();
     this.reset(world);
   }
 
   private floor(x: number, z: number): number { return groundAt(this.world.level, x, z); }
+  /** Height of the storey a spot is on: 0 in the street, kerbs left out. */
+  private base(x: number, z: number): number { return footingAt(this.world.level, x, z); }
 
   /** Everything that belongs to one level, so another can take its place. */
   private street: THREE.Object3D[] = [];
@@ -201,7 +205,14 @@ export class SceneView {
 
   private buildStreet(): void {
     const { level } = this.world, rng = makeRng(5), before = new Set(this.scene.children);
+    const { storeys } = level;
+    storey.value = storeys ? storeys.decks[1].y - storeys.decks[0].y : 0;
+    this.rain.shelter(storeys?.decks.filter((d) => !d.open) ?? []);
     this.scene.add(makeGround(level, rng));
+    if (storeys) {
+      this.scene.add(...makeGarage(level, rng));
+      for (const l of storeys.lights) { const turn = rad(l.turn); this.lamps.push({ x: l.x + Math.sin(turn) * 0.7, y: this.base(l.x, l.z) + 2.7, z: l.z + Math.cos(turn) * 0.7, failing: !!l.failing, cold: true }); }
+    }
     for (const def of level.buildings) {
       const material = makePaint();
       const group = makeBuilding(def, rng, material);
@@ -222,7 +233,7 @@ export class SceneView {
       scenery.push(model);
       if (p.prop === 'lamp') {
         const x = p.x + Math.sin(rad(lampTurn)) * 1.4, z = p.z + Math.cos(rad(lampTurn)) * 1.4;
-        this.lamps.push({ x, z, failing: this.lamps.length % 4 === 1 });
+        this.lamps.push({ x, y: this.base(x, z) + 4.8, z, failing: this.lamps.length % 4 === 1 });
       }
       const { fires = [], beacon }: PropDef = PROPS[p.prop], turn = rad(p.rot ?? 0);
       for (const [fx, y, fz] of fires) this.fires.push({ x: p.x + fx * Math.cos(turn) + fz * Math.sin(turn), y, z: p.z - fx * Math.sin(turn) + fz * Math.cos(turn), size: fires.length > 1 ? 1.6 : undefined });
@@ -254,7 +265,7 @@ export class SceneView {
 
   /** What the first days of the outbreak left on the street. */
   private oldBlood(rng: () => number): void {
-    const { level } = this.world, places = [...level.roads, ...level.sidewalks], many = Math.round(places.length * 7.67), marks = new Marks(this.scene, (x, z) => this.floor(x, z), many * 4 + 6);
+    const { level } = this.world, places = [...level.roads, ...level.sidewalks, ...(level.storeys?.decks ?? []), ...(level.storeys?.decks ?? [])], many = Math.round(places.length * 7.67), marks = new Marks(this.scene, (x, z) => this.floor(x, z), many * 4 + 6);
     const pick = (list: readonly number[]) => list[Math.floor(rng() * list.length)];
     for (let i = 0; i < many; i++) {
       const r = places[i % places.length], x = lerp(r.x0, r.x1, rng()), z = lerp(r.z0, r.z1, rng()), size = 0.35 + rng() * 0.7, way = rng() * 6.28;
@@ -273,7 +284,7 @@ export class SceneView {
     const dog = makeZombie('dog', this.rng); // And so do dogs.
     const crawler = makeZombie('crawler', this.rng);
     const rare = [matron.root, dog.root, crawler.root];
-    rare.forEach((o, i) => o.position.set(this.focus.x + i * 2 - 2, 0, this.focus.z));
+    rare.forEach((o, i) => o.position.set(this.focus.x + i * 2 - 2, this.focus.y, this.focus.z));
     this.scene.add(...rare);
     this.renderer.setRenderTarget(this.post.target);
     this.renderer.compile(this.scene, this.camera);
@@ -318,7 +329,9 @@ export class SceneView {
     this.deadFor = this.shake = this.kick = this.pain = 0;
     this.player.root.rotation.set(0, 0, 0);
     this.heroFalls = undefined;
-    this.focus.set(world.player.x, 0, world.player.z);
+    this.focus.set(world.player.x, this.base(world.player.x, world.player.z), world.player.z);
+    this.lean = 0;
+    this.shade = this.indoors();
   }
 
   resize(): void {
@@ -339,23 +352,33 @@ export class SceneView {
   /** Direction from the player to the pointer, measured at gun height. */
   aimAt(pointer: { x: number; y: number }): { x: number; z: number } {
     this.raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), this.camera);
-    const { origin, direction } = this.raycaster.ray;
     // Crawlers and dogs are far below the gun, so pointing right at one would miss to the side of it.
     for (const [kind, y] of Object.entries(LOW)) {
-      const low = (y - origin.y) / Math.min(direction.y, -0.01), lx = origin.x + direction.x * low, lz = origin.z + direction.z * low;
+      const { x: lx, z: lz } = this.under(y);
       if (this.world.zombies.some((z) => z.kind === kind && Math.hypot(z.x - lx, z.z - lz) < 0.6)) return { x: lx - this.world.player.x, z: lz - this.world.player.z };
     }
     // So are barrels.
-    const low = (0.5 - origin.y) / Math.min(direction.y, -0.01), lx = origin.x + direction.x * low, lz = origin.z + direction.z * low;
+    const { x: lx, z: lz } = this.under(0.5);
     if (this.world.objects.some((o) => explosive(o.prop) && Math.hypot(o.x - lx, o.z - lz) < 0.45)) return { x: lx - this.world.player.x, z: lz - this.world.player.z };
-    // The camera is level until its first frame, and a level ray never meets the ground.
-    const t = (GUN_HEIGHT - origin.y) / Math.min(direction.y, -0.01);
-    return { x: origin.x + direction.x * t - this.world.player.x, z: origin.z + direction.z * t - this.world.player.z };
+    const at = this.under(GUN_HEIGHT);
+    return { x: at.x - this.world.player.x, z: at.z - this.world.player.z };
+  }
+
+  /** Where the pointer's ray is this far above the ground. */
+  private under(above: number): Spot {
+    const { origin, direction } = this.raycaster.ray, { player, level } = this.world, at = { x: player.x, z: player.z };
+    // Ground that rises or falls is found by looking again from the height found last.
+    for (let i = level.storeys ? 4 : 1; i > 0; i--) {
+      // The camera is level until its first frame, and a level ray never meets the ground.
+      const t = (this.base(at.x, at.z) + above - origin.y) / Math.min(direction.y, -0.01);
+      at.x = origin.x + direction.x * t; at.z = origin.z + direction.z * t;
+    }
+    return at;
   }
 
   /** Where something in the street is on the screen, from -1 to 1 while it is in view. */
   onScreen(x: number, z: number): { x: number; y: number } {
-    const at = new THREE.Vector3(x, 1, z).applyMatrix4(this.camera.matrixWorldInverse), behind = at.z > -1;
+    const at = new THREE.Vector3(x, 1 + this.base(x, z), z).applyMatrix4(this.camera.matrixWorldInverse), behind = at.z > -1;
     if (behind) at.z = -1; // The camera looks down, so only things toward it get there.
     at.applyMatrix4(this.camera.projectionMatrix);
     return { x: at.x, y: at.y };
@@ -364,8 +387,8 @@ export class SceneView {
   /** The spot of ground under the pointer, from the player. */
   spotAt(pointer: { x: number; y: number }): { x: number; z: number } {
     this.raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), this.camera);
-    const { origin, direction } = this.raycaster.ray, t = -origin.y / Math.min(direction.y, -0.01), { player } = this.world;
-    return { x: origin.x + direction.x * t - player.x, z: origin.z + direction.z * t - player.z };
+    const at = this.under(0), { player } = this.world;
+    return { x: at.x - player.x, z: at.z - player.z };
   }
 
   handle(events: GameEvent[]): void {
@@ -513,7 +536,7 @@ export class SceneView {
 
   private collapse(person: Person, heading: number, push: number, height: number): Ragdoll {
     const v = clamp(push * 0.8, 1.1, 8);
-    return new Ragdoll(person, new THREE.Vector3(Math.sin(heading) * v, 0.25 + push * 0.16, Math.cos(heading) * v), height, new THREE.Vector3(), (x, z) => this.floor(x, z), this.rng);
+    return new Ragdoll(person, new THREE.Vector3(Math.sin(heading) * v, 0.25 + push * 0.16, Math.cos(heading) * v), height + this.base(person.root.position.x, person.root.position.z), new THREE.Vector3(), (x, z) => this.floor(x, z), this.rng);
   }
 
   /** A bullet meets the street. It must have come through whichever face looks back along its path. */
@@ -553,7 +576,8 @@ export class SceneView {
     this.updateCamera(dt);
     this.fadeBuildings(dt);
     groundTime.value = this.time % 1000;
-    this.rain.update(this.time, this.focus.x, this.focus.z);
+    this.rain.update(this.time, this.focus.x, this.focus.y, this.focus.z);
+    this.post.ground = this.focus.y;
     this.lightAir(dt);
     this.post.render(this.scene, this.camera, this.time);
   }
@@ -584,15 +608,16 @@ export class SceneView {
       const l = lamps[i];
       if (!l) return;
       const t = this.time * 9 + l.x, stutter = l.failing && Math.sin(t) + Math.sin(t * 2.7) + Math.sin(t * 0.31) > 1.1 ? 0.12 : 1;
-      light.position.set(l.x, 4.8, l.z);
-      light.target.position.set(l.x, 0, l.z);
-      light.intensity = 62 * stutter * clamp((32 - away(l)) / 8, 0, 1);
+      light.position.set(l.x, l.y, l.z);
+      light.target.position.set(l.x, this.base(l.x, l.z), l.z);
+      light.color.setHex(l.cold ? 0xcfe0c4 : 0xffb066);
+      light.intensity = (l.cold ? 44 : 62) * stutter * clamp((32 - away(l)) / 8, 0, 1);
     });
     const car = [...this.patrolCars].sort((a, b) => away(a) - away(b))[0];
     if (car) {
       const beat = (this.time * 1.7) % 1;
       this.beacon.color.setHex(beat < 0.5 ? 0xff1a10 : 0x1e4cff);
-      this.beacon.position.set(car.x, 2.3, car.z);
+      this.beacon.position.set(car.x, 2.3 + this.base(car.x, car.z), car.z);
       this.beacon.intensity = Math.abs(Math.sin(beat * Math.PI * 4)) * 42 * clamp((32 - away(car)) / 8, 0, 1);
     }
   }
@@ -605,7 +630,7 @@ export class SceneView {
       if (!f) { light.intensity = 0; return; }
       // Dim with distance, so a light has faded out before it moves to another fire.
       const strength = clamp((30 - away(f)) / 8, 0, 1);
-      light.position.set(f.x, 'y' in f ? f.y + 0.65 + (f.size ?? 0) * 0.4 : 1.7, f.z);
+      light.position.set(f.x, this.base(f.x, f.z) + ('y' in f ? f.y + 0.65 + (f.size ?? 0) * 0.4 : 1.7), f.z);
       light.intensity = strength * (26 + Math.sin(this.time * 13 + f.x) * 5 + Math.sin(this.time * 31 + f.z) * 5);
     });
   }
@@ -674,13 +699,15 @@ export class SceneView {
     const p = this.world.player, sx = Math.sin(p.heading), sz = Math.cos(p.heading);
     // Hiding a light would recompile every material, so it is dimmed instead.
     this.torch.intensity = p.dead ? 0 : TORCH;
-    this.torch.position.set(p.x + sx * 0.4, 1.9, p.z + sz * 0.4);
-    this.torch.target.position.set(p.x + sx * 9, 0.4, p.z + sz * 9);
-    this.bounce.position.set(p.x + sx * 0.7, 2.5, p.z + sz * 0.7 + 0.5);
+    const y = this.base(p.x, p.z);
+    this.torch.position.set(p.x + sx * 0.4, y + 1.9, p.z + sz * 0.4);
+    this.torch.target.position.set(p.x + sx * 9, y + 0.4 + this.lean, p.z + sz * 9);
+    this.bounce.position.set(p.x + sx * 0.7, y + 2.5, p.z + sz * 0.7 + 0.5);
     this.laser.visible = showLaser && !p.dead && !p.aiming && !this.roll;
-    this.laser.position.set(p.x + sx * 0.9, GUN_HEIGHT, p.z + sz * 0.9);
-    this.laser.rotation.y = p.heading;
-    this.laser.scale.z = Math.max(0.1, this.world.sightLength() - 0.9);
+    this.laser.position.set(p.x + sx * 0.9, y + GUN_HEIGHT, p.z + sz * 0.9);
+    const long = Math.max(0.1, this.world.sightLength() - 0.9), end = long + 0.9;
+    this.laser.rotation.set(-Math.atan2(this.base(p.x + sx * end, p.z + sz * end) - y, long), p.heading, 0, 'YXZ');
+    this.laser.scale.z = long;
   }
 
   private actPlayer(dt: number, hero: PlayerBody): void {
@@ -715,7 +742,7 @@ export class SceneView {
       hero.person.bones.gripR.getWorldPosition(held.position);
       held.position.y += 0.05;
       held.rotation.set(-0.3, p.heading, 0);
-      if (p.throwable === 'molotov' && held.visible && this.rng() < dt * 40) this.effects.tongue(held.position.x, held.position.y + 0.22, held.position.z, 0.32, p.vx, p.vz);
+      if (p.throwable === 'molotov' && held.visible && this.rng() < dt * 40) this.effects.tongue(held.position.x, held.position.y + 0.22 - this.base(held.position.x, held.position.z), held.position.z, 0.32, p.vx, p.vz);
     }
   }
 
@@ -914,11 +941,12 @@ export class SceneView {
     if (!flying) return;
     // Tumbles through the air with its limbs flung out.
     const k = 1 - clamp(z.timer / BROOD.flight, 0, 1), flail = Math.sin(this.time * 30 + z.id) * 0.5;
-    m.root.position.y = lerp(0.9, CRAWLING, k) + 4 * k * (1 - k) * 0.8;
+    const up = lerp(0.9, CRAWLING, k) + 4 * k * (1 - k) * 0.8;
+    m.root.position.y = up + this.base(z.x, z.z);
     m.root.rotation.x = (1 - k) * (z.id % 2 ? 5 : -5);
     m.armL.rotation.z = 1.2 + flail; m.armR.rotation.z = -1.2 + flail;
     m.legL.rotation.z = 0.7 - flail; m.legR.rotation.z = -0.7 - flail;
-    if (this.rng() < 0.5) this.effects.splash(z.x, m.root.position.y + 0.2, z.z, z.heading, Math.PI, 1, 1.5);
+    if (this.rng() < 0.5) this.effects.splash(z.x, up + 0.2, z.z, z.heading, Math.PI, 1, 1.5);
   }
 
   /** A bloater or matron about to go off: it jerks and swells, and a bloater lights up from inside. `k` runs from 0 to 1. */
@@ -1017,6 +1045,7 @@ export class SceneView {
       new THREE.CircleGeometry(1.8, 24).rotateX(-Math.PI / 2), spill(color, 3.2),
     );
     halo.position.y = 0.035;
+    halo.rotation.x = ring.rotation.x = -Math.atan(slopeAt(this.world.level, p.x, p.z));
     group.add(model, halo, ring);
     if ('weapon' in p.kind) {
       const label = textPlane(WEAPONS[p.kind.weapon].name, 0.55, '#ffd48a');
@@ -1047,16 +1076,31 @@ export class SceneView {
     // Leaning toward the marker keeps far throws on the screen.
     this.focus.x += (p.x + (p.aiming ? p.aiming.x * LEAN : Math.sin(p.heading) * ahead) - this.focus.x) * ease;
     this.focus.z += (p.z + (p.aiming ? p.aiming.z * LEAN : Math.cos(p.heading) * ahead) - this.focus.z) * ease;
+    this.focus.y += (this.base(p.x, p.z) - this.focus.y) * (1 - Math.exp(-9 * dt));
+    this.followGround(dt);
     this.shake = Math.max(0, this.shake - dt * 1.6);
     const jolt = this.shake ** 1.5 * 1.6;
     const jx = Math.sin(this.time * 71) * jolt, jy = Math.sin(this.time * 93 + 1) * jolt;
     // Narrow windows pull back, so the sides of the street stay in view.
     const dist = CAMERA.distance * clamp(1.6 / this.camera.aspect, 1, 1.5);
     const pitch = rad(CAMERA.pitch);
-    this.camera.position.set(this.focus.x + jx, Math.sin(pitch) * dist + jy, this.focus.z + Math.cos(pitch) * dist);
-    this.camera.lookAt(this.focus.x + jx, 1, this.focus.z);
-    this.moon.position.set(this.focus.x - 14, 30, this.focus.z + 15);
-    this.moon.target.position.set(this.focus.x, 0, this.focus.z);
+    this.camera.position.set(this.focus.x + jx, this.focus.y + Math.sin(pitch) * dist + jy, this.focus.z + Math.cos(pitch) * dist);
+    this.camera.lookAt(this.focus.x + jx, this.focus.y + 1, this.focus.z);
+    this.moon.position.set(this.focus.x - 14, this.focus.y + 30, this.focus.z + 15);
+    this.moon.target.position.set(this.focus.x, this.focus.y, this.focus.z);
+  }
+
+  /** How far the torch is tipped to follow a ramp, metres at the far end of its reach. */
+  private lean = 0;
+  /** 1 on a floor with another above it, 0 under the sky. */
+  private shade = 0;
+  private indoors(): number { const { player: p, level } = this.world, deck = deckAt(level, p.x, p.z); return deck && !deck.open ? 1 : 0; }
+
+  private followGround(dt: number): void {
+    const { player: p, level } = this.world;
+    if (level.storeys) this.lean += (this.base(p.x + Math.sin(p.heading) * 9, p.z + Math.cos(p.heading) * 9) - this.base(p.x, p.z) - this.lean) * (1 - Math.exp(-9 * dt));
+    this.shade += (this.indoors() - this.shade) * (1 - Math.exp(-2.5 * dt));
+    this.moon.intensity = MOON * (1 - 0.6 * this.shade);
   }
 
   private posePortrait(): void {

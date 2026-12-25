@@ -327,7 +327,7 @@ export class World {
       this.rouse();
       if (this.wave) this.runWaves(this.wave, dt); else this.runDirector(dt);
     }
-    this.nav.setTarget(this.player.x, this.player.z);
+    this.nav.setTarget(this.player.x, this.player.z, this.sight);
     this.updateZombies(dt);
     this.updatePuddles(dt);
     this.updateThrown(dt);
@@ -1060,6 +1060,9 @@ export class World {
     this.separateZombies(dt);
     for (const z of this.zombies) resolveCircle(this.colliders, z, ZOMBIES[z.kind].radius);
   }
+
+  /** How far the player is from anything solid in a direction. Even a fence counts. */
+  private readonly sight = (dx: number, dz: number): number => this.colliders.reduce((d, c) => Math.min(d, rayShape(c, this.player.x, this.player.z, dx, dz)), Infinity);
 
   private chase(z: Zombie, def: ZombieDef, dx: number, dz: number, d: number, dt: number): void {
     let tx = dx, tz = dz;

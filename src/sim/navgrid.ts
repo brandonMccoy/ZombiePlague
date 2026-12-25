@@ -71,8 +71,11 @@ export class NavGrid {
     return (px, pz) => kept[this.indexAt(px, pz)] ?? Infinity;
   }
 
-  /** Recomputes distances when the target has moved to another cell. */
-  setTarget(x: number, z: number): void {
+  /**
+   * Recomputes distances when the target has moved to another cell.
+   * A target squeezed in where no path goes, such as between two parked cars, is led to from the open cells it can see. `sight` is how far it sees in a direction.
+   */
+  setTarget(x: number, z: number, sight?: (dx: number, dz: number) => number): void {
     const start = this.indexAt(x, z);
     if (start < 0 || start === this.targetCell) return;
     this.targetCell = start;
@@ -82,6 +85,7 @@ export class NavGrid {
     // Every step is at least 1 long, so cells within the same metre cannot improve each other. Going metre by metre settles each cell once.
     let [now, next, after] = this.queues, many = 1, soon = 0, later = 0;
     now[0] = start;
+    if (this.blocked[start] && sight) for (const i of this.seen(x, z, sight)) { dist[i] = 0; now[many++] = i; }
     for (let metre = 0; many || soon || later; metre++) {
       for (let q = 0; q < many; q++) {
         const i = now[q], from = dist[i];
@@ -98,6 +102,19 @@ export class NavGrid {
       [now, next, after] = [next, after, now];
       many = soon; soon = later; later = 0;
     }
+  }
+
+  /** The nearest open cell each way, within a car's length. */
+  private seen(x: number, z: number, sight: (dx: number, dz: number) => number): Set<number> {
+    const found = new Set<number>();
+    for (let a = 0; a < 48; a++) {
+      const dx = Math.sin((a * Math.PI) / 24), dz = Math.cos((a * Math.PI) / 24), far = Math.min(5, sight(dx, dz));
+      for (let d = 0.25; d < far; d += 0.25) {
+        const i = this.indexAt(x + dx * d, z + dz * d);
+        if (i >= 0 && !this.blocked[i]) { found.add(i); break; }
+      }
+    }
+    return found;
   }
 
   /** Notes which neighbours can be walked to from a cell. Never across the corner of something solid. */

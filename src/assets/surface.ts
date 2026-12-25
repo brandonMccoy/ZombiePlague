@@ -14,6 +14,9 @@ export const tileSize = (surface: Surface) => TILE[surface];
 
 const SIZE = 1024;
 type Sheet = { value: THREE.DataArrayTexture | null };
+/** Height of one floor, in levels that have many. Mud and rust climb each car from the floor it stands on. */
+export const storey = { value: 0 };
+
 /** Colours and reliefs of every surface, and of the scanned props, which count from SCAN up. */
 export const sheets: { skins: Sheet; reliefs: Sheet; scans: Sheet; scanReliefs: Sheet } = { skins: { value: null }, reliefs: { value: null }, scans: { value: null }, scanReliefs: { value: null } };
 export const SCAN = 64;
@@ -61,15 +64,15 @@ export async function stack(files: Uint8Array<ArrayBuffer>[], size: number, spac
 export function makeSurface(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, sheets);
+    Object.assign(s.uniforms, sheets, { storey });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer;\nflat varying float vLayer;\nvarying vec2 vTile;\nvarying vec3 vRest, vOut, vAt; varying float vUp, vHigh;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = layer; vTile = uv; vRest = position; vUp = normal.y; vAt = (modelMatrix * vec4(position, 1.0)).xyz; vHigh = vAt.y; vOut = mat3(modelMatrix) * normal;');
+      .replace('#include <common>', '#include <common>\nattribute float layer;\nflat varying float vLayer;\nvarying vec2 vTile;\nvarying vec3 vRest, vOut, vAt; varying float vUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = layer; vTile = uv; vRest = position; vUp = normal.y; vAt = (modelMatrix * vec4(position, 1.0)).xyz; vOut = mat3(modelMatrix) * normal;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2DArray skins, reliefs, scans, scanReliefs;
         flat varying float vLayer; varying vec2 vTile; varying vec3 vRest, vOut, vAt; vec3 inner = vec3(0.0);
-        varying float vUp, vHigh; vec4 relief; float sheet, filth = 0.0;
+        varying float vUp; uniform float storey; float vHigh; vec4 relief; float sheet, filth = 0.0;
         // Slow noise, about -1 to 1, read from a small copy of the plain layer so that it has no grain.
         float drift(vec2 p) { return (textureLod(reliefs, vec3(p, 0.0), 4.0).b - 0.72) / 0.14; }
         float dice(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.55); }
@@ -130,6 +133,7 @@ export function makeSurface(): THREE.MeshStandardMaterial {
           return c;
         }`)
       .replace('#include <map_fragment>', `
+        vHigh = storey > 0.0 ? vAt.y - floor((vAt.y - 0.1) / storey) * storey : vAt.y;
         vec2 du = dFdx(vTile), dv = dFdy(vTile);
         if (vLayer > 60.5 && vLayer < 63.5) {
           sheet = 60.0; relief = vec4(0.5, 0.5, 0.95, 1.0); diffuseColor.rgb *= room(vLayer);
@@ -152,7 +156,7 @@ export function makeSurface(): THREE.MeshStandardMaterial {
           float mud = smoothstep(0.78, 0.2, vHigh + fine * 0.3 + broad * 0.12);
           float run = (1.0 - smoothstep(0.3, 0.8, abs(vUp))) * smoothstep(-0.05, 0.45, runs) * 0.55;
           // Things that float to be picked up are kept clean.
-          float still = step(abs(vHigh - vRest.y), 0.25);
+          float still = step(abs(vAt.y - vRest.y), 0.25);
           filth = clamp(max(max(dust, run), mud * 0.9), 0.0, 1.0) * still;
           diffuseColor.rgb = mix(coat, mix(vec3(0.07, 0.056, 0.04), vec3(0.15, 0.135, 0.11), dust) * (0.7 + 0.4 * grain), filth);
           // Sun has bleached the top. Rust starts in chips, spreads along the sills and arches, and is darkest where it is oldest.

@@ -14,7 +14,7 @@ function stage(game) {
     at(x, z, facing = 90) {
       const p = game.world.player;
       p.health = 1e6; view.pain = 0; p.x = x; p.z = z; p.heading = facing * D; p.vx = p.vz = 0; p.invulnerable = 1e9;
-      view.focus.set(x + Math.sin(p.heading) * 2.4, 0, z + Math.cos(p.heading) * 2.4);
+      view.focus.set(x + Math.sin(p.heading) * 2.4, view.base(x, z), z + Math.cos(p.heading) * 2.4); view.shade = view.indoors();
       draw(0.016);
     },
     clear() { game.world.zombies = []; },

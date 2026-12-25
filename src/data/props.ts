@@ -90,6 +90,10 @@ export const PROPS = {
   rubblesmall: { size: [5, 4], surface: 'brick' },
   barricade: { size: [5, 1.8], surface: 'wood' },
   sawhorse: { size: [2.4, 0.7], low: true },
+  // For the parking garage, see src/assets/garage.ts.
+  pillar: { size: [0.56, 0.56], surface: 'brick' },
+  booth: { size: [2.4, 1.7], surface: 'metal' },
+  acunit: { size: [2.6, 2], surface: 'metal' },
 } satisfies Record<string, PropDef>;
 
 export type PropId = keyof typeof PROPS;

@@ -75,10 +75,10 @@ describe('saves from when The Crossroads was the first level', () => {
     expect(next.level.id).toBe('way-out');
     expect(new World(next.level.def, 1, next.carried).carry()).toEqual(carried);
   });
-  it('still count The Way Out as beaten', () => {
+  it('count The Way Out as beaten, and go on with the next level', () => {
     const save = stored({ beaten: ['crossroads', 'way-out'], run: { beaten: ['crossroads', 'way-out'], carried } });
-    expect(levelAfter(save.run!.beaten)).toBeNull();
-    expect(continued(save)!.level.id).toBe('way-out');
+    expect(levelAfter(save.run!.beaten)?.id).toBe('garage');
+    expect(continued(save)!.level.id).toBe('garage');
     expect(save.beaten).toContain(LEVELS[0].id);
   });
 });

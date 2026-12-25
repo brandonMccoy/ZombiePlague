@@ -2,7 +2,7 @@ import type { LevelDef } from '../data/level';
 import { PROPS, type PropDef, type Surface } from '../data/props';
 import { rad } from './math';
 
-interface Shape { x: number; z: number; /** Bullets pass over low shapes. */ low: boolean; surface: Surface }
+interface Shape { x: number; z: number; /** Bullets pass over low shapes. */ low: boolean; surface: Surface; /** A drop: bullets that get here are gone. */ air?: true }
 export interface BoxCollider extends Shape { kind: 'box'; hx: number; hz: number; cos: number; sin: number }
 export interface CircleCollider extends Shape { kind: 'circle'; r: number }
 export type Collider = BoxCollider | CircleCollider;
@@ -10,6 +10,9 @@ export type Collider = BoxCollider | CircleCollider;
 function box(x: number, z: number, hx: number, hz: number, rot = 0, low = false, surface: Surface = 'brick'): BoxCollider {
   return { kind: 'box', x, z, hx, hz, cos: Math.cos(rot), sin: Math.sin(rot), low, surface };
 }
+
+/** Metres a bullet flies on past the edge of a floor. */
+const DROP_EDGE = 2.5;
 
 export function propCollider(p: LevelDef['props'][number]): Collider {
   const def: PropDef = PROPS[p.prop], surface = def.surface ?? 'brick';
@@ -21,6 +24,15 @@ export function buildColliders(level: LevelDef): Collider[] {
   const out: Collider[] = [];
   for (const b of level.buildings) {
     out.push(box((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2));
+  }
+  if (level.storeys) {
+    for (const w of level.storeys.walls) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2));
+    for (const d of level.storeys.drops) {
+      const x = (d.x0 + d.x1) / 2, z = (d.z0 + d.z1) / 2, hx = (d.x1 - d.x0) / 2, hz = (d.z1 - d.z0) / 2;
+      out.push(box(x, z, hx, hz, 0, true));
+      // Whatever flies out over the edge ends here, so nothing reaches the floor across the street.
+      out.push({ ...box(x, z, Math.max(0.1, hx - DROP_EDGE), Math.max(0.1, hz - DROP_EDGE)), air: true });
+    }
   }
   for (const p of level.props) {
     if ((PROPS[p.prop] as PropDef).solid !== false) out.push(propCollider(p));
@@ -120,7 +132,7 @@ export function firstHit(colliders: readonly Collider[], ox: number, oz: number,
   for (const c of colliders) {
     if (c.low) continue;
     const t = rayShape(c, ox, oz, dx, dz);
-    if (t < distance) { distance = t; surface = c.surface; }
+    if (t < distance) { distance = t; surface = c.air ? null : c.surface; }
   }
   return { distance, surface };
 }

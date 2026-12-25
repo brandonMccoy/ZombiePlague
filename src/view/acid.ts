@@ -53,7 +53,7 @@ export class Acid {
   private readonly look = bile();
   private readonly plane = new THREE.PlaneGeometry(2 / FILL, 2 / FILL).rotateX(-Math.PI / 2);
 
-  constructor(private readonly scene: THREE.Scene, private readonly floor: (x: number, z: number) => number) {
+  constructor(private readonly scene: THREE.Scene, private readonly floor: (x: number, z: number) => number, private readonly slope: (x: number, z: number) => number) {
     // Ready before play, so the first burst compiles nothing.
     for (let i = 0; i < 4; i++) this.spare.push(this.make());
   }
@@ -73,6 +73,7 @@ export class Acid {
         this.pools.set(p.id, (pool = this.spare.pop() ?? this.make()));
         pool.group.visible = true;
         pool.group.position.set(p.x, this.floor(p.x, p.z) + 0.027 + (p.id % 6) * 0.001, p.z);
+        pool.group.rotation.x = -Math.atan(this.slope(p.x, p.z));
         pool.liquid.rotation.y = p.id * 2.4;
       }
       const r = puddleRadius(p), drying = clamp((p.age - PUDDLE.lasts) / PUDDLE.evaporates, 0, 1);

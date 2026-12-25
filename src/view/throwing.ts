@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { Kit, spill } from '../assets/kit';
 import { hasModel } from '../assets/models';
 import { THROWABLES, THROWABLE_ORDER, type ThrowableId } from '../data/throwables';
-import { clamp, makeRng } from '../sim/math';
+import { clamp, lerp, makeRng } from '../sim/math';
 import { burns, patchRadius, thrownAt, type Patch, type World } from '../sim/world';
 import { hills } from './acid';
-import type { Effects } from './effects';
+import type { Effects, Floor } from './effects';
 
 const DOTS = 30;
 /** Seconds the dots take to run the whole path. */
@@ -87,7 +87,7 @@ export class Throwing {
   private readonly look = sheetOfIce();
   private readonly plane = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 
-  constructor(private readonly scene: THREE.Scene, private readonly floor: (x: number, z: number) => number) {
+  constructor(private readonly scene: THREE.Scene, private readonly floor: Floor, private readonly base: Floor, private readonly slope: Floor) {
     const plain = { transparent: true, depthWrite: false, depthTest: false } as const;
     this.lines = new THREE.MeshBasicMaterial({ ...plain, opacity: 0.9 });
     this.shade = new THREE.MeshBasicMaterial({ ...plain, opacity: 0.025 });
@@ -138,15 +138,16 @@ export class Throwing {
     const p = world.player, spot = world.landing();
     this.dots.visible = this.marker.visible = !!spot;
     if (!spot) return;
-    const { color, radius } = THROWABLES[p.throwable], ready = p.throwWait <= 0, y = this.floor(spot.x, spot.z) + 0.06, m = new THREE.Matrix4();
+    const { color, radius } = THROWABLES[p.throwable], ready = p.throwWait <= 0, y = this.floor(spot.x, spot.z) + 0.06, from = this.base(p.x, p.z), m = new THREE.Matrix4();
     for (const material of [this.lines, this.shade, this.dots.material]) material.color.set(color);
     this.lines.opacity = ready ? 0.9 : 0.35;
     this.marker.position.set(spot.x, y, spot.z);
+    this.marker.rotation.x = -Math.atan(this.slope(spot.x, spot.z));
     this.edge.scale.setScalar(radius); this.fill.scale.setScalar(radius);
     for (const o of this.marker.children.slice(2)) o.scale.setScalar(1 + Math.sin(time * 6) * 0.07);
     for (let i = 0; i < DOTS; i++) {
       const t = (i + ((time / RUN) * DOTS) % 1) / DOTS, at = thrownAt({ x0: p.x, z0: p.z, x1: spot.x, z1: spot.z }, t), size = 0.055 * clamp((t - 0.05) * 12, 0, 1);
-      this.dots.setMatrixAt(i, m.makeScale(size, size, size).setPosition(at.x, at.y + y * t, at.z));
+      this.dots.setMatrixAt(i, m.makeScale(size, size, size).setPosition(at.x, at.y + lerp(from, y, t), at.z));
     }
     this.dots.instanceMatrix.needsUpdate = true;
   }
@@ -158,10 +159,12 @@ export class Throwing {
       let o = this.flying.get(t.id);
       if (!o) { this.flying.set(t.id, (o = this.held[t.kind].clone())); o.visible = true; this.scene.add(o); }
       const at = thrownAt(t, Math.min(1, t.age / t.flight));
-      o.position.set(at.x, at.y + this.floor(at.x, at.z), at.z);
+      // From one floor to another it may cross the gap between them.
+      const y = at.y + lerp(this.floor(t.x0, t.z0), this.floor(t.x1, t.z1), Math.min(1, t.age / t.flight)), up = y - this.base(at.x, at.z);
+      o.position.set(at.x, y, at.z);
       o.rotation.set(t.age * 11, t.id, t.age * 4);
-      if (t.kind === 'molotov' && Math.random() < dt * 60) effects.tongue(at.x, at.y, at.z, 0.4);
-      if (t.kind === 'ice' && Math.random() < dt * 40) effects.motes(at.x, at.y, at.z, 1, 0xcdeaff);
+      if (t.kind === 'molotov' && Math.random() < dt * 60) effects.tongue(at.x, up, at.z, 0.4);
+      if (t.kind === 'ice' && Math.random() < dt * 40) effects.motes(at.x, up, at.z, 1, 0xcdeaff);
     }
     for (const [id, o] of this.flying) if (!present.has(id)) { this.scene.remove(o); this.flying.delete(id); }
   }
@@ -171,6 +174,7 @@ export class Throwing {
     if (!e) {
       this.embers.set(p.id, (e = new THREE.Mesh(this.plane, this.ember)));
       e.position.set(p.x, this.floor(p.x, p.z) + 0.04, p.z);
+      e.rotation.x = -Math.atan(this.slope(p.x, p.z));
       this.scene.add(e);
     }
     e.scale.setScalar(r * (1.3 + Math.sin(time * 13 + p.id) * 0.03 + Math.sin(time * 31) * 0.02));
@@ -181,7 +185,9 @@ export class Throwing {
     for (let due = dt * 34 * r * r; due > 0; due--) {
       if (Math.random() > due) break;
       const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * r * 0.95, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
-      effects.tongue(x, this.floor(x, z), z, 0.6 + (1 - d / (r + 0.01)) * 0.75 + Math.random() * 0.35);
+      const up = this.floor(x, z) - this.base(x, z);
+      if (up < -0.5) continue; // Over the edge of a floor.
+      effects.tongue(x, up, z, 0.6 + (1 - d / (r + 0.01)) * 0.75 + Math.random() * 0.35);
     }
   }
 
@@ -191,7 +197,7 @@ export class Throwing {
       this.rinks.set(p.id, (rink = this.spare.pop() ?? this.rink()));
       rink.group.visible = true;
       rink.group.position.set(p.x, this.floor(p.x, p.z) + 0.03 + (p.id % 6) * 0.001, p.z);
-      rink.group.rotation.y = p.id * 2.4;
+      rink.group.rotation.set(-Math.atan(this.slope(p.x, p.z)), p.id * 2.4, 0);
     }
     const { lasts, fades } = THROWABLES.ice.ground, melting = clamp((p.age - lasts) / fades, 0, 1), up = clamp(p.age * 7, 0, 1);
     rink.ice.scale.set(r, 1, r);

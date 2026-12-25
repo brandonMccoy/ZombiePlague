@@ -36,7 +36,7 @@ export class Wrecks {
   private readonly shells = {} as Record<ExplosiveId, THREE.Group>;
   private list: Wreck[] = [];
 
-  constructor(private readonly scene: THREE.Scene, private readonly floor: (x: number, z: number) => number) {
+  constructor(private readonly scene: THREE.Scene, private readonly floor: (x: number, z: number) => number, private readonly base: (x: number, z: number) => number) {
     for (const id of Object.keys(SHELL) as ExplosiveId[]) this.shells[id] = makeShell(id);
   }
 
@@ -70,7 +70,8 @@ export class Wrecks {
       turn.setFromAxisAngle(w.axis, w.spin * flown);
       w.model.quaternion.copy(turn).slerp(w.lies, settle * settle);
       if (after > 0 && after <= dt) effects.dust(x, z, 1);
-      if (after < 0) { if (Math.random() < dt * 40) effects.flame(x, y, z, 0.5); } else if ((w.smokes -= dt) > 0 && Math.random() < dt * 5) effects.flame(x, y, z, 0.35 + w.smokes * 0.03);
+      const up = y - this.base(x, z);
+      if (after < 0) { if (Math.random() < dt * 40) effects.flame(x, up, z, 0.5); } else if ((w.smokes -= dt) > 0 && Math.random() < dt * 5) effects.flame(x, up, z, 0.35 + w.smokes * 0.03);
     }
   }
 }

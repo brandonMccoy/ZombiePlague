@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import type { BuildingDef, LevelDef } from '../data/level';
+import { heightAt, type BuildingDef, type LevelDef } from '../data/level';
 import type { ItemId } from '../data/pickups';
 import { PROPS, type PropId } from '../data/props';
 import type { Rng } from '../sim/math';
 import { composed, plainBlocker } from './blockers';
+import { garageProp } from './garage';
 import { Kit, shopSign, textPlane, type Paint } from './kit';
 import { groundAt } from './ground';
 import { hasModel, hasModels, variants } from './models';
@@ -28,6 +29,8 @@ const TINTS: Partial<Record<PropId, number[]>> = {
 export function makeProp(id: PropId, rng: Rng): THREE.Group {
   const set = composed(id, rng, (part) => makeProp(part, rng));
   if (set) return set;
+  const concrete = garageProp(id);
+  if (concrete) return concrete;
   const names = variants(id);
   if (hasModels && names.length) {
     const any = <T>(list: T[]) => list[Math.floor(rng() * list.length)];
@@ -149,8 +152,13 @@ export function clutter(level: LevelDef, rng: Rng): THREE.Group[] {
     if (clear(x, z, 1)) put(pick(['bit.branch', 'bit.branch', 'bit.log', 'bit.bag', 'bit.chair']), x, z, rng() * 6.3);
   }
   for (const r of level.roads) for (let i = 0; i < 5; i++) {
-    const along = r.x1 - r.x0 > r.z1 - r.z0, u = (i + 0.3 + rng() * 0.4) / 5;
-    put('manhole', along ? r.x0 + u * (r.x1 - r.x0) : r.x0 + 1.9, along ? r.z0 + 3.1 : r.z0 + u * (r.z1 - r.z0), rng() * 6);
+    const along = r.x1 - r.x0 > r.z1 - r.z0, u = (i + 0.3 + rng() * 0.4) / 5, x = along ? r.x0 + u * (r.x1 - r.x0) : r.x0 + 1.9, z = along ? r.z0 + 3.1 : r.z0 + u * (r.z1 - r.z0), ry = rng() * 6;
+    if (heightAt(level, x, z) === null) put('manhole', x, z, ry);
+  }
+  // In a garage rubbish gathers between the cars and along the outer walls.
+  for (const d of level.storeys?.decks ?? []) for (let i = 0; i < 44; i++) {
+    const x = d.x0 + 0.8 + rng() * (d.x1 - d.x0 - 1.6), z = i % 3 ? d.z0 + 0.8 + rng() * (d.z1 - d.z0 - 1.6) : rng() < 0.5 ? d.z0 + 0.7 : d.z1 - 0.7;
+    if (clear(x, z, 0.8) && !level.storeys!.walls.some((w) => x > w.x0 - 0.6 && x < w.x1 + 0.6 && z > w.z0 - 0.6 && z < w.z1 + 0.6)) put(pick(i % 3 ? lying : heaps), x, z, rng() * 6.3);
   }
   return out;
 }

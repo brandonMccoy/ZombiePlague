@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Rect } from '../data/level';
 import { AIR_LIGHTS, airUniforms } from './post';
 
 /** Pictures painted by art/fx.py. They are small, so they are in the repository. */
@@ -61,13 +62,15 @@ export interface Sprite {
   /** Stays at full strength until this share of its life. */
   hold?: number;
 }
-type Live = Required<Omit<Sprite, 'along' | 'look'>> & { sheet: number; age: number; ax: number; ay: number; az: number; tint: THREE.Color };
+type Live = Required<Omit<Sprite, 'along' | 'look'>> & { /** Height of the ground below it. */ ground: number; sheet: number; age: number; ax: number; ay: number; az: number; tint: THREE.Color };
 
 const MAX = 1400;
 
 /** Every soft thing in the air, in one draw call: flame, smoke, blood spray, sparks and glows. */
 export class Sprites {
   readonly mesh: THREE.Mesh;
+  /** Height of the ground that whatever is added next stands on. */
+  ground = 0;
   private readonly live: Live[] = [];
   private readonly place = attribute(4);
   private readonly shape = attribute(4);
@@ -99,7 +102,7 @@ export class Sprites {
             side = right * c + top * s; up = top * c - right * s;
           }
           p += side * position.x * shape.x + up * position.y * shape.y;
-          vHigh = p.y;
+          vHigh = p.y - tint.w;
           vLit = lightAt(place.xyz);
           gl_Position = projectionMatrix * viewMatrix * vec4(p + eye * place.w, 1.0);
         }`,
@@ -175,7 +178,7 @@ export class Sprites {
     if (this.live.length >= MAX) this.live.shift();
     this.live.push({
       vx: 0, vy: 0, vz: 0, end: s.size, color: 0xffffff, alpha: 1, cell: 0, last: s.cell ?? 0, heat: 0, glows: false, turn: 0, spin: 0, drag: 0, gravity: 0, wide: 1, flies: false, wait: 0, hold: 0.5,
-      ...s, sheet: SHEET[s.look], age: -(s.wait ?? 0), ax: s.along?.x ?? 0, ay: s.along?.y ?? 0, az: s.along?.z ?? 0, tint: new THREE.Color(s.color ?? 0xffffff),
+      ...s, y: s.y + this.ground, ground: this.ground, sheet: SHEET[s.look], age: -(s.wait ?? 0), ax: s.along?.x ?? 0, ay: s.along?.y ?? 0, az: s.along?.z ?? 0, tint: new THREE.Color(s.color ?? 0xffffff),
     });
   }
 
@@ -193,7 +196,7 @@ export class Sprites {
       s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
       s.turn += s.spin * dt;
       // Drops and sparks end where they land.
-      if (s.gravity > 0 && s.y < 0.02) { n--; continue; }
+      if (s.gravity > 0 && s.y < s.ground + 0.02) { n--; continue; }
     }
     live.length = n;
     let k = 0;
@@ -209,7 +212,7 @@ export class Sprites {
         this.way.setXYZ(k, s.ax, s.ay, s.az);
         this.shape.setXYZW(k, size, size * s.wide, s.turn, alpha);
       }
-      this.tint.setXYZW(k, s.tint.r, s.tint.g, s.tint.b, 1);
+      this.tint.setXYZW(k, s.tint.r, s.tint.g, s.tint.b, s.ground);
       this.film.setXYZW(k, s.sheet, s.cell + (s.last - s.cell) * t, s.heat * (s.sheet === 2 || s.sheet === 4 ? 1 - t * 0.6 : (1 - t) ** 2.2), s.glows ? 1 : s.sheet === 3 || s.ax || s.az ? 2 : 0);
       k++;
     }
@@ -225,10 +228,12 @@ function attribute(size: number): THREE.InstancedBufferAttribute {
 }
 
 const STREAKS = 2200;
+/** Most floors a level can have with a roof over them. */
+const ROOFS = 6;
 
 /** Thin rain, moved by the graphics card alone. */
 export class Rain {
-  private readonly uniforms = { ...airUniforms, time: { value: 0 }, middle: { value: new THREE.Vector3() } };
+  private readonly uniforms = { ...airUniforms, time: { value: 0 }, middle: { value: new THREE.Vector3() }, roofs: { value: Array.from({ length: ROOFS }, () => new THREE.Vector4()) } };
 
   constructor(scene: THREE.Scene) {
     const g = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(1, 1), seed = new Float32Array(STREAKS * 4);
@@ -240,19 +245,21 @@ export class Rain {
     const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: /* glsl */`
-        attribute vec4 seed; uniform float time; uniform vec3 middle; varying vec2 vAt; varying vec3 vLit;
+        attribute vec4 seed; uniform float time; uniform vec3 middle; uniform vec4 roofs[${ROOFS}]; varying vec2 vAt; varying vec3 vLit;
         ${LIT}
         void main() {
           vec3 box = vec3(46.0, 9.0, 36.0), wind = vec3(1.6, -13.0 - seed.w * 3.0, 0.7);
           vec3 p = vec3(seed.xyz * box) + wind * time;
           // Wraps round the player, so the same drops are always near.
           p.xz = mod(p.xz - middle.xz + box.xz * 0.5, box.xz) + middle.xz - box.xz * 0.5;
-          p.y = mod(p.y, box.y);
+          p.y = mod(p.y, box.y) + middle.y;
+          float dry = 0.0;
+          for (int i = 0; i < ${ROOFS}; i++) if (p.x > roofs[i].x && p.x < roofs[i].z && p.z > roofs[i].y && p.z < roofs[i].w) dry = 1.0;
           vec3 way = normalize(wind), side = normalize(cross(cameraPosition - p, way));
           vLit = lightAt(p);
           vAt = position.xy + 0.5;
           p += way * position.y * (0.42 + seed.w * 0.25) + side * position.x * 0.013;
-          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+          gl_Position = dry > 0.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: 'varying vec2 vAt; varying vec3 vLit; void main() { float a = sin(vAt.x * 3.14) * sin(vAt.y * 3.14) * 0.3; gl_FragColor = vec4(min(vLit, 2.5) * a * vec3(0.85, 0.95, 1.1), 0.0); }',
       transparent: true, depthWrite: false, toneMapped: false,
@@ -263,8 +270,13 @@ export class Rain {
     scene.add(mesh);
   }
 
-  update(time: number, x: number, z: number): void {
+  /** Keeps the rain off these floors. */
+  shelter(roofs: readonly Rect[]): void {
+    this.uniforms.roofs.value.forEach((v, i) => { const r = roofs[i]; if (r) v.set(r.x0, r.z0, r.x1, r.z1); else v.set(0, 0, 0, 0); });
+  }
+
+  update(time: number, x: number, y: number, z: number): void {
     this.uniforms.time.value = time % 1000;
-    this.uniforms.middle.value.set(x, 0, z);
+    this.uniforms.middle.value.set(x, y, z);
   }
 }

@@ -18,7 +18,7 @@ const COMMON = /* glsl */`
   uniform highp sampler2D depth;
   uniform mat4 unproject, viewProjection;
   uniform vec3 eye;
-  uniform float time;
+  uniform float time, ground;
   vec3 worldAt(vec2 uv, float d) { vec4 p = unproject * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
   float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
 
@@ -62,14 +62,14 @@ const AIR = /* glsl */`
 
     // Only the first metres above the street hold any mist worth lighting.
     vec3 way = normalize(p - eye);
-    float full = distance(p, eye), start = max(0.0, (6.2 - eye.y) / min(way.y, -0.05)), span = max(0.0, min(full, start + 24.0) - start);
+    float full = distance(p, eye), start = max(0.0, (6.2 + ground - eye.y) / min(way.y, -0.05)), span = max(0.0, min(full, start + 24.0) - start);
     vec3 sum = vec3(0.0);
     const int STEPS = 14;
     float len = span / float(STEPS);
     for (int i = 0; i < STEPS; i++) {
       vec3 q = eye + way * (start + (float(i) + turn) * len);
       float mist = 0.35 + 1.1 * texture2D(cloud, q.xz * 0.045 + vec2(time * 0.012, q.y * 0.05)).r * texture2D(cloud, q.xz * 0.13 - vec2(time * 0.02, q.y * 0.11 + time * 0.008)).r * 2.6;
-      mist *= exp(-max(q.y, 0.0) * 0.33);
+      mist *= exp(-max(q.y - ground, 0.0) * 0.33);
       vec3 lit = vec3(0.0004, 0.00055, 0.0008);
       vec3 to = q - torchAt; float far = length(to), on = dot(to / far, torchWay);
       if (on > 0.8) {
@@ -120,7 +120,7 @@ const MIRROR = /* glsl */`
       if (uv.x < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
       vec3 there = worldAt(uv, texture2D(depth, uv).r);
       float behind = distance(eye, q) - distance(eye, there);
-      if (behind > 0.0 && behind < 0.5 + at * 0.35 && there.y > 0.06) {
+      if (behind > 0.0 && behind < 0.5 + at * 0.35 && there.y > (ground > 0.2 ? p.y : 0.0) + 0.06) {
         float edge = smoothstep(0.0, 0.06, uv.x) * smoothstep(1.0, 0.94, uv.x) * smoothstep(1.0, 0.92, uv.y);
         gl_FragColor = vec4(min(texture2D(map, uv).rgb, 3.0) * edge * smoothstep(9.0, 4.0, at), 1.0);
         return;
@@ -201,6 +201,8 @@ export class Post {
   /** 0 to 1, how badly the picture reacts to a wound. */
   hurt = 0;
   exposure = 2.7;
+  /** Height of the floor in view, where the mist lies. */
+  ground = 0;
   readonly lights: AirLight[] = Array.from({ length: AIR_LIGHTS }, () => ({ x: 0, y: 0, z: 0, color: new THREE.Color(), power: 0, cone: false }));
   private readonly scene: THREE.WebGLRenderTarget;
   private readonly rough: THREE.WebGLRenderTarget;
@@ -210,7 +212,7 @@ export class Post {
   private readonly up: THREE.WebGLRenderTarget[] = [];
   private readonly shared = {
     depth: { value: null as THREE.Texture | null }, unproject: { value: new THREE.Matrix4() }, viewProjection: { value: new THREE.Matrix4() },
-    eye: { value: new THREE.Vector3() }, time: { value: 0 }, cloud: { value: clouds() },
+    eye: { value: new THREE.Vector3() }, ground: { value: 0 }, time: { value: 0 }, cloud: { value: clouds() },
   };
   private readonly passes: Record<'air' | 'smooth' | 'mirror' | 'down' | 'up' | 'develop', THREE.ShaderMaterial>;
   private readonly quad: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -274,6 +276,7 @@ export class Post {
     shared.unproject.value.copy(shared.viewProjection.value).invert();
     shared.eye.value.setFromMatrixPosition(camera.matrixWorld);
     shared.time.value = time;
+    shared.ground.value = this.ground;
 
     const half = a.size.value.set(this.air.width, this.air.height);
     // The shadow matrix maps straight to the map's own coordinates.

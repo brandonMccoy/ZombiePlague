@@ -209,6 +209,8 @@ export class Ragdoll {
   private age = 0;
   private still = false;
   private rest = 0;
+  /** Height of the ground it fell on. */
+  private readonly ground: number;
   private readonly headTurn = Q();
 
   /** Starts from the pose it is in. `push` is a speed, `at` the height it struck. */
@@ -227,7 +229,8 @@ export class Ragdoll {
     for (const [i, j] of STICKS) this.sticks.push({ a: i, b: j, d: rest(i).distanceTo(rest(j)) * scale });
     for (const [i, j, k] of APART) this.sticks.push({ a: i, b: j, d: rest(i).distanceTo(rest(j)) * scale * k, least: true });
     // From here on the root only marks the spot, and the bones do the rest.
-    p.root.position.set(this.now.hipL.x, 0, this.now.hipL.z); p.root.rotation.set(0, 0, 0); p.root.scale.setScalar(scale);
+    this.ground = floor(this.now.hipL.x, this.now.hipL.z);
+    p.root.position.set(this.now.hipL.x, this.ground, this.now.hipL.z); p.root.rotation.set(0, 0, 0); p.root.scale.setScalar(scale);
     this.headTurn.setFromEuler(euler.set((jitter() - 0.5) * 0.7, (jitter() - 0.5) * 1.4, (jitter() - 0.5) * 0.6));
   }
 
@@ -240,7 +243,7 @@ export class Ragdoll {
       if (this.age > 3.2) this.still = true;
       this.pose();
     }
-    this.p.root.position.y = -sink;
+    this.p.root.position.y = this.ground - sink;
   }
 
   /** Something else struck it. */
@@ -303,7 +306,7 @@ export class Ragdoll {
     };
     const hips = frame(Q(), 'hip'), chest = frame(Q(), 'arm');
     const middle = V().addVectors(now.hipL, now.hipR).multiplyScalar(0.5), rest = V().addVectors(at.thighL, at.thighR).multiplyScalar(0.5).sub(at.hips);
-    p.bones.hips.position.copy(middle).sub(a.set(p.root.position.x, 0, p.root.position.z)).divideScalar(scale).sub(rest.applyQuaternion(hips));
+    p.bones.hips.position.copy(middle).sub(a.set(p.root.position.x, this.ground, p.root.position.z)).divideScalar(scale).sub(rest.applyQuaternion(hips));
     p.turn('hips', hips);
     const between = Q().copy(hips).invert().multiply(chest), half = Q().slerp(between, 0.5);
     p.turn('spine', half); p.turn('chest', half);
