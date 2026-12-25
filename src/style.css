@@ -83,6 +83,8 @@ body[data-screen="dead"] #menu-dead, body[data-screen="beaten"] #menu-beaten, bo
 body[data-screen="waves"] #menu-waves, body[data-screen="name"] #menu-name, body[data-screen="over"] #menu-over { display: flex; }
 body:not([data-screen="playing"], [data-screen="paused"], [data-screen="levelup"]) #hud { display: none; }
 body[data-screen="splash"] { cursor: none; }
+/* A click skips the film, so it must not land on the menu waiting beneath. */
+body[data-screen="splash"] #menu-main { pointer-events: none; }
 body:is([data-screen="start"], [data-screen="splash"], [data-screen="menu"], [data-screen="levels"], [data-screen="waves"], [data-screen="name"], [data-screen="over"], [data-screen="quit"]) #perf { display: none; }
 body:not([data-screen="playing"], [data-screen="paused"], [data-screen="levelup"], [data-screen="dead"]) #hurt { display: none; }
 body[data-device="gamepad"] :is(.keys, #crosshair), body[data-device="keyboard"] .pad { display: none; }

@@ -11,3 +11,4 @@ art/renders/
 src/assets/models/
 # Downloaded CC0 scans, listed in art/fetch.py.
 art/library/
+__pycache__/

@@ -119,6 +119,8 @@ The version stands at the bottom left of the main menu and comes from `package.j
 
 `src/main.ts` fills the menus and moves between screens, and `src/view/menu.ts` is the list they all share. The first press starts the sound, then comes the splash screen, then the main menu.
 
+`src/view/splash.ts` plays the splash film, `src/assets/models/splash.mp4`. The scripts in `tools/splash` film it in Blender. Like the models it is not in this repository, and without it only its sound and the title are left.
+
 - `src/data/levels.ts` lists the levels in order, and sets the picture behind the main menu. To add a level, add it there.
 - `goal` in `src/data/level.ts` says what beats a level: `{ reach }`, a place to get to. `{ waves }` is the endless mode. `World.beatLevel()` ends it, so a boss only has to call that when it dies.
 - `src/data/wayout.ts` is the first level, The Way Out. `ROUTE` is the way through, and `shut()` closes a street from wall to wall, 19 m. `tests/wayout.test.ts` checks that there is no shortcut, that nothing lies inside a wall, and that zombies get everywhere.

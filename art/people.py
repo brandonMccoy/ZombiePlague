@@ -13,6 +13,7 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACKS, OUT = os.path.join(HERE, 'library', 'humans', 'x'), os.path.join(HERE, '..', 'src', 'assets', 'models')
 SIZE = 1024
+FINE = False  # tools/splash/cast.py keeps every triangle, for close-ups
 addon_utils.enable('bl_ext.user_default.mpfb')
 from bl_ext.user_default.mpfb.services.humanservice import HumanService
 from bl_ext.user_default.mpfb.services.targetservice import TargetService
@@ -103,8 +104,8 @@ def bake(o, uv_layer):
 
 
 # Where each part's picture goes on the sheet: x, y and size, in shares of it, from the top left.
-SLOTS = {'skin': (0, 0, .5), 'wear0': (.5, 0, .5), 'wear1': (0, .5, .5), 'shoes': (.5, .5, .25), 'hair': (.75, .5, .25), 'eyes': (.5, .75, .125)}
-ROUGH = {'skin': .52, 'wear0': .88, 'wear1': .88, 'shoes': .5, 'hair': .55, 'eyes': .12}
+SLOTS = {'skin': (0, 0, .5), 'wear0': (.5, 0, .5), 'wear1': (0, .5, .5), 'shoes': (.5, .5, .25), 'hair': (.75, .5, .25), 'eyes': (.5, .75, .125), 'teeth': (.625, .75, .125), 'tongue': (.5, .875, .125), 'brows': (.75, .75, .25)}
+ROUGH = {'skin': .52, 'wear0': .88, 'wear1': .88, 'shoes': .5, 'hair': .55, 'eyes': .12, 'teeth': .3, 'tongue': .3, 'brows': .6}
 
 
 def build(name, look):
@@ -113,14 +114,16 @@ def build(name, look):
     macro.update(gender=look['sex'], age=look['age'], muscle=look['strong'], weight=look['heavy'], height=.55, proportions=.5)
     macro['race'] = {r: float(r == look['race']) for r in ('african', 'asian', 'caucasian')}
     body = HumanService.create_human(macro_detail_dict=macro, detailed_helpers=True, extra_vertex_groups=True)
+    for path, amount in look.get('face', []):  # an expression, for the splash film
+        TargetService.load_target(body, path, weight=amount)
     rig = HumanService.add_builtin_rig(body, 'game_engine')
     parts, sheet, relief = [('skin', body, find(look['skin'], '.mhmat'))], np.zeros((SIZE, SIZE, 4), np.float32), np.zeros((SIZE, SIZE, 3), np.float32)
     wears = 0
-    for item in [*look['wear'], 'low-poly']:
+    for item in [*look['wear'], 'low-poly', *look.get('inside', [])]:
         path = find(item, '.mhclo')
-        slot = 'eyes' if item == 'low-poly' else 'hair' if os.sep + 'hair' + os.sep in path else 'shoes' if 'shoes' in item or 'boots' in item or 'flats' in item else f'wear{wears}'
+        slot = 'eyes' if item == 'low-poly' else 'teeth' if 'teeth' in item else 'tongue' if 'tongue' in item else 'brows' if 'eyebrow' in item else 'hair' if os.sep + 'hair' + os.sep in path else 'shoes' if 'shoes' in item or 'boots' in item or 'flats' in item else f'wear{wears}'
         wears += slot.startswith('wear')
-        o = HumanService.add_mhclo_asset(path, body, asset_type={'eyes': 'Eyes', 'hair': 'Hair'}.get(slot, 'Clothes'), subdiv_levels=0, material_type='MAKESKIN')
+        o = HumanService.add_mhclo_asset(path, body, asset_type={'eyes': 'Eyes', 'hair': 'Hair', 'teeth': 'Teeth', 'tongue': 'Tongue', 'brows': 'Eyebrows'}.get(slot, 'Clothes'), subdiv_levels=0, material_type='MAKESKIN')
         parts.append((slot, o, None))
     made = []
     for slot, o, mhmat in parts:
@@ -134,7 +137,7 @@ def build(name, look):
         if bump is not None:
             normal = np.stack([bump[..., 0] * 2 - 1, 1 - bump[..., 1] * 2, bump[..., 2] * 2 - 1], -1)
         sheet[at] = color
-        if slot != 'hair':
+        if slot not in ('hair', 'brows'):
             sheet[at][..., 3] = 1
         relief[at] = np.stack([normal[..., 0] * .5 + .5, normal[..., 1] * .5 + .5, np.clip(ROUGH[slot] + (.5 - lum) * .15, .05, 1)], -1)
         m = bake(o, None)
@@ -150,7 +153,7 @@ def build(name, look):
         m.data.uv_layers[0].name = 'UVMap'
         m.data.uv_layers[0].data.foreach_set('uv', co.ravel())
         # Which kind of stuff it is, for the shader: 0 skin, 1 cloth, 2 leather, 3 hair, 4 eye.
-        kind = {'skin': 0, 'shoes': 2, 'hair': 3, 'eyes': 4}.get(slot, 1)
+        kind = {'skin': 0, 'shoes': 2, 'hair': 3, 'brows': 3, 'eyes': 4, 'teeth': 5, 'tongue': 5}.get(slot, 1)
         c = m.data.color_attributes.new('Kind', 'FLOAT_COLOR', 'POINT')
         c.data.foreach_set('color', np.tile([kind / 4, 0, 0, 1], len(m.data.vertices)).astype(np.float32))
         made.append((slot, m))
@@ -169,7 +172,7 @@ def build(name, look):
             want = max(1500, look['tris'] * (.36 if slot == 'skin' else .4 / max(1, wears) * 1.0))
         if name != 'player':
             want *= .62
-        if tris(m) > want:
+        if tris(m) > want and not FINE:
             d = m.modifiers.new('d', 'DECIMATE'); d.ratio = want / tris(m)
         t = m.modifiers.new('t', 'TRIANGULATE')
         bpy.context.view_layer.objects.active = m
