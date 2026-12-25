@@ -13,7 +13,7 @@ import { explosive, PROPS, shocking, type ExplosiveId, type PropDef, type Surfac
 import { ITEMS } from '../data/pickups';
 import { THROWABLES, THROWABLE_ORDER } from '../data/throwables';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
-import { BROOD, ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
+import { BROOD, KNOCKED_DOWN, ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
 import { pace, type Ailing } from '../sim/ailments';
 import { distanceTo } from '../sim/collision';
 import { angleDelta, clamp, lerp, makeRng, rad } from '../sim/math';
@@ -73,6 +73,21 @@ interface Spot { x: number; z: number }
 const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT };
 interface ZombieView { model: ZombieModel; body?: ZombieBody; hound?: DogBody; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
 interface Corpse { model: ZombieModel; hound?: DogBody; fall?: Ragdoll; bled?: boolean; crawler: boolean; age: number; vx: number; vz: number; spin: number }
+
+/** Seconds it takes to hit the ground, and to get up again at the end. */
+const FALLS = 0.28, RISES = 0.6;
+/** How flat a zombie lies that was knocked down: 0 on its feet, 1 on its back. */
+function floored(z: Zombie): number {
+  const lain = KNOCKED_DOWN - z.timer, up = clamp(z.timer / RISES, 0, 1);
+  return Math.min(clamp(lain / FALLS, 0, 1) ** 2, up * up * (3 - 2 * up));
+}
+/** Tips a body over backward, so that its middle stays where the zombie is. */
+function layDown(root: THREE.Object3D, flat: number, heading: number): void {
+  const along = Math.sin(flat * Math.PI / 2) * 0.85 * root.scale.y;
+  root.rotation.x = -flat * 1.5;
+  root.position.x += Math.sin(heading) * along; root.position.z += Math.cos(heading) * along;
+  root.position.y += flat * 0.13;
+}
 
 /** Draws a World. It reads the simulation and never changes it. */
 export class SceneView {
@@ -334,7 +349,7 @@ export class SceneView {
     this.barrels.clear();
     this.aimed = this.swing = 0;
     this.roll = null;
-    this.deadFor = this.shake = this.kick = this.pain = 0;
+    this.deadFor = this.shake = this.kick = this.pain = this.post.slow = 0;
     this.player.root.rotation.set(0, 0, 0);
     this.heroFalls = undefined;
     this.focus.set(world.player.x, this.base(world.player.x, world.player.z), world.player.z);
@@ -453,9 +468,15 @@ export class SceneView {
         }
         case 'zombieDied': {
           const crawler = e.kind === 'crawler', view = this.zombies.get(e.id);
+          if (e.shatters) {
+            this.effects.frost(e.x, e.z, e.shatters);
+            this.effects.meatFrom(e.x, LOW[e.kind] ?? 1.1, e.z, e.heading, Math.PI, 12, 5);
+            this.shake = Math.max(this.shake, 0.2);
+          }
           if (!crawler) this.effects.label(`+${e.xp} XP`, e.x, view?.hound ? 1.5 : 2.1, e.z, '#ffd84a');
           // Nothing is left to fall over. The burst that follows does the rest.
           if ((ZOMBIES[e.kind] as ZombieDef).bursts) break;
+          if (e.shatters) { if (view) { this.discard(view.model); this.zombies.delete(e.id); } break; }
           if (view) {
             this.zombies.delete(e.id);
             view.model.material.emissive.setScalar(0);
@@ -529,11 +550,13 @@ export class SceneView {
           this.shake = Math.max(this.shake, 0.2);
           break;
         case 'zapped': {
-          const unit = this.barrels.get(e.id), from = unit ? this.terminal(unit, Math.floor(this.rng() * 4)) : new THREE.Vector3(e.x, 2, e.z);
+          const unit = this.barrels.get(e.id), from = unit ? this.terminal(unit, Math.floor(this.rng() * 4)) : new THREE.Vector3(e.x, this.base(e.x, e.z) + (e.id ? 2 : 1.15), e.z);
           this.leaps.push({ from, victim: e.victim, x: e.tx, z: e.tz, age: 0 });
           this.effects.arc(e.tx, 1.1, e.tz, 0.7, 5);
           break;
         }
+        case 'bowled': this.effects.dust(e.x, e.z, 1.2); this.shake = Math.max(this.shake, 0.16); break;
+        case 'bulletTime': this.effects.ring(player.x, player.z, 6, 0x9cc4ff); break;
         case 'shove': this.effects.ring(e.x, e.z, e.radius, 0x8cc4ff); break;
         case 'burn':
           this.effects.tongue(e.x, 0.5, e.z, 0.9);
@@ -637,6 +660,8 @@ export class SceneView {
     // The picture drains of colour at the edges when hurt, and stays that way near death.
     this.pain = Math.max(0, this.pain - dt * 1.4);
     const low = clamp(1 - player.health / (this.world.progression.stats.maxHealth * 0.35), 0, 1);
+    // Comes in at once and fades out as the zombies pick up speed.
+    this.post.slow += (Math.min(1, this.world.bulletTime / 0.35) - this.post.slow) * (1 - Math.exp(-14 * dt));
     this.post.hurt = Math.max(this.pain, low * (0.55 + 0.15 * Math.sin(this.time * 5)));
   }
 
@@ -962,21 +987,23 @@ export class SceneView {
   private poseZombie(z: Zombie, view: ZombieView, dt: number): void {
     const { model: m } = view, def: ZombieDef = ZOMBIES[z.kind], t = this.time + z.id;
     m.root.position.set(z.x, this.floor(z.x, z.z), z.z);
-    m.root.rotation.y = z.heading;
+    m.root.rotation.set(0, z.heading, 0, 'YXZ');
+    const flat = z.state === 'down' ? floored(z) : 0;
+    if (flat && !view.hound && z.kind !== 'crawler') layDown(m.root, flat, z.heading);
     // A frozen body holds the pose it was caught in.
     if (z.ailing.active.ice) { view.lastX = z.x; view.lastZ = z.z; return; }
     const moved = Math.min(0.2, Math.hypot(z.x - view.lastX, z.z - view.lastZ));
     if (view.body) { 
       view.lastX = z.x; view.lastZ = z.z; view.late += dt; view.moved += moved;
       // Out of sight they only need to be posed now and then.
-      if ((Math.abs(z.x - this.focus.x) < 20 && Math.abs(z.z - this.focus.z) < 16) || view.late > 0.12) { view.body.pose(view.late, z, def, view.moved, this.time); view.late = view.moved = 0; }
+      if ((Math.abs(z.x - this.focus.x) < 20 && Math.abs(z.z - this.focus.z) < 16) || view.late > 0.12) { view.body.pose(view.late, z, def, view.moved, this.time, flat); view.late = view.moved = 0; }
       if (def.bursts) {
         const k = z.state === 'windup' ? 1 - clamp(z.timer / def.windup, 0, 1) : 0;
         m.person!.swell.value = k * k * (0.9 + 0.1 * Math.sin(k * k * 46)) + (k ? 0 : 0.06 + 0.06 * Math.sin(t * 2.2));
       }
       return;
     }
-    if (view.hound) { view.lastX = z.x; view.lastZ = z.z; view.hound.pose(dt, z, def, moved, this.time); return; }
+    if (view.hound) { view.lastX = z.x; view.lastZ = z.z; view.hound.pose(dt, z, def, moved, this.time); if (flat) view.hound.tip(flat); return; }
     view.stride += moved * (z.kind === 'matron' ? 3.8 : 2.6);
     view.lastX = z.x; view.lastZ = z.z;
     const seized = (view.grip ??= new Grip()).update(dt, !!z.ailing.active.electric);

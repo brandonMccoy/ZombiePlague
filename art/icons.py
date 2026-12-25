@@ -991,6 +991,310 @@ def incendiary():
 
 
 @icon
+def quick_recovery():
+    """A stopwatch on a torn strap, its hand nearly back at zero."""
+    x, y = GRID
+    d = np.hypot(x, y)
+    face = np.ones((512, 512, 3)) * (.66, .61, .5)
+    face = ink(face, ease(cloud(3, 6), .1, 1.2) * .55, (.3, .2, .1))
+    for i in range(60):
+        a, big = math.radians(i * 6), i % 5 == 0
+        face = ink(face, stroke([(math.sin(a) * (.74 if big else .82), math.cos(a) * (.74 if big else .82)), (math.sin(a) * .9, math.cos(a) * .9)], .022 if big else .009), (.03, .03, .03))
+    # The part of the wait that is gone.
+    turn = np.degrees(np.arctan2(x, y)) % 360
+    face = ink(face, (turn > 288) * (d > .3) * (d < .7) * .75, (.5, .04, .02))
+    m = place(-.02, -.12, .12, (-12, 10, -9), .78)
+    spun([(-.06, .001), (-.06, .9), (0, 1.0), (.14, 1.02), (.2, .98), (.22, .92), (.14, .89), (.12, .88), (.12, .001)], STEEL(), m, 'z', 72)
+    sheet(1.78, 1.78, picture('watch', face, (d < 1) * 1.0, .5), m @ place(0, 0, .125), cells=1)
+    for n, a in ((60, 0), (15, 90), (30, 180), (45, 270)):
+        a = math.radians(a)
+        words(str(n), .2, worn('print', 0x0c0c0c, 0, .6), m @ place(math.sin(a) * .56, math.cos(a) * .56, .13))
+    make(Part().prism([(-.03, -.2), (.03, -.2), (.008, .8), (-.008, .8)], .02, 0), worn('watch hand', 0x9c1408, 0, .4, dirty=.1), m @ place(0, 0, .16, (0, 0, 72)))
+    spun([(.12, .07), (.19, .06), (.2, .001)], DARK(), m, 'z')
+    spun([(.98, .1), (1.16, .1), (1.17, .17), (1.2, .19), (1.38, .19), (1.41, .16), (1.41, .001)], STEEL(), m @ place(0, 0, .06), 'y', 28)
+    for turn in (38, -38):
+        spun([(.98, .06), (1.12, .06), (1.13, .1), (1.24, .1), (1.26, .07), (1.26, .001)], DARK(), m @ rot(0, 0, turn).to_4x4() @ place(0, 0, .06), 'y', 20)
+    make(Part().limb([(math.sin(a) * .2, 1.36 + math.cos(a) * .2, .06, .028) for a in np.linspace(.6, math.tau - .6, 22)], 0, sides=8), STEEL(), m)
+    cord = Part()
+    cord.limb([(.02, 1.0, .12, .035), (.3, .98, .06, .035), (.7, .78, .04, .035), (.98, .4, .04, .035), (1.02, -.1, .04, .035), (.88, -.5, .04, .035), (1.05, -.82, .04, .033)], 0, sides=8)
+    make(cord, CLOTH('cord', 0x4a3d2c))
+    crack, r = Part(), np.random.default_rng(4)
+    for k in range(5):
+        a, px, py, pts = r.uniform(0, 6.28), .4, .34, []
+        for i in range(6):
+            pts.append((px, py, .235, .004 - i * .0005))
+            px, py, a = px + math.cos(a) * .11, py + math.sin(a) * .11, a + r.uniform(-.5, .5)
+            if math.hypot(px, py) > .84: break
+        if len(pts) > 1: crack.limb(pts, 0, sides=4)
+    make(crack, worn('crack line', 0xe8e4da, 0, .2, dirty=.1), m)
+    blood(-.95, -.62, .4, 6)
+
+
+@icon
+def deep_pockets():
+    """A pouch stuffed with grenades."""
+    p = Part()
+    p.box(1.5, .95, .4, 0, -.36, .22, 0, bevel=.12, taper=(1.05, 1), segs=4)
+    soft(p, CLOTH('pocket', 0x565840), voxel=.02, fold=crease(4.5, .03, 2))
+    flap = Part()
+    flap.box(1.62, .1, .5, 0, .1, .23, 0, bevel=.04, segs=3)
+    flap.box(1.5, .06, .05, 0, -.72, .43, 0, bevel=.02)
+    for x in (-.52, 0, .52): flap.box(.1, .62, .04, x, -.36, .44, 0, bevel=.015)
+    make(flap, CLOTH('webbing', 0x3a3c2c))
+    clips = Part()
+    for x in (-.52, 0, .52): clips.box(.17, .13, .06, x, -.2, .47, 0, bevel=.025)
+    make(clips, BLACK())
+    shell = worn('grenade', 0x47512f, .3, .5, 0x1c160c, .5, 0x9a9a86, bump=.5)
+    for x, turn, up in ((-.5, 9, .36), (.02, -3, .46), (.52, -12, .34)):
+        m = place(x, up, .26, (0, 0, turn), .92)
+        ribbed = [(-.34, .001), (-.34, .16)]
+        for i in range(6):
+            y = -.28 + i * .1
+            r = .27 * math.sqrt(max(.1, 1 - (y / .42) ** 2))
+            ribbed += [(y - .035, r * .9), (y - .02, r), (y + .035, r), (y + .05, r * .9)]
+        spun(ribbed + [(.31, .12), (.33, .1), (.33, .001)], shell, m, sides=40)
+        spun([(.3, .09), (.44, .09), (.46, .11), (.52, .11), (.53, .001)], STEEL(), m, sides=24)
+        top = Part()
+        top.sweep([(0, .54, .02), (.14, .55, .04), (.25, .42, .06), (.31, .16, .08), (.32, -.1, .08)], [(-.02, -.055), (.02, -.055), (.02, .055), (-.02, .055)], 0, up=(0, 0, 1))
+        make(top, DARK(), m)
+        make(Part().limb([(-.2 + math.cos(a) * .12, .46 + math.sin(a) * .12, .08, .016) for a in np.linspace(0, math.tau, 24)], 0, sides=7), STEEL(), m)
+    lying(1.12, -.62, 65, .8)
+    blood(-.98, -.62, .4, 4)
+
+
+@icon
+def rubber_boots():
+    rubber = worn('yellow rubber', 0xb98a1a, 0, .3, 0x2a2010, .62, 0xd8b860, bump=.12, coat=.5)
+    def boot(m, seed):
+        outline = [(-.42, -.72), (.42, -.72), (.72, -.68), (.82, -.54), (.76, -.38), (.52, -.26), (.24, -.16), (.13, .02), (.13, .82), (-.46, .82), (-.42, .2), (-.36, -.2), (-.44, -.42)]
+        p = Part().prism(outline, .48, 0, bevel=.13, segs=4)
+        soft(p, rubber, m, .02, crease(3.2, .025, seed), 6)
+        rim = [(-.165 + math.cos(a) * .315, .8, math.sin(a) * .25, .035) for a in np.linspace(0, math.tau, 40)]
+        make(Part().limb(rim, 0, sides=8), rubber, m)
+        make(Part().lathe([(.0, .001), (.0, .29)], 0, axis='y', sides=36), worn('inside', 0x0a0908, 0, .95), m @ place(-.165, .835, 0) @ Matrix.Diagonal((1, 1, .8, 1)))
+        sole = Part().prism([(-.46, -.86), (-.1, -.86), (-.08, -.8), (.06, -.8), (.1, -.86), (.62, -.86), (.86, -.78), (.9, -.62), (.8, -.66), (.4, -.7), (-.46, -.7), (-.5, -.78)], .56, 0, bevel=.03, segs=3)
+        make(sole, worn('boot sole', 0x23201c, 0, .8, 0x4a3a26, .6), m)
+        make(Part().limb([(-.42, -.62, .235, .02), (.1, -.6, .25, .02), (.5, -.6, .25, .02)], 0, sides=6), rubber, m)
+    boot(place(-.66, .16, .3, (12, -14, 4), .84), 1)
+    boot(place(.5, -.08, .42, (10, 8, -5), .92), 5)
+    acid = worn('acid', 0x7f9a18, 0, .08, 0x4a5a10, .3, coat=1.0)
+    r = np.random.default_rng(8)
+    for x, y, s in ((-1.05, -.72, .3), (-.2, -.86, .34), (1.05, -.62, .22)):
+        make(Part().lump(lambda v: Vector((v.x * s * (1 + .3 * math.sin(v.y * 5 + x)), v.y * s * .62, v.z * .035)), 0, (x, y, .01), sub=4), acid)
+    for i in range(12):
+        make(Part().ball(r.uniform(.015, .04), r.uniform(-1.25, 1.25), r.uniform(-.92, -.55), .02, 0, sub=2), acid)
+
+
+@icon
+def bowling_ball():
+    """A bowling ball that has been used on something other than pins."""
+    x, y, z, r = .16, .0, .74, .76
+    ball = worn('bowling ball', 0x141c2c, 0, .34, 0x2a2018, .5, grain=20, bump=.06)
+    make(Part().ball(r, 0, 0, 0, 0, sub=6), ball, place(x, y, z))
+    way = rot(0, 0, 20).to_4x4()
+    for a, b in ((-16, 24), (12, 26), (-2, -2)):
+        # A hole looks along the way out of the ball.
+        spun([(r - .004, .001), (r + .003, .088), (r + .006, .1), (r - .002, .112)], worn('finger hole', 0x020202, 0, .9, dirty=0), place(x, y, z) @ way @ rot(-b, a, 0).to_4x4(), 'z', 32)
+    gore = Part()
+    rr = np.random.default_rng(12)
+    for i in range(30):
+        a, b = rr.normal(48, 17), rr.normal(-26, 15)
+        v = rot(-b, a, 0) @ Vector((0, 0, r))
+        gore.lump(lambda q, k=rr.uniform(.03, .13): q * k, 0, (v.x * .985, v.y * .985, v.z * .985), sub=3)
+    soft(gore, GORE(), place(x, y, z), .014, lambda v: noise.noise(v * 14) * .01, 3)
+    teeth = Part()
+    for tx, ty, t in ((-.95, -.7, 20), (-.68, -.84, 80), (1.12, -.66, -40)):
+        teeth.box(.07, .12, .06, tx, ty, .04, 0, r=(10, 20, t), bevel=.025, segs=3)
+    make(teeth, worn('tooth', 0xd2c49c, 0, .3, 0x5a3a18, .5))
+    pin = [(-.62, .001), (-.62, .13), (-.6, .15), (-.4, .22), (-.2, .25), (0, .22), (.22, .13), (.34, .1), (.46, .12), (.56, .13), (.64, .1), (.69, .001)]
+    white = worn('pin', 0xc9c0aa, 0, .35, 0x2a1c10, .6, coat=.5)
+    m = place(-.86, .16, .24, (0, 0, 28), .98)
+    spun(pin, white, m, sides=48)
+    spun([(.24, .128), (.26, .127), (.3, .115)], worn('pin band', 0x8a130c, 0, .4), m @ Matrix.Diagonal((1.03, 1, 1.03, 1)), sides=48)
+    blood(.7, -.62, .55, 9)
+    blood(-.55, -.66, .42, 3)
+
+
+def ice(name='ice', rough=.12):
+    """Cloudy ice: clear at the edges, white where it has cracked inside."""
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    n = Nodes(name)
+    milk, fine = n.noise(3.2, 8, .7, .42, .7)
+    n.set(Base_Color=n.mix(milk, 0x9fd2ee, 0xeaf6ff), Transmission_Weight=n.ramp(milk, 0, 1, .92, .35), Roughness=n.ramp(milk, 0, 1, rough, .5), IOR=1.31)
+    n.bump(fine, .35)
+    return n.m
+
+
+def crystal(p, x, y, z, long, wide, r, sides=6):
+    """A spike of ice from (x, y, z) that leans the way `r` turns up y."""
+    p.rings([(-.05 * long, wide * .7, wide * .6), (.1 * long, wide, wide * .85), (.68 * long, wide * .72, wide * .6), (long, .003, .003)], 0, (x, y, z), r, sides=sides)
+
+
+@icon
+def cryo_rounds():
+    cold = worn('cold tip', 0x6fb4dc, .3, .28, 0xe6f4ff, .55, 0xffffff, bump=.5)
+    r = np.random.default_rng(21)
+    for x, y, t, s in ((-.62, -.02, 9, 1.35), (.0, .08, -2, 1.55), (.62, -.04, -11, 1.35)):
+        lying(x, y, t, s, kind='rifle', tip=cold, tilt=8)
+        # Rime grows from the tip back over the brass.
+        rime, way = Part(), rot(0, 0, t)
+        for i in range(70):
+            along, a = .5 - abs(r.normal(0, .24)), r.uniform(-1.4, 1.4)
+            wide = np.interp(along, (-.5, .1, .25, .36, .5), (.1, .098, .06, .047, .004))
+            v = way @ Vector((math.sin(a) * wide, along, math.cos(a) * wide)) * s
+            crystal(rime, x + v.x, y + v.y, .12 * s + v.z + .05, r.uniform(.04, .13), r.uniform(.01, .022), (r.uniform(20, 100), r.uniform(-60, 60), t + r.uniform(-70, 70)), 5)
+        make(rime, ice(), smooth=20)
+    ground = Part()
+    for i in range(46):
+        x = r.uniform(-1.3, 1.3)
+        crystal(ground, x, r.uniform(-1, -.55) if i % 3 else r.uniform(.7, .95), .0, r.uniform(.1, .34), r.uniform(.025, .06), (r.uniform(35, 95), 0, r.uniform(-90, 90)))
+    make(ground, ice(), smooth=20)
+    return {'cold': True}
+
+
+def bolt(p, a, b, thick, r, depth=5):
+    """A jagged line of lightning from a to b, with forks."""
+    pts = [Vector(a), Vector(b)]
+    wild = (pts[1] - pts[0]).length * .17
+    for _ in range(depth):
+        out = [pts[0]]
+        for u, v in zip(pts, pts[1:]):
+            out += [(u + v) / 2 + Vector((r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-.5, .5))) * wild, v]
+        pts, wild = out, wild * .5
+    n = len(pts)
+    p.limb([(*v, thick * (1 - .65 * i / n)) for i, v in enumerate(pts)], 0, sides=5)
+    return pts
+
+
+@icon
+def live_wire():
+    """A torn power cable, still live."""
+    r = np.random.default_rng(17)
+    rubber = worn('cable', 0x1b1c1f, 0, .45, 0x4a4034, .45, bump=.35)
+    ends = []
+    for path, tip in ((((-1.7, .55), (-1.25, .52), (-.9, .3), (-.62, .12), (-.42, .06)), (1, -.12)), (((1.7, -.75), (1.2, -.66), (.95, -.35), (.76, -.1), (.52, .02)), (-1, .35))):
+        make(Part().limb([(x, y, .2 + i * .05, .15) for i, (x, y) in enumerate(path)], 0, sides=24), rubber)
+        ex, ey, ez = *path[-1], .2 + .05 * (len(path) - 1)
+        way = Vector((*tip, 0)).normalized()
+        turn = math.degrees(math.atan2(-way.x, way.y))
+        spun([(-.04, .001), (-.04, .152), (.0, .165), (.03, .15), (.05, .1), (.05, .001)], rubber, place(ex, ey, ez, (0, 0, turn)))
+        wires = Part()
+        for i in range(24):
+            a, d, long = i * 2.4, .1 * math.sqrt(i / 24), r.uniform(.2, .36)
+            side = Vector((-way.y, way.x, 0)) * math.cos(a) + Vector((0, 0, 1)) * math.sin(a)
+            base = Vector((ex, ey, ez)) + side * d
+            wires.limb([(*(base + way * long * t + side * t * t * d * r.uniform(.6, 2.2)), .0125) for t in np.linspace(0, 1, 6)], 0, sides=6)
+        make(wires, COPPER())
+        ends.append(Vector((ex, ey, ez)) + way * .24)
+    core, halo = Part(), Part()
+    for i in range(3):
+        bolt(core, ends[0], ends[1], .02, r)
+    for end, to in ((0, (-.7, .95, .1)), (0, (-.62, -.85, .02)), (1, (.95, .72, .1)), (1, (.2, -.9, .02)), (0, (.12, .98, .3)), (1, (1.25, .2, .1))):
+        pts = bolt(core, ends[end], to, .013, r)
+        for k in (9, 17):
+            v = pts[k]
+            bolt(halo, v, v + Vector((r.uniform(-.35, .35), r.uniform(-.3, .3), -.05)), .007, r, 4)
+    for p in (core, halo):
+        make(p, glowing('lightning', 0x6aa8ff, 6)).visible_shadow = False
+    l = bpy.data.lights.new('spark', 'POINT')
+    l.energy, l.color, l.shadow_soft_size = 26, linear(0x5a94ff), .12
+    link('spark', l).location = (.05, .05, .75)
+    return {'dark': True}
+
+
+@icon
+def shatter():
+    """A frozen body part flying to pieces."""
+    r = np.random.default_rng(33)
+    meat = Part()
+    for i in range(9):
+        a, d = i * 2.4, .11 * math.sqrt(i)
+        meat.lump(lambda v, k=r.uniform(.12, .22): Vector((v.x * k, v.y * k * .8, v.z * k)), 0, (math.cos(a) * d, math.sin(a) * d, .42 + r.uniform(-.1, .1)), sub=3)
+    soft(meat, FLESH(), place(0, -.02, 0), .018, lambda v: noise.noise(v * 9) * .03, 3)
+    burst = Part()
+    for i in range(30):
+        a = i / 30 * 360 + r.uniform(-7, 7)
+        long, lean = r.uniform(.5, 1.05), r.uniform(0, 48)
+        d = rot(lean, 0, 0) @ Vector((0, 1, 0))
+        d = rot(0, 0, a) @ d
+        crystal(burst, d.x * .16, d.y * .16 - .02, .4 + d.z * .16, long, r.uniform(.05, .11), (lean, 0, a))
+    make(burst, ice('clear ice', .05), smooth=20)
+    bits = Part()
+    for i in range(44):
+        a, d, s = r.uniform(0, math.tau), r.uniform(.75, 1.45), r.uniform(.03, .1)
+        bits.prism([(-s, -s * .5), (s * r.uniform(.4, 1), -s * .7), (s * r.uniform(-.2, .3), s)], s * .6, 0, at=(math.cos(a) * d, math.sin(a) * d * .75, r.uniform(.04, .5)), r=(r.uniform(-60, 60), r.uniform(-60, 60), r.uniform(0, 360)))
+    make(bits, ice(), smooth=20)
+    red = Part()
+    for i in range(16):
+        a, d, s = r.uniform(0, math.tau), r.uniform(.55, 1.2), r.uniform(.03, .08)
+        red.lump(lambda v, s=s: v * s, 0, (math.cos(a) * d, math.sin(a) * d * .75, r.uniform(.05, .4)), sub=2)
+    make(red, GORE())
+    return {'cold': True}
+
+
+@icon
+def bullet_time():
+    """A bullet hanging in the air, with the rings of its wake behind it."""
+    m = Matrix.Translation((.42, .17, .85)) @ rot(0, 0, -66).to_4x4() @ rot(14).to_4x4() @ Matrix.Scale(1.5, 4)
+    spun([(-.32, .001), (-.32, .115), (-.3, .13), (-.02, .13), (.12, .115), (.24, .082), (.33, .038), (.37, .001)], COPPER(), m, sides=64)
+    spun([(-.14, .1315), (-.12, .1335), (-.08, .1335), (-.06, .1315)], DARK(), m)
+    grooves = Part()
+    for i in range(6):
+        a = i / 6 * math.tau
+        grooves.limb([(math.sin(a + t * .5) * .1305, -.29 + t * .26, math.cos(a + t * .5) * .1305, .006) for t in np.linspace(0, 1, 8)], 0, sides=5)
+    make(grooves, DARK(), m)
+    air = glass('wake', 0xdcecff, .02)
+    node = next(k for k in air.node_tree.nodes if k.type == 'BSDF_PRINCIPLED')
+    node.inputs['Emission Color'].default_value, node.inputs['Emission Strength'].default_value = (*linear(0x7da8dc), 1), .3
+    for i, (y, r) in enumerate(((.1, .2), (-.2, .27), (-.52, .33), (-.86, .385), (-1.22, .43))):
+        t = .026 - i * .002
+        make(Part().limb([(math.sin(a) * r, y, math.cos(a) * r, t) for a in np.linspace(0, math.tau, 73)], 0, sides=14), air, m)
+    drops = Part()
+    rr = np.random.default_rng(6)
+    for i in range(34):
+        # Rain that has stopped falling.
+        x, y, z, s = rr.uniform(-1.3, 1.3), rr.uniform(-.95, .95), rr.uniform(.3, 1.5), rr.uniform(.009, .02)
+        drops.ball(s, x, y, z, 0, scale=(1, 1.5, 1), sub=2)
+    make(drops, air)
+
+
+@icon
+def hazmat_suit():
+    """The hood of a hazmat suit with its gas mask."""
+    suit = worn('hazmat', 0xc09a18, 0, .5, 0x3a2a10, .6, bump=.2, coat=.25)
+    hood = Part()
+    hood.lump(lambda v: Vector((v.x * .74, v.y * .82, v.z * .5)), 0, (0, .16, .4), sub=4)
+    hood.lump(lambda v: Vector((v.x * 1.12, v.y * .42, v.z * .4)), 0, (0, -.86, .3), sub=4)
+    hood.limb([(0, -.3, .4, .5), (0, -1.3, .3, .56)], 0, sides=24)
+    soft(hood, suit, voxel=.024, fold=crease(3.4, .035, 3), relax=5)
+    black = worn('mask rubber', 0x1b1c1e, 0, .42, 0x4a4030, .4, 0x55565a, bump=.2, coat=.2)
+    mask = Part()
+    mask.lump(lambda v: Vector((v.x * .56, v.y * .5, v.z * .3)), 0, (0, .2, .72), sub=4)
+    mask.lump(lambda v: Vector((v.x * .34, v.y * .4, v.z * .32)), 0, (0, -.18, .76), sub=4)
+    soft(mask, black, voxel=.018, fold=lambda v: noise.noise(v * 6) * .008, relax=5)
+    for s in (-1, 1):
+        m = place(s * .27, .27, .93, (-6, s * 14, 0), 1)
+        spun([(-.12, .001), (-.12, .25), (.03, .25), (.07, .235), (.07, .2), (.02, .185)], STEEL(), m, 'z', 48)
+        spun([(.0, .001), (.0, .19), (.03, .188), (.055, .1), (.062, .001)], worn('mask lens', 0x0c1a18, 0, .04, 0x2a3020, .3, coat=1.0), m, 'z', 48)
+    m = place(0, -.27, 1.0, (24, 0, 0), 1)
+    ribs = [(-.12, .001), (-.12, .2), (.0, .2), (.02, .25)]
+    for i in range(4): ribs += [(.04 + i * .06, .25), (.05 + i * .06, .235), (.08 + i * .06, .235), (.09 + i * .06, .25)]
+    spun(ribs + [(.3, .245), (.32, .22), (.32, .001)], worn('filter', 0x4d5440, .5, .45, 0x1c160e, .5, 0xa0a090), m, 'z', 48)
+    holes = Part()
+    for i in range(19):
+        a, d = i * 2.4, .046 * math.sqrt(i)
+        holes.lathe([(.318, .001), (.323, .016)], 0, (math.cos(a) * d, math.sin(a) * d, 0), sides=10)
+    make(holes, worn('hole', 0x050505, 0, .9), m)
+    straps = Part()
+    for s in (-1, 1):
+        for y0, y1 in ((.42, .62), (.0, -.12)):
+            straps.limb([(s * .46, y0, .78, .04), (s * .62, (y0 + y1) / 2, .66, .04), (s * .74, y1, .42, .04)], 0, sides=8)
+    make(straps, black)
+    blood(.0, .0, .01, 5)
+
+
+@icon
 def last_stand():
     def tag(m, dent, lines):
         n, outline = 14, []
@@ -1049,7 +1353,7 @@ def studio():
     w = bpy.data.worlds.get('Night') or bpy.data.worlds.new('Night')
     w.use_nodes = True
     bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND')
-    bg.inputs[0].default_value, bg.inputs[1].default_value = (*linear(0x5a6f96), 1), .22
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (*linear(0x5a6f96), 1), .3
     s.world = w
 
     if 'asphalt' not in bpy.data.materials:
@@ -1092,6 +1396,10 @@ def shoot(name):
     mood = ICONS[name]() or {}
     if mood.get('fire'):
         lamps['key'].data.energy, lamps['key'].data.color = 90, linear(0xff9a4a)
+    if mood.get('cold'):
+        lamps['key'].data.energy, lamps['key'].data.color = 130, linear(0xdfeaff)
+    if mood.get('dark'):  # what glows has to stand out
+        lamps['key'].data.energy = 110
     if mood.get('pool'):
         lamps['key'].data.size, lamps['key'].data.energy, lamps['fill'].data.energy = .4, 260, 12
     if mood.get('fog'):  # a figure, not a still life: light it from behind

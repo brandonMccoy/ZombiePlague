@@ -300,6 +300,8 @@ function react(dt: number): void {
       case 'explosion': input.rumble(0.7, 160); break;
       case 'thrown': input.rumble(0.25, 60); break;
       case 'dodge': input.rumble(0.3, 110); break;
+      case 'bowled': input.rumble(0.7, 130); break;
+      case 'bulletTime': sound.bulletTime(); input.rumble(0.5, 220); break;
       case 'swapThrowable': sound.swapThrowable(); break;
       case 'blast': input.rumble(e.kind === 'frag' ? 0.9 : 0.5, e.kind === 'frag' ? 260 : 160); break;
       case 'detonated': { const near = 1 - Math.hypot(e.x - world.player.x, e.z - world.player.z) / 24; if (near > 0) input.rumble(near, 280); break; }

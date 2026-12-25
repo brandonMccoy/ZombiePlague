@@ -265,9 +265,16 @@ export class ZombieBody {
     p.turn('gripL', turn(q, 0, 0, -curl)); p.turn('gripR', turn(q, 0, 0, curl));
   }
 
-  pose(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number): void {
+  /** `flat` is how far it lies on its back, see `floored` in scene.ts. */
+  pose(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number, flat = 0): void {
     if (this.takes) this.act(dt, z, def, moved, time, this.takes); else this.sums(dt, z, def, moved, time);
     seizePerson(this.person, this.grip.update(dt, !!z.ailing.active.electric), time, this.id);
+    if (!flat) return;
+    // Arms fly out and knees come up. It curls forward to get back on its feet.
+    const { bones: b } = this.person, curl = Math.sin(flat * Math.PI) * (z.timer < 0.7 ? 1 : 0.25), kick = Math.sin(time * 9 + this.id) * 0.12 * flat;
+    b.spine.rotateX(curl * 0.5); b.chest.rotateX(curl * 0.4); b.neck.rotateX(curl * 0.3 + flat * 0.15);
+    b.thighL.rotateX(-0.45 * flat - curl * 0.9 + kick); b.thighR.rotateX(-0.12 * flat - curl * 0.6 - kick); b.calfL.rotateX(0.8 * flat + curl * 0.9); b.calfR.rotateX(0.25 * flat + curl * 0.8);
+    b.armL.rotateZ(0.7 * flat); b.armR.rotateZ(-0.55 * flat);
   }
 
   /** Moves without any recording. */

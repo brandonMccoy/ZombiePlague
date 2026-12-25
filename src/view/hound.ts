@@ -161,6 +161,13 @@ export class DogBody {
     for (const b of DOG_BONES) { const parent = parentOf(b); this.dog.bones[b].rotation.x = this.global[b] - (parent ? this.global[parent] : 0); }
   }
 
+  /** Knocked over: rolls onto its side by a share `flat`, on top of the pose it has. */
+  tip(flat: number): void {
+    const { root } = this.dog;
+    root.rotation.z += flat * this.side * 1.5;
+    root.position.y += flat * 0.13 * root.scale.x;
+  }
+
   /** Dead: thrown on its side, legs folding as they go slack. `age` is seconds since, `ground` the height of the street. */
   fall(age: number, ground: number): void {
     const { dog, side } = this, { bones, root } = dog, k = root.scale.x, down = Math.min(1, age * 3.4), hit = down * down, slack = 1 - Math.exp(-age * 6);

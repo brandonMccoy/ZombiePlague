@@ -62,7 +62,7 @@ const count = (value: unknown, most = Infinity, least = 0): number => (typeof va
 const names = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 
 function parseCarried(value: unknown): Carried {
-  const raw = record(value), throwables = record(raw.throwables), upgrades = record(raw.upgrades);
+  const raw = record(value), throwables = record(raw.throwables), taken = record(raw.upgrades);
   const saved = (Array.isArray(raw.weapons) ? raw.weapons : []).map(record);
   const weapons = WEAPON_ORDER.flatMap((id) => {
     const w = saved.find((s) => s.id === id), def: WeaponDef = WEAPONS[id];
@@ -70,13 +70,15 @@ function parseCarried(value: unknown): Carried {
     // JSON has no Infinity, so endless ammo is known by the weapon.
     return [{ id, mag: w ? count(w.mag, 9999) : def.magSize, reserve: def.maxReserve === Infinity ? Infinity : count(w?.reserve, def.maxReserve) }];
   });
+  const upgrades = Object.fromEntries(UPGRADES.map((u) => [u.id, count(taken[u.id], u.maxStacks)] as const).filter(([, n]) => n > 0));
+  const extra = UPGRADES.reduce((sum, u) => sum + (upgrades[u.id] ?? 0) * (u.modifiers?.find((m) => m.stat === 'extraThrowables')?.value ?? 0), 0);
   return {
     weapons,
     weapon: weapons.find((w) => w.id === raw.weapon)?.id ?? weapons[0].id,
-    throwables: Object.fromEntries(THROWABLE_ORDER.map((id) => [id, count(throwables[id], THROWABLES[id].carry)])) as Record<ThrowableId, number>,
+    throwables: Object.fromEntries(THROWABLE_ORDER.map((id) => [id, count(throwables[id], THROWABLES[id].carry + extra)])) as Record<ThrowableId, number>,
     throwable: THROWABLE_ORDER.find((id) => id === raw.throwable) ?? THROWABLE_ORDER[0],
     armor: count(raw.armor), level: count(raw.level, 999, 1), xp: count(raw.xp), pending: count(raw.pending, 99),
-    upgrades: Object.fromEntries(UPGRADES.map((u) => [u.id, count(upgrades[u.id], u.maxStacks)] as const).filter(([, n]) => n > 0)),
+    upgrades,
   };
 }
 

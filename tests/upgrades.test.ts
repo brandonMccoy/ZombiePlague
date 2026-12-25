@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { ICONS } from '../src/assets/icons';
 import { LEVEL, type LevelDef } from '../src/data/level';
-import { BASE_STATS } from '../src/data/player';
+import { ELEMENT_IDS, type ElementId } from '../src/data/elements';
+import { BASE_STATS, DODGE, PLAYER } from '../src/data/player';
+import { parseSave } from '../src/data/save';
+import { THROWABLES } from '../src/data/throwables';
 import { OFFER, UPGRADES } from '../src/data/upgrades';
 import { WEAPONS, type WeaponId } from '../src/data/weapons';
-import { ZOMBIES } from '../src/data/zombies';
+import { KNOCKED_DOWN, ZOMBIES } from '../src/data/zombies';
+import { inflict } from '../src/sim/ailments';
 import { makeRng } from '../src/sim/math';
 import { makeOffer } from '../src/sim/offers';
 import { NO_INPUT, World, type PlayerInput } from '../src/sim/world';
@@ -278,5 +282,143 @@ describe('performance upgrades', () => {
     run(w, {}, 3.1);
     w.damagePlayer(500);
     expect(w.player.dead).toBe(true);
+  });
+});
+
+describe('rolling', () => {
+  /** Rolls east once and to the end. */
+  const roll = (w: World) => {
+    w.step({ ...NO_INPUT, moveX: 1, dodge: true }, STEP);
+    while (w.player.roll) w.step({ ...NO_INPUT, moveX: 1 }, STEP);
+  };
+
+  it('Quick Recovery shortens the wait, never to nothing', () => {
+    const wait = (n: number) => { const w = withUpgrades({ quick_recovery: n }); roll(w); return w.player.rollWait; };
+    expect(wait(1)).toBeCloseTo(DODGE.wait * 0.8);
+    expect(wait(3)).toBeCloseTo(DODGE.wait * 0.512);
+  });
+
+  it('Bowling Ball knocks down whoever is in the way, once a roll, and they get up again', () => {
+    const w = withUpgrades({ bowling_ball: 1 }), hit = w.addZombie('brute', 1.6, 0), beside = w.addZombie('brute', 1.6, 6), full = hit.health;
+    roll(w);
+    expect(full - hit.health).toBe(30);
+    expect(beside.health).toBe(full);
+    expect(hit.state).toBe('down');
+    expect(w.drainEvents().filter((e) => e.type === 'bowled')).toHaveLength(1);
+    run(w, {}, KNOCKED_DOWN - 0.6);
+    expect([hit.state, w.player.health]).toEqual(['down', 100]);
+    run(w, {}, 0.7);
+    expect(hit.state).not.toBe('down');
+  });
+
+  it('nobody is knocked down without Bowling Ball, or at the point of bursting', () => {
+    const plain = withUpgrades({}), z = plain.addZombie('walker', 1.6, 0);
+    roll(plain);
+    expect([z.state === 'down', z.health]).toEqual([false, ZOMBIES.walker.health]);
+    const w = withUpgrades({ bowling_ball: 1 }), bloater = w.addZombie('bloater', 1.6, 0, 'windup');
+    bloater.timer = 0.4;
+    roll(w);
+    expect(w.zombies).not.toContain(bloater);
+  });
+
+  describe('Bullet Time', () => {
+    /** A brute whose blow lands in this many seconds, and how long everything is slow after a roll. */
+    const dodge = (timer: number, at = 1.6, picks = 1) => {
+      const w = withUpgrades({ bullet_time: picks }), z = w.addZombie('brute', at, 0, 'windup');
+      z.timer = timer;
+      w.step({ ...NO_INPUT, moveZ: 1, dodge: true }, STEP);
+      return { w, z, slow: w.bulletTime };
+    };
+    it('needs a hit that was about to land', () => {
+      expect(dodge(0.2).slow).toBeGreaterThan(1.9);
+      expect(dodge(0.2, 1.6, 2).slow).toBeGreaterThan(3.9);
+      expect(dodge(0.7).slow).toBe(0);
+      expect(dodge(0.2, 3).slow).toBe(0);
+    });
+    it('counts a dog in the air only when it would bite', () => {
+      const leap = (heading: number) => {
+        const w = withUpgrades({ bullet_time: 1 }), z = w.addZombie('dog', 2.5, 0, 'leap');
+        z.timer = 0.3; z.heading = heading;
+        w.step({ ...NO_INPUT, moveZ: 1, dodge: true }, STEP);
+        return w.bulletTime > 0;
+      };
+      expect([leap(-Math.PI / 2), leap(Math.PI / 2)]).toEqual([true, false]);
+    });
+    it('slows every zombie to a quarter, then lets go, and leaves the player as fast as ever', () => {
+      const { w } = dodge(0.2), far = w.addZombie('walker', 20, 0), plain = withUpgrades({}), other = plain.addZombie('walker', 20, 0);
+      far.pace = other.pace = 1; far.heading = other.heading = -Math.PI / 2;
+      const moved = (o: World, z: typeof far, seconds: number) => { const x = z.x; run(o, {}, seconds); return x - z.x; };
+      expect(moved(w, far, 1) / moved(plain, other, 1)).toBeCloseTo(0.25, 1);
+      run(w, {}, 1.1);
+      expect(w.bulletTime).toBe(0);
+      expect(moved(w, far, 1)).toBeGreaterThan(ZOMBIES.walker.speed * 0.9);
+    });
+  });
+});
+
+describe('elements', () => {
+  it('Deep Pockets makes room for more throwables, also in a saved game', () => {
+    const w = withUpgrades({ deep_pockets: 2 });
+    for (let i = 0; i < 9; i++) { w.addPickup({ throwable: 'frag' }, 0, 0); w.step(NO_INPUT, STEP); }
+    expect(w.player.throwables.frag).toBe(THROWABLES.frag.carry + 4);
+    const save = parseSave(JSON.stringify({ run: { beaten: [], carried: w.carry() } }));
+    expect(save.run!.carried.throwables.frag).toBe(THROWABLES.frag.carry + 4);
+  });
+
+  it('Rubber Boots slow buildup but not damage, and Hazmat Suit halves both without ever making anyone immune', () => {
+    const hit = (picks: Record<string, number>, element: ElementId = 'acid') => {
+      const w = withUpgrades(picks);
+      w.damagePlayer(0, { [element]: 10 }, true);
+      return [100 - w.player.health, w.player.ailing.buildup[element] * PLAYER.tolerance];
+    };
+    const near = ([damage, buildup]: number[], d: number, b: number) => { expect(damage).toBeCloseTo(d); expect(buildup).toBeCloseTo(b); };
+    near(hit({}), 10, 10);
+    near(hit({ rubber_boots: 1 }), 10, 7.5);
+    for (const id of ELEMENT_IDS) near(hit({ hazmat_suit: 1 }, id), 5, 5);
+    near(hit({ hazmat_suit: 1, rubber_boots: 3 }), 5, 5 * 0.75 ** 3);
+  });
+
+  /** Makes chances certain. */
+  const sure = (w: World, type: 'chillOnHit' | 'arcOnHit') => {
+    const real = w.progression.effect.bind(w.progression);
+    w.progression.effect = ((t: never, weapon: never) => { const e = real(t, weapon) as { chance: number } | null; return e && t === type ? { ...e, chance: 1 } : e; }) as typeof w.progression.effect;
+    return w;
+  };
+
+  it('Cryo Rounds add to the freeze buildup, and a shotgun blast counts once', () => {
+    const w = sure(withUpgrades({ cryo_rounds: 1 }, 'shotgun'), 'chillOnHit'), z = w.addZombie('brute', 2, 0, 'idle');
+    w.step({ ...NO_INPUT, aimX: 1, fire: true }, STEP);
+    expect(z.ailing.buildup.ice).toBeCloseTo(10 * ZOMBIES.brute.affinity.ice / ZOMBIES.brute.tolerance, 5);
+    z.health = 1e5;
+    // The buildup grows from shot to shot.
+    run(w, { aimX: 1, fire: true }, 3.5);
+    expect(z.ailing.buildup.ice).toBeGreaterThan(0.35);
+  });
+
+  it('Live Wire jumps from the zombie that was shot to the three nearest, and not to those out of reach', () => {
+    const w = sure(withUpgrades({ live_wire: 1 }), 'arcOnHit'), shot = w.addZombie('brute', 4, 0, 'idle');
+    const near = [2, -2, 3].map((dz) => w.addZombie('brute', 5, dz, 'idle')), fourth = w.addZombie('brute', 5, -4.5, 'idle'), far = w.addZombie('brute', 14, 5, 'idle');
+    w.step({ ...NO_INPUT, aimX: 1, fire: true }, STEP);
+    for (const z of near) { expect(z.ailing.buildup.electric).toBeCloseTo(10 * ZOMBIES.brute.affinity.electric / ZOMBIES.brute.tolerance, 5); expect(z.health).toBeLessThan(ZOMBIES.brute.health); }
+    for (const z of [shot, fourth, far]) expect(z.ailing.buildup.electric).toBe(0);
+    expect(w.drainEvents().filter((e) => e.type === 'zapped')).toHaveLength(3);
+  });
+
+  it('Shatter only bursts the frozen, hurts and chills those close by, and can set off the next', () => {
+    const kill = (frozen: boolean) => {
+      const w = withUpgrades({ shatter: 1 }), a = w.addZombie('walker', 6, 0, 'idle'), b = w.addZombie('brute', 7.5, 0, 'idle'), c = w.addZombie('walker', 6, 2, 'idle'), d = w.addZombie('brute', 6, 4.8, 'idle');
+      if (frozen) for (const z of [a, c]) inflict(z.ailing, 'ice', 1, 2);
+      c.health = 30;
+      w['damageZombie'](a, 999, 0, 0, null);
+      return { w, b, c, d };
+    };
+    const plain = kill(false), cold = kill(true);
+    expect(plain.b.health).toBe(ZOMBIES.brute.health);
+    expect(cold.b.health).toBeLessThanOrEqual(ZOMBIES.brute.health - 40);
+    expect(cold.b.ailing.buildup.ice).toBeGreaterThan(0);
+    expect(cold.w.zombies).not.toContain(cold.c);
+    // Out of reach of the first, but not of the second.
+    expect(cold.d.health).toBeLessThan(ZOMBIES.brute.health);
+    expect(cold.w.drainEvents().filter((e) => e.type === 'zombieDied' && e.shatters === 3)).toHaveLength(2);
   });
 });

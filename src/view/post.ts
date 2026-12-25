@@ -151,7 +151,7 @@ const UP = /* glsl */`
 /** Develops the picture: air, reflections, lens glow, film curve, colour grade, vignette and grain. */
 const DEVELOP = /* glsl */`
   ${COMMON}
-  uniform sampler2D map, air, mirror, bloom, was; uniform vec2 size; uniform float exposure, hurt, past;
+  uniform sampler2D map, air, mirror, bloom, was; uniform vec2 size; uniform float exposure, hurt, slow, past;
   // The film curve three.js calls AgX, with a little more punch.
   vec3 curve(vec3 x) { vec3 a = x * x, b = a * a; return 15.5 * b * a - 40.14 * b * x + 31.96 * b - 6.868 * a * x + 0.4298 * a + 0.1191 * x - 0.00232; }
   vec3 film(vec3 c) {
@@ -188,6 +188,8 @@ const DEVELOP = /* glsl */`
     c = mix(c, c * vec3(1.05, 1.0, 0.92), smoothstep(0.3, 0.9, l) * 0.6);
     c *= 1.0 - smoothstep(0.1, 0.62, rim) * 0.62;
     c = mix(c, vec3(l) * vec3(0.62, 0.05, 0.03) + vec3(0.03, 0.0, 0.0), hurt * smoothstep(0.06, 0.5, rim) * 0.8);
+    // Slow motion drains the colour and leaves the middle bright.
+    c = mix(c, mix(vec3(l), c, 0.35) * vec3(0.8, 0.98, 1.2) * (1.08 - smoothstep(0.04, 0.5, rim) * 0.55), slow * 0.8);
     float noise = fract(sin(dot(gl_FragCoord.xy + fract(time) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
     c += noise * (0.022 * (1.0 - l) + 0.006);
     // Already in display space: AgX ends there once raised back to linear and encoded.
@@ -204,6 +206,8 @@ const LEVELS = 6;
 export class Post {
   /** 0 to 1, how badly the picture reacts to a wound. */
   hurt = 0;
+  /** 0 to 1, how much of slow motion shows. */
+  slow = 0;
   exposure = 2.7;
   /** Height of the floor in view, where the mist lies. */
   ground = 0;
@@ -246,7 +250,7 @@ export class Post {
       mirror: pass(MIRROR, { map: tex() }),
       down: pass(DOWN, { map: tex(), px: u(new THREE.Vector2()), first: u(0) }),
       up: pass(UP, { map: tex(), below: tex(), px: u(new THREE.Vector2()), spread: u(1) }),
-      develop: pass(DEVELOP, { map: tex(), air: tex(), mirror: tex(), bloom: tex(), size: u(new THREE.Vector2()), exposure: u(1), hurt: u(0), was: tex(), past: u(0) }),
+      develop: pass(DEVELOP, { map: tex(), air: tex(), mirror: tex(), bloom: tex(), size: u(new THREE.Vector2()), exposure: u(1), hurt: u(0), slow: u(0), was: tex(), past: u(0) }),
     };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.passes.air);
     this.quad.frustumCulled = false;
@@ -313,7 +317,7 @@ export class Post {
     }
     passes.develop.uniforms.size.value.set(this.scene.width, this.scene.height);
     const past = Math.min(1, Math.max(0, 1 - (time - this.melted) / MELTS));
-    this.draw(passes.develop, null, { map: this.scene.texture, air: this.air.texture, mirror: this.mirror.texture, bloom: from.texture, exposure: this.exposure, hurt: this.hurt, was: this.was.texture, past: past * past * (3 - 2 * past) });
+    this.draw(passes.develop, null, { map: this.scene.texture, air: this.air.texture, mirror: this.mirror.texture, bloom: from.texture, exposure: this.exposure, hurt: this.hurt, slow: this.slow, was: this.was.texture, past: past * past * (3 - 2 * past) });
   }
 }
 

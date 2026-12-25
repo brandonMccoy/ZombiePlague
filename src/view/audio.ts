@@ -147,7 +147,7 @@ export class Sound {
   }
 
   /** A sound at the player or in a menu. Things out in the street go through `Street`. */
-  private play(kind: Effect, delay = 0): AudioBufferSourceNode | null {
+  private play(kind: Effect, delay = 0, speed = 1): AudioBufferSourceNode | null {
     const takes = this.heard.get(kind);
     if (this.waiting || !takes) return null;
     // Any take but the last one.
@@ -156,7 +156,7 @@ export class Sound {
     this.turns.set(kind, take);
     const ctx = this.ctx!, src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = takes[take];
-    src.playbackRate.value = (kind === 'heart' ? 1.4 : 1) * (0.97 + Math.random() * 0.06);
+    src.playbackRate.value = (kind === 'heart' ? 1.4 : 1) * speed * (0.97 + Math.random() * 0.06);
     g.gain.value = EFFECT_GAIN[kind];
     src.connect(g).connect(this.guns);
     src.start(ctx.currentTime + delay);
@@ -285,6 +285,8 @@ export class Sound {
     this.grunt = this.play('hurt', 0.04);
   }
   death(): void { this.grunt?.stop(); this.play('death'); this.play('laststand', 0.5); }
+  /** Everything but the player slows down. */
+  bulletTime(): void { this.play('laststand', 0, 0.6); this.play('heart', 0.25, 0.8); }
   lastStand(): void { this.play('laststand'); this.play('heart', 0.4); }
 
   pickup(kind: PickupKind): void {
