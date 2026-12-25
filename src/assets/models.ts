@@ -7,7 +7,7 @@ import { ROOM, loadScans, loadSurfaces, SCAN } from './surface';
  * then `hasModels` is false and every model is built in code instead.
  * Vite packs the files into the page as text, because a page opened from disk may not fetch files.
  */
-const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives}/*.webp'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers}/*.webp'], { query: '?inline', import: 'default', eager: true });
 const file = (name: string) => files[`./models/${name}`] as string | undefined;
 export const hasModels = !!(file('city.glb') && file('surface/00-plain.webp'));
 
@@ -50,9 +50,9 @@ export async function loadModels(): Promise<void> {
   await loadScanned();
 }
 
-/** Scanned props take the place of the ones made by hand. art/scans.py and art/explosives.py each make a file and a folder of pictures. */
+/** Scanned props take the place of the ones made by hand. art/scans.py, art/explosives.py and art/blockers.py each make a file and a folder of pictures. */
 async function loadScanned(): Promise<void> {
-  const sets = ['scans', 'explosives'].filter((set) => file(`${set}.glb`));
+  const sets = ['scans', 'explosives', 'blockers'].filter((set) => file(`${set}.glb`));
   if (!sets.length) return;
   const pictures = sets.map((set) => Object.keys(files).filter((f) => f.startsWith(`./models/${set}/`)).sort().map((f) => f.slice('./models/'.length))), sheets = pictures.flat();
   const [scenes] = await Promise.all([

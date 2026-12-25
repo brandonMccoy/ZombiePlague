@@ -1,6 +1,7 @@
 import type { Rect } from '../data/level';
 import { distanceTo, type Collider } from './collision';
 
+/** The straight ones first. */
 const NEIGHBOURS = [
   [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
   [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2],
@@ -15,6 +16,11 @@ export class NavGrid {
   readonly h: number;
   private readonly blocked: Uint8Array;
   private readonly dist: Float32Array;
+  /** Which of the 8 neighbours each cell leads to, one bit each. */
+  private readonly links: Uint8Array;
+  /** How far apart in the lists each of the 8 neighbours is. */
+  private readonly step: Int32Array;
+  private readonly queues: Int32Array[];
   private targetCell = -1;
 
   constructor(private readonly bounds: Rect, colliders: readonly Collider[], clearance = 0.45) {
@@ -22,10 +28,18 @@ export class NavGrid {
     this.h = Math.ceil(bounds.z1 - bounds.z0);
     this.blocked = new Uint8Array(this.w * this.h);
     this.dist = new Float32Array(this.w * this.h).fill(Infinity);
-    for (let i = 0; i < this.blocked.length; i++) {
-      const x = this.cellX(i), z = this.cellZ(i);
-      if (colliders.some((c) => distanceTo(c, x, z) < clearance)) this.blocked[i] = 1;
+    this.links = new Uint8Array(this.w * this.h);
+    this.step = Int32Array.from(NEIGHBOURS, ([dx, dz]) => dz * this.w + dx);
+    this.queues = [0, 1, 2].map(() => new Int32Array(this.w * this.h));
+    for (const c of colliders) {
+      // Only the cells this one could reach.
+      const r = (c.kind === 'circle' ? c.r : Math.hypot(c.hx, c.hz)) + clearance + 1, from = (v: number) => Math.max(0, Math.floor(v - r));
+      for (let cz = from(c.z - bounds.z0); cz < Math.min(this.h, c.z - bounds.z0 + r); cz++) for (let cx = from(c.x - bounds.x0); cx < Math.min(this.w, c.x - bounds.x0 + r); cx++) {
+        const i = cz * this.w + cx;
+        if (!this.blocked[i] && distanceTo(c, this.cellX(i), this.cellZ(i)) < clearance) this.blocked[i] = 1;
+      }
     }
+    this.link();
   }
 
   private cellX(i: number) { return this.bounds.x0 + (i % this.w) + 0.5; }
@@ -42,6 +56,7 @@ export class NavGrid {
       const x = this.cellX(i), z = this.cellZ(i);
       if (this.blocked[i] && distanceTo(gone, x, z) < clearance && !colliders.some((c) => distanceTo(c, x, z) < clearance)) { this.blocked[i] = 0; this.targetCell = -1; }
     }
+    this.link();
   }
 
   isOpen(x: number, z: number): boolean {
@@ -49,29 +64,55 @@ export class NavGrid {
     return i >= 0 && !this.blocked[i];
   }
 
+  /** The walking distance to one spot from every cell, kept apart from the player's. */
+  distancesTo(x: number, z: number): (x: number, z: number) => number {
+    this.setTarget(x, z);
+    const kept = this.dist.slice();
+    return (px, pz) => kept[this.indexAt(px, pz)] ?? Infinity;
+  }
+
   /** Recomputes distances when the target has moved to another cell. */
   setTarget(x: number, z: number): void {
     const start = this.indexAt(x, z);
     if (start < 0 || start === this.targetCell) return;
     this.targetCell = start;
-    this.dist.fill(Infinity);
-    this.dist[start] = 0;
-    const queue = [start];
-    // Label-correcting search: close to Dijkstra on a uniform grid, without a heap.
-    for (let q = 0; q < queue.length; q++) {
-      const i = queue[q], cx = i % this.w, cz = (i / this.w) | 0;
-      for (const [dx, dz, cost] of NEIGHBOURS) {
-        const nx = cx + dx, nz = cz + dz;
-        if (nx < 0 || nz < 0 || nx >= this.w || nz >= this.h) continue;
-        const n = nz * this.w + nx;
-        if (this.blocked[n]) continue;
-        if (dx && dz && (this.blocked[cz * this.w + nx] || this.blocked[nz * this.w + cx])) continue;
-        const d = this.dist[i] + cost;
-        if (d < this.dist[n] - 1e-4) {
-          this.dist[n] = d;
-          queue.push(n);
+    const { dist, links, step } = this;
+    dist.fill(Infinity);
+    dist[start] = 0;
+    // Every step is at least 1 long, so cells within the same metre cannot improve each other. Going metre by metre settles each cell once.
+    let [now, next, after] = this.queues, many = 1, soon = 0, later = 0;
+    now[0] = start;
+    for (let metre = 0; many || soon || later; metre++) {
+      for (let q = 0; q < many; q++) {
+        const i = now[q], from = dist[i];
+        if (from < metre) continue; // Reached by a shorter way since, and done.
+        const open = links[i];
+        for (let n = 0; n < 8; n++) {
+          if (!(open & (1 << n))) continue;
+          const to = i + step[n], d = from + (n < 4 ? 1 : Math.SQRT2);
+          if (d >= dist[to] - 1e-4) continue;
+          dist[to] = d;
+          if (d < metre + 2) next[soon++] = to; else after[later++] = to;
         }
       }
+      [now, next, after] = [next, after, now];
+      many = soon; soon = later; later = 0;
+    }
+  }
+
+  /** Notes which neighbours can be walked to from a cell. Never across the corner of something solid. */
+  private link(): void {
+    const { w, h, blocked } = this;
+    for (let i = 0; i < blocked.length; i++) {
+      const cx = i % w, cz = (i / w) | 0;
+      let open = 0;
+      if (!blocked[i]) NEIGHBOURS.forEach(([dx, dz], n) => {
+        const nx = cx + dx, nz = cz + dz;
+        if (nx < 0 || nz < 0 || nx >= w || nz >= h || blocked[nz * w + nx]) return;
+        if (dx && dz && (blocked[cz * w + nx] || blocked[nz * w + cx])) return;
+        open |= 1 << n;
+      });
+      this.links[i] = open;
     }
   }
 

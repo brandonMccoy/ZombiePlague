@@ -5,10 +5,10 @@ import { glow, makePaint, mergeModels, spill, textPlane, type Paint } from '../a
 import { hasModels } from '../assets/models';
 import type { Person } from '../assets/people';
 import { nightSky } from '../assets/surface';
-import { clutter, makeBuilding, makeItem, makeProp } from '../assets/props';
+import { clutter, makeBuilding, makeGate, makeItem, makeProp } from '../assets/props';
 import type { BuildingDef } from '../data/level';
 import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
-import { explosive, type ExplosiveId, type Surface } from '../data/props';
+import { explosive, PROPS, type ExplosiveId, type PropDef, type Surface } from '../data/props';
 import { ITEMS } from '../data/pickups';
 import { THROWABLES, THROWABLE_ORDER } from '../data/throwables';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
@@ -81,7 +81,7 @@ export class SceneView {
   private readonly raycaster = new THREE.Raycaster();
   private readonly moon = new THREE.DirectionalLight(0xa9bbd8, 1.6);
   private readonly torch = new THREE.SpotLight(0xfff0d6, TORCH, 32, 0.52, 0.55, TORCH_DECAY);
-  private readonly fires: { x: number; z: number }[] = [];
+  private readonly fires: { x: number; y: number; z: number; size?: number }[] = [];
   private readonly fireLights: THREE.PointLight[] = [];
   /** Where each street lamp hangs, and which of them are failing. */
   private readonly lamps: (Spot & { failing: boolean })[] = [];
@@ -186,6 +186,15 @@ export class SceneView {
 
   private clearStreet(): void {
     this.scene.remove(...this.street);
+    // Shapes used elsewhere as well are simply sent to the graphics card again.
+    for (const o of this.street) o.traverse((c) => {
+      if (!(c instanceof THREE.Mesh)) return;
+      c.geometry.dispose();
+      (c.userData.own as THREE.Texture | undefined)?.dispose();
+      // Signs are painted for one street. Whatever else is painted keeps its picture and goes back up when needed.
+      const { map } = c.material as THREE.MeshStandardMaterial;
+      if (map instanceof THREE.CanvasTexture) map.dispose();
+    });
     for (const list of [this.buildings, this.lamps, this.fires, this.patrolCars, this.scenery, this.fireLights, this.lampLights]) list.length = 0;
   }
 
@@ -199,23 +208,24 @@ export class SceneView {
       this.scene.add(group);
       this.buildings.push({ def, material, group });
     }
+    if ('reach' in level.goal) this.scene.add(makeGate(level.goal.gate, (x, z) => this.floor(x, z)));
     const scenery: THREE.Object3D[] = clutter(level, rng);
     for (const p of level.props) {
       if (explosive(p.prop)) continue; // These come and go, see updateObjects.
       const model = makeProp(p.prop, rng);
       model.position.set(p.x, this.floor(p.x, p.z), p.z);
-      // Lamps always lean over the road they stand beside.
-      const lampTurn = Math.abs(p.x) < 9 ? (p.x < 0 ? 90 : -90) : p.z < 0 ? 0 : 180;
-      model.rotation.y = rad(p.prop === 'lamp' ? lampTurn : p.rot ?? 0);
+      const lampTurn = p.rot ?? 0;
+      model.rotation.y = rad(p.rot ?? 0);
+      // What was put together from several things stands with some on the road and some on the pavement.
+      if (model.userData.pieces) { model.updateMatrixWorld(true); for (const c of model.children) { const at = c.getWorldPosition(new THREE.Vector3()); c.position.y += this.floor(at.x, at.z) - model.position.y; } }
       scenery.push(model);
       if (p.prop === 'lamp') {
         const x = p.x + Math.sin(rad(lampTurn)) * 1.4, z = p.z + Math.cos(rad(lampTurn)) * 1.4;
         this.lamps.push({ x, z, failing: this.lamps.length % 4 === 1 });
       }
-      if (p.prop === 'firebarrel') {
-        this.fires.push({ x: p.x, z: p.z });
-      }
-      if (p.prop === 'police') this.patrolCars.push({ x: p.x, z: p.z });
+      const { fires = [], beacon }: PropDef = PROPS[p.prop], turn = rad(p.rot ?? 0);
+      for (const [fx, y, fz] of fires) this.fires.push({ x: p.x + fx * Math.cos(turn) + fz * Math.sin(turn), y, z: p.z - fx * Math.sin(turn) + fz * Math.cos(turn), size: fires.length > 1 ? 1.6 : undefined });
+      if (beacon) this.patrolCars.push({ x: p.x, z: p.z });
     }
     // One merged group per block of street, so whole blocks off screen are skipped.
     const blocks = new Map<string, THREE.Object3D[]>();
@@ -243,10 +253,10 @@ export class SceneView {
 
   /** What the first days of the outbreak left on the street. */
   private oldBlood(rng: () => number): void {
-    const { level } = this.world, places = [...level.roads, ...level.sidewalks], marks = new Marks(this.scene, (x, z) => this.floor(x, z), 190);
+    const { level } = this.world, places = [...level.roads, ...level.sidewalks], many = Math.round(places.length * 7.67), marks = new Marks(this.scene, (x, z) => this.floor(x, z), many * 4 + 6);
     const pick = (list: readonly number[]) => list[Math.floor(rng() * list.length)];
-    for (let i = 0; i < 46; i++) {
-      const r = places[i % 6], x = lerp(r.x0, r.x1, rng()), z = lerp(r.z0, r.z1, rng()), size = 0.35 + rng() * 0.7, way = rng() * 6.28;
+    for (let i = 0; i < many; i++) {
+      const r = places[i % places.length], x = lerp(r.x0, r.x1, rng()), z = lerp(r.z0, r.z1, rng()), size = 0.35 + rng() * 0.7, way = rng() * 6.28;
       marks.add(pick(i % 3 ? MARK.splat : MARK.pool), x, 0, z, size, way, 0, 3);
       // Someone was dragged off, or crawled.
       if (i % 4 === 0) for (let d = 0.5; d < 2 + rng() * 3; d += 0.55) marks.add(pick(MARK.spray), x + Math.cos(way) * d, 0, z - Math.sin(way) * d, 0.24 + rng() * 0.14, way, 0, 3);
@@ -260,14 +270,20 @@ export class SceneView {
     // Matrons have a shader to themselves. This one's material is never disposed of, because the last one to go takes the shader with it.
     const matron = makeZombie('matron', this.rng);
     const dog = makeZombie('dog', this.rng); // And so do dogs.
-    this.scene.add(matron.root, dog.root);
+    const crawler = makeZombie('crawler', this.rng);
+    const rare = [matron.root, dog.root, crawler.root];
+    rare.forEach((o, i) => o.position.set(this.focus.x + i * 2 - 2, 0, this.focus.z));
+    this.scene.add(...rare);
     this.renderer.setRenderTarget(this.post.target);
     this.renderer.compile(this.scene, this.camera);
     material.transparent = true;
     this.renderer.compile(this.scene, this.camera);
     material.transparent = false;
     material.needsUpdate = true;
-    this.scene.remove(matron.root, dog.root);
+    // One real picture, because compiling alone leaves out what shadows need.
+    this.updateCamera(0);
+    this.renderer.render(this.scene, this.camera);
+    this.scene.remove(...rare);
     this.renderer.setRenderTarget(null);
   }
 
@@ -506,7 +522,13 @@ export class SceneView {
     this.lightFires();
     this.lightStreet();
     for (const p of this.fires) {
-      if (this.rng() < dt * 15 && Math.abs(p.x - this.focus.x) < 20 && Math.abs(p.z - this.focus.z) < 16) this.effects.flame(p.x, 1.05, p.z);
+      if (Math.abs(p.x - this.focus.x) > 20 || Math.abs(p.z - this.focus.z) > 16) continue;
+      if (!p.size) { if (this.rng() < dt * 15) this.effects.flame(p.x, p.y, p.z); continue; }
+      // A heap burns in tongues of every size, tallest in the middle.
+      if (this.rng() < dt * 34) {
+        const far = this.rng() ** 0.7, way = this.rng() * 6.28;
+        this.effects.flame(p.x + Math.cos(way) * far * 0.85, p.y - far * 0.3 + (1 - far) * 0.25, p.z + Math.sin(way) * far * 0.6, p.size * (1.35 - far * 0.75));
+      }
     }
     this.updateCamera(dt);
     this.fadeBuildings(dt);
@@ -560,9 +582,10 @@ export class SceneView {
     const nearest = [...this.fires, ...this.world.objects.filter((o) => o.ailing.active.fire), ...this.world.patches.filter((o) => burns(o) && patchRadius(o) > 1)].sort((a, b) => away(a) - away(b));
     this.fireLights.forEach((light, i) => {
       const f = nearest[i];
+      if (!f) { light.intensity = 0; return; }
       // Dim with distance, so a light has faded out before it moves to another fire.
       const strength = clamp((30 - away(f)) / 8, 0, 1);
-      light.position.set(f.x, 1.7, f.z);
+      light.position.set(f.x, 'y' in f ? f.y + 0.65 + (f.size ?? 0) * 0.4 : 1.7, f.z);
       light.intensity = strength * (26 + Math.sin(this.time * 13 + f.x) * 5 + Math.sin(this.time * 31 + f.z) * 5);
     });
   }

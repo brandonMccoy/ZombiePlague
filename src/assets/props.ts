@@ -3,6 +3,7 @@ import type { BuildingDef, LevelDef } from '../data/level';
 import type { ItemId } from '../data/pickups';
 import { PROPS, type PropId } from '../data/props';
 import type { Rng } from '../sim/math';
+import { composed, plainBlocker } from './blockers';
 import { Kit, shopSign, textPlane, type Paint } from './kit';
 import { groundAt } from './ground';
 import { hasModel, hasModels, variants } from './models';
@@ -25,6 +26,8 @@ const TINTS: Partial<Record<PropId, number[]>> = {
 };
 
 export function makeProp(id: PropId, rng: Rng): THREE.Group {
+  const set = composed(id, rng, (part) => makeProp(part, rng));
+  if (set) return set;
   const names = variants(id);
   if (hasModels && names.length) {
     const any = <T>(list: T[]) => list[Math.floor(rng() * list.length)];
@@ -107,6 +110,7 @@ export function makeProp(id: PropId, rng: Rng): THREE.Group {
     case 'trash':
       for (let i = 0; i < 3; i++) k.ball(0.26 + rng() * 0.12, (rng() - 0.5) * 0.8, 0.22, (rng() - 0.5) * 0.7, pick([0x23262b, 0x2d3036, 0x4a4438]));
       return k.box(0.5, 0.36, 0.4, 0.4, 0.18, 0.3, 0x96794e, { ry: rng() * 3 }).build();
+    default: return plainBlocker(id, rng);
   }
 }
 
@@ -149,6 +153,18 @@ export function clutter(level: LevelDef, rng: Rng): THREE.Group[] {
     put('manhole', along ? r.x0 + u * (r.x1 - r.x0) : r.x0 + 1.9, along ? r.z0 + 3.1 : r.z0 + u * (r.z1 - r.z0), rng() * 6);
   }
   return out;
+}
+
+/** Shows where a level ends: a line of light across the way in, arrows before it and a sign beside it. */
+export function makeGate({ x, z0, z1, sign }: { x: number; z0: number; z1: number; sign: string }, floor: (x: number, z: number) => number): THREE.Group {
+  const k = new Kit(), mid = (z0 + z1) / 2, green = 0x2fae66;
+  for (let z = z0 + 0.5; z < z1; z += 1) k.glowBox(0.16, 0.03, 0.8, x, floor(x, z) + 0.02, z, green);
+  for (const at of [2, 3.6, 5.2]) for (const side of [-1, 1]) k.glowBox(1.7, 0.02, 0.22, x + at, floor(x + at, mid) + 0.02, mid + side * 0.6, green, { ry: -side * 0.75 });
+  for (const at of [-0.1, 4.6]) k.box(0.14, 4.6, 0.14, x + at, 2.3, z0 - 1.4, 0x33383c, { mat: 'metal' });
+  const group = k.build(), board = shopSign(sign, 0x4fdf8b, 'lit');
+  board.position.set(x + 2.2, 4.1, z0 - 1.25);
+  group.add(board);
+  return group;
 }
 
 /** Origin at the footprint centre. Its front, with door and sign, faces +z. */

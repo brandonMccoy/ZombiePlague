@@ -196,6 +196,9 @@ export class World {
   private nextId = 1;
   private spawnTimer = 0;
   private readonly rng: Rng;
+  /** Placed zombies the player has not come near yet. */
+  private asleep: LevelDef['zombies'] = [];
+  private readonly wayOut: ((x: number, z: number) => number) | null = null;
 
   /** `carried` is what the player brings from the level before. */
   constructor(readonly level: LevelDef, seed = 1, carried: Carried | null = null) {
@@ -219,7 +222,31 @@ export class World {
     for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
     for (const t of level.throwables) this.addPickup({ throwable: t.throwable }, t.x, t.z);
     for (const i of level.items) this.addPickup({ item: i.item }, i.x, i.z);
-    for (const z of level.zombies) this.addZombie(z.zombie, z.x, z.z, 'idle');
+    this.asleep = level.zombies;
+    this.rouse();
+    if ('reach' in level.goal) { const r = level.goal.reach; this.wayOut = this.nav.distancesTo((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); }
+  }
+
+  /** Brings out the placed zombies near the player, and puts away those left standing far behind. */
+  private rouse(): void {
+    const p = this.player, { wake = Infinity } = this.level, away = (o: { x: number; z: number }) => Math.hypot(o.x - p.x, o.z - p.z);
+    const near = this.asleep.filter((o) => away(o) <= wake);
+    if (near.length) {
+      this.asleep = this.asleep.filter((o) => away(o) > wake);
+      for (const o of near) this.addZombie(o.zombie, o.x, o.z, 'idle');
+    }
+    const left = this.zombies.filter((o) => o.state === 'idle' && away(o) > wake * 1.6);
+    if (!left.length) return;
+    this.zombies = this.zombies.filter((o) => !left.includes(o));
+    this.asleep = [...this.asleep, ...left.map((o) => ({ zombie: o.kind, x: o.x, z: o.z }))];
+  }
+
+  /** Metres left to walk to the place that beats the level, or null when it is beaten some other way. */
+  get toGoal(): number | null { return this.wayOut && this.wayOut(this.player.x, this.player.z); }
+
+  private checkGoal(): void {
+    const { goal } = this.level, p = this.player;
+    if ('reach' in goal && p.x > goal.reach.x0 && p.x < goal.reach.x1 && p.z > goal.reach.z0 && p.z < goal.reach.z1) this.beatLevel();
   }
 
   private unpack(c: Carried): void {
@@ -261,6 +288,8 @@ export class World {
       this.movePlayer(input, dt);
       if (pace(this.player.ailing) > 0 && !this.player.aiming) this.updateWeapon(this.player.throwHeld ? { ...input, fire: false } : input, dt);
       this.collectPickups();
+      this.checkGoal();
+      this.rouse();
       this.runDirector(dt);
     }
     this.nav.setTarget(this.player.x, this.player.z);
@@ -751,7 +780,7 @@ export class World {
 
     this.zombies = this.zombies.filter((o) => o !== z);
     this.kills++;
-    if (this.kills >= this.level.goal.kills) this.beatLevel();
+    if ('kills' in this.level.goal && this.kills >= this.level.goal.kills) this.beatLevel();
     const xp = Math.round(def.xp * this.progression.stats.xpGain);
     this.events.push({ type: 'zombieDied', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, push: Math.hypot(z.kx, z.kz), xp });
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
@@ -1011,7 +1040,7 @@ export class World {
     // Hunters left far behind go away, so the pressure stays near the player.
     this.zombies = this.zombies.filter((z) => z.state === 'idle' || Math.hypot(z.x - p.x, z.z - p.z) < 60);
     const hunters = this.zombies.filter((z) => z.state !== 'idle').length;
-    const allowed = DIRECTOR.baseHunters + Math.floor((this.time - DIRECTOR.graceTime) / DIRECTOR.secondsPerExtraHunter);
+    const allowed = DIRECTOR.baseHunters + Math.floor((this.time + (this.level.headStart ?? 0) - DIRECTOR.graceTime) / DIRECTOR.secondsPerExtraHunter);
     if (hunters >= allowed || this.zombies.length >= DIRECTOR.maxAlive) return;
 
     const nearby = this.level.spawns
@@ -1026,7 +1055,7 @@ export class World {
   }
 
   private pickKind(): ZombieId {
-    const minutes = this.time / 60;
+    const minutes = (this.time + (this.level.headStart ?? 0)) / 60;
     const options = (Object.keys(DIRECTOR.weights) as ZombieId[])
       .map((id) => ({ id, w: DIRECTOR.weights[id].base + DIRECTOR.weights[id].perMinute * minutes }));
     let roll = this.rng() * options.reduce((sum, o) => sum + o.w, 0);

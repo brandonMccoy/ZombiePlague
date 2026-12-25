@@ -12,11 +12,15 @@ export interface Rect { x0: number; z0: number; x1: number; z1: number }
 export interface BuildingDef extends Rect { h: number; color: number; sign?: string; trim?: number }
 export interface PropPlacement { prop: PropId; x: number; z: number; rot?: number }
 
-/** What beats a level. A boss will be another kind of goal here. */
-export interface Goal { kills: number }
+/** What beats a level: putting down this many, or getting to a place. A boss will be another kind of goal here. */
+export type Goal = { kills: number } | { reach: Rect; /** What the place is called, as in "Reach the parking lot". */ name: string; /** Marked with lights on the ground and a sign. The way in runs from +x to -x between `z0` and `z1`. */ gate: { x: number; z0: number; z1: number; sign: string } }
 
 export interface LevelDef {
   goal: Goal;
+  /** Metres at which the placed zombies appear, for levels too long to have them all about at once. Left out, they are there from the start. */
+  wake?: number;
+  /** The street sends as many zombies as it would after this many seconds. For later levels. */
+  headStart?: number;
   bounds: Rect;
   start: { x: number; z: number; facing: number };
   roads: Rect[];
@@ -32,9 +36,9 @@ export interface LevelDef {
   spawns: { x: number; z: number }[];
 }
 
-const b = (x0: number, z0: number, x1: number, z1: number, h: number, color: number, sign?: string, trim?: number): BuildingDef =>
+export const b = (x0: number, z0: number, x1: number, z1: number, h: number, color: number, sign?: string, trim?: number): BuildingDef =>
   ({ x0, z0, x1, z1, h, color, sign, trim });
-const p = (prop: PropId, x: number, z: number, rot = 0): PropPlacement => ({ prop, x, z, rot });
+export const p = (prop: PropId, x: number, z: number, rot = 0): PropPlacement => ({ prop, x, z, rot });
 
 export const LEVEL: LevelDef = {
   goal: { kills: 500 },
@@ -110,9 +114,9 @@ export const LEVEL: LevelDef = {
     p('tree', -39, 16), p('tree', -31.5, 21), p('tree', -40, 28), p('tree', -22, 17), p('tree', -14.5, 22),
     p('tree', -17, 33), p('tree', -28, 36), p('tree', -37, 40), p('tree', -13.5, 41),
     p('bench', -30, 14.4), p('bench', -24, 26, 90), p('bench', -34, 30), p('firebarrel', -27.4, 29),
-    // Lamps and hydrants.
-    p('lamp', -49, -7), p('lamp', -33, 7), p('lamp', -16, -7), p('lamp', 14, 7), p('lamp', 31, -7), p('lamp', 47, 7),
-    p('lamp', -6, -28), p('lamp', 6, -38), p('lamp', 6, 18), p('lamp', -6, 30),
+    // Lamps, turned to lean over the road, and hydrants.
+    p('lamp', -49, -7), p('lamp', -33, 7, 180), p('lamp', -16, -7), p('lamp', 14, 7, 180), p('lamp', 31, -7), p('lamp', 47, 7, 180),
+    p('lamp', -6, -28, 90), p('lamp', 6, -38, -90), p('lamp', 6, 18, -90), p('lamp', -6, 30, 90),
     p('hydrant', -42, 7), p('hydrant', 11, -7), p('hydrant', 39, 7), p('bench', -20, -9.2), p('bench', 36, -9.2),
     // What explodes, mostly where a crowd gathers. None stands near the start.
     p('barrel', -34.4, -6.6), p('fueldrum', -26.6, 1.2), p('barrel', -25.9, 1.7), p('propane', -23.8, -8.8), p('barrel', -17.2, 4.6),

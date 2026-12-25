@@ -1,4 +1,5 @@
 import { LEVEL, type LevelDef } from './level';
+import { WAY_OUT } from './wayout';
 import type { ZombieId } from './zombies';
 
 /** A level in the order it is played. `id` goes into saves, so it must never change once released. */
@@ -6,6 +7,7 @@ export interface LevelEntry { id: string; name: string; def: LevelDef }
 
 export const LEVELS: readonly LevelEntry[] = [
   { id: 'crossroads', name: 'The Crossroads', def: LEVEL },
+  { id: 'way-out', name: 'The Way Out', def: WAY_OUT },
 ];
 
 /** The picture behind the main menu, in the first level: where the player stands, and the dead as metres behind them and to the side. */

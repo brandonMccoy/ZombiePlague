@@ -8,7 +8,7 @@ export type Surface = 'brick' | 'car' | 'metal' | 'pole' | 'wood';
  * Street furniture. `size` is the footprint [x, z] in metres before rotation.
  * `low` props stop bodies but bullets fly over them.
  */
-export interface PropDef { size: [number, number]; round?: boolean; low?: boolean; solid?: false; /** What bullets hit. Only matters for tall props. */ surface?: Surface; /** Left out for things that no element can harm. Bullets do them no damage. */ harm?: Harm; /** It goes off when shot, caught in a blast, or once the elements have used up its health. */ explodes?: Explosive }
+export interface PropDef { size: [number, number]; round?: boolean; low?: boolean; solid?: false; /** What bullets hit. Only matters for tall props. */ surface?: Surface; /** Left out for things that no element can harm. Bullets do them no damage. */ harm?: Harm; /** It goes off when shot, caught in a blast, or once the elements have used up its health. */ explodes?: Explosive; /** Where it burns: x, height and z from its middle, metres. It burns for good. */ fires?: [number, number, number][]; /** Police lights flash above it. */ beacon?: true }
 
 /** What a barrel or tank does when it goes off. */
 export interface Explosive {
@@ -45,7 +45,7 @@ const VOLATILE = (health: number): Harm => ({ health, tolerance: 15, affinity: {
 export const PROPS = {
   sedan: { harm: CAR, size: [4.3, 1.9], surface: 'car' },
   taxi: { harm: CAR, size: [4.3, 1.9], surface: 'car' },
-  police: { harm: CAR, size: [4.5, 1.9], surface: 'car' },
+  police: { harm: CAR, size: [4.5, 1.9], surface: 'car', beacon: true },
   burntcar: { size: [4.3, 1.9], surface: 'metal' },
   ambulance: { harm: CAR, size: [5.8, 2.3], surface: 'car' },
   bus: { harm: CAR, size: [10.5, 2.7], surface: 'car' },
@@ -58,7 +58,7 @@ export const PROPS = {
   lamp: { size: [0.36, 0.36], round: true, surface: 'pole' },
   hydrant: { size: [0.5, 0.5], round: true, low: true },
   tree: { harm: WOOD(300, 50), size: [0.7, 0.7], round: true, surface: 'wood' },
-  firebarrel: { size: [0.8, 0.8], round: true, low: true },
+  firebarrel: { size: [0.8, 0.8], round: true, low: true, fires: [[0, 1.05, 0]] },
   fence: { size: [6, 0.2], low: true },
   trash: { harm: WOOD(60, 12), size: [1, 1], solid: false },
   barrel: {
@@ -78,6 +78,18 @@ export const PROPS = {
       ground: { radius: 3.8, lasts: 10, fades: 3, elemental: { fire: 3 }, buildup: 1, hurtsPlayer: true },
     },
   },
+  // What closes a street, see src/assets/blockers.ts. The long ones reach across about half of it, from wall to wall.
+  trashfire: { size: [10, 4], surface: 'wood', fires: [[-3.4, 1.0, 0.7], [-1.1, 1.5, 0], [1.4, 1.3, 0.6], [3.6, 0.9, 0.2]] },
+  roadblock: { size: [10, 5], surface: 'car', beacon: true },
+  pileup: { size: [10, 5], surface: 'car' },
+  buswreck: { size: [10.5, 3.2], surface: 'car' },
+  rubble: { size: [10, 6], surface: 'brick' },
+  bodypile: { size: [10, 4.5], surface: 'wood' },
+  wirewall: { size: [10, 1.6], surface: 'brick' },
+  // For sidewalks, alleys and gaps.
+  rubblesmall: { size: [5, 4], surface: 'brick' },
+  barricade: { size: [5, 1.8], surface: 'wood' },
+  sawhorse: { size: [2.4, 0.7], low: true },
 } satisfies Record<string, PropDef>;
 
 export type PropId = keyof typeof PROPS;

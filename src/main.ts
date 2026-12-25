@@ -103,7 +103,8 @@ function play(next: Session): void {
   session = next;
   stage(new World(session.level.def, Date.now(), session.carried));
   go('playing');
-  hud.toast(`Put down ${world.level.goal.kills} zombies`);
+  const { goal } = world.level;
+  hud.toast('kills' in goal ? `Put down ${goal.kills} zombies` : `Reach ${goal.name}`);
 }
 
 function fillMain(selected?: number): void {
@@ -123,11 +124,14 @@ function openMain(selected?: number): void { fillMain(selected); go('menu'); }
 
 function leaveGame(): void { stage(menuWorld()); openMain(); }
 
+/** For trying a level out: index.html#all-levels opens every one of them. */
+const allLevels = location.hash === '#all-levels';
+
 function openLevels(): void {
   menus.levels.open([
     ...LEVELS.map((level, i) => {
       const beaten = save.beaten.includes(level.id);
-      return item(`${i + 1}. ${level.name}`, () => play(replayed(save, level)), { off: !beaten, note: beaten ? 'Beaten' : 'Locked', hint: 'Starts with your saved gear. A replay does not change your saved game.' });
+      return item(`${i + 1}. ${level.name}`, () => play(replayed(save, level)), { off: !beaten && !allLevels, note: beaten ? 'Beaten' : allLevels ? 'Open for testing' : 'Locked', hint: 'Starts with your saved gear. A replay does not change your saved game.' });
     }),
     item('Back', () => openMain(2), { hint: save.beaten.length ? '' : 'Beat a level to unlock it here.' }),
   ]);
@@ -232,7 +236,7 @@ function react(dt: number): void {
 }
 
 // For trying things from the browser console with `npm run dev`. Left out of builds.
-if (import.meta.env.DEV) Object.assign(window, { game: { view, world: () => world, play: () => play(newGame()) } });
+if (import.meta.env.DEV) Object.assign(window, { game: { view, world: () => world, levels: LEVELS, play: (level = LEVELS[0]) => play({ ...newGame(), level }) } });
 
 let last = performance.now();
 let lateFrames = 0;
@@ -318,4 +322,4 @@ go('start');
 requestAnimationFrame(frame);
 
 // Handle for browser tests and for poking at the game from the console.
-Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, play: () => play(newGame()) } });
+Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, levels: LEVELS, play: (level = LEVELS[0]) => play({ ...newGame(), level }) } });
