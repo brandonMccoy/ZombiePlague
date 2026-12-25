@@ -44,7 +44,7 @@ function bile(): { map: THREE.Texture; bump: THREE.Texture } {
   return { map, bump };
 }
 
-interface Pool { group: THREE.Group; liquid: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; wisps: THREE.Sprite[] }
+interface Pool { group: THREE.Group; at?: number; liquid: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; wisps: THREE.Sprite[] }
 
 /** Draws the puddles bloaters leave, each as wide as it is dangerous. */
 export class Acid {
@@ -72,9 +72,13 @@ export class Acid {
       if (!pool) {
         this.pools.set(p.id, (pool = this.spare.pop() ?? this.make()));
         pool.group.visible = true;
+        pool.liquid.rotation.y = p.id * 2.4;
+      }
+      // Its ramp may have gone over to another floor.
+      if (pool.at !== p.x) {
+        pool.at = p.x;
         pool.group.position.set(p.x, this.floor(p.x, p.z) + 0.027 + (p.id % 6) * 0.001, p.z);
         pool.group.rotation.x = -Math.atan(this.slope(p.x, p.z));
-        pool.liquid.rotation.y = p.id * 2.4;
       }
       const r = puddleRadius(p), drying = clamp((p.age - PUDDLE.lasts) / PUDDLE.evaporates, 0, 1);
       pool.liquid.scale.set(r, 1, r);
@@ -100,7 +104,7 @@ export class Acid {
   }
 
   private retire(pool: Pool): void {
-    pool.group.visible = false;
+    pool.group.visible = false; pool.at = undefined;
     this.spare.push(pool);
   }
 

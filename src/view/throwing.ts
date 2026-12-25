@@ -177,6 +177,7 @@ export class Throwing {
       e.rotation.x = -Math.atan(this.slope(p.x, p.z));
       this.scene.add(e);
     }
+    e.position.x = p.x;
     e.scale.setScalar(r * (1.3 + Math.sin(time * 13 + p.id) * 0.03 + Math.sin(time * 31) * 0.02));
   }
 
@@ -199,6 +200,7 @@ export class Throwing {
       rink.group.position.set(p.x, this.floor(p.x, p.z) + 0.03 + (p.id % 6) * 0.001, p.z);
       rink.group.rotation.set(-Math.atan(this.slope(p.x, p.z)), p.id * 2.4, 0);
     }
+    rink.group.position.x = p.x;
     const { lasts, fades } = THROWABLES.ice.ground, melting = clamp((p.age - lasts) / fades, 0, 1), up = clamp(p.age * 7, 0, 1);
     rink.ice.scale.set(r, 1, r);
     rink.ice.material.opacity = 1 - melting ** 2;

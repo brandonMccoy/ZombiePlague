@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Rect } from '../data/level';
+import { within, type Rect } from '../data/level';
 import { AIR_LIGHTS, airUniforms } from './post';
 
 /** Pictures painted by art/fx.py. They are small, so they are in the repository. */
@@ -181,6 +181,8 @@ export class Sprites {
       ...s, y: s.y + this.ground, ground: this.ground, sheet: SHEET[s.look], age: -(s.wait ?? 0), ax: s.along?.x ?? 0, ay: s.along?.y ?? 0, az: s.along?.z ?? 0, tint: new THREE.Color(s.color ?? 0xffffff),
     });
   }
+
+  move(from: Rect, dx: number): void { for (const s of this.live) if (within(from, s.x, s.z)) s.x += dx; }
 
   update(dt: number): void {
     let n = 0;

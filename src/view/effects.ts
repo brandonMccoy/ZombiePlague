@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { textPlane } from '../assets/kit';
+import { within, type Rect } from '../data/level';
 import type { Surface } from '../data/props';
 import type { WeaponId } from '../data/weapons';
 import { makeRng } from '../sim/math';
@@ -75,6 +76,9 @@ class Scraps {
     this.mesh.setColorAt(i, this.color.setHex(color));
     this.mesh.instanceColor!.needsUpdate = true;
   }
+
+  /** Carries what lies or flies over `from` along to the same place `dx` metres east. */
+  move(from: Rect, dx: number): void { for (const b of this.bits) if (b && within(from, b.x, b.z)) { b.x += dx; if (b.rest) { b.rest = false; b.vx = b.vy = b.vz = 0; } } }
 
   update(dt: number): void {
     this.bits.forEach((b, i) => {
@@ -174,6 +178,12 @@ export class Marks {
     this.info.needsUpdate = true;
   }
 
+  move(from: Rect, dx: number): void {
+    const at = this.mesh.instanceMatrix.array;
+    for (let i = 12; i < at.length; i += 16) if (within(from, at[i], at[i + 2])) at[i] += dx;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
   update(dt: number): void { this.now.value += dt; }
 }
 
@@ -226,6 +236,12 @@ export class Effects {
   }
 
   /** Whatever is added next stands on the ground at this spot. */
+  /** The player changed floors on a ramp: whatever is on it goes along, see Ramp. */
+  move(from: Rect, dx: number): void {
+    for (const o of [this.sprites, this.scraps, this.cases, this.marks]) o.move(from, dx);
+    for (const l of this.labels) if (within(from, l.mesh.position.x, l.mesh.position.z)) l.mesh.position.x += dx;
+  }
+
   private stand(x: number, z: number): number { return (this.sprites.ground = this.scraps.ground = this.cases.ground = this.base(x, z)); }
 
   /** What the mist should glow with. */

@@ -7,7 +7,7 @@ import type { Person } from '../assets/people';
 import { nightSky, storey } from '../assets/surface';
 import { makeGarage } from '../assets/garage';
 import { clutter, makeBuilding, makeGate, makeItem, makeProp } from '../assets/props';
-import { deckAt, footingAt, slopeAt, type BuildingDef } from '../data/level';
+import { deckAt, footingAt, slopeAt, within, type BuildingDef, type Rect } from '../data/level';
 import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
 import { explosive, PROPS, shocking, type ExplosiveId, type PropDef, type Surface } from '../data/props';
 import { ITEMS } from '../data/pickups';
@@ -399,10 +399,24 @@ export class SceneView {
     return { x: at.x - player.x, z: at.z - player.z };
   }
 
+  /** The player went over to the other copy of a ramp. The view goes along, so all that changes is that the floor above comes into sight, or goes. */
+  private changeFloors(from: Rect, dx: number): void {
+    this.post.melt(this.time);
+    this.focus.x += dx;
+    this.effects.move(from, dx);
+    for (const view of this.zombies.values()) if (within(from, view.lastX, view.lastZ)) view.lastX += dx;
+    for (const c of this.corpses) {
+      const { root } = c.model;
+      if (!within(from, root.position.x, root.position.z)) continue;
+      if (c.fall) c.fall.move(dx); else root.position.x += dx;
+    }
+  }
+
   handle(events: GameEvent[]): void {
     const { player } = this.world;
     for (const e of events) {
       switch (e.type) {
+        case 'floor': this.changeFloors(e.from, e.dx); break;
         case 'shot': {
           const gun = this.weapons[e.weapon], muzzle = gun.hold + gun.muzzle, side = gun.carry ? gun.carry.x - 0.1 : 0, up = GUN_HEIGHT + (gun.carry ? gun.carry.y + AXIS + 0.05 : 0);
           const mx = e.x + Math.sin(e.heading) * muzzle + Math.cos(e.heading) * side, mz = e.z + Math.cos(e.heading) * muzzle - Math.sin(e.heading) * side;
@@ -1128,6 +1142,7 @@ export class SceneView {
         this.pickups.set(p.id, group);
         this.dynamic.add(group);
       }
+      group.position.x = p.x; // Its ramp may have gone over to another floor.
       const spinner = group.children[0];
       spinner.position.y = 0.85 + Math.sin(this.time * 2.4 + p.id) * 0.1;
       spinner.rotation.y = this.time * 1.5 + p.id;

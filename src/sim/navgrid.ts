@@ -21,9 +21,11 @@ export class NavGrid {
   /** How far apart in the lists each of the 8 neighbours is. */
   private readonly step: Int32Array;
   private readonly queues: Int32Array[];
+  /** The same spot on the other floor a ramp belongs to, or -1. */
+  private readonly twin: Int32Array;
   private targetCell = -1;
 
-  constructor(private readonly bounds: Rect, colliders: readonly Collider[], clearance = 0.45) {
+  constructor(private readonly bounds: Rect, colliders: readonly Collider[], clearance = 0.45, ramps: readonly (Rect & { copy: number })[] = []) {
     this.w = Math.ceil(bounds.x1 - bounds.x0);
     this.h = Math.ceil(bounds.z1 - bounds.z0);
     this.blocked = new Uint8Array(this.w * this.h);
@@ -38,6 +40,11 @@ export class NavGrid {
         const i = cz * this.w + cx;
         if (!this.blocked[i] && distanceTo(c, this.cellX(i), this.cellZ(i)) < clearance) this.blocked[i] = 1;
       }
+    }
+    this.twin = new Int32Array(this.w * this.h).fill(-1);
+    for (const r of ramps) for (let i = 0; i < this.twin.length; i++) {
+      const x = this.cellX(i), z = this.cellZ(i);
+      if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) this.twin[i] = this.indexAt(x + r.copy, z);
     }
     this.link();
   }
@@ -79,13 +86,14 @@ export class NavGrid {
     const start = this.indexAt(x, z);
     if (start < 0 || start === this.targetCell) return;
     this.targetCell = start;
-    const { dist, links, step } = this;
+    const { dist, links, step, twin, blocked } = this;
     dist.fill(Infinity);
     dist[start] = 0;
     // Every step is at least 1 long, so cells within the same metre cannot improve each other. Going metre by metre settles each cell once.
     let [now, next, after] = this.queues, many = 1, soon = 0, later = 0;
     now[0] = start;
     if (this.blocked[start] && sight) for (const i of this.seen(x, z, sight)) { dist[i] = 0; now[many++] = i; }
+    if (twin[start] >= 0 && !blocked[twin[start]]) { dist[twin[start]] = 0; now[many++] = twin[start]; }
     for (let metre = 0; many || soon || later; metre++) {
       for (let q = 0; q < many; q++) {
         const i = now[q], from = dist[i];
@@ -97,6 +105,11 @@ export class NavGrid {
           if (d >= dist[to] - 1e-4) continue;
           dist[to] = d;
           if (d < metre + 2) next[soon++] = to; else after[later++] = to;
+          // Whoever is on a ramp is on both of its floors.
+          const same = twin[to];
+          if (same < 0 || blocked[same] || dist[same] <= d) continue;
+          dist[same] = d;
+          if (d < metre + 2) next[soon++] = same; else after[later++] = same;
         }
       }
       [now, next, after] = [next, after, now];

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, type Deck, type LevelDef, type Rect } from '../data/level';
+import { around, heightAt, within, type Deck, type LevelDef, type Rect } from '../data/level';
 import type { PropId } from '../data/props';
 import { rad, type Rng } from '../sim/math';
 import { groundAt } from './ground';
@@ -51,7 +51,7 @@ export function garageProp(id: PropId): THREE.Group | null {
 
 /** Everything a garage is made of but its ground, see texturedGround, and what stands on it, see the props of the level. */
 export function makeGarage(level: LevelDef, rng: Rng): THREE.Object3D[] {
-  const { decks, ramps, walls, lights, below } = level.storeys!, out: THREE.Object3D[] = [], grey = () => GREY[Math.floor(rng() * GREY.length)];
+  const { decks, ramps, walls, lights, below, pitch } = level.storeys!, out: THREE.Object3D[] = [], grey = () => GREY[Math.floor(rng() * GREY.length)];
   const base = (x: number, z: number) => heightAt(level, x, z) ?? 0;
 
   /** A low wall with a pipe along it, cast in lengths. */
@@ -66,33 +66,29 @@ export function makeGarage(level: LevelDef, rng: Rng): THREE.Object3D[] {
   };
 
   /** The floors under this one, seen from the street: open storeys, dark inside, between columns and low walls. */
-  const storeysUnder = (k: Kit, d: Deck, i: number) => {
+  const storeysUnder = (k: Kit, d: Deck, i: number, hole?: Rect) => {
     const w = d.x1 - d.x0, deep = d.z1 - d.z0, x = (d.x0 + d.x1) / 2, z = (d.z0 + d.z1) / 2, top = d.y - SLAB;
-    if (i === 0) return;
-    k.box(w - 2.4, top, deep - 2.4, x, top / 2, z, 0x0b0c0d);
+    for (const r of around({ x0: d.x0 + 1.2, x1: d.x1 - 1.2, z0: d.z0 + 1.2, z1: d.z1 - 1.2 }, hole)) k.box(r.x1 - r.x0, top, r.z1 - r.z0, (r.x0 + r.x1) / 2, top / 2, (r.z0 + r.z1) / 2, 0x0b0c0d);
     for (let j = 0; j < i; j++) {
       const y = decks[j].y;
       for (const side of [-1, 1]) k.box(WALL, RAIL + SLAB, deep, x + side * (w / 2 - WALL / 2), y + (RAIL - SLAB) / 2, z, grey(), CONCRETE);
-      k.box(w, RAIL + SLAB, WALL, x, y + (RAIL - SLAB) / 2, d.z1 - WALL / 2, grey(), CONCRETE);
-      // A tube still burns here and there, and shows the ceiling round it.
-      for (let a = 0; a < 3; a++) if (rng() < 0.6) k.glowBox(1.1, 0.06, 0.1, d.x0 + 4 + rng() * (w - 8), y + 2.5, d.z1 - 1.12, rng() < 0.4 ? SICK : TUBE);
+      for (const [at, out] of [[d.z1 - WALL / 2, -0.96], [d.z0 + WALL / 2, 0.96]]) {
+        k.box(w, RAIL + SLAB, WALL, x, y + (RAIL - SLAB) / 2, at, grey(), CONCRETE);
+        // A tube still burns here and there, and shows the ceiling round it.
+        for (let a = 0; a < 3; a++) if (rng() < 0.6) k.glowBox(1.1, 0.06, 0.1, d.x0 + 4 + rng() * (w - 8), y + 2.5, at + out, rng() < 0.4 ? SICK : TUBE);
+      }
     }
-    for (let a = d.x0 + 0.3; a <= d.x1; a += (w - 0.6) / Math.round(w / COLUMN)) k.box(0.56, top, 0.56, a, top / 2, d.z1 - 0.62, 0x77746b, CONCRETE);
-    for (let a = d.z0 + 0.3; a <= d.z1; a += (deep - 0.6) / Math.round(deep / COLUMN)) for (const side of [-1, 1]) k.box(0.56, top, 0.56, x + side * (w / 2 - 0.62), top / 2, a, 0x77746b, CONCRETE);
+    for (let a = 0; a <= 8; a++) for (const at of [d.z0 + 0.62, d.z1 - 0.62]) k.box(0.56, top, 0.56, d.x0 + 0.3 + (a * (w - 0.6)) / 8, top / 2, at, 0x77746b, CONCRETE);
+    for (let a = 0; a <= 8; a++) for (const side of [-1, 1]) k.box(0.56, top, 0.56, x + side * (w / 2 - 0.62), top / 2, d.z0 + 0.3 + (a * (deep - 0.6)) / 8, 0x77746b, CONCRETE);
   };
 
   decks.forEach((d, i) => {
-    const k = new Kit(), w = d.x1 - d.x0, deep = d.z1 - d.z0, x = (d.x0 + d.x1) / 2, z = (d.z0 + d.z1) / 2;
+    const k = new Kit(), w = d.x1 - d.x0, hole = ramps.find((r) => r.copy < 0 && within(d, r.x0, r.z0));
     // The ground is drawn over the slab. Without the Blender files there is none, and the slab itself is the floor.
-    if (i || !hasModels) k.box(w, SLAB, deep, x, d.y - SLAB / 2 - (hasModels ? 0.03 : 0), z, 0x7c786e, CONCRETE);
-    storeysUnder(k, d, i);
-    const gaps = (at: number) => ramps.filter((r) => r.z0 === at || r.z1 === at).sort((a, b) => a.x0 - b.x0);
-    for (const edge of i ? [d.z0, d.z1] : [d.z0]) {
-      let from = d.x0;
-      const wall = (to: number) => { if (to - from > 0.5) parapet(k, { x0: from, x1: to, z0: edge === d.z0 ? edge : edge - WALL, z1: edge === d.z0 ? edge + WALL : edge }, d.y); };
-      for (const r of gaps(edge)) { wall(r.x0 + (r.x0 > d.x0 ? WALL : 0)); from = r.x1 - (r.x1 < d.x1 ? WALL : 0); }
-      wall(d.x1);
-    }
+    if (i || !hasModels) for (const r of around(d, hole)) k.box(r.x1 - r.x0, SLAB, r.z1 - r.z0, (r.x0 + r.x1) / 2, d.y - SLAB / 2 - (hasModels ? 0.03 : 0), (r.z0 + r.z1) / 2, 0x7c786e, CONCRETE);
+    if (i) storeysUnder(k, d, i, hole);
+    parapet(k, { x0: d.x0, x1: d.x1, z0: d.z0, z1: d.z0 + WALL }, d.y);
+    if (i) parapet(k, { x0: d.x0, x1: d.x1, z0: d.z1 - WALL, z1: d.z1 }, d.y);
     for (const side of [d.x0, d.x1 - WALL]) parapet(k, { x0: side, x1: side + WALL, z0: d.z0, z1: d.z1 }, d.y);
     // Drains and pipes along the foot of the outer wall.
     for (let n = 0; n < 5; n++) k.cyl(0.05, 0.05, 0.9, d.x0 + 3 + (n * (w - 6)) / 4, d.y + 0.45, d.z0 + WALL + 0.06, 0x5a4030, RUST, 7);
@@ -100,14 +96,22 @@ export function makeGarage(level: LevelDef, rng: Rng): THREE.Object3D[] {
   });
 
   for (const r of ramps) {
-    const k = new Kit(), w = r.x1 - r.x0, run = r.z1 - r.z0, rx = Math.atan((r.y0 - r.y1) / run), long = Math.hypot(run, r.y0 - r.y1), x = (r.x0 + r.x1) / 2, z = (r.z0 + r.z1) / 2, y = (r.y0 + r.y1) / 2;
-    k.box(w, SLAB, long, x, y - SLAB / 2 - (hasModels ? 0.03 : 0), z, 0x7c786e, { ...CONCRETE, rx });
+    const k = new Kit(), w = r.x1 - r.x0, run = r.z1 - r.z0, rise = r.y0 - r.y1, rx = Math.atan(rise / run), long = Math.hypot(run, rise), x = (r.x0 + r.x1) / 2, z = (r.z0 + r.z1) / 2, y = (r.y0 + r.y1) / 2;
+    k.box(w - 0.02, SLAB, long, x, y - SLAB / 2 - (hasModels ? 0.03 : 0), z, 0x7c786e, { ...CONCRETE, rx });
     for (const side of [-1, 1]) {
       const at = x + side * (w / 2 - WALL / 2);
-      k.box(WALL, RAIL, long, at, y + RAIL / 2, z, grey(), { ...CONCRETE, rx }).cyl(0.035, 0.035, long, at, y + RAIL + 0.2, z, PIPE, { ...STEEL, rx: rx + Math.PI / 2 }, 7);
-      for (let i = 0; i < 6; i++) { const s = ((i + 0.5) / 6 - 0.5) * run; k.box(0.05, 0.2, 0.06, at, y - (s / run) * (r.y0 - r.y1) + RAIL + 0.1, z + s, PIPE, STEEL); }
+      if (r.copy > 0) {
+        // Seen from the floor it rises from: a wall under it, and one to hold on to.
+        k.box(WALL, RAIL, long, at, y + RAIL / 2, z, 0x8d897f, { ...CONCRETE, rx }).cyl(0.035, 0.035, long, at, y + RAIL + 0.2, z, PIPE, { ...STEEL, rx: rx + Math.PI / 2 }, 7);
+        for (let i = 0; i < 6; i++) { const s = ((i + 0.5) / 6 - 0.5) * run; k.box(0.05, 0.2, 0.06, at, y - (s / run) * rise + RAIL + 0.1, z + s, PIPE, STEEL); }
+        for (let i = 0; i < 9; i++) { const tall = ((9 - i) / 9) * rise; k.box(WALL - 0.04, tall, run / 9 - 0.02, at, r.y1 + tall / 2, r.z0 + ((i + 0.5) * run) / 9, i % 2 ? 0x827e74 : 0x8d897f, CONCRETE); }
+      } else {
+        // Seen from the floor it comes up to: a shaft, with a low wall round its edge.
+        k.box(WALL, rise + 0.3, run, at, y - 0.18, z, 0x6d6a62, CONCRETE);
+        parapet(k, { x0: at - WALL / 2, x1: at + WALL / 2, z0: r.z0, z1: r.z1 }, r.y0);
+      }
     }
-    for (const s of [-run / 4, run / 4]) { const tall = y - (s / run) * (r.y0 - r.y1) - SLAB; if (tall > 0.6) k.box(w - 1, 0.6, 0.7, x, tall - 0.2, z + s, 0x6f6c64, CONCRETE).box(1.1, tall, 0.8, x, tall / 2, z + s, 0x77746b, CONCRETE); }
+    if (r.copy < 0) parapet(k, { x0: r.x0, x1: r.x1, z0: r.z1 - WALL, z1: r.z1 }, r.y0);
     out.push(k.build());
   }
 
@@ -115,7 +119,7 @@ export function makeGarage(level: LevelDef, rng: Rng): THREE.Object3D[] {
   for (const w of walls) {
     const x = (w.x0 + w.x1) / 2, z = (w.z0 + w.z1) / 2, y = base(x, z - 0.4), long = w.x1 - w.x0, deep = w.z1 - w.z0;
     solid.box(long, w.h, deep, x, y + w.h / 2, z, 0x85817a, CONCRETE);
-    if (deep < 1) continue;
+    if (deep < 1 || w.h < 2) continue;
     // Stairs: a steel door toward the aisle, shut for good.
     solid.box(long + 0.2, 0.16, deep + 0.2, x, y + w.h + 0.08, z, 0x6d6a63, CONCRETE).box(1.5, 2.2, 0.1, x, y + 1.1, w.z1 + 0.03, 0x3c4144, STEEL).box(1.24, 2.02, 0.1, x, y + 1.02, w.z1 + 0.07, 0x6e2a22, STEEL)
       .box(0.05, 0.4, 0.09, x + 0.48, y + 1.05, w.z1 + 0.15, 0x9a968c, STEEL).box(1.5, 0.12, 0.06, x, y + 1.25, w.z1 + 0.16, 0x77604a, { mat: 'planks', rz: 0.22 }).box(1.5, 0.12, 0.06, x, y + 0.8, w.z1 + 0.16, 0x77604a, { mat: 'planks', rz: -0.16 });
@@ -127,9 +131,9 @@ export function makeGarage(level: LevelDef, rng: Rng): THREE.Object3D[] {
   const cool = spill(0xcfe0c4, 1.5), faint = spill(0xb8c8a8, 0.5);
   for (const l of lights) {
     const y = base(l.x, l.z), turn = rad(l.turn), x = l.x + Math.sin(turn) * 0.24, z = l.z + Math.cos(turn) * 0.24;
-    solid.box(1.36, 0.1, 0.24, x, y + 2.78, z, 0x6a6c68, STEEL).glowBox(1.24, 0.06, 0.1, x, y + 2.71, z + Math.cos(turn) * 0.04, l.failing ? SICK : TUBE);
+    solid.box(1.36, 0.1, 0.24, x, y + 2.78, z, 0x6a6c68, { ...STEEL, ry: turn }).glowBox(1.24, 0.06, 0.1, x + Math.sin(turn) * 0.04, y + 2.71, z + Math.cos(turn) * 0.04, l.failing ? SICK : TUBE, { ry: turn });
     const disc = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 6.5).rotateX(-Math.PI / 2), l.failing ? faint : cool);
-    disc.position.set(l.x, y + 0.03, l.z + Math.cos(turn) * 1.6);
+    disc.position.set(l.x + Math.sin(turn) * 1.6, y + 0.03, l.z + Math.cos(turn) * 1.6);
     disc.renderOrder = -1;
     out.push(disc);
   }
@@ -147,9 +151,7 @@ export function makeGarage(level: LevelDef, rng: Rng): THREE.Object3D[] {
   // Left on the street below, and never reached.
   const wrecks = new Map<number, THREE.Object3D[]>(), warm = spill(0xffb066, 2.6), ember = spill(0xff7a2a, 4);
   for (const p of below) {
-    // The ramps cross over this street.
-    if (ramps.some((r) => p.x > r.x0 - 2.6 && p.x < r.x1 + 2.6 && p.z > r.z0 && p.z < r.z1)) continue;
-    const model = makeProp(p.prop, rng), key = Math.round(p.z / PITCH_OF_BLOCKS), turn = rad(p.rot ?? 0);
+    const model = makeProp(p.prop, rng), key = Math.floor((p.x + 26) / pitch) * 100 + Math.round(p.z / BLOCKS), turn = rad(p.rot ?? 0);
     model.position.set(p.x, groundAt(level, p.x, p.z), p.z);
     model.rotation.y = turn;
     wrecks.set(key, [...(wrecks.get(key) ?? []), model]);
@@ -162,4 +164,4 @@ export function makeGarage(level: LevelDef, rng: Rng): THREE.Object3D[] {
   return out;
 }
 /** Metres of street whose wrecks are drawn together. */
-const PITCH_OF_BLOCKS = 25;
+const BLOCKS = 25;

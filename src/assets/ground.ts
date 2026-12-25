@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, type FloorPaint, type LevelDef, type Rect } from '../data/level';
+import { around, heightAt, within, type FloorPaint, type LevelDef, type Rect } from '../data/level';
 import type { Rng } from '../sim/math';
 import { hasModels } from './models';
 import { layerOf, makeSurface, sheets, tileSize, type Surface } from './surface';
@@ -49,10 +49,11 @@ function texturedGround(level: LevelDef, rng: Rng): THREE.Object3D {
     g.setAttribute('zone', new THREE.BufferAttribute(new Float32Array(4).fill(zone), 1));
     pieces.push(g);
   };
-  for (const d of decks) lay(d, d.open ? 5 : 4, d.y, d.y);
+  // The ramp from below comes up through an opening.
+  for (const d of decks) for (const r of around(d, ramps.find((o) => o.copy < 0 && within(d, o.x0, o.z0)))) lay(r, d.open ? 5 : 4, d.y, d.y);
   for (const r of ramps) lay(r, 6, r.y0, r.y1);
   const plan = roadPlan(level, rng, left, top, w, h);
-  const ground = new THREE.Mesh(mergeGeometries(pieces), groundMaterial(plan, new THREE.Vector4(left, top, w, h), level.roads));
+  const ground = new THREE.Mesh(mergeGeometries(pieces), groundMaterial(plan, new THREE.Vector4(left, top, w, h), level.roads, level.storeys?.pitch));
   ground.userData.own = plan; // Goes away with the street.
   ground.receiveShadow = true;
   group.add(ground);
@@ -232,7 +233,7 @@ function paintGrid(level: LevelDef, g: CanvasRenderingContext2D, range: (a: numb
   }
 }
 
-function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[]): THREE.MeshStandardMaterial {
+function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[], pitch = 1): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, sheets, { plan: { value: plan }, area: { value: area }, cloud: { value: clouds() }, roads: { value: roads.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, now: groundTime });
@@ -269,6 +270,7 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[])
         }`)
       .replace('#include <map_fragment>', `
         vec2 w = vAt;
+        if (vZone > 5.5) w.x = mod(w.x, ${pitch.toFixed(1)}); // The same on both floors a ramp belongs to.
         vec3 far = texture2D(cloud, w * 0.011).rgb, mid = texture2D(cloud, w * 0.043 + 0.37).rgb, near = texture2D(cloud, w * 0.17 + 0.71).rgb;
         float into = -99.0;
         for (int i = 0; i < ${roads.length}; i++) into = max(into, min(min(w.x - roads[i].x, roads[i].z - w.x), min(w.y - roads[i].y, roads[i].w - w.y)));

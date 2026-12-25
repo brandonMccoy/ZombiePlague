@@ -2,7 +2,7 @@ import './style.css';
 import title from './assets/title.webp?inline';
 import { loadSettings, saveSettings } from './data/settings';
 import { LEVELS, MENU_SCENE, WAVES_ENTRY } from './data/levels';
-import type { LevelDef } from './data/level';
+import { floorOf, type LevelDef } from './data/level';
 import { loadScores, placeOf, storeScores, withScore, type Score } from './data/scores';
 import { continued, levelAfter, loadSave, newGame, replayed, storeSave, waveGame, won, type Session } from './data/save';
 import { loadDog } from './assets/dog';
@@ -281,6 +281,8 @@ function react(dt: number): void {
         input.rumble(heavy ? 0.8 : e.weapon === 'minigun' ? 0.5 : e.weapon === 'flamethrower' ? 0.18 : 0.3, heavy ? 140 : 60);
         break;
       }
+      // Coming down again needs no announcement.
+      case 'floor': if (e.dx > 0) hud.toast(world.level.storeys!.decks[floorOf(world.level, world.player.x)].name); break;
       case 'empty': hud.toast('Out of ammo'); sound.click(); break;
       case 'reloaded': sound.reloaded(e.weapon); break;
       case 'switch': sound.swap(); break;

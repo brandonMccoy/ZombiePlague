@@ -1,5 +1,5 @@
 import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, shocking, type ExplosiveId, type Harm, type PropDef, type PropId, type Surface } from '../data/props';
-import type { LevelDef } from '../data/level';
+import { floorOf, within, type LevelDef, type Rect } from '../data/level';
 import type { Carried } from '../data/save';
 import { elementalDamage, scaleElemental, type Affinity, type ElementId, type Elemental } from '../data/elements';
 import { DROPS, DROP_LIFETIME, ITEMS, type PickupKind } from '../data/pickups';
@@ -103,6 +103,8 @@ export interface Zombie {
 interface Shot { weapon: WeaponId; damage: number; elemental: Elemental; pierce: number; knockback: number; range: number; ignites: boolean; /** What upgrades and crits multiply it by. */ power: number; flames: boolean }
 
 const THORN_KNOCKBACK = 5;
+/** Metres past the middle of a ramp at which the player changes floors. */
+const CHANGE = 0.8;
 /** Metres a second at which the player pushes bodies away, well above any walking speed. */
 const SHOULDER = 14;
 
@@ -150,6 +152,8 @@ export function puddleRadius({ age }: Puddle): number {
 
 /** Things that happened during a step. Graphics, sound and rumble react to these. */
 export type GameEvent =
+  /** The player went over to the other copy of the ramp `from`, `dx` metres east, with all that is on it. See Ramp. */
+  | { type: 'floor'; dx: number; from: Rect }
   | { type: 'shot'; weapon: WeaponId; x: number; z: number; heading: number; rays: { heading: number; length: number; /** What stopped the bullet, or null for a zombie or thin air. */ surface: Surface | null; /** The zombie that stopped it. */ stoppedBy: ZombieId | null }[] }
   | { type: 'reload'; weapon: WeaponId }
   /** The magazine is full, or the reserve ran out. Not sent when a reload is cut short. */
@@ -242,7 +246,7 @@ export class World {
     this.colliders = buildColliders(level);
     this.walls = buildColliders({ ...level, props: [] });
     this.cover = buildColliders({ ...level, props: level.props.filter((o) => !explosive(o.prop)) });
-    this.nav = new NavGrid(level.bounds, this.colliders);
+    this.nav = new NavGrid(level.bounds, this.colliders, undefined, level.storeys?.ramps);
     this.player = {
       x: level.start.x, z: level.start.z, heading: rad(level.start.facing), vx: 0, vz: 0,
       health: this.progression.stats.maxHealth, armor: 0,
@@ -281,6 +285,34 @@ export class World {
 
   /** Metres left to walk to the place that beats the level, or null when it is beaten some other way. */
   get toGoal(): number | null { return this.wayOut && this.wayOut(this.player.x, this.player.z); }
+
+  /**
+   * A ramp is on both floors it joins, see Ramp. Halfway up or down the player goes over to the other one, with all that is on it.
+   * Zombies on a ramp are always where the player would see them. On ramps that are not in sight they change over halfway as well.
+   */
+  private changeFloors(): void {
+    const { level, player: p } = this, { storeys } = level;
+    if (!storeys) return;
+    const mine = storeys.ramps.find((r) => within(r, p.x, p.z));
+    if (mine) {
+      // Not at the same spot both ways, or someone who stops there would flicker between them.
+      const way = p.z - (mine.z0 + mine.z1) / 2, dx = mine.copy;
+      if (dx > 0 ? way < -CHANGE : way > CHANGE) {
+        const here = (o: { x: number; z: number }) => within(mine, o.x, o.z);
+        for (const o of [...this.pickups, ...this.puddles, ...this.patches].filter(here)) o.x += dx;
+        for (const t of this.thrown) if (within(mine, t.x1, t.z1)) { t.x0 += dx; t.x1 += dx; }
+        p.x += dx;
+        this.events.push({ type: 'floor', dx, from: mine });
+      }
+    }
+    const now = floorOf(level, p.x);
+    for (const z of this.zombies) {
+      const r = storeys.ramps.find((r) => within(r, z.x, z.z));
+      if (!r) continue;
+      const floor = floorOf(level, z.x), other = floor + Math.sign(r.copy), high = z.z < (r.z0 + r.z1) / 2;
+      if (floor !== now && (other === now || high === r.copy > 0)) z.x += r.copy;
+    }
+  }
 
   private checkGoal(): void {
     const { goal } = this.level, p = this.player;
@@ -326,6 +358,7 @@ export class World {
       const p = this.player, rolling = !!p.roll;
       this.aimThrowable(rolling ? { ...input, aimThrow: false } : input, dt);
       this.movePlayer(input, dt);
+      this.changeFloors();
       if (pace(p.ailing) > 0 && !p.aiming) this.updateWeapon(p.throwHeld || rolling ? { ...input, fire: false } : input, dt);
       // A trigger held through a roll has not been pulled again.
       if (rolling) p.triggerHeld = input.fire;
@@ -1229,7 +1262,7 @@ export class World {
 
   private pickKind(): ZombieId {
     const minutes = (this.time + (this.level.headStart ?? 0)) / 60;
-    const options = (Object.keys(DIRECTOR.weights) as ZombieId[])
+    const options = (Object.keys(DIRECTOR.weights) as ZombieId[]).filter((id) => !this.level.without?.includes(id))
       .map((id) => ({ id, w: DIRECTOR.weights[id].base + DIRECTOR.weights[id].perMinute * minutes }));
     let roll = this.rng() * options.reduce((sum, o) => sum + o.w, 0);
     for (const o of options) if ((roll -= o.w) < 0) return o.id;

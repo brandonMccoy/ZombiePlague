@@ -26,7 +26,8 @@ export function buildColliders(level: LevelDef): Collider[] {
     out.push(box((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2));
   }
   if (level.storeys) {
-    for (const w of level.storeys.walls) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2));
+    for (const w of level.storeys.walls) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, w.h < 1.3));
+    for (const [list, low] of [[level.storeys.rails, true], [level.storeys.sides, false]] as const) for (const r of list) out.push(box((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, (r.x1 - r.x0) / 2, (r.z1 - r.z0) / 2, 0, low));
     for (const d of level.storeys.drops) {
       const x = (d.x0 + d.x1) / 2, z = (d.z0 + d.z1) / 2, hx = (d.x1 - d.x0) / 2, hz = (d.z1 - d.z0) / 2;
       out.push(box(x, z, hx, hz, 0, true));

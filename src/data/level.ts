@@ -14,17 +14,32 @@ export interface PropPlacement { prop: PropId; x: number; z: number; rot?: numbe
 
 /** Something painted on a floor. `turn` is in degrees, and 0 reads the right way up on screen. */
 export type FloorPaint = { x: number; z: number; w: number; d: number; tone: 'white' | 'yellow'; turn?: number } | { word: string; x: number; z: number; size: number; tone: 'white' | 'yellow'; turn?: number };
-/** A floor above or beside the street, `y` metres up. Floors never lie over each other: each has ground of its own, and ramps join them. */
+/** A floor of a building, `y` metres up. */
 export interface Deck extends Rect { y: number; /** Shown as the player sets foot on it. */ name: string; /** Under the sky, so it rains there. */ open?: true; paint: FloorPaint[] }
-/** A slope between two floors. It climbs from `y1` at its `z1` end to `y0` at its `z0` end. */
-export interface Ramp extends Rect { y0: number; y1: number }
-/** Many floors, with the street far below them. Whatever is neither floor nor ramp is a drop, and `drops` covers all of it. */
+/**
+ * A slope between two floors. It climbs from `y1` at its `z1` end to `y0` at its `z0` end.
+ *
+ * Every ramp is listed twice, once on each of its floors: rising from the lower one, and coming up through an opening in the upper one.
+ * `copy` is how many metres east the other one lies, and below zero for the upper one. Halfway up the player goes from one to the other
+ * with everything on the ramp, see World.changeFloors, so it looks and plays like a single ramp.
+ */
+export interface Ramp extends Rect { y0: number; y1: number; copy: number }
+/**
+ * The floors of one building, with the street round it. The rules know no height, so floors that stand on top of each other lie side by
+ * side on the map, `pitch` metres apart from west to east, each with the same streets round it. The first starts at the west end of the bounds.
+ */
 export interface Storeys {
   decks: Deck[];
   ramps: Ramp[];
+  /** A whole number of metres. */
+  pitch: number;
   /** Low walls keep bodies out of these. Bullets fly over the edge and are gone. */
   drops: Rect[];
-  /** Concrete walls standing on a floor, `h` metres tall. */
+  /** Low walls round the openings in a floor and along the foot of a ramp. */
+  rails: Rect[];
+  /** Where a ramp stands too tall to shoot across. */
+  sides: Rect[];
+  /** Concrete walls standing on a floor, `h` metres tall. Bullets pass over those lower than 1.3 m. */
   walls: (Rect & { h: number })[];
   /** Lights on the pillars: where, which way they face in degrees, and whether they are failing. */
   lights: { x: number; z: number; turn: number; failing?: true }[];
@@ -33,7 +48,7 @@ export interface Storeys {
 }
 
 /** What beats a level: getting to a place. A boss will be another kind of goal here. `waves` never ends. */
-export type Goal = { waves: true } | { reach: Rect; /** What the place is called, as in "Reach the parking lot". */ name: string; /** Marked with lights on the ground and a sign. The way in runs from +x to -x between `z0` and `z1`. */ gate: { x: number; z0: number; z1: number; sign: string } }
+export type Goal = { waves: true } | { reach: Rect; /** What the place is called, as in "Reach the parking lot". */ name: string; /** Marked with lights on the ground and a sign. The way in runs from +x to -x between `z0` and `z1`. */ gate: { x: number; z0: number; z1: number; sign: string; /** Entered from the west instead. */ east?: true } }
 
 export interface LevelDef {
   goal: Goal;
@@ -41,6 +56,8 @@ export interface LevelDef {
   wake?: number;
   /** The street sends as many zombies as it would after this many seconds. For later levels. */
   headStart?: number;
+  /** Zombies the street never sends here. */
+  without?: readonly ZombieId[];
   bounds: Rect;
   start: { x: number; z: number; facing: number };
   roads: Rect[];
@@ -57,11 +74,21 @@ export interface LevelDef {
   spawns: { x: number; z: number }[];
 }
 
+export const within = (r: Rect, x: number, z: number): boolean => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+/** What is left of a rectangle round a hole in it. */
+export function around(r: Rect, hole?: Rect): Rect[] {
+  if (!hole) return [r];
+  const all = [{ ...r, x1: hole.x0 }, { ...r, x0: hole.x1 }, { ...r, x0: hole.x0, x1: hole.x1, z1: hole.z0 }, { ...r, x0: hole.x0, x1: hole.x1, z0: hole.z1 }];
+  return all.filter((o) => o.x1 - o.x0 > 0.01 && o.z1 - o.z0 > 0.01);
+}
+/** Which floor of the building a spot is on or beside, 0 for the lowest. */
+export const floorOf = ({ storeys, bounds }: LevelDef, x: number): number => (storeys ? Math.floor((x - bounds.x0) / storeys.pitch) : 0);
+
 /** Metres a floor or ramp lies above the street, or null where there is none. */
 export function heightAt({ storeys }: LevelDef, x: number, z: number): number | null {
   if (!storeys) return null;
-  for (const d of storeys.decks) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) return d.y;
-  for (const r of storeys.ramps) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return r.y0 + ((z - r.z0) / (r.z1 - r.z0)) * (r.y1 - r.y0);
+  for (const r of storeys.ramps) if (within(r, x, z)) return r.y0 + ((z - r.z0) / (r.z1 - r.z0)) * (r.y1 - r.y0);
+  for (const d of storeys.decks) if (within(d, x, z)) return d.y;
   return null;
 }
 /** How steep the ground is: metres gained for each metre south. */
@@ -69,13 +96,15 @@ export const slopeAt = ({ storeys }: LevelDef, x: number, z: number): number => 
 /** Like `heightAt`, but past the edge of a floor it stays level with the nearest one. The street is at 0. */
 export function footingAt(level: LevelDef, x: number, z: number): number {
   const { storeys } = level, here = heightAt(level, x, z);
-  if (here !== null || !storeys || z > 0) return here ?? 0;
+  if (here !== null || !storeys) return here ?? 0;
   let least = Infinity, near = { x, z };
   for (const r of [...storeys.decks, ...storeys.ramps]) {
     const at = { x: Math.min(r.x1, Math.max(r.x0, x)), z: Math.min(r.z1, Math.max(r.z0, z)) }, d = Math.hypot(at.x - x, at.z - z);
     if (d < least) { least = d; near = at; }
   }
-  return heightAt(level, near.x, near.z)!;
+  const y = heightAt(level, near.x, near.z)!;
+  // Beside the lowest floor there is only the street.
+  return y > 0.5 ? y : 0;
 }
 /** The floor the player is on, if it is one. */
 export const deckAt = ({ storeys }: LevelDef, x: number, z: number): Deck | undefined => storeys?.decks.find((d) => x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1);

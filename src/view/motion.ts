@@ -246,6 +246,9 @@ export class Ragdoll {
     this.p.root.position.y = this.ground - sink;
   }
 
+  /** Carries it along to the other copy of a ramp. */
+  move(dx: number): void { for (const n of POINTS) { this.now[n].x += dx; this.was[n].x += dx; } this.p.root.position.x += dx; }
+
   /** Something else struck it. */
   shove(x: number, y: number, z: number): void {
     for (const n of POINTS) this.was[n].addScaledVector(a.set(x, y, z), -1 / 120);

@@ -151,7 +151,7 @@ const UP = /* glsl */`
 /** Develops the picture: air, reflections, lens glow, film curve, colour grade, vignette and grain. */
 const DEVELOP = /* glsl */`
   ${COMMON}
-  uniform sampler2D map, air, mirror, bloom; uniform vec2 size; uniform float exposure, hurt;
+  uniform sampler2D map, air, mirror, bloom, was; uniform vec2 size; uniform float exposure, hurt, past;
   // The film curve three.js calls AgX, with a little more punch.
   vec3 curve(vec3 x) { vec3 a = x * x, b = a * a; return 15.5 * b * a - 40.14 * b * x + 31.96 * b - 6.868 * a * x + 0.4298 * a + 0.1191 * x - 0.00232; }
   vec3 film(vec3 c) {
@@ -191,9 +191,13 @@ const DEVELOP = /* glsl */`
     float noise = fract(sin(dot(gl_FragCoord.xy + fract(time) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
     c += noise * (0.022 * (1.0 - l) + 0.006);
     // Already in display space: AgX ends there once raised back to linear and encoded.
-    gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    c = clamp(c, 0.0, 1.0);
+    if (past > 0.0) c = mix(c, texture2D(was, vUv).rgb, past);
+    gl_FragColor = vec4(c, 1.0);
   }`;
 
+/** Seconds one picture takes to melt into the next, see `melt`. */
+const MELTS = 0.45;
 const LEVELS = 6;
 
 /** Draws the scene in high dynamic range and develops it into the picture on screen. */
@@ -207,6 +211,9 @@ export class Post {
   private readonly scene: THREE.WebGLRenderTarget;
   private readonly rough: THREE.WebGLRenderTarget;
   private readonly air: THREE.WebGLRenderTarget;
+  /** The last picture before the view changed, and when that was. */
+  private readonly was = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
+  private melted = -Infinity;
   private readonly mirror: THREE.WebGLRenderTarget;
   private readonly down: THREE.WebGLRenderTarget[] = [];
   private readonly up: THREE.WebGLRenderTarget[] = [];
@@ -239,7 +246,7 @@ export class Post {
       mirror: pass(MIRROR, { map: tex() }),
       down: pass(DOWN, { map: tex(), px: u(new THREE.Vector2()), first: u(0) }),
       up: pass(UP, { map: tex(), below: tex(), px: u(new THREE.Vector2()), spread: u(1) }),
-      develop: pass(DEVELOP, { map: tex(), air: tex(), mirror: tex(), bloom: tex(), size: u(new THREE.Vector2()), exposure: u(1), hurt: u(0) }),
+      develop: pass(DEVELOP, { map: tex(), air: tex(), mirror: tex(), bloom: tex(), size: u(new THREE.Vector2()), exposure: u(1), hurt: u(0), was: tex(), past: u(0) }),
     };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.passes.air);
     this.quad.frustumCulled = false;
@@ -261,6 +268,15 @@ export class Post {
     this.quad.material = pass;
     this.renderer.setRenderTarget(to);
     this.renderer.render(this.quad, this.flat);
+  }
+
+  /** Keeps the picture on screen, and lets it melt into the ones that follow. */
+  melt(time: number): void {
+    const { develop } = this.passes;
+    if (!develop.uniforms.map.value) return;
+    this.was.setSize(this.scene.width, this.scene.height);
+    this.draw(develop, this.was, { was: null, past: 0 });
+    this.melted = time;
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number): void {
@@ -296,7 +312,8 @@ export class Post {
       from = this.up[i];
     }
     passes.develop.uniforms.size.value.set(this.scene.width, this.scene.height);
-    this.draw(passes.develop, null, { map: this.scene.texture, air: this.air.texture, mirror: this.mirror.texture, bloom: from.texture, exposure: this.exposure, hurt: this.hurt });
+    const past = Math.min(1, Math.max(0, 1 - (time - this.melted) / MELTS));
+    this.draw(passes.develop, null, { map: this.scene.texture, air: this.air.texture, mirror: this.mirror.texture, bloom: from.texture, exposure: this.exposure, hurt: this.hurt, was: this.was.texture, past: past * past * (3 - 2 * past) });
   }
 }
 

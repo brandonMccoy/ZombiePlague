@@ -162,19 +162,19 @@ export function clutter(level: LevelDef, rng: Rng): THREE.Group[] {
   // In a garage rubbish gathers between the cars and along the outer walls.
   for (const d of level.storeys?.decks ?? []) for (let i = 0; i < 44; i++) {
     const x = d.x0 + 0.8 + rng() * (d.x1 - d.x0 - 1.6), z = i % 3 ? d.z0 + 0.8 + rng() * (d.z1 - d.z0 - 1.6) : rng() < 0.5 ? d.z0 + 0.7 : d.z1 - 0.7;
-    if (clear(x, z, 0.8) && !level.storeys!.walls.some((w) => x > w.x0 - 0.6 && x < w.x1 + 0.6 && z > w.z0 - 0.6 && z < w.z1 + 0.6)) put(pick(i % 3 ? lying : heaps), x, z, rng() * 6.3);
+    if (clear(x, z, 0.8) && heightAt(level, x, z) === d.y && !level.storeys!.walls.some((w) => x > w.x0 - 0.6 && x < w.x1 + 0.6 && z > w.z0 - 0.6 && z < w.z1 + 0.6)) put(pick(i % 3 ? lying : heaps), x, z, rng() * 6.3);
   }
   return out;
 }
 
 /** Shows where a level ends: a line of light across the way in, arrows before it and a sign beside it. */
-export function makeGate({ x, z0, z1, sign }: { x: number; z0: number; z1: number; sign: string }, floor: (x: number, z: number) => number): THREE.Group {
-  const k = new Kit(), mid = (z0 + z1) / 2, green = 0x2fae66;
+export function makeGate({ x, z0, z1, sign, east }: { x: number; z0: number; z1: number; sign: string; east?: true }, floor: (x: number, z: number) => number): THREE.Group {
+  const k = new Kit(), mid = (z0 + z1) / 2, way = east ? -1 : 1, base = Math.floor(floor(x, mid)), green = 0x2fae66;
   for (let z = z0 + 0.5; z < z1; z += 1) k.glowBox(0.16, 0.03, 0.8, x, floor(x, z) + 0.02, z, green);
-  for (const at of [2, 3.6, 5.2]) for (const side of [-1, 1]) k.glowBox(1.7, 0.02, 0.22, x + at, floor(x + at, mid) + 0.02, mid + side * 0.6, green, { ry: -side * 0.75 });
-  for (const at of [-0.1, 4.6]) k.box(0.14, 4.6, 0.14, x + at, 2.3, z0 - 1.4, 0x33383c, { mat: 'metal' });
+  for (const at of [2, 3.6, 5.2]) for (const side of [-1, 1]) k.glowBox(1.7, 0.02, 0.22, x + at * way, floor(x + at * way, mid) + 0.02, mid + side * 0.6, green, { ry: -side * 0.75 * way });
+  for (const at of [-0.1, 4.6]) k.box(0.14, 4.6, 0.14, x + at * way, base + 2.3, z0 - 1.4, 0x33383c, { mat: 'metal' });
   const group = k.build(), board = shopSign(sign, 0x4fdf8b, 'lit');
-  board.position.set(x + 2.2, 4.1, z0 - 1.25);
+  board.position.set(x + 2.2 * way, base + 4.1, z0 - 1.25);
   group.add(board);
   return group;
 }
