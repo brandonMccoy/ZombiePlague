@@ -1,4 +1,5 @@
 import './style.css';
+import title from './assets/title.webp?inline';
 import { loadSettings, saveSettings } from './data/settings';
 import { LEVELS, MENU_SCENE, WAVES_ENTRY } from './data/levels';
 import type { LevelDef } from './data/level';
@@ -19,6 +20,8 @@ import { SceneView } from './view/scene';
 import { NameScreen, clock, showScores } from './view/scores';
 import { SettingsScreen } from './view/settings';
 
+// Set here, so the build holds the picture once for the menus and the splash film.
+for (const img of document.querySelectorAll<HTMLImageElement>('.title img')) img.src = title;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const input = new Input(canvas);
 const hud = new Hud();

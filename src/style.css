@@ -71,7 +71,9 @@ body[data-loading] .start, body:not([data-loading]) .loading { display: none !im
 .item.off { color: #6f675b; cursor: default; }
 .item .aside { font-size: 18px; color: var(--dim); white-space: nowrap; } .item.off .aside { color: inherit; }
 .menu .hint { min-height: 2.5em; max-width: 44ch; padding-left: 20px; font-size: 18px; color: #d8ccb6; }
-#menu-main h1 { margin-bottom: 1vh; }
+/* The picture has empty edges, which the margins take back. */
+.menu .title { width: clamp(280px, 56vmin, 640px); margin: -2.6vmin 0 -1.2vmin -3.4vmin; line-height: 0; }
+.title img { width: 100%; height: auto; filter: drop-shadow(0 0 2.5vmin rgba(255, 84, 20, .22)) drop-shadow(0 4px 10px #000); }
 #menu-main .credit { position: absolute; right: 28px; bottom: 22px; max-width: 58ch; text-align: right; text-shadow: 0 0 3px #000; opacity: .7; }
 #version { position: fixed; z-index: 1; left: 28px; bottom: 22px; display: none; font-size: 16px; color: var(--dim); pointer-events: none; text-shadow: 0 0 3px #000; }
 body:is([data-screen="start"], [data-screen="splash"], [data-screen="menu"], [data-screen="levels"], [data-screen="waves"]) #version { display: block; }
