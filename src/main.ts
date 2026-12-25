@@ -14,6 +14,7 @@ import { Sound } from './view/audio';
 import { Display } from './view/display';
 import { Hud, type Screen } from './view/hud';
 import { LevelUpScreen } from './view/levelup';
+import { flowTo } from './view/loading';
 import { Menu, type MenuItem } from './view/menu';
 import { PerfMonitor, ResolutionGovernor } from './view/perf';
 import { SceneView } from './view/scene';
@@ -42,10 +43,21 @@ function menuWorld(): World {
 }
 let world = menuWorld();
 document.getElementById('version')!.textContent = `v${__VERSION__} beta`;
-for (const list of document.querySelectorAll('#menu-start dl')) document.getElementById('menu-paused')!.append(list.cloneNode(true));
-await Promise.all([loadModels(), loadPeople(), loadDog()]);
-document.body.removeAttribute('data-loading');
+// How far along each step is, and about how long it takes, both as measured in Chrome.
+await flowTo(0.38, 1700);
+await loadModels();
+await flowTo(0.42, 400);
+await Promise.all([loadPeople(), loadDog()]);
+await flowTo(0.58, 1700);
 const view = new SceneView(canvas, world);
+await view.warmUp(async (share) => {
+  if (share < 1) void flowTo(0.58 + 0.3 * share, 400);
+  else await flowTo(0.97, 1300);
+});
+await flowTo(1, 250);
+await new Promise((done) => setTimeout(done, 350));
+input.poll(() => ({ x: 0, z: 1 })); // Forgets what was pressed too early.
+document.body.removeAttribute('data-loading');
 const perf = new PerfMonitor(view.renderer.getContext());
 const governor = new ResolutionGovernor();
 let screen: Screen = 'start';
@@ -359,7 +371,7 @@ function frame(now: number): void {
   } else if (controls.settings && (screen === 'menu' || screen === 'paused')) {
     openSettings();
   } else if (screen === 'start') {
-    if (confirm) void start();
+    if (controls.any) void start();
   } else if (screen === 'splash') {
     if (confirm || controls.back) splash?.skip();
   } else if (screen === 'quit') {
@@ -388,8 +400,8 @@ function frame(now: number): void {
   const mark = screen === 'playing' ? wanted() : null;
   hud.pointer(mark?.name ?? null, mark ? view.onScreen(mark.x, mark.z) : { x: 0, y: 0 }, mark?.away ?? 0);
   const frozen = screen === 'paused' || screen === 'levelup' || ((screen === 'name' || screen === 'over') && !world.player.dead) || (screen === 'settings' && settingsFrom === 'paused');
-  // The splash film covers the street, so a few pictures a second are enough to have the menu ready beneath it.
-  if (screen !== 'splash') view.render(frozen ? 0 : dt, input.device === 'gamepad' && screen === 'playing');
+  // The first screen and the splash film cover the street, so a few pictures a second are enough to have the menu ready beneath it.
+  if (screen !== 'splash' && screen !== 'start') view.render(frozen ? 0 : dt, input.device === 'gamepad' && screen === 'playing');
   else if (++lateFrames % 6 === 0) view.render(dt * 6, false);
 
   if (togglePerf) perf.toggle();

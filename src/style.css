@@ -56,8 +56,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-event
 .menu { position: fixed; inset: 0; display: none; flex-direction: column; justify-content: center; gap: 18px;
   padding: 6vh 7vw; background: linear-gradient(90deg, rgba(20, 14, 18, .93), rgba(20, 14, 18, .62) 45%, rgba(20, 14, 18, 0) 78%); pointer-events: none; }
 .menu h1 { font-size: clamp(56px, 12vmin, 128px); line-height: .86; text-transform: uppercase; color: var(--bone); }
-.menu .start, .loading { font-size: 28px; color: var(--amber); }
-body[data-loading] .start, body:not([data-loading]) .loading { display: none !important; }
+.menu .start { font-size: 28px; color: var(--amber); }
 .menu dl { display: grid; grid-template-columns: max-content max-content; gap: 6px 26px; }
 .menu dt { color: var(--dim); } .menu .note { color: var(--dim); font-size: 16px; }
 .menu .result { font-size: 22px; max-width: 30ch; }
@@ -76,9 +75,9 @@ body[data-loading] .start, body:not([data-loading]) .loading { display: none !im
 .title img { width: 100%; height: auto; filter: drop-shadow(0 0 2.5vmin rgba(255, 84, 20, .22)) drop-shadow(0 4px 10px #000); }
 #menu-main .credit { position: absolute; right: 28px; bottom: 22px; max-width: 58ch; text-align: right; text-shadow: 0 0 3px #000; opacity: .7; }
 #version { position: fixed; z-index: 1; left: 28px; bottom: 22px; display: none; font-size: 16px; color: var(--dim); pointer-events: none; text-shadow: 0 0 3px #000; }
-body:is([data-screen="start"], [data-screen="splash"], [data-screen="menu"], [data-screen="levels"], [data-screen="waves"]) #version { display: block; }
+body:is([data-screen="splash"], [data-screen="menu"], [data-screen="levels"], [data-screen="waves"]) #version { display: block; }
 /* The menu already waits under the splash film, which uncovers it. */
-body[data-screen="start"] #menu-start, body:is([data-screen="splash"], [data-screen="menu"]) #menu-main, body[data-screen="levels"] #menu-levels, body[data-screen="paused"] #menu-paused,
+body:is([data-screen="splash"], [data-screen="menu"]) #menu-main, body[data-screen="levels"] #menu-levels, body[data-screen="paused"] #menu-paused,
 body[data-screen="dead"] #menu-dead, body[data-screen="beaten"] #menu-beaten, body[data-screen="quit"] #menu-quit,
 body[data-screen="waves"] #menu-waves, body[data-screen="name"] #menu-name, body[data-screen="over"] #menu-over { display: flex; }
 body:not([data-screen="playing"], [data-screen="paused"], [data-screen="levelup"]) #hud { display: none; }
@@ -120,6 +119,33 @@ body[data-screen="levelup"] #menu-levelup { display: flex; }
 @keyframes deal { from { opacity: 0; translate: 0 40px; } }
 @media (prefers-reduced-motion: reduce) { .card, .card .icon { animation: none; transition: none; } }
 .credit { font-size: 11px; opacity: 0.55; max-width: 60ch; }
+
+/* The first screen: a bar of blood while the game loads, then a word on how to go on. Both sit in the very middle. */
+#menu-start { position: fixed; inset: 0; z-index: 3; display: none; place-items: center; background: #070506; text-align: center; pointer-events: none; }
+body[data-screen="start"] #menu-start { display: grid; }
+body[data-screen="start"] { cursor: none; }
+#menu-start > * { grid-area: 1 / 1; }
+body[data-loading] #menu-start .start, body:not([data-loading]) #menu-start .loading { display: none; }
+#menu-start .start, .loading p { font-size: clamp(28px, 5vmin, 48px); line-height: 1; text-transform: uppercase; color: var(--bone); }
+#menu-start .start { animation: beckon 2.4s ease-in-out infinite; }
+#menu-start .note { align-self: end; max-width: 44ch; margin-bottom: 12vh; font-size: 18px; color: var(--dim); }
+.loading { position: relative; width: clamp(290px, 78vmin, 900px); }
+.loading p { position: absolute; bottom: calc(100% + 2.6vmin); width: 100%; }
+/* Everything here moves by transform alone, which the browser keeps up even while the page is busy. */
+#load-bar { position: relative; z-index: 1; aspect-ratio: 12.6; overflow: hidden; border-radius: 5px; background: linear-gradient(#0c090a, #171112); box-shadow: inset 0 2px 6px #000, 0 0 0 2px #2b2324; }
+#load-fill { position: absolute; inset: 0 -3% 0 0; background: url(./assets/loading/stream.webp) 100% 50% / 100% 100%; transform: translateX(-100%); animation: seep 2.6s .1s cubic-bezier(.3, .3, .4, 1) forwards; will-change: transform; }
+#load-fill i { position: absolute; inset: 0; overflow: hidden; -webkit-mask: url(./assets/loading/stream.webp) 100% 50% / 100% 100%; mask: url(./assets/loading/stream.webp) 100% 50% / 100% 100%; }
+#load-fill i::before { content: ""; position: absolute; inset: 0 0 0 -50%; background: url(./assets/loading/ripples.webp) 0 0 / 33.3333% 100%; animation: run 1.9s linear infinite; will-change: transform; }
+#load-drips { position: absolute; inset: calc(100% - 4px) 0 auto; height: 13vmin; overflow: hidden; }
+#load-drips i { position: absolute; top: 0; width: 1.9vmin; aspect-ratio: .2; background: url(./assets/loading/drip.webp) 0 0 / 100% 100%; transform: translateY(-101%); }
+#load-drips .on { transform: translateY(var(--hang)); transition: transform var(--fall) cubic-bezier(.2, .7, .3, 1); }
+#load-drips i:nth-child(1) { left: 5%; --hang: -52%; --fall: 6s; } #load-drips i:nth-child(2) { left: 19%; width: 1.4vmin; --hang: -20%; --fall: 8s; }
+#load-drips i:nth-child(3) { left: 44%; --hang: -35%; --fall: 6s; } #load-drips i:nth-child(4) { left: 55%; width: 1.3vmin; --hang: -60%; --fall: 4s; }
+#load-drips i:nth-child(5) { left: 80%; width: 1.6vmin; --hang: -45%; --fall: 4s; }
+@keyframes seep { to { transform: translateX(-81%); } }
+@keyframes run { to { transform: translateX(33.3333%); } }
+@keyframes beckon { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { #load-fill i::before, #menu-start .start { animation: none; } }
 
 #loading { position: fixed; inset: 0; z-index: 3; display: none; align-items: center; justify-content: center; font-size: 34px; color: var(--amber); background: #0b0a0c; }
 body[data-screen="loading"] #loading { display: flex; }

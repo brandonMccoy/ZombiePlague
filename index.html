@@ -38,29 +38,20 @@
     <p id="perf-software" hidden>Graphics acceleration is off in this browser, so the game will be slow. Turn it on in the browser's system settings.</p>
   </aside>
 
-  <main class="menu" id="menu-start">
-    <h1 class="title"><img alt="Zombie Plague" width="1800" height="1212"></h1>
-    <p class="loading">Loading…</p>
-    <p class="start pad">Press A to start</p>
-    <p class="start keys">Click or press Enter to start</p>
-    <dl class="pad">
-      <dt>Left stick</dt><dd>Move</dd><dt>Right stick</dt><dd>Aim</dd><dt>Right trigger</dt><dd>Shoot</dd>
-      <dt>Hold left trigger</dt><dd>Aim a throwable, right trigger throws</dd><dt>Y</dt><dd>Change throwable</dd>
-      <dt>X</dt><dd>Reload</dd><dt>LB / RB</dt><dd>Change weapon</dd><dt>Menu</dt><dd>Pause</dd><dt>View</dt><dd>Frame rate</dd>
-    </dl>
-    <dl class="keys">
-      <dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Aim</dd><dt>Left button</dt><dd>Shoot</dd>
-      <dt>Hold right button</dt><dd>Aim a throwable, left button throws</dd><dt>G</dt><dd>Change throwable</dd>
-      <dt>R</dt><dd>Reload</dd><dt>1 to 6, or wheel</dt><dd>Change weapon</dd><dt>Esc</dt><dd>Pause</dd><dt>F3</dt><dd>Frame rate</dd>
-    </dl>
-    <p class="note keys">Using a controller? Press any button on it.</p>
-    <p class="note" id="blocked" hidden>This page blocks controllers. Open the game in its own browser tab to use one.</p>
-    <p class="note" id="silent" hidden>Your browser wants a click or a key press on the keyboard before it plays sound. You can also press A again to go on without it.</p>
+  <main id="menu-start">
+    <div class="loading">
+      <p>Loading</p>
+      <div id="load-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="load-fill"><i></i></div></div>
+      <div id="load-drips" aria-hidden="true"><i data-at="0.07"></i><i data-at="0.21"></i><i data-at="0.46"></i><i data-at="0.58"></i><i data-at="0.83"></i></div>
+    </div>
+    <p class="start pad">Press a button</p><p class="start keys">Press a key</p>
+    <p class="note" id="silent" hidden>Your browser wants a click or a key press on the keyboard before it plays sound. You can also press a button again to go on without it.</p>
   </main>
   <main class="menu choices" id="menu-main" aria-label="Main menu">
     <h1 class="title"><img alt="Zombie Plague" width="1800" height="1212"></h1>
     <div class="list"></div>
     <p class="hint"></p>
+    <p class="note" id="blocked" hidden>This page blocks controllers. Open the game in its own browser tab to use one.</p>
     <p class="note credit">Movement: 100STYLE by Ian Mason, Sebastian Starke and Taku Komura (CC BY 4.0, changed), and the CMU Graphics Lab Motion Capture Database, funded by NSF EIA-0196217</p>
   </main>
   <main class="menu choices" id="menu-levels" aria-label="Level selection">
@@ -73,6 +64,16 @@
     <h1>Paused</h1>
     <div class="list"></div>
     <p class="hint"></p>
+    <dl class="pad">
+      <dt>Left stick</dt><dd>Move</dd><dt>Right stick</dt><dd>Aim</dd><dt>Right trigger</dt><dd>Shoot</dd>
+      <dt>Hold left trigger</dt><dd>Aim a throwable, right trigger throws</dd><dt>Y</dt><dd>Change throwable</dd>
+      <dt>X</dt><dd>Reload</dd><dt>LB / RB</dt><dd>Change weapon</dd><dt>Menu</dt><dd>Pause</dd><dt>View</dt><dd>Frame rate</dd>
+    </dl>
+    <dl class="keys">
+      <dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Aim</dd><dt>Left button</dt><dd>Shoot</dd>
+      <dt>Hold right button</dt><dd>Aim a throwable, left button throws</dd><dt>G</dt><dd>Change throwable</dd>
+      <dt>R</dt><dd>Reload</dd><dt>1 to 6, or wheel</dt><dd>Change weapon</dd><dt>Esc</dt><dd>Pause</dd><dt>F3</dt><dd>Frame rate</dd>
+    </dl>
   </main>
   <main id="menu-levelup" aria-label="Choose an upgrade">
     <h2 id="levelup-title"></h2>

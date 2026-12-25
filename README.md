@@ -119,6 +119,8 @@ The version stands at the bottom left of the main menu and comes from `package.j
 
 `src/main.ts` fills the menus and moves between screens, and `src/view/menu.ts` is the list they all share. The first press starts the sound, then comes the splash screen, then the main menu.
 
+While the game loads, blood flows along a bar. `src/main.ts` says how far each step of loading takes it, and `src/view/loading.ts` moves it by CSS alone, so it keeps flowing while the page is busy. `vite.config.ts` puts the script below the page in a build, or nothing would show until all of it was read. `blender --background --python art/bloodbar.py -- src/assets/loading` paints the blood.
+
 `src/view/splash.ts` plays the splash film, `src/assets/models/splash.mp4`. The scripts in `tools/splash` film it in Blender. Like the models it is not in this repository, and without it only its sound and the title are left.
 
 - `src/data/levels.ts` lists the levels in order, and sets the picture behind the main menu. To add a level, add it there.

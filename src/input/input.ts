@@ -8,6 +8,8 @@ export type Device = 'gamepad' | 'keyboard';
 const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, view: 8, start: 9, up: 12, down: 13, left: 14, right: 15 } as const;
 const MOVE_DEADZONE = 0.18;
 const AIM_DEADZONE = 0.28;
+/** Keys that belong to the browser or change another key. Esc is one, because browsers do not let it start sound. */
+const NOT_ANY = /^(F\d+|Escape|Tab|Shift|Control|Alt|Meta|ContextMenu|CapsLock)/;
 
 /** Round deadzone, rescaled so movement starts smoothly from zero at its edge. */
 export function deadzone(x: number, y: number, dead: number): [number, number] {
@@ -18,7 +20,10 @@ export function deadzone(x: number, y: number, dead: number): [number, number] {
 }
 
 export interface FrameInput {
-  player: PlayerInput; confirm: boolean; pause: boolean; togglePerf: boolean;
+  player: PlayerInput; confirm: boolean;
+  /** Any key, mouse button or controller button at all. */
+  any: boolean;
+  pause: boolean; togglePerf: boolean;
   /** Choosing between cards: a step left or right, and a card picked by its number key, from 0. */
   menuStep: number; menuPick: number | null;
   /** Moving through a list: a step up or down, and whether left or right is still held. */
@@ -80,6 +85,7 @@ export class Input {
     const out: FrameInput = {
       player,
       confirm: tap('Enter', 'Space', 'Mouse0') || !!pad?.tapped(PAD.a),
+      any: [...this.tapped].some((code) => !NOT_ANY.test(code)) || !!pad?.tappedAny,
       pause: tap('Escape', 'KeyP') || !!pad?.tapped(PAD.start),
       togglePerf: tap('F3') || !!pad?.tapped(PAD.view),
       menuStep: Number(tap('KeyD', 'ArrowRight') || !!pad?.tapped(PAD.right)) - Number(tap('KeyA', 'ArrowLeft') || !!pad?.tapped(PAD.left)),
@@ -179,6 +185,7 @@ export class Input {
       aim: deadzone(rx, ry, AIM_DEADZONE),
       held: (b: number) => !!held[b],
       tapped: (b: number) => !!held[b] && !prev[b],
+      tappedAny: held.some((on, b) => on && !prev[b]),
     };
   }
 }

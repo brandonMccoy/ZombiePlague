@@ -1,11 +1,24 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { readFileSync } from 'node:fs';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+
+/** The game is over a hundred megabytes of script. It goes below the page, or the browser would show nothing at all until it has read it. */
+const pageFirst: Plugin = {
+  name: 'page-first',
+  enforce: 'post',
+  generateBundle: { order: 'post', handler(_, bundle) {
+    const page = bundle['index.html'];
+    if (page?.type !== 'asset') return;
+    const html = String(page.source), from = html.indexOf('<script type="module"'), to = html.lastIndexOf('</script>') + 9, end = html.lastIndexOf('</body>');
+    if (from < 0 || to > end) throw new Error('The built page is not laid out as expected');
+    page.source = html.slice(0, from) + html.slice(to, end) + html.slice(from, to) + html.slice(end);
+  } },
+};
 
 // The build is one self-contained HTML file, so it can be opened with a double click.
 export default defineConfig({
   define: { __VERSION__: JSON.stringify(JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version) },
-  plugins: [viteSingleFile()],
+  plugins: [viteSingleFile(), pageFirst],
   assetsInclude: ['**/*.glb'],
   build: { chunkSizeWarningLimit: 2000 },
 });

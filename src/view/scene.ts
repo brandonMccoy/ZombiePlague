@@ -176,7 +176,6 @@ export class SceneView {
     prepareZombies(this.rng);
     this.resize();
     this.reset(world);
-    this.warmUp();
   }
 
   private floor(x: number, z: number): number { return groundAt(this.world.level, x, z); }
@@ -265,7 +264,7 @@ export class SceneView {
   }
 
   /** Compiles every material before play, including see-through walls, so none does it mid fight. */
-  private warmUp(): void {
+  async warmUp(progress: (share: number) => Promise<void>): Promise<void> {
     const { material } = this.buildings[0];
     // Matrons have a shader to themselves. This one's material is never disposed of, because the last one to go takes the shader with it.
     const matron = makeZombie('matron', this.rng);
@@ -280,6 +279,15 @@ export class SceneView {
     this.renderer.compile(this.scene, this.camera);
     material.transparent = false;
     material.needsUpdate = true;
+    // The graphics driver works on them all at once, away from the page. Older ones cannot say how far they are, and make the page wait below.
+    const shaders = this.renderer.extensions.has('KHR_parallel_shader_compile') ? [...(this.renderer.info.programs ?? [])] as unknown as { isReady(): boolean }[] : [];
+    for (let ready = 0; ready < shaders.length;) {
+      await new Promise((done) => setTimeout(done, 30));
+      ready = shaders.filter((s) => s.isReady()).length;
+      if (ready < shaders.length) void progress(ready / shaders.length);
+    }
+    await progress(1);
+    this.renderer.setRenderTarget(this.post.target);
     // One real picture, because compiling alone leaves out what shadows need.
     this.updateCamera(0);
     this.renderer.render(this.scene, this.camera);
