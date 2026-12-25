@@ -16,10 +16,16 @@ export interface PlayerStats {
   iceTaken: number;
   acidTaken: number;
   electricTaken: number;
+  /** How fast ailments build up. It leaves the damage as it is. */
+  ailmentBuildup: number;
+  /** Multiplies the wait between dodge rolls. */
+  rollWait: number;
   /** Metres. */
   pickupRadius: number;
   /** Extra zombies each bullet passes through. */
   pierce: number;
+  /** How many more of each throwable fit in the player's pockets. */
+  extraThrowables: number;
 }
 
 export type StatName = keyof PlayerStats;
@@ -39,8 +45,11 @@ export const BASE_STATS: Readonly<PlayerStats> = {
   iceTaken: 1,
   acidTaken: 1,
   electricTaken: 1,
+  ailmentBuildup: 1,
+  rollWait: 1,
   pickupRadius: 1.2,
   pierce: 0,
+  extraThrowables: 0,
 };
 
 export const PLAYER = {

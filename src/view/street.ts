@@ -90,7 +90,9 @@ export class Street {
         }
         case 'zombieDied': {
           const dx = e.x - ear.x, dz = e.z - ear.z;
+          if (e.shatters) this.impact('icebreak', dx, dz, 0, 1.1);
           if ((ZOMBIES[e.kind] as ZombieDef).bursts) break; // Heard as a burst.
+          if (e.shatters) { this.hush(e.id); this.impact('gore', dx, dz, 0.03); break; }
           this.voice(e.id, e.kind, 'die', dx, dz);
           if (e.push > TEARS || Math.random() < 0.2) this.impact('gore', dx, dz, 0.03);
           if (e.kind === 'crawler') this.impact('flesh', dx, dz, 0.05, 1.3);
@@ -142,6 +144,7 @@ export class Street {
           this.impact('metal', dx, dz, WRECK_FALLS[e.prop], 0.55);
           break;
         }
+        case 'bowled': this.impact('flesh', e.x - ear.x, e.z - ear.z, 0, 0.75); this.impact('fall', e.x - ear.x, e.z - ear.z, FALL, 1.05); break;
         case 'shove': this.impact('shove', 0, 0, 0); break;
         case 'playerHurt':
           if (e.slow) { if (e.slow === 'fire' || e.slow === 'acid') this.impact('scorch', 0, 0, 0); break; }

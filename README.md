@@ -208,4 +208,6 @@ Each level up freezes the street and offers three cards. `src/data/upgrades.json
 
 - A stat upgrade is a list of `modifiers` on the stats in `src/data/player.ts`. Adding one needs only the JSON and an icon.
 - A performance upgrade has an `effect`. Its numbers are in the JSON, and `src/sim/world.ts` does the work. `adds` names the number that grows with each repeat pick.
+- Resistances multiply, so no pile of cards makes the player immune: Hazmat Suit halves elemental damage and buildup, and Rubber Boots slow the buildup alone.
+- Bullet Time counts a roll when a blow, bite or burst would have hurt the player within its `window` had they stood still. A zombie that Bowling Ball knocks down lies there for `KNOCKED_DOWN` seconds, in `src/data/zombies.ts`.
 - The picture on each card is `src/assets/icons/<upgrade id>.webp`, about 20 KB each and kept in the repository. `art/icons.py` builds and renders them in Blender: `blender --background --python art/icons.py -- <upgrade id>` redoes one. A test fails if one is missing.

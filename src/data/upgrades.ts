@@ -23,6 +23,13 @@ export interface EffectNumbers {
   slowOnHit: { slow: number; seconds: number };
   explodeOnDeath: { chance: number; damage: number; radius: number };
   burnOnHit: { chance: number; damage: number; seconds: number };
+  rollDamage: { damage: number };
+  /** `buildup` counts toward the ailment without doing damage. */
+  chillOnHit: { chance: number; buildup: number };
+  arcOnHit: { chance: number; targets: number; radius: number; electric: number };
+  shatterFrozen: { damage: number; ice: number; radius: number };
+  /** A roll counts when a hit would have landed within `window` seconds. `pace` is the share of their speed zombies keep. */
+  slowOnDodge: { seconds: number; window: number; pace: number };
   surviveDeath: { health: number; safeSeconds: number };
 }
 export type EffectType = keyof EffectNumbers;

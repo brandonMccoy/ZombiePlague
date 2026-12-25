@@ -51,6 +51,9 @@ export interface ZombieDef {
 /** What a bloater leaves behind, shot or not. */
 export const BURST = { radius: 2.8, zombieDamage: 45, zombieElemental: { acid: 5 }, knockback: 6, acid: true } satisfies Burst;
 
+/** Seconds until a zombie that was knocked off its feet is up again. */
+export const KNOCKED_DOWN = 1.6;
+
 export const BROOD = {
   count: 8,
   /** Fewer come out while this many crawl about, which keeps the frame rate up. */
