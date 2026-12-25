@@ -376,7 +376,7 @@ def surface():
     co = np.array([v.co for v in me.vertices], np.float32)
     fine.add(np.nonzero(delicate(co))[0].tolist(), 1, 'REPLACE')
     # Evenly at first, then sparing what is delicate.
-    for want in (22000, TRIS):
+    for want in (max(22000, TRIS * 8 // 5), TRIS):
         ob.data.calc_loop_triangles()
         d = ob.modifiers.new('fewer', 'DECIMATE')
         d.ratio, d.use_collapse_triangulate = want / len(ob.data.loop_triangles), True
@@ -552,6 +552,7 @@ def tooth(at, tip, r, patch):
 
 
 def hard_parts():
+    """What is not part of the body's field: a bone (or one for each corner), a mesh, and sometimes a tone for each corner."""
     out = []
     for m in (-1, 1):
         out.append(('head', tooth((m * .0165, .800, .628), (m * .0185, .767, .634), .0052, 0)))
@@ -681,7 +682,7 @@ def main(name='dog', **own):
         base += len(p)
 
     for bone, (p, n, u, f), *tone in hard_parts():
-        add(p, n, u, np.eye(len(names))[[names.index(bone)] * len(p)], f, [tone[0] if tone else np.ones((len(p), 3))] * len(COATS))
+        add(p, n, u, np.eye(len(names))[[names.index(b) for b in ([bone] * len(p) if isinstance(bone, str) else bone)]], f, [tone[0] if tone else np.ones((len(p), 3))] * len(COATS))
     hair = tufts(co, nor, tri)
     if not hair:
         # A card nobody sees, so that the lines below have something to work on.

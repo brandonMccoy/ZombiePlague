@@ -1,4 +1,4 @@
-"""Builds the woods: firs, pines, dead and burning trees, undergrowth, rocks, and the entrance of the highway bridge. See src/assets/woods.ts.
+"""Builds the woods: firs, pines, dead and burning trees, undergrowth and rocks. See src/assets/woods.ts.
 
     blender --background --python art/forest.py
 
@@ -303,62 +303,13 @@ def lying():
     model('deadwood2', at(dry[1], -.5, .1, .1, 15, 1.2, (.42, .38, .34), (0, 86)), at(dry[2], .3, .3, .1, 200, 1, (.45, .4, .36), (0, 85)))
 
 
-# ---- the bridge. It leaves along +x, and the middle of its threshold is the origin.
+# ---- beside the highway
 
 def beam(a, b, w, h, mat, metres=2.4):
     a, b = Vector(a), Vector(b); d = b - a; m = box(d.length, w, h, mat, metres); m.transform(Matrix.Translation((a + b) / 2) @ d.to_track_quat('X', 'Z').to_matrix().to_4x4()); return m
 
 
-def slab(x0, x1, y0, y1, z0, z1, mat, metres=2.4):
-    """A long box in pieces no longer than one picture."""
-    out = []; n = max(1, math.ceil((x1 - x0) / metres)); k = max(1, math.ceil((y1 - y0) / metres)); q = max(1, math.ceil((z1 - z0) / metres))
-    for i in range(n):
-        for j in range(k):
-            for l in range(q):
-                a, b = (x1 - x0) / n, (y1 - y0) / k; c = (z1 - z0) / q; m = box(a, b, c, mat, metres); m.transform(Matrix.Translation((x0 + a * (i + .5), y0 + b * (j + .5), z0 + c * (l + .5)))); out.append(m)
-    return out
-
-
-def bridge():
-    rnd.seed(8); steel, conc, road = surface('green_metal_rust'), surface('concrete_layers_02'), surface('asphalt_04', 256)
-    W, paint = 9, (.42, .5, .44)
-    for name, s in (('bridgetower1', -1), ('bridgetower2', 1)):
-        y = s * (W + 1.6); parts, foot = [], slab(-1.6, 1.6, y - 1.25, y + 1.25, -7.5, 1.3, conc, 3) + slab(-1.2, 1.2, y - .95, y + .95, 1.3, 1.75, conc, 3)
-        for x in (-.75, .75):
-            for d in (-.5, .5):
-                for z in range(0, 16, 4): parts.append(beam((x * (1 - z * .012), y + d, 1.7 + z), (x * (1 - (z + 4) * .012), y + d, 5.7 + z), .3, .3, steel))
-        for i in range(10):
-            z = 1.9 + i * 1.58
-            for d in (-.5, .5):
-                parts.append(beam((-.72, y + d, z), (.72, y + d, z + 1.5), .1, .05, steel)); parts.append(beam((.72, y + d, z), (-.72, y + d, z + 1.5), .1, .05, steel)); parts.append(beam((-.72, y + d, z), (.72, y + d, z), .16, .12, steel))
-            for x in (-.72, .72): parts.append(beam((x, y - .5, z), (x, y + .5, z + 1.5), .09, .05, steel)); parts.append(beam((x, y - .5, z), (x, y + .5, z), .14, .12, steel))
-        parts += [beam((-.95, y, 17.8), (.95, y, 17.8), 1.5, .3, steel), beam((-.5, y, 18.1), (.5, y, 18.1), .8, .5, steel)]
-        # The main cable: down to an anchor on land, and in a long sag over the river, with a rope to the deck every 3 m.
-        cable = [(-24, y, .8), (-12, y, 8.8), (0, y, 18.4)] + [(x, y, 18.4 * (1 - x / 62) ** 2 + 1.2) for x in range(6, 43, 6)]
-        parts.append(rod(cable, .17, steel, 6))
-        for x in range(3, 42, 3): parts.append(rod([(x, y, 0), (x, y, 18.4 * (1 - x / 62) ** 2 + 1.2)], .035, steel, 4))
-        foot += slab(-26, -22.6, y - 1, y + 1, -.4, 1.5, conc, 3)
-        model(name, dict(p=made(*foot), m=Matrix(), tint=(.62, .6, .56)), dict(p=made(*parts), m=Matrix(), tint=paint))
-    # The high beams that join the towers.
-    parts = []
-    for z in (12.5, 16.2):
-        parts += [beam((-.4, y, z), (-.4, y + 3.55, z), .22, .4, steel) for y in np.arange(-W - 1.6, W + 1, 3.55)] + [beam((.4, y, z), (.4, y + 3.55, z), .22, .4, steel) for y in np.arange(-W - 1.6, W + 1, 3.55)]
-    for i in range(6): y = -W - 1.6 + i * 3.55; parts += [beam((0, y, 12.5), (0, y + 1.77, 16.2), .16, .16, steel), beam((0, y + 1.77, 16.2), (0, y + 3.55, 12.5), .16, .16, steel)]
-    model('bridgeportal1', dict(p=made(*parts), m=Matrix(), tint=paint))
-    # 42 m of deck, more than the camera can see from its threshold.
-    top = slab(0, 42, -W - .6, W + .6, -.55, -.02, road, 4.7); sides, iron = [], []
-    for s in (-1, 1):
-        y = s * (W + .35); sides += slab(0, 42, y - .3, y + .3, -.02, .3, conc, 3)
-        for x in np.arange(0, 42, 3): iron += [beam((x, y, .3), (x, y, 1.25), .1, .1, steel), beam((x, y, 1.22), (x + 3, y, 1.22), .12, .1, steel), beam((x, y, .78), (x + 3, y, .78), .07, .05, steel)]
-        for x in np.arange(0, 42, 3): iron += [beam((x, s * (W + .3), -.6), (x + 3, s * (W + .3), -.6), .4, .5, steel), beam((x, s * (W + .3), -3), (x + 3, s * (W + .3), -3), .3, .3, steel), beam((x, s * (W + .3), -3), (x + 1.5, s * (W + .3), -.6), .18, .18, steel), beam((x + 1.5, s * (W + .3), -.6), (x + 3, s * (W + .3), -3), .18, .18, steel)]
-    # A steel comb where the bridge begins, so that it can grow in the heat.
-    comb = slab(-.25, .25, -W, W, -.2, .012, steel, 2.4)
-    # Its lines go on from the road's.
-    lines = lambda ys, wide, xs: sum((slab(a, b, y - wide, y + wide, -.03, -.012, conc, 3) for y in ys for a, b in xs), [])
-    white = lines((-W + .75, W - .75), .07, [(.25, 42)]) + lines((-W / 2, W / 2), .065, [(x, x + 3.06) for x in range(8, 40, 9)]); gold = lines((-.13, .13), .06, [(.25, 42)])
-    model('bridgedeck1', dict(p=made(*top), m=Matrix(), tint=(.36, .36, .37)), dict(p=made(*sides), m=Matrix(), tint=(.6, .58, .54)), dict(p=made(*iron), m=Matrix(), tint=paint), dict(p=made(*comb), m=Matrix(), tint=(.2, .2, .21)), dict(p=made(*white), m=Matrix(), tint=(.85, .83, .78)), dict(p=made(*gold), m=Matrix(), tint=(.85, .5, .08)))
-    # What holds up the land beside it.
-    model('bridgebank1', dict(p=made(*slab(-1, .3, -W - 4, W + 4, -7.5, -.6, conc, 3)), m=Matrix(), tint=(.5, .48, .44)))
+def rail():
     # 4 m of guard rail, along x.
     guard, zinc = [], surface('metal_plate', 256)
     for z, w in ((.72, .05), (.58, .09), (.44, .05)): guard.append(beam((-2, -w, z), (2, -w, z), .035, .17, zinc))
@@ -385,6 +336,6 @@ if __name__ == '__main__':
         for q in scans.made[-1 - i % 3][1]: thick.append(dict(q, m=Matrix.Translation((x, y, z)) @ Euler((0, 0, i * 1.3)).to_matrix().to_4x4() @ Matrix.Scale(1.05, 4)))
     model('thicket1', *thick)
     tuft('grass1', 18, 11, .55, (1, .84, .5), .42); tuft('grass2', 19, 10, .68, (.95, .84, .48), .34); tuft('grass3', 20, 8, .38, (.55, .62, .36), .24)
-    fallen(); brushfire(); rocks(); lying(); bridge()
+    fallen(); brushfire(); rocks(); lying(); rail()
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
     scans.export('forest')

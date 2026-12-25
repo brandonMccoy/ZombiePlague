@@ -36,6 +36,7 @@ const HIT: Record<Surface, { dust: number; chips: number; count: number; sparks:
   car: { dust: 0x6a6a6c, chips: 0x7f8a90, count: 3, sparks: 9, puff: 0.6 },
   metal: { dust: 0x6a5648, chips: 0x5a3a28, count: 2, sparks: 12, puff: 0.6 },
   pole: { dust: 0x6a6a6c, chips: 0x4a4c50, count: 1, sparks: 14, puff: 0.5 },
+  flesh: { dust: 0x3a0a08, chips: 0x4a100c, count: 4, sparks: 0, puff: 0.7 },
 };
 
 const r = () => Math.random() * 2 - 1;
@@ -374,6 +375,87 @@ export class Effects {
     }
     for (let i = 0; i < 110; i++) { const a = Math.random() * 6.28, v = radius * (0.3 + Math.random() * 2.4); this.drop(x + r() * 0.3, 0.7 + Math.random() * 0.8, z + r() * 0.3, Math.sin(a) * v, 1 + Math.random() * 6, Math.cos(a) * v, i % 2 ? color : dark); }
     this.meatFrom(x, 1, z, 0, Math.PI, 44, radius * 1.9, meat);
+  }
+
+  // ---- the boss of the bridge
+
+  /** Something enormous comes down: dust rolls out from under it, and grit jumps off the road for metres around. */
+  tremor(x: number, z: number, force: number): void {
+    this.stand(x, z);
+    const s = this.sprites;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * 6.28 + r() * 0.3, v = (2.6 + Math.random() * 2.6) * (0.6 + force);
+      s.add({ look: 'puff', cell: 4, last: 34, x: x + Math.sin(a) * 1.1, y: 0.25, z: z + Math.cos(a) * 1.1, vx: Math.sin(a) * v, vy: 0.35 + Math.random() * 0.5, vz: Math.cos(a) * v, size: 1.3, end: 2.3 + force * 1.8, life: 1 + Math.random() * 0.7, turn: Math.random() * 6, spin: r() * 0.5, drag: 3, color: 0x9a9284, alpha: 0.12 + force * 0.12, hold: 0 });
+    }
+    // What lies on the road is thrown up, less the farther away it is.
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * 6.28, d = 1.5 + Math.random() * 11, k = (1 - d / 14) * (0.5 + force);
+      this.scraps.add({ x: x + Math.sin(a) * d, y: 0.03, z: z + Math.cos(a) * d * 0.7, vx: r() * 0.5, vy: 1 + 2.4 * k * Math.random(), vz: r() * 0.5, life: 0.6 + Math.random() * 0.5, size: 0.015 + Math.random() * 0.03, bounce: 0.2 }, i % 3 ? 0x57534c : 0x3a3733);
+      if (i % 3 === 0) s.add({ look: 'puff', cell: 4, last: 34, x: x + Math.sin(a) * d, y: 0.08, z: z + Math.cos(a) * d * 0.7, vy: 0.5 * k + 0.1, size: 0.3, end: 0.9 + k, life: 0.7 + Math.random() * 0.5, turn: Math.random() * 6, drag: 2, color: 0x6a655c, alpha: 0.12 + 0.12 * k, hold: 0 });
+    }
+  }
+
+  /** A snout, a chin or a car strikes the road: chips, dust and a scar. */
+  slam(x: number, z: number, size: number): void {
+    this.stand(x, z);
+    this.dust(x, z, 1.6 * size); this.dust(x, z, 1 * size);
+    for (let i = 0; i < 22 * size; i++) { const a = Math.random() * 6.28, v = 1.5 + Math.random() * 5; this.scraps.add({ x, y: 0.1, z, vx: Math.sin(a) * v, vy: 1.5 + Math.random() * 4, vz: Math.cos(a) * v, life: 2 + Math.random() * 3, size: 0.025 + Math.random() * 0.07, bounce: 0.3 }, i % 2 ? 0x2c2a28 : 0x4d4944); }
+    this.marks.add(MARK.splat[Math.floor(Math.random() * 3)], x, 0, z, size, Math.random() * 6, 0, 1);
+  }
+
+  /** Metal over asphalt. */
+  scrape(x: number, y: number, z: number, vx: number, many: number): void {
+    this.stand(x, z);
+    for (let i = 0; i < many; i++) this.spark(x + r(), y, z + r() * 0.8, vx * Math.random() * 0.8 + r() * 3, 1 + Math.random() * 4, r() * 4, 0.45, i % 3 ? 0xffa040 : 0xffd890);
+  }
+
+  /** A gush of what was in its stomach, on its way from a mouth to the road. */
+  vomit(from: { x: number; y: number; z: number }, to: { x: number; z: number }, seconds: number): void {
+    this.stand(to.x, to.z);
+    const vx = (to.x - from.x) / seconds, vz = (to.z - from.z) / seconds, vy = GRAVITY * seconds / 2 - from.y / seconds, s = this.sprites, k = Math.hypot(vx, vz) || 1;
+    for (let i = 0; i < 7; i++) {
+      const w = 0.72 + Math.random() * 0.4, side = r() * 1.6;
+      s.add({ look: 'blood', cell: i % 3 ? CELL.mist : CELL.burst + (i % 4), x: from.x + r() * 0.2, y: from.y + r() * 0.15, z: from.z + r() * 0.25, vx: vx * w - (vz / k) * side, vy: vy + r() * 0.8, vz: vz * w + (vx / k) * side, size: 0.45, end: 1.5 + Math.random() * 0.8, life: seconds, turn: Math.random() * 6, spin: r() * 2, gravity: GRAVITY, color: i % 2 ? 0xa8c832 : 0x6d8420, alpha: 0.95, hold: 0.7 });
+    }
+    for (let i = 0; i < 9; i++) this.drop(from.x + r() * 0.3, from.y + r() * 0.2, from.z + r() * 0.3, vx * (0.6 + Math.random() * 0.6) + r(), vy + r() * 1.4, vz * (0.6 + Math.random() * 0.6) + r() * 1.6, i % 4 ? 0x8ba428 : 0x3c1a0c);
+  }
+
+  /** The gush meets the road. */
+  splatter(x: number, z: number, radius: number): void {
+    this.gore(x, z, radius, 0x93b02a, 0x5a7018, [0x55651a, 0x3a1a0c, 0x6e7a34]);
+    for (let i = 0; i < 7; i++) { const a = i * 0.9 + r() * 0.4, d = radius * (0.7 + Math.random() * 0.5); this.bubble(x + Math.sin(a) * d * 0.7, z + Math.cos(a) * d * 0.7); }
+  }
+
+  /** A head as big as a car goes off at `y` metres: a red cloud, skull and teeth, and long strings of meat over half the bridge. */
+  headburst(x: number, y: number, z: number): void {
+    this.stand(x, z);
+    const s = this.sprites;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * 6.28 + r() * 0.2, up = r() * 0.7 + 0.3, k = Math.hypot(1, up), long = 3.6 + Math.random() * 2.6, w = { x: Math.sin(a) / k, y: up / k, z: Math.cos(a) / k };
+      s.add({ look: 'blood', cell: CELL.burst + (i % 4), x: x + w.x * long * 0.4, y: y + w.y * long * 0.4, z: z + w.z * long * 0.4, vx: w.x * 9, vy: w.y * 5, vz: w.z * 9, size: long * 0.6, end: long * 1.7, life: 0.5 + Math.random() * 0.25, along: w, wide: 0.75, color: i % 2 ? 0x8c0f08 : 0x5a0805, drag: 2.4, gravity: 5, hold: 0.45 });
+    }
+    for (let i = 0; i < 34; i++) {
+      const a = Math.random() * 6.28, v = Math.random() * 7;
+      s.add({ look: i % 3 ? 'blood' : 'puff', cell: i % 3 ? CELL.mist : 2, last: i % 3 ? CELL.mist : 34, x: x + r() * 0.8, y: y + r() * 0.8, z: z + r() * 0.8, vx: Math.sin(a) * v, vy: r() * 2 + 1.4, vz: Math.cos(a) * v, size: 1.4, end: 3 + Math.random() * 2, life: 1 + Math.random() * 1.4, turn: Math.random() * 6, spin: r() * 0.7, drag: 2.6, gravity: 0.6, color: i % 3 ? 0x7a0d07 : DARK, alpha: 0.8, hold: 0 });
+    }
+    for (let i = 0; i < 240; i++) { const a = Math.random() * 6.28, v = 1 + Math.random() * 11; this.drop(x + r() * 0.7, y + r() * 0.7, z + r() * 0.7, Math.sin(a) * v, r() * 2 + 4 + Math.random() * 5, Math.cos(a) * v, i % 2 ? BLOOD : DARK); }
+    // Meat, then larger pieces, then bone and teeth.
+    this.meatFrom(x, y, z, 0, Math.PI, 70, 8);
+    for (let i = 0; i < 46; i++) {
+      const a = Math.random() * 6.28, v = 2 + Math.random() * 8, bone = i % 3 === 0;
+      this.scraps.add({ x: x + r() * 0.6, y: y + r() * 0.6, z: z + r() * 0.6, vx: Math.sin(a) * v, vy: 2 + Math.random() * 7, vz: Math.cos(a) * v, life: 14 + Math.random() * 10, size: bone ? 0.05 + Math.random() * 0.1 : 0.12 + Math.random() * 0.2, bounce: bone ? 0.3 : 0.1, bleeds: !bone }, bone ? 0xb8ab8c : i % 2 ? 0x4a100c : 0x5e2217);
+    }
+    this.pool(x, z, 3.4); this.pool(x + 1.6, z + r() * 1.5, 2.4);
+    for (let i = 0; i < 22; i++) { const a = i * 0.7 + r() * 0.3, d = 1.5 + Math.random() * 6; this.marks.add(i % 2 ? MARK.spray[i % 4 === 1 ? 0 : 1] : MARK.splat[i % 3], x + Math.sin(a) * d, 0, z + Math.cos(a) * d, 1.5 - d * 0.12 + Math.random() * 0.4, a - Math.PI / 2); }
+  }
+
+  /** What a torn neck pumps out, one beat of it. */
+  spurt(x: number, y: number, z: number, heading: number, force: number): void {
+    this.stand(x, z);
+    const dx = Math.sin(heading), dz = Math.cos(heading), v = 2 + force * 5;
+    this.sprites.add({ look: 'blood', cell: CELL.burst + Math.floor(Math.random() * 4), x: x + dx * 0.5, y, z: z + dz * 0.5, vx: dx * v, vy: 0.8 * force, vz: dz * v, size: 0.5 + force * 0.5, end: 1.1 + force * 1.4, life: 0.35, along: { x: dx, y: 0.1, z: dz }, wide: 0.6, color: BLOOD, gravity: 5, drag: 1.5, hold: 0.3 });
+    for (let i = 0; i < 3 + force * 9; i++) this.drop(x + r() * 0.35, y + r() * 0.3, z + r() * 0.35, dx * v * (0.4 + Math.random() * 0.8) + r() * 0.9, 0.5 + Math.random() * 3 * force, dz * v * (0.4 + Math.random() * 0.8) + r() * 0.9, i % 3 ? BLOOD : DARK);
+    if (Math.random() < 0.35) this.stain(x + dx * (1 + Math.random() * 2.4 * force), z + r() * 1.4, 0.4 + Math.random() * 0.7);
   }
 
   // ---- fire

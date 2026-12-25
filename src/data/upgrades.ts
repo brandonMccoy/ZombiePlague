@@ -30,6 +30,17 @@ export interface EffectNumbers {
   shatterFrozen: { damage: number; ice: number; radius: number };
   /** A roll counts when a hit would have landed within `window` seconds. `pace` is the share of their speed zombies keep. */
   slowOnDodge: { seconds: number; window: number; pace: number };
+  // Against bosses only, see sim/bosscards.ts.
+  bossDamage: { bonus: number };
+  /** Share of a boss's damage that is taken off. */
+  bossArmor: { less: number };
+  bossThrowables: { bonus: number };
+  bossBuildup: { bonus: number };
+  bossCounter: { bonus: number; seconds: number };
+  /** Once a boss has less than the share `below` of all its health left. */
+  bossFinish: { bonus: number; below: number };
+  /** For each quarter of a boss's health taken off. */
+  bossSpoils: { heal: number; ammoBoxes: number };
   surviveDeath: { health: number; safeSeconds: number };
 }
 export type EffectType = keyof EffectNumbers;
@@ -45,6 +56,8 @@ export interface Upgrade {
   text: string;
   /** Only offered while this weapon is carried, and only affects it. */
   weapon?: WeaponId;
+  /** Only helps against bosses, and is only offered in a level that has one. */
+  boss?: true;
   modifiers?: StatModifier[];
   effect?: UpgradeEffect;
   onTake?: { heal?: number; armor?: number };

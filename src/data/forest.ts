@@ -4,7 +4,7 @@ import type { Spot } from './woods';
 import type { ZombieId } from './zombies';
 
 /**
- * The third level: out of a burning field, along one trail through the woods and over three creeks, to a highway bridge.
+ * The third level: out of a burning field, along one trail through the woods and over three creeks, to a highway bridge and the boss on it.
  * Most things stand beside the trail, so their places are given as metres along it and metres to the right of its middle.
  * Creeks run mostly from left to right on screen, where the camera sees furthest, so whatever swims at the player shows in time.
  */
@@ -62,6 +62,7 @@ const herd = (zombie: ZombieId, ...spots: [x: number, z: number][]) => spots.map
 
 export const FOREST: LevelDef = {
   goal: { reach: { x0: THRESHOLD - 1, z0: MIDDLE - 9, x1: THRESHOLD + 8, z1: MIDDLE + 9 }, name: 'the bridge' },
+  boss: { name: 'The Colossus', x: THRESHOLD, z: MIDDLE },
   // What bursts leaves ground that would shut a trail this narrow.
   without: ['bloater', 'matron'],
   sends: { deer: 4, dog: 1 },

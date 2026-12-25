@@ -1330,6 +1330,232 @@ def last_stand():
     blood(.4, -.45, .75, 7)
 
 
+def scales(x, y, size, seed=0.0):
+    """How high reptile skin stands at a point, 0 in the folds between scales to 1."""
+    q = Vector((x / size, y / size * 1.25, seed))
+    q += noise.noise_vector(q * .4) * .5
+    (a, b, *_), _ = noise.voronoi(q)
+    return min(1, (b - a) * 2.2) ** .5
+
+
+HIDE = lambda: worn('hide', 0x4a5230, 0, .42, 0x14130b, .6, 0x8a8a5c, grain=40, bump=.5, coat=.25)
+TOOTH = lambda: worn('tooth', 0xcbb98c, 0, .3, 0x4a2f14, .6, 0xe8dcba, bump=.3, coat=.3)
+
+
+def iris(seed=3.0, slit=.13):
+    """The eye of something very big, as colours over the 512 x 512 grid."""
+    x, y = GRID
+    d, a = np.hypot(x, y), np.arctan2(y, x)
+    streak = np.interp(a, np.linspace(-PI, PI, 220), np.random.default_rng(int(seed)).uniform(0, 1, 220))
+    col = ink(np.ones((512, 512, 3)) * (.62, .3, .02), streak * .75 * ease(d, .1, .6), (.2, .05, .005))
+    col = ink(col, 1 - ease(d, .12, .6), (.85, .62, .1))
+    col = ink(col, ease(d + cloud(9, seed) * .05, .66, .95), (.05, .02, .005))
+    return ink(col, 1 - ease(np.abs(x) / (slit * np.sqrt(np.clip(1 - (y / .84) ** 2, 1e-4, 1))) + (np.abs(y) > .84), .82, 1.05), (.002, .002, .002))
+
+
+@icon
+def giant_slayer():
+    """The eye of something huge."""
+    def skin(x, y):
+        k = abs(y - .06 * math.sin(x * 2)) / (.52 * max(.001, 1 - (abs(x) / 1.02) ** 2.2)) if abs(x) < 1.02 else 9
+        brow = .42 * math.exp(-((y - .72 + x * x * .22) / .26) ** 2) + .24 * math.exp(-((y + .68 - x * x * .2) / .22) ** 2)
+        lid = .13 * math.exp(-((k - 1.16) / .16) ** 2)
+        return -.7 if k < .97 else .34 + brow + lid + scales(x, y, .2 if k > 1.6 else .11) * (.075 if k > 1.35 else .03) + noise.noise(Vector((x * 2, y * 2, 4))) * .06
+    sheet(3.3, 2.7, HIDE(), place(0, 0, 0, (0, 0, 7)), skin, 300)
+    ball = lambda x, y: math.sqrt(max(0, 1.1 - x * x - y * y)) - .62
+    sheet(1.9, 1.9, picture('eye', iris(), None, .24), place(0, 0, .1, (0, 0, 7)), ball, 60)
+
+
+@icon
+def braced():
+    """A steel plate that something tried to claw through."""
+    m = place(0, .02, .3, (-9, 9, -7), 1.0)
+    def dent(x, y):
+        deep = 0
+        for i in range(4):
+            along = (y + .78 - abs(i - 1.4) * .1) / 1.45
+            if 0 < along < 1:
+                off = x - (-.62 + i * .36 + (along - .5) * .42 + math.sin(along * 5 + i) * .025)
+                wide = .075 * math.sin(along * PI) ** .5 + .008
+                deep -= .17 * math.exp(-(off / wide) ** 2) * math.sin(along * PI) ** .4
+                deep += .05 * math.exp(-((abs(off) - wide * 1.75) / .035) ** 2) * math.sin(along * PI)
+        return deep - .06 * math.exp(-(x * x + y * y) / .3)
+    sheet(1.96, 1.5, worn('plate', 0x5b6268, .9, .36, 0x4a2512, .55, 0xd5dade, bump=.35), m, dent, 260)
+    frame = Part()
+    for s in (-1, 1):
+        frame.box(2.16, .16, .16, 0, s * .8, -.01, 0, bevel=.025); frame.box(.16, 1.74, .16, s * 1.0, 0, -.01, 0, bevel=.025)
+    make(frame, RUST(), m)
+    rivets = Part()
+    for i in range(7):
+        for s in (-1, 1): rivets.ball(.042, -.93 + i * .31, s * .8, .075, 0, sub=3)
+    for i in range(4):
+        for s in (-1, 1): rivets.ball(.042, s * 1.0, -.48 + i * .32, .075, 0, sub=3)
+    make(rivets, STEEL(), m)
+    make(Part().limb([(.42, -.32, .02, .085), (.36, -.43, .1, .07), (.3, -.55, .13, .045), (.27, -.68, .09, .004)], 0, sides=16), worn('claw', 0x1d1812, 0, .25, 0x4a3a22, .4, 0x8a7a5c, coat=.4), m)
+    blood(.98, -.72, .42, 5)
+
+
+@icon
+def heavy_ordnance():
+    """A grenade between the teeth of something huge."""
+    gum = Part()
+    for s in (-1, 1):
+        gum.limb([(x, s * (1.02 - x * x * .06), .34, .34) for x in np.linspace(-1.8, 1.8, 14)], 0, sides=18)
+        for i in range(6): gum.ball(.2, -1.25 + i * .5 + (.25 if s < 0 else 0), s * .8, .48, 0, sub=3)
+    soft(gum, worn('gum', 0x561411, 0, .3, 0x1c0504, .6, 0x8c4a42, grain=30, bump=.5, coat=.3), voxel=.026, fold=crease(4, .035, 3), relax=4)
+    teeth, r = Part(), np.random.default_rng(12)
+    for s in (-1, 1):
+        for i in range(6):
+            x, long, lean = -1.25 + i * .5 + (.25 if s < 0 else 0), r.uniform(.6, .8), r.uniform(-.08, .08)
+            if abs(x) < .6: long = .5
+            teeth.limb([(x + lean * t * t, s * (.84 - long * t), .52 + .16 * math.sin(t * 2.2), max(.006, .165 * (1 - t ** 1.7))) for t in np.linspace(0, 1, 10)], 0, sides=20)
+    make(teeth, TOOTH(), smooth=60)
+    m = place(-.06, .0, .62, (8, 0, -74), 1.42)
+    ribbed = [(-.34, .001), (-.34, .16)]
+    for i in range(6):
+        y = -.28 + i * .1
+        k = .27 * math.sqrt(max(.1, 1 - (y / .42) ** 2))
+        ribbed += [(y - .035, k * .9), (y - .02, k), (y + .035, k), (y + .05, k * .9)]
+    spun(ribbed + [(.31, .12), (.33, .1), (.33, .001)], worn('grenade', 0x47512f, .3, .5, 0x1c160c, .5, 0x9a9a86, bump=.5), m, sides=40)
+    spun([(.3, .09), (.44, .09), (.46, .11), (.52, .11), (.53, .001)], STEEL(), m, sides=24)
+    top = Part()
+    top.sweep([(0, .54, .02), (.14, .55, .04), (.25, .42, .06), (.31, .16, .08), (.32, -.1, .08)], [(-.02, -.055), (.02, -.055), (.02, .055), (-.02, .055)], 0, up=(0, 0, 1))
+    make(top, DARK(), m)
+
+
+@icon
+def open_sores():
+    """Scaly skin that has broken out in blisters."""
+    spots = [(-.34, .1, .4), (.42, .34, .27), (.3, -.38, .33), (-.95, -.5, .2), (1.02, -.12, .19), (-.85, .62, .22), (-.3, -.68, .16), (.02, .76, .15), (.93, .72, .13)]
+    def skin(x, y):
+        h, raw = .28 + noise.noise(Vector((x * 1.4, y * 1.4, 1))) * .16, 1
+        for sx, sy, s in spots:
+            d = math.hypot(x - sx, y - sy) / s + noise.noise(Vector((x * 5, y * 5, sx))) * .12
+            h += .14 * math.exp(-((d - 1.12) / .22) ** 2) - .16 * (d < 1) * (1 - d * d)
+            raw = min(raw, max(0, min(1, (d - 1.1) / .5)))
+        return h + scales(x, y, .2, 5) * .09 * raw
+    ob = sheet(3.3, 2.7, HIDE(), place(), skin, 300)
+    # Raw flesh around every sore.
+    ob.data.materials.append(FLESH())
+    for f in ob.data.polygons:
+        c = f.center
+        if min(math.hypot(c.x - sx, c.y - sy) / s + noise.noise(Vector((c.x * 5, c.y * 5, sx))) * .3 for sx, sy, s in spots) < 1.32: f.material_index = 1
+    pus = worn('pus', 0x8c9430, 0, .22, 0x6a2210, .75, bump=.2, coat=.3)
+    b = next(k for k in pus.node_tree.nodes if k.type == 'BSDF_PRINCIPLED')
+    b.inputs['Emission Color'].default_value, b.inputs['Emission Strength'].default_value = (*linear(0x86b010), 1), .08
+    blisters, r = Part(), np.random.default_rng(8)
+    for sx, sy, s in spots:
+        for i in range(max(3, int(s * 26))):
+            a, d = i * 2.4, s * .8 * math.sqrt(i / max(3, int(s * 26)))
+            k = s * r.uniform(.24, .46) * (1.15 - d / s * .5)
+            blisters.lump(lambda v, k=k: v * k, 0, (sx + math.cos(a) * d, sy + math.sin(a) * d, .3 + s * .12), sub=3)
+    soft(blisters, pus, voxel=.013, fold=lambda v: noise.noise(v * 14) * .008, relax=4)
+
+
+@icon
+def counterpunch():
+    """Spiked knuckles that have been used."""
+    m = place(0, .04, .3, (-14, 8, -9), 1.12)
+    body = Part()
+    for i in range(4):
+        x, y = -.63 + i * .42, (.0, .1, .1, .0)[i]
+        body.limb([(x + math.cos(a) * .235, y + math.sin(a) * .25, 0, .088) for a in np.linspace(0, math.tau, 40)], 0, sides=16)
+    body.limb([(-.8, -.2, 0, .1), (-.56, -.42, 0, .11), (-.3, -.56, 0, .12), (0, -.6, 0, .125), (.3, -.56, 0, .12), (.56, -.42, 0, .11), (.8, -.2, 0, .1)], 0, sides=18)
+    for x in (-.24, .24): body.limb([(x, -.16, 0, .1), (x * .9, -.52, 0, .1)], 0, sides=16)
+    soft(body, worn('knuckles', 0xa8823e, 1, .28, 0x33200e, .55, 0xf0d08a, bump=.35), m, .013, relax=2)
+    spikes, tips = Part(), Part()
+    for i in range(4):
+        x, y = -.63 + i * .42, (.0, .1, .1, .0)[i]
+        lean = (i - 1.5) * -5
+        way = rot(0, 0, lean) @ Vector((0, 1, 0))
+        spikes.limb([(*(Vector((x, y + .2, 0)) + way * k), w) for k, w in ((0, .13), (.14, .115), (.32, .062), (.5, .004))], 0, sides=20)
+        spikes.cyl(.135, .15, .07, x, y + .3, 0, 0, r=(0, 0, lean), sides=20)
+    make(spikes, STEEL(), m, 50)
+    drips = Part()
+    r = np.random.default_rng(4)
+    for i in range(4):
+        x, y = -.63 + i * .42, (.0, .1, .1, .0)[i]
+        for k in range(4):
+            u = r.uniform(-.07, .07)
+            drips.limb([(x + u, y + .5 - abs(u) * 2, .05, .012), (x + u * 1.3, y + .32, .105, .02), (x + u * 1.6, y + .22 - r.uniform(0, .16), .1, .024)], 0, sides=8)
+    soft(drips, GORE(), m, .012, relax=2)
+    blood(.75, .62, .55, 6); blood(-.95, -.55, .42, 3)
+
+
+@icon
+def killing_blow():
+    """A fire axe, buried in what is left."""
+    meat = Part()
+    r = np.random.default_rng(9)
+    for i in range(12):
+        a, d = i * 2.4, .2 * math.sqrt(i)
+        k = r.uniform(.22, .36)
+        meat.lump(lambda v, k=k: Vector((v.x * k * 1.2, v.y * k, v.z * k * .7)), 0, (-.2 + math.cos(a) * d * 1.2, -.74 + math.sin(a) * d * .42, .16), sub=3)
+    soft(meat, FLESH(), voxel=.022, fold=crease(5, .05, 2), relax=3)
+    bone = Part()
+    for x, y, t in ((-1.0, -.55, 50), (-.95, -.88, 100), (.55, -.7, -70)):
+        way = Vector((-math.sin(math.radians(t)), math.cos(math.radians(t)), .25))
+        bone.limb([(*(Vector((x, y, .25)) + way * k), w) for k, w in ((-.2, .07), (.12, .06), (.2, .085), (.27, .06))], 0, sides=12)
+    make(bone, worn('bone', 0xc9bb98, 0, .5, 0x5a2a16, .6), smooth=60)
+    m = place(-.4, .22, .5, (4, 14, -58), 1.32)
+    # From the pick at the back to the edge: how high, how low and how thick the head is.
+    shape = [(-.6, .035, .0, .01), (-.4, .1, -.06, .05), (-.2, .19, -.15, .09), (-.12, .22, -.19, .1), (.12, .22, -.19, .1), (.2, .2, -.19, .085), (.34, .25, -.25, .06), (.48, .33, -.35, .036), (.56, .37, -.4, .02), (.62, .34, -.37, .003)]
+    at = lambda x: [float(np.interp(x, [k[0] for k in shape], [k[i] for k in shape])) for i in (1, 2, 3)]
+    def loft(x0, x1, mat, more=0.0, n=30):
+        rings = []
+        for x in np.linspace(x0, x1, n):
+            hi, lo, w = at(x)
+            w, c = w + more, min(.02, w * .4)
+            top = [(hi - c, w), (hi, w - c), (hi, c - w), (hi - c, -w), (lo + c, -w), (lo, c - w), (lo, w - c), (lo + c, w)]
+            # Points along the broad sides, so the edge can bow outward.
+            fine = []
+            for side, ((ay, az), (by, bz)) in enumerate(zip(top, top[1:] + top[:1])):
+                for k in range(8 if side in (3, 7) else 1):
+                    f = k / 8
+                    y = ay + (by - ay) * f
+                    fine.append((x + (x > .44) * (x - .44) * .5 * (1 - ((y - (hi + lo) / 2) / ((hi - lo) / 2)) ** 2), y, az + (bz - az) * f))
+            rings.append(fine)
+        make(Part().sheet(rings, 0, closed=True, away=lambda c: Vector((0, c.y * .3, c.z))), mat, m, 40)
+    loft(-.6, .5, worn('axe paint', 0x8e1a12, .25, .36, 0x1c120c, .5, 0xc9cdd0, bump=.3, coat=.3))
+    loft(.49, .62, STEEL(), .001)
+    make(Part().limb([(0, -.27, 0, .066), (0, .3, 0, .07), (.02, .7, 0, .064), (.03, 1.2, 0, .064), (0, 1.7, 0, .07), (-.06, 2.2, 0, .09)], 0, sides=20), WOOD(), m)
+    gx, gy = GRID
+    a = ease(cloud(4, 2) + gx * 1.6 + cloud(16, 5) * .3, .3, .5) * (np.hypot(gx, gy) < .95)
+    sheet(.5, .5, picture('axe blood', np.ones((512, 512, 3)) * (.2, .008, .006), a, .2), m @ place(.37, -.02, 0), lambda x, y: at(x + .37)[2] + .006, 40)
+    blood(-.2, -.55, 1.15, 3)
+
+
+@icon
+def blood_supply():
+    """A bag of blood and some rounds."""
+    m = place(-.16, .02, .22, (-6, 6, 11), 1.0)
+    pillow = lambda x, y, w, h: max(0, (1 - (abs(x) / w) ** 3.2) * (1 - (abs(y) / h) ** 3.2)) ** .55
+    red = worn('blood bag', 0x7c0a08, 0, .13, 0x2a0202, .35, bump=.06, coat=.7)
+    seal = worn('bag seal', 0xb9aa9c, 0, .3, 0x5a2a20, .4, coat=.4)
+    lump = lambda x, y: pillow(x, y, .6, .74) * (.3 + .05 * noise.noise(Vector((x * 2.4, y * 2.4, 2)))) + (.5 - abs(noise.noise(Vector((x * 2.2, y * 3.4, 7))))) * .035 * pillow(x, y, .6, .74)
+    make(Part().box(1.36, 1.66, .035, 0, 0, 0, 0, bevel=.015), seal, m)
+    sheet(1.2, 1.48, red, m @ place(0, -.02, .02), lump, 110)
+    x, y = GRID
+    label = np.ones((512, 512, 3)) * (.62, .59, .5)
+    label = ink(label, ease(cloud(3, 4), .2, 1.3) * .6, (.3, .2, .12))
+    label = ink(label, (np.abs(y - .82) < .13) * .9, (.4, .03, .02))
+    r = np.random.default_rng(3)
+    for i in range(46):  # a bar code
+        u = -.78 + i * .034
+        label = ink(label, (np.abs(x - u) < r.choice((.005, .011))) * (y < -.52) * (y > -.88) * .9, (.03, .03, .03))
+    label = ink(label, ease(cloud(5, 9) + x * .5 - y * .6, 1.3, 1.5) * .9, (.2, .01, .008))
+    sheet(.72, .74, picture('label', label, None, .6), m @ place(0, .0, .034), lump, 60)
+    words('O NEG', .2, worn('print', 0x0c0c0c, 0, .6), m @ place(0, .06, lump(0, .06) + .05), .003)
+    ports = Part()
+    for u in (-.24, 0, .24): ports.cyl(.05, .05, .24, u, -.9, .02, 0, sides=16)
+    make(ports, seal, m)
+    tube = Part().limb([(0, -.98, .02, .036), (.05, -1.1, .02, .036), (.35, -1.12, .0, .036), (.72, -.92, -.02, .036), (.98, -.5, -.08, .036), (.9, -.05, -.1, .036), (1.02, .4, -.12, .036), (1.4, .7, -.14, .036)], 0, sides=14)
+    make(tube, worn('tube', 0x8a0d0a, 0, .12, 0x3a0404, .3, coat=.8), m)
+    make(Part().limb([(math.cos(a) * .1, .9 + math.sin(a) * .06, .01, .02) for a in np.linspace(0, math.tau, 24)], 0, sides=8), seal, m)
+    lying(.94, .3, -24, 1.05, kind='rifle'); lying(1.2, .1, -14, 1.05, kind='rifle'); lying(.98, -.62, 62, .95)
+    blood(-1.08, -.62, .42, 4)
+
+
 @icon
 def supply_drop():
     model('ammo', place(-.05, -.16, .5, (58, 0, 0), 1.0) @ rot(0, -26, 0).to_4x4() @ Matrix.Scale(1.8, 4))

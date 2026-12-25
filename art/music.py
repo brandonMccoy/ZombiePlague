@@ -6,6 +6,7 @@
 Three layers, all two minutes long and all on the same beat and chords, so any of them can play together:
 calm is the dead city, tension is them coming, fight is the drums and guitars. src/view/music.ts mixes them.
 menu is a piece of its own for the main menu: as long, but slower and in E minor.
+The music of the boss fights is in boss_music.py, which plays the same instruments.
 """
 import sys, wave
 from pathlib import Path
@@ -51,10 +52,10 @@ def saw(f, t, voices=5, spread=.005):
 
 class Track:
     """Two minutes that wrap round: what rings past the end is heard at the start."""
-    def __init__(self): self.x = np.zeros((2, N))
+    def __init__(self, n=N): self.x, self.n = np.zeros((2, n)), n
 
     def add(self, s, when, gain=1., pan=0.):
-        i = (int(round(when * SR)) + np.arange(s.shape[-1])) % N
+        i = (int(round(when * SR)) + np.arange(s.shape[-1])) % self.n
         sides = s if s.ndim == 2 else (s, s)
         for side, a in enumerate((np.cos((pan + 1) * np.pi / 4), np.sin((pan + 1) * np.pi / 4))):
             self.x[side, i] += sides[side] * gain * a * 1.414
@@ -64,7 +65,7 @@ class Track:
         for side in (0, 1):
             t = T(seconds)
             ir = band(rng.standard_normal(len(t)) * np.exp(-6.9 * t / seconds) * np.minimum(1, t / .02), lo, hi)
-            self.x[side] = self.x[side] * dry + np.fft.irfft(np.fft.rfft(self.x[side]) * np.fft.rfft(ir / np.sqrt((ir ** 2).sum()), N), N) * wet
+            self.x[side] = self.x[side] * dry + np.fft.irfft(np.fft.rfft(self.x[side]) * np.fft.rfft(ir / np.sqrt((ir ** 2).sum()), self.n), self.n) * wet
         return self
 
 
@@ -293,7 +294,7 @@ def menu():
 
 def finish(x):
     """Leaves a dip where groans and growls live, evens out the peaks and matches the loudness of the layers. The game sets the balance."""
-    f = np.fft.rfftfreq(N, 1 / SR)
+    N = x.shape[-1]; f = np.fft.rfftfreq(N, 1 / SR)
     dip = 1 - .38 * np.exp(-(np.log2(np.maximum(f, 1) / 900) / .9) ** 2)
     dip *= f ** 4 / (f ** 4 + 38 ** 4)
     x = np.array([np.fft.irfft(np.fft.rfft(side) * dip, N) for side in x])
@@ -307,14 +308,17 @@ def finish(x):
 def compose(name, folder):
     global rng
     rng = np.random.default_rng(LAYERS.index(name) + 11)
-    x = finish({'calm': calm, 'tension': tension, 'fight': fight, 'menu': menu}[name]())
-    f = np.fft.rfftfreq(N, 1 / SR); p = sum(np.abs(np.fft.rfft(side)) ** 2 for side in x)
+    save(name, finish({'calm': calm, 'tension': tension, 'fight': fight, 'menu': menu}[name]()), folder)
+
+
+def save(name, x, folder, wrap=WRAP):
+    N = x.shape[-1]; f = np.fft.rfftfreq(N, 1 / SR); p = sum(np.abs(np.fft.rfft(side)) ** 2 for side in x)
     edges = (0, 60, 120, 250, 500, 1000, 2000, 4000, 16000)
     shares = ' '.join(f'{b}:{10 * np.log10(p[(f >= a) & (f < b)].sum() / p.sum()):.0f}' for a, b in zip(edges, edges[1:]))
-    turns = ' '.join(f'{20 * np.log10(rms(x[:, int(s * SR):int((s + 10) * SR)])):.0f}' for s in range(0, SECONDS, 10))
+    turns = ' '.join(f'{20 * np.log10(rms(x[:, int(s * SR):int((s + 10) * SR)])):.0f}' for s in range(0, N // SR, 10))
     seam = np.abs(x[:, 0] - x[:, -1]).max() / np.abs(np.diff(x)).max()
     print(f'{name}: rms {rms(x):.3f} peak {np.abs(x).max():.2f} seam {seam:.2f} | dB up to Hz {shares} | every 10 s {turns}')
-    x = np.pad(x, ((0, 0), (int(WRAP * SR),) * 2), mode='wrap')
+    x = np.pad(x, ((0, 0), (int(wrap * SR),) * 2), mode='wrap')
     with wave.open(str(Path(folder) / f'{name}.wav'), 'wb') as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
         w.writeframes((x.T * 32767).astype('<i2').tobytes())

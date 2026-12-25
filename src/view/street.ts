@@ -6,17 +6,19 @@ import { Horde, PITCH, VOICES, type Voice } from './horde';
 import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
 
-/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
+/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
+const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
 
 export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
-  | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute' | 'snap' | 'hoofs' | 'splash' | 'wade' | 'gator-hiss' | 'deer-snort';
+  | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute' | 'snap' | 'hoofs' | 'splash' | 'wade' | 'gator-hiss' | 'deer-snort'
+  | 'boss-roar' | 'boss-growl' | 'boss-lunge' | 'boss-bite' | 'boss-step' | 'boss-slam' | 'boss-retch' | 'boss-spew' | 'boss-burst' | 'boss-dying' | 'boss-fall' | 'boss-car';
 const IMPACT_GAIN: Record<Impact, number> = {
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
   gurgle: 0.34, burst: 0.62, sizzle: 0.24, scorch: 0.2, gush: 0.6, tear: 0.42,
   pin: 0.3, bottle: 0.5, whoosh: 0.6, crackle: 0.3, icebreak: 0.55, freeze: 0.4, tumble: 0.3, footing: 0.24, zap: 0.34, arcing: 0.26, electrocute: 0.3,
   snap: 0.5, hoofs: 0.3, splash: 0.5, wade: 0.2, 'gator-hiss': 0.2, 'deer-snort': 0.26,
+  'boss-roar': 0.95, 'boss-growl': 0.4, 'boss-lunge': 0.7, 'boss-bite': 0.75, 'boss-step': 0.62, 'boss-slam': 0.95, 'boss-retch': 0.6, 'boss-spew': 0.7, 'boss-burst': 1, 'boss-dying': 1, 'boss-fall': 1.15, 'boss-car': 0.7,
 };
 
 /** Kind and file of every take, such as `roam` for roam3.ogg. */
@@ -30,6 +32,7 @@ export const HITS: Record<Surface, { impact: Impact; ricochet: number; glass: nu
   metal: { impact: 'metal', ricochet: 0.2, glass: 0 },
   pole: { impact: 'pole', ricochet: 0.35, glass: 0 },
   wood: { impact: 'wood', ricochet: 0, glass: 0 },
+  flesh: { impact: 'flesh', ricochet: 0, glass: 0 },
 };
 
 /** Metres a bullet covers per second, slow enough to tell the hit from the shot. */
@@ -58,7 +61,12 @@ const DEER_VOICES: Record<Voice, string> = {
   roam: 'deer-groan', chase: 'deer-groan', alert: 'deer-roar', pain: 'deer-scream', attack: 'deer-scream', die: 'deer-die',
 };
 
-const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES };
+/** Each head of the boss growls and cries for itself. What it does is heard through the events of the fight. */
+const BOSS_VOICES: Record<Voice, string> = {
+  roam: 'boss-growl', chase: 'boss-growl', alert: 'boss-growl', pain: 'boss-lunge', attack: 'boss-lunge', die: 'boss-growl',
+};
+
+const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES };
 /** Seconds between two strides of a charging deer. */
 const STRIDE = 0.3;
 
@@ -106,6 +114,7 @@ export class Street {
         }
         case 'zombieDied': {
           const dx = e.x - ear.x, dz = e.z - ear.z;
+          if (e.kind === 'colossus') { this.hush(e.id); break; } // Heard as a bursting head.
           if (e.shatters) this.impact('icebreak', dx, dz, 0, 1.1);
           if ((ZOMBIES[e.kind] as ZombieDef).bursts) break; // Heard as a burst.
           if (e.shatters) { this.hush(e.id); this.impact('gore', dx, dz, 0.03); break; }
@@ -174,6 +183,30 @@ export class Street {
           this.impact('metal', dx, dz, WRECK_FALLS[e.prop], 0.55);
           break;
         }
+        case 'bossRoar': this.impact('boss-roar', e.x - ear.x, e.z - ear.z, 0, e.why === 'enter' ? 0.9 : e.why === 'charge' ? 1 : 1.08); break;
+        case 'bossStep': this.impact('boss-step', e.x - ear.x, e.z - ear.z, 0, 1.08 - e.force * 0.16, 0.45 + e.force * 0.55); break;
+        case 'bossWindup': {
+          const h = world.boss?.heads.find((o) => o.id === e.head)?.zombie;
+          if (h) this.impact(e.act === 'vomit' ? 'boss-retch' : e.act === 'flip' ? 'boss-growl' : 'boss-lunge', h.x - ear.x, h.z - ear.z, 0, e.act === 'chomp' ? 1.15 : 1);
+          break;
+        }
+        case 'bossHit': {
+          const dx = e.x - ear.x, dz = e.z - ear.z;
+          // Its jaws shut just as they get there, and with a strike its whole weight lands on the bridge.
+          if (e.act === 'strike') { this.impact('boss-bite', dx, dz, 0.13); this.impact('boss-slam', dx, dz, 0.15); }
+          else if (e.act === 'chomp') this.impact('boss-bite', dx, dz, 0.07, 1.1);
+          else if (e.act === 'flip') this.impact('boss-lunge', dx, dz, 0, 0.85);
+          else if (e.act === 'vomit') { const h = world.boss?.heads.find((o) => o.id === e.head)?.zombie; this.impact('boss-spew', (h?.x ?? e.x) - ear.x, (h?.z ?? e.z) - ear.z, 0); }
+          break;
+        }
+        case 'acidLands': this.impact('sizzle', e.x - ear.x, e.z - ear.z, 0.05, 0.75, 1.5); this.impact('gush', e.x - ear.x, e.z - ear.z, 0, 0.7); break;
+        case 'carFlipped': this.impact('boss-car', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'carBounced': this.impact('boss-car', e.x - ear.x, e.z - ear.z, 0, 1.12, 0.7); break;
+        case 'carCrushed': this.impact('boss-car', e.x - ear.x, e.z - ear.z, 0, 0.85); this.impact('boss-slam', e.x - ear.x, e.z - ear.z, 0, 1, 0.6); break;
+        case 'smashed': this.impact('wood', e.x - ear.x, e.z - ear.z, 0, 0.75, 1.6); break;
+        case 'headBurst': this.impact('boss-burst', e.x - ear.x, e.z - ear.z, 0); this.impact('gore', e.x - ear.x, e.z - ear.z, 0.35, 0.7); break;
+        case 'bossDied': this.impact('boss-dying', e.x - ear.x, e.z - ear.z, 0.3); break;
+        case 'bossFell': this.impact('boss-fall', e.x - ear.x, e.z - ear.z, 0); break;
         case 'bowled': this.impact('flesh', e.x - ear.x, e.z - ear.z, 0, 0.75); this.impact('fall', e.x - ear.x, e.z - ear.z, FALL, 1.05); break;
         case 'shove': this.impact('shove', 0, 0, 0); break;
         case 'playerHurt':
@@ -235,8 +268,8 @@ export class Street {
     }
   }
 
-  private impact(kind: Impact, dx: number, dz: number, delay: number, speed = 1): void {
-    this.play(kind, IMPACT_GAIN[kind], speed * (0.92 + Math.random() * 0.16), dx, dz, delay);
+  private impact(kind: Impact, dx: number, dz: number, delay: number, speed = 1, louder = 1): void {
+    this.play(kind, IMPACT_GAIN[kind] * louder, speed * (0.92 + Math.random() * 0.16), dx, dz, delay);
   }
 
   private voice(id: number, kind: ZombieId, voice: Voice, dx: number, dz: number): void {

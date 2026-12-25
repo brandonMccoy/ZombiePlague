@@ -43,7 +43,8 @@ export function buildColliders(level: LevelDef): Collider[] {
     }
   }
   if (level.woods) {
-    const { woods } = level, { river, bridge, highway } = woods, shore = { ...highway, x0: river.x0 - 4, x1: river.x0 + 4 }, within = (r: Rect, x: number, z: number) => Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z);
+    // The bridge of a boss goes on as far as the fight does.
+    const { woods } = level, { bridge, highway } = woods, river = level.boss ? { ...woods.river, x1: 1e4 } : woods.river, shore = { ...highway, x0: river.x0 - 4, x1: river.x0 + 4 }, within = (r: Rect, x: number, z: number) => Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z);
     // Bullets fly out over the river and along the bridge. A low bank keeps bodies out of the water, with a gap where the deck begins.
     out.push({ kind: 'woods', x: 0, z: 0, low: false, surface: 'wood', open: (x, z) => Math.max(insideWoods(woods, x, z), within(river, x, z), within(shore, x, z)) });
     for (const [z0, z1] of [[river.z0, bridge.z - DECK], [bridge.z + DECK, river.z1]]) out.push(box((river.x0 + river.x1) / 2, (z0 + z1) / 2, (river.x1 - river.x0) / 2, (z1 - z0) / 2, 0, true));
@@ -53,8 +54,9 @@ export function buildColliders(level: LevelDef): Collider[] {
   }
   const { x0, z0, x1, z1 } = level.bounds;
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, t = 2;
+  if (!level.boss) out.push(box(x1 + t, cz, t, z1 - z0));
   out.push(
-    box(x0 - t, cz, t, z1 - z0), box(x1 + t, cz, t, z1 - z0),
+    box(x0 - t, cz, t, z1 - z0),
     box(cx, z0 - t, x1 - x0, t), box(cx, z1 + t, x1 - x0, t),
   );
   return out;

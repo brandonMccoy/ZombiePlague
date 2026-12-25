@@ -103,13 +103,14 @@ describe('the burning woods', () => {
     }
   }, 60_000);
 
-  it('is beaten by setting foot on the bridge, and by nothing else', () => {
+  it('is not beaten by setting foot on the bridge any more, because something waits there', () => {
     const v = new World(EMPTY);
     v.player.x = 131; v.player.z = -229;
     v.step(NO_INPUT, 1 / 60);
-    expect(v.beaten).toBe(false);
-    for (let i = 0; i < 200 && !v.beaten; i++) v.step({ ...NO_INPUT, moveX: 1 }, 1 / 60);
-    expect(v.beaten).toBe(true);
+    for (let i = 0; i < 400; i++) v.step({ ...NO_INPUT, moveX: 1 }, 1 / 60);
+    expect(v.player.x).toBeGreaterThan(150);
+    expect(v.beaten || v.won).toBe(false);
+    expect(v.toGoal).toBe(0);
   });
 
   it.each(['walker', 'runner', 'brute', 'dog', 'deer'] as const)('lets a %s walk from every spawn to the nearest corner', (kind) => {

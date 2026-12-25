@@ -18,7 +18,7 @@ const KERB = hasModels ? 0.13 : 0;
 /** Metres inside the nearest road. Below zero beside it. */
 const intoRoad = (level: LevelDef, x: number, z: number) => Math.max(...level.roads.map((r) => Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z)));
 /** Height of the street, floor or ramp under a spot. Feet ride over a kerb instead of jumping. */
-export const groundAt = (level: LevelDef, x: number, z: number): number => level.woods ? groundIn(level.woods, x, z) : heightAt(level, x, z) ?? KERB * clamp(0.5 - intoRoad(level, x, z) / 0.36, 0, 1);
+export const groundAt = (level: LevelDef, x: number, z: number): number => level.boss && x > level.boss.x - 1 && Math.abs(z - level.boss.z) < 9.6 ? 0 : level.woods ? groundIn(level.woods, x, z) : heightAt(level, x, z) ?? KERB * clamp(0.5 - intoRoad(level, x, z) / 0.36, 0, 1);
 
 /** Pixels per metre of the picture that says where road paint and repairs are. */
 const PLAN = 14;

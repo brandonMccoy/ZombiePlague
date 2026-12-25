@@ -7,7 +7,7 @@ import { ROOM, loadScans, loadSurfaces, SCAN } from './surface';
  * then `hasModels` is false and every model is built in code instead.
  * Vite packs the files into the page as text, because a page opened from disk may not fetch files.
  */
-const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest}/*.webp'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge}/*.webp'], { query: '?inline', import: 'default', eager: true });
 const file = (name: string) => files[`./models/${name}`] as string | undefined;
 export const hasModels = !!(file('city.glb') && file('surface/00-plain.webp'));
 
@@ -50,11 +50,11 @@ export async function loadModels(): Promise<void> {
   await loadScanned();
 }
 
-const SETS = ['scans', 'explosives', 'blockers', 'forest'], starts = new Map<string, number>();
+const SETS = ['scans', 'explosives', 'blockers', 'forest', 'bridge'], starts = new Map<string, number>();
 /** Which of the scanned pictures is the first of a set. */
 export const firstSheet = (set: string): number => starts.get(set) ?? 0;
 
-/** Scanned props take the place of the ones made by hand. art/scans.py, art/explosives.py, art/blockers.py and art/forest.py each make a file and a folder of pictures. */
+/** Scanned props take the place of the ones made by hand. art/scans.py, art/explosives.py, art/blockers.py, art/forest.py and art/bridge.py each make a file and a folder of pictures. */
 async function loadScanned(): Promise<void> {
   const sets = SETS.filter((set) => file(`${set}.glb`));
   if (!sets.length) return;

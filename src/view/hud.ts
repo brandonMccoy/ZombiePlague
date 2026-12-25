@@ -67,9 +67,13 @@ export class Hud {
       const left = world.zombies.length + wave.coming.reduce((sum, g) => sum + g.count, 0);
       text('score-main', wave.number ? `Wave ${wave.number}` : 'Get ready');
       text('score-more', wave.rest > 0 ? `next in ${Math.ceil(wave.rest)}` : `${left} left`);
+    } else if (world.boss && world.boss.deadFor < 0) {
+      const left = world.boss.alive.length;
+      text('score-main', world.level.boss!.name);
+      text('score-more', `${left} ${left === 1 ? 'head' : 'heads'} left`);
     } else {
       text('score-main', `${Math.round(world.toGoal ?? 0)} m`);
-      text('score-more', 'name' in goal ? `to ${goal.name}` : '');
+      text('score-more', world.boss ? 'to the end of the bridge' : 'name' in goal ? `to ${goal.name}` : '');
     }
     // A gun loaded shell by shell can fire at any point, so its count stays on show.
     const { shells }: WeaponDef = WEAPONS[w.id], reloading = p.reloading > 0;

@@ -57,11 +57,13 @@ That makes `city.glb` (streets, cars, guns, the matron and the crawlers). The re
 | `art/fetch.py` | Nothing itself. It downloads the CC0 scans from Poly Haven and ambientCG into `art/library` | Internet |
 | `art/people.py` | `people.glb` and `people/`: the player, walkers, runners, brutes and bloaters | The MPFB add-on for Blender and its CC0 asset packs in `art/library/humans` |
 | `art/gator.py`, `art/deer.py` | `gator/` and `deer/`: the same for the alligator and the deer, with the tools in `art/dog.py`. About a minute each | Only Blender |
+| `art/boss.py` | `boss_body/`, `boss_top/`, `boss_middle/`, `boss_bottom/` and `boss_stump/`: the three-headed alligator. Name parts after `--` to build only those. A head takes about 15 minutes, the body 30. `DRAFT=1` is much faster and coarser | Only Blender |
 | `art/dog.py` | `dog/`: the dog, its two coats and its bones. About a minute | Only Blender |
 | `art/scans.py` | `scans.glb` and `scans/`: scanned street furniture and litter | The downloads |
 | `art/explosives.py` | `explosives.glb` and `explosives/`: the barrel, propane tank, fuel drum and power unit, whole and blown open. Seconds | The downloads |
 | `art/blockers.py` | `blockers.glb` and `blockers/`: what closes a street, such as rubble, burning garbage, a pile of bodies and razor wire. About a minute; `-- --drop` lets the bodies fall again, which takes minutes more | The downloads, `people.blend` |
-| `art/forest.py` | `forest.glb` and `forest/`: the trees, undergrowth, rocks, burning wood and bridge entrance of level 3. About a minute | The downloads |
+| `art/forest.py` | `forest.glb` and `forest/`: the trees, undergrowth, rocks, burning wood of level 3. About a minute | The downloads |
+| `art/bridge.py` | `bridge.glb` and `bridge/`: the pieces of the highway bridge, and the undersides of cars. About a minute | The downloads |
 | `art/surfaces.py` | `surface/`: brick, asphalt, metal and the other surfaces | The downloads |
 | `tools/moves.mjs` | `moves.json`: how people and zombies move. Run it with Node | The recordings, by `art/fetch.py mocap` |
 
@@ -100,7 +102,7 @@ The minigun is two recordings of real M134 miniguns, and its barrels wind up and
 
 ## Zombies and impacts
 
-The voices and impacts in `src/assets/sounds/street` are CC0 recordings from freesound.org. `art/street.py` lists each one and cuts them. `art/hound.py` does the same for the dog in `src/assets/sounds/dog`, `art/beast_sounds.py` for the alligator and the deer in `src/assets/sounds/beasts`, and `art/effects.py` for pickups, blasts, menus, wind and the player in `src/assets/sounds/effects`. `art/bloater.py` cuts the bursts and acid in `src/assets/sounds/bloater`, and `art/matron.py` the blood and the crawlers' cries in `src/assets/sounds/matron`.
+The voices and impacts in `src/assets/sounds/street` are CC0 recordings from freesound.org. `art/street.py` lists each one and cuts them. `art/hound.py` does the same for the dog in `src/assets/sounds/dog`, `art/beast_sounds.py` for the alligator and the deer in `src/assets/sounds/beasts`, `art/boss_sounds.py` mixes several slowed ones into each sound of the boss in `src/assets/sounds/boss`, and `art/effects.py` for pickups, blasts, menus, wind and the player in `src/assets/sounds/effects`. `art/bloater.py` cuts the bursts and acid in `src/assets/sounds/bloater`, and `art/matron.py` the blood and the crawlers' cries in `src/assets/sounds/matron`.
 
 - `src/view/horde.ts` decides which zombies are heard: how many at once, who cuts off whom, how long they rest, and the pitch of each kind.
 - `src/view/street.ts` plays each sound from where it happens. `surface` in `src/data/props.ts` says what a prop sounds like when shot.
@@ -110,6 +112,8 @@ The voices and impacts in `src/assets/sounds/street` are CC0 recordings from fre
 The music is written for this game by `art/music.py`, so it needs no licence. It is three layers of two minutes on the same beat and chords: `calm`, `tension` and `fight`. All three always run, and `src/view/music.ts` decides how much of each is heard. `threat` adds up the zombies that are awake and near and the last few kills and wounds, drums and guitars come in on the next bar once that is high enough, and the music dips while guns or zombies are loud. `MIX`, `FIGHT` and `DUCK` there set the balance.
 
 The main menu has a piece of its own, `menu`, also two minutes long. `python art/music.py "folder" menu` composes only that one.
+
+Boss fights have their own piece from `art/boss_music.py`, run the same way. `boss-stalk` plays when the boss appears, `boss-hunt` joins for the fight, and `boss-rage` joins when a head dies or it charges. `boss-head` plays once for each lost head and `boss-end` for the last one. The music reads all of that from `world.boss`; `BOSS_MIX` in `src/view/music.ts` sets the balance.
 
 ## Version
 
@@ -127,7 +131,7 @@ While the game loads, blood flows along a bar. `src/main.ts` says how far each s
 `src/view/splash.ts` plays the splash film, `src/assets/models/splash.mp4`. The scripts in `tools/splash` film it in Blender. Like the models it is not in this repository, and without it only its sound and the title are left.
 
 - `src/data/levels.ts` lists the levels in order, and sets the picture behind the main menu. To add a level, add it there.
-- `goal` in `src/data/level.ts` says what beats a level: `{ reach }`, a place to get to. `{ waves }` is the endless mode. `World.beatLevel()` ends it, so a boss only has to call that when it dies.
+- `goal` in `src/data/level.ts` says what beats a level: `{ reach }`, a place to get to. `{ waves }` is the endless mode. `World.beatLevel()` ends it, and `World.won` says whether the level counts as beaten yet, which in a level with a `boss` is as soon as that is dead.
 - `src/data/wayout.ts` is the first level, The Way Out. `ROUTE` is the way through, and `shut()` closes a street from wall to wall, 19 m. `tests/wayout.test.ts` checks that there is no shortcut, that nothing lies inside a wall, and that zombies get everywhere.
 - `src/data/garage.ts` is the second level, Parking Garage: a street, four parking floors and the roof of one building, joined by straight ramps in its middle. The rules know no height, so floors that stand on top of each other lie in a row on the map, `pitch` apart, each with the same streets round it. A ramp is listed on both floors it joins, and halfway up `World.changeFloors` takes the player and all that is on the ramp from one to the other. Nobody sees that, because from a ramp both floors are shown: `SceneView.renderBeyond` draws the other one from the same place on its copy, and `join` in `src/view/post.ts` puts the two pictures together along a cut across the ramp, which comes into view and leaves it as the player walks. New things that can lie or stand on a ramp have to be carried along there, and in `changeFloors` in `src/view/scene.ts`. Height is only for the picture: `heightAt`, `footingAt` and `slopeAt` in `src/data/level.ts` give it. `src/assets/garage.ts` builds the concrete. `tests/garage.test.ts` checks that the floors really stack, the length against level 1, that there is one way up and room to walk it, that zombies follow up and down the ramps, and that nothing on the ground shuts an aisle.
 - `src/data/forest.ts` is the third level, The Burning Woods: out of a burning field, along a trail over three creeks, to the entrance of a highway bridge. `TRAIL` is the way through, `ENDS` are dead ends, and most things are placed by metres along the trail and to the right of it. Everything outside the open ground is one solid shape (`woods` in `src/sim/collision.ts`), so the trees need no colliders. Alligators notice the player from 14 m, so place them within about 11 m of a crossing, in water that stays open for 16 m to both sides. `tests/forest.test.ts` checks the length, that there is one way through, and that nothing is out of reach or wedged against the trees.
@@ -146,9 +150,20 @@ The endless mode is played in the street of `src/data/level.ts`, starts with a p
 
 ## Settings
 
-`src/data/settings.ts` holds the choices and their defaults, and the browser remembers them. `src/view/settings.ts` is the menu, and `src/view/display.ts` handles full screen.
+`src/data/settings.ts` holds the choices and their defaults, and the browser remembers them. `src/view/settings.ts` is the menu, and `src/view/display.ts` handles full screen. `src/view/bars.ts` draws the health and ailments above enemies.
 
 `src/view/spatial.ts` decides how distance and direction change a sound. Speakers only place it left or right. Headphones place it all around: up the screen is ahead of the player and down the screen is behind. `AHEAD`, `BEHIND`, `MUFFLED` and `ECHOES` there set how strong that is.
+
+## The Colossus
+
+The boss of the third level: a three-headed alligator that follows the player over the highway bridge.
+
+- `src/data/boss.ts` has every number: how it walks, each attack, what stands on the bridge, and how long dying takes. `ZOMBIES.colossus` is one head, with its health.
+- `src/sim/boss.ts` is what it does. Each head is an ordinary entry in `World.zombies`, so shots, blasts, ailments, arcs, bars and cards work on it like on anything else. The body is a wall that moves. A frozen or electrocuted head does nothing, and leaves its lane safe. The lane of a dead head goes to the nearest living one.
+- `src/sim/span.ts` is the bridge: sections, cars and breakables come ahead of the player and go behind the boss. The far end is added once the boss is dead, out of sight.
+- `src/view/bossstage.ts` draws all of it, holds the camera and shakes it. The body itself is `src/view/colossus.ts`: `think()` says where a head goes in each part of an attack, `neck()` bends the neck to get it there, `die()` is the end, and `burst()` throws the pieces of a head. `src/assets/boss.ts` holds the skeleton, with the same numbers as `art/boss.py`, and what ice, fire, current, acid and blood do to the skin.
+- The game is saved when the last head goes (`bossDied` in `src/main.ts`), and again on leaving the bridge.
+- `tests/bossfight.ts` plays the whole fight, to see how hard it is after changing a number.
 
 ## Dogs
 
@@ -221,5 +236,6 @@ Each level up freezes the street and offers three cards. `src/data/upgrades.json
 - A stat upgrade is a list of `modifiers` on the stats in `src/data/player.ts`. Adding one needs only the JSON and an icon.
 - A performance upgrade has an `effect`. Its numbers are in the JSON, and `src/sim/world.ts` does the work. `adds` names the number that grows with each repeat pick.
 - Resistances multiply, so no pile of cards makes the player immune: Hazmat Suit halves elemental damage and buildup, and Rubber Boots slow the buildup alone.
+- A card with `boss` helps only against bosses, and its rules are in `src/sim/bosscards.ts`. In a level with a `boss` the last of the three cards is always one of these. No other level offers them.
 - Bullet Time counts a roll when a blow, bite or burst would have hurt the player within its `window` had they stood still. A zombie that Bowling Ball knocks down lies there for `KNOCKED_DOWN` seconds, in `src/data/zombies.ts`.
 - The picture on each card is `src/assets/icons/<upgrade id>.webp`, about 20 KB each and kept in the repository. `art/icons.py` builds and renders them in Blender: `blender --background --python art/icons.py -- <upgrade id>` redoes one. A test fails if one is missing.

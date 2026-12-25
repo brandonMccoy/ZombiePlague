@@ -2,7 +2,7 @@ import type { Affinity, Elemental } from './elements';
 import type { GroundDef } from './throwables';
 
 /** What a bullet can hit besides zombies. Buildings are brick. */
-export type Surface = 'brick' | 'car' | 'metal' | 'pole' | 'wood';
+export type Surface = 'brick' | 'car' | 'metal' | 'pole' | 'wood' | 'flesh';
 
 /**
  * Street furniture. `size` is the footprint [x, z] in metres before rotation.

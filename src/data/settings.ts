@@ -4,9 +4,11 @@ export interface Settings {
   master: number; sfx: number; music: number;
   output: 'speakers' | 'headphones';
   display: 'windowed' | 'fullscreen';
+  /** Health and ailments above the enemies' heads. */
+  bars: 'on' | 'off';
 }
 
-export const DEFAULTS: Settings = { master: 1, sfx: 1, music: 1, output: 'speakers', display: 'windowed' };
+export const DEFAULTS: Settings = { master: 1, sfx: 1, music: 1, output: 'speakers', display: 'windowed', bars: 'on' };
 /** How far one press moves a level. */
 export const STEP = 0.05;
 const KEY = 'zombieplague.settings';
@@ -26,6 +28,7 @@ export function parseSettings(saved: string | null): Settings {
     master: volume('master'), sfx: volume('sfx'), music: volume('music'),
     output: raw.output === 'headphones' ? 'headphones' : DEFAULTS.output,
     display: raw.display === 'fullscreen' ? 'fullscreen' : DEFAULTS.display,
+    bars: raw.bars === 'off' ? 'off' : DEFAULTS.bars,
   };
 }
 

@@ -6,6 +6,7 @@ import { floorOf, type LevelDef } from './data/level';
 import { loadScores, placeOf, storeScores, withScore, type Score } from './data/scores';
 import { continued, levelAfter, loadSave, newGame, replayed, storeSave, waveGame, won, type Session } from './data/save';
 import { loadBeasts } from './assets/beast';
+import { loadBoss } from './assets/boss';
 import { loadDog } from './assets/dog';
 import { loadModels } from './assets/models';
 import { loadPeople } from './assets/people';
@@ -48,7 +49,7 @@ document.getElementById('version')!.textContent = `v${__VERSION__} beta`;
 await flowTo(0.38, 1700);
 await loadModels();
 await flowTo(0.42, 400);
-await Promise.all([loadPeople(), loadDog(), loadBeasts()]);
+await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadBoss()]);
 await flowTo(0.58, 1700);
 const view = new SceneView(canvas, world);
 await view.warmUp(async (share) => {
@@ -59,6 +60,7 @@ await flowTo(1, 250);
 await new Promise((done) => setTimeout(done, 350));
 input.poll(() => ({ x: 0, z: 1 })); // Forgets what was pressed too early.
 document.body.removeAttribute('data-loading');
+view.bars.on = settings.bars === 'on';
 const perf = new PerfMonitor(view.renderer.getContext());
 const governor = new ResolutionGovernor();
 let screen: Screen = 'start';
@@ -87,6 +89,7 @@ const settingsScreen = new SettingsScreen(settings, {
   change(key) {
     saveSettings(settings);
     if (key === 'display') display.apply(settings.display);
+    else if (key === 'bars') view.bars.on = settings.bars === 'on';
     else sound.apply(settings);
     sound.cardMove();
   },
@@ -183,7 +186,7 @@ function pause(): void {
     item('Resume', () => go('playing')),
     item('Settings', openSettings),
     world.wave ? item('End this run', endWaves, { hint: 'The wave you reached still counts for the top ten.' })
-      : item('Main menu', leaveGame, { hint: 'Ends this level. What you did in it is not saved.' }),
+      : item('Main menu', leaveGame, { hint: world.won ? 'You have beaten this level, and it is saved.' : 'Ends this level. What you did in it is not saved.' }),
   ]);
   go('paused');
 }
@@ -222,6 +225,12 @@ function die(): void {
     item('Main menu', leaveGame),
   ], 0, 0.4);
   go('dead');
+}
+
+/** Puts the beaten level and all that was found in it into the save. Returns false if the browser refuses, or if a replay leaves nothing to keep. */
+function keepWin(): boolean {
+  save = won(save, session, world.carry());
+  return storeSave(save) && !session.replay;
 }
 
 function win(): void {
@@ -310,6 +319,13 @@ function react(dt: number): void {
       case 'lastStand': hud.toast('Last Stand'); sound.lastStand(); break;
       case 'burst': input.rumble(0.6, 200); break;
       case 'playerHurt': sound.hurt(!!e.slow); hud.flashHurt(); input.rumble(e.slow ? 0.4 : 0.9, e.slow ? 90 : 180); break;
+      case 'bossRoar': if (e.why === 'enter') hud.toast(world.level.boss!.name); input.rumble(0.8, 600); break;
+      case 'bossStep': input.rumble(0.15 + e.force * 0.35, 90); break;
+      case 'bossHit': if (e.act === 'strike') input.rumble(0.8, 160); break;
+      case 'headBurst': input.rumble(1, 420); break;
+      // From here on the level is beaten, whether or not they walk out of it.
+      case 'bossDied': hud.toast(keepWin() ? `${world.level.boss!.name} is dead. Game saved.` : `${world.level.boss!.name} is dead`); break;
+      case 'bossFell': input.rumble(1, 700); break;
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
   }

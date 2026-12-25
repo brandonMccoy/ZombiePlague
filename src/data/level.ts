@@ -53,6 +53,8 @@ export type Goal = { waves: true } | { reach: Rect; /** What the place is called
 
 export interface LevelDef {
   goal: Goal;
+  /** A boss waits at the end, on a bridge that starts at this spot and runs along +x. Its death beats the level. */
+  boss?: { name: string; x: number; z: number };
   /** Metres at which the placed zombies appear, for levels too long to have them all about at once. Left out, they are there from the start. */
   wake?: number;
   /** The street sends as many zombies as it would after this many seconds. For later levels. */

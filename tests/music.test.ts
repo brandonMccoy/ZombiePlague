@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { World, Zombie } from '../src/sim/world';
-import { FIGHT, Heat, threat, Tide } from '../src/view/music';
+import { bossLayers, type BossCue, FIGHT, Heat, threat, Tide } from '../src/view/music';
 
 const street = (...zombies: Partial<Zombie>[]) => threat({ player: { x: 0, z: 0 }, zombies: zombies.map((z) => ({ kind: 'walker', state: 'chase', x: 4, z: 0, ...z })) } as unknown as World);
 const after = (tide: Tide, seconds: number, danger: number) => { let out = tide.step(0, danger); for (let i = 0; i < seconds * 60; i++) out = tide.step(1 / 60, danger); return out; };
@@ -56,5 +56,23 @@ describe('layers', () => {
     const was = tide.level;
     tide.step(0, 0);
     expect(tide.level).toBe(was);
+  });
+});
+
+describe('boss', () => {
+  const cue = (phase: BossCue['phase'], lost = 0, charging = false): BossCue => ({ phase, charging, heads: [0, 1, 2].map((i) => ({ dead: i < lost })) });
+  it('walks in to the low layer alone', () => expect(bossLayers(cue('enter'))).toEqual({ stalk: 1, hunt: 0, rage: 0 }));
+  it('grows with every head it loses', () => {
+    expect(bossLayers(cue('fight'))).toEqual({ stalk: 1, hunt: 1, rage: 0 });
+    expect(bossLayers(cue('fight', 1)).rage).toBeGreaterThan(0);
+    expect(bossLayers(cue('fight', 2)).rage).toBeGreaterThan(bossLayers(cue('fight', 1)).rage);
+  });
+  it('swells for a charge, never past full', () => {
+    expect(bossLayers(cue('fight', 0, true)).rage).toBeGreaterThan(0);
+    expect(bossLayers(cue('fight', 2, true)).rage).toBe(1);
+  });
+  it('falls silent when the boss or the player dies', () => {
+    expect(bossLayers(cue('dying', 3))).toEqual({ stalk: 0, hunt: 0, rage: 0 });
+    expect(bossLayers(cue('fight', 1), true)).toEqual({ stalk: 1, hunt: 0, rage: 0 });
   });
 });

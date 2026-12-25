@@ -64,7 +64,7 @@ export class LevelUpScreen {
     icon.src = ICONS[id];
     icon.alt = '';
     icon.draggable = false;
-    const kind = !upgrade ? 'Supplies' : upgrade.kind === 'stat' ? 'Stat' : 'Performance';
+    const kind = !upgrade ? 'Supplies' : upgrade.boss ? 'Boss' : upgrade.kind === 'stat' ? 'Stat' : 'Performance';
     el.append(icon, make('span', 'kind', upgrade ? `${rarity.name} · ${kind}` : kind), make('b', 'name', name), make('span', 'effect', text));
     if (upgrade) {
       const pips = make('span', 'pips');

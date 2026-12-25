@@ -119,6 +119,20 @@
     { "id": "bullet_time", "name": "Bullet Time", "kind": "performance", "rarity": "epic", "maxStacks": 2,
       "text": "Rolling just before a hit lands slows every zombie for 2 seconds", "effect": { "type": "slowOnDodge", "adds": "seconds", "seconds": 2, "window": 0.35, "pace": 0.25 } },
     { "id": "last_stand", "name": "Last Stand", "kind": "performance", "rarity": "epic", "maxStacks": 1,
-      "text": "Once per run, a hit that would kill you leaves you at 40 health and safe for 3 seconds", "effect": { "type": "surviveDeath", "health": 40, "safeSeconds": 3 } }
+      "text": "Once per run, a hit that would kill you leaves you at 40 health and safe for 3 seconds", "effect": { "type": "surviveDeath", "health": 40, "safeSeconds": 3 } },
+    { "id": "giant_slayer", "name": "Giant Slayer", "kind": "performance", "rarity": "common", "maxStacks": 3, "boss": true,
+      "text": "+15% damage to bosses", "effect": { "type": "bossDamage", "adds": "bonus", "bonus": 0.15 } },
+    { "id": "braced", "name": "Braced", "kind": "performance", "rarity": "common", "maxStacks": 3, "boss": true,
+      "text": "Bosses deal 12% less damage to you", "effect": { "type": "bossArmor", "adds": "less", "less": 0.12 } },
+    { "id": "heavy_ordnance", "name": "Heavy Ordnance", "kind": "performance", "rarity": "rare", "maxStacks": 2, "boss": true,
+      "text": "Your throwables deal +75% damage to bosses", "effect": { "type": "bossThrowables", "adds": "bonus", "bonus": 0.75 } },
+    { "id": "open_sores", "name": "Open Sores", "kind": "performance", "rarity": "rare", "maxStacks": 2, "boss": true,
+      "text": "Ailments build up on bosses 40% faster", "effect": { "type": "bossBuildup", "adds": "bonus", "bonus": 0.4 } },
+    { "id": "counterpunch", "name": "Counterpunch", "kind": "performance", "rarity": "rare", "maxStacks": 2, "boss": true,
+      "text": "Rolling through a boss attack gives you +40% damage to bosses for 3 seconds", "effect": { "type": "bossCounter", "adds": "bonus", "bonus": 0.4, "seconds": 3 } },
+    { "id": "killing_blow", "name": "Killing Blow", "kind": "performance", "rarity": "epic", "maxStacks": 2, "boss": true,
+      "text": "+60% damage to bosses with less than 30% health left", "effect": { "type": "bossFinish", "adds": "bonus", "bonus": 0.6, "below": 0.3 } },
+    { "id": "blood_supply", "name": "Blood Supply", "kind": "performance", "rarity": "epic", "maxStacks": 2, "boss": true,
+      "text": "Every quarter of a boss's health you take off heals you 25 and gives you one ammo box", "effect": { "type": "bossSpoils", "adds": "heal", "heal": 25, "ammoBoxes": 1 } }
   ]
 }

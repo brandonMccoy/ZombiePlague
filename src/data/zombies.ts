@@ -1,7 +1,7 @@
 import type { Affinity, Elemental } from './elements';
 import { XP } from './upgrades';
 
-export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer';
+export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'colossus';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -82,6 +82,8 @@ export interface ZombieDef {
   lurks?: Lurk;
   /** Runs the player down from afar. From closer it only stalks, until `reach`. */
   charges?: Charge;
+  /** Part of a boss, see src/sim/boss.ts. Nothing pushes it, and it follows rules of its own. */
+  boss?: true;
   /** How many the director sends at a time. */
   pack?: number;
   /** Never leaves an item, or a swarm would shower the player with them. */
@@ -161,6 +163,12 @@ export const ZOMBIES = {
     charges: { from: 5, to: 10.5, stalk: 1.9, windup: 0.9, speed: 10.5, turn: 0.7, past: 3.5, damage: 22, recover: 1.1, stunned: 1.8, wait: 2.5 },
     affinity: { fire: 1.5 },
   },
+  /** One of the three heads of the alligator on the bridge. What it does, and how hard it hits, is in boss.ts. */
+  colossus: {
+    name: 'Colossus', health: 3000, tolerance: 110, speed: 0, radius: 1.25, long: 1.9, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 260, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
+    affinity: { fire: 0.8, acid: 0.25, ice: 1.25, electric: 1.25 },
+  },
 } satisfies Record<ZombieId, ZombieDef>;
 
 export const PUDDLE = {
@@ -198,5 +206,6 @@ export const DIRECTOR = {
     // Only where a level places them, or asks for them in `sends`.
     gator: { base: 0, perMinute: 0 },
     deer: { base: 0, perMinute: 0 },
+    colossus: { base: 0, perMinute: 0 },
   } satisfies Record<ZombieId, { base: number; perMinute: number }>,
 };
