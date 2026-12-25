@@ -1,3 +1,4 @@
+import type { Lot } from './hauler';
 import type { ItemId } from './pickups';
 import type { PropId } from './props';
 import type { ThrowableId } from './throwables';
@@ -55,6 +56,8 @@ export interface LevelDef {
   goal: Goal;
   /** A boss waits at the end, on a bridge that starts at this spot and runs along +x. Its death beats the level. */
   boss?: { name: string; x: number; z: number };
+  /** A boss drops into this lot at the end. Its death beats the level, and opens the way out. */
+  lot?: Lot;
   /** Metres at which the placed zombies appear, for levels too long to have them all about at once. Left out, they are there from the start. */
   wake?: number;
   /** The street sends as many zombies as it would after this many seconds. For later levels. */
@@ -240,3 +243,6 @@ export const LEVEL: LevelDef = {
     { x: 26.5, z: 20 }, { x: 42.8, z: 32 }, { x: -20, z: 43 }, { x: -58, z: -24.5 }, { x: 58, z: -24.5 }, { x: 30, z: 27.5 },
   ],
 };
+
+/** The name of the boss at the end of a level, if it has one. */
+export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name;

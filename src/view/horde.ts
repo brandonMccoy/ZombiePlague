@@ -14,7 +14,7 @@ export const VOICES: Record<Voice, { rank: number; gain: number; gap: number }> 
 };
 
 /** Playback speed, which also sets the pitch: runners are shrill and brutes deep. */
-export const PITCH: Record<ZombieId, number> = { walker: 1, runner: 1.16, brute: 0.74, bloater: 0.82, matron: 1.1, crawler: 0.88, dog: 0.9, gator: 1, deer: 1, colossus: 1 };
+export const PITCH: Record<ZombieId, number> = { walker: 1, runner: 1.16, brute: 0.74, bloater: 0.82, matron: 1.1, crawler: 0.88, dog: 0.9, gator: 1, deer: 1, colossus: 1, hauler: 1 };
 
 /** Zombies heard at once. More than this turns into a drone. */
 export const MAX_VOICES = 6;

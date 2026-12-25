@@ -8,7 +8,7 @@ import { ZOMBIES, type ZombieId } from '../src/data/zombies';
 import { buildColliders, distanceTo } from '../src/sim/collision';
 import { live, NO_INPUT, World, type GameEvent, type PlayerInput } from '../src/sim/world';
 
-const STEP = 1 / 60, KINDS = (Object.keys(ZOMBIES) as ZombieId[]).filter((k) => k !== 'colossus'), // A boss has rules of its own, see boss.test.ts.
+const STEP = 1 / 60, KINDS = (Object.keys(ZOMBIES) as ZombieId[]).filter((k) => k !== 'colossus' && k !== 'hauler'), // A boss has rules of its own, see boss.test.ts.
   { radius, below } = shocking('powerunit')!, { health } = PROPS.powerunit.harm;
 const EMPTY: LevelDef = { ...LEVEL, start: { x: 0, z: 0, facing: 90 }, buildings: [], props: [], weapons: [], throwables: [], items: [], zombies: [], spawns: [] };
 const street = (props: PropPlacement[], more: Partial<LevelDef> = {}) => new World({ ...EMPTY, props, ...more }, 5);

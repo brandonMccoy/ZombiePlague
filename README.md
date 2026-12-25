@@ -113,7 +113,9 @@ The music is written for this game by `art/music.py`, so it needs no licence. It
 
 The main menu has a piece of its own, `menu`, also two minutes long. `python art/music.py "folder" menu` composes only that one.
 
-Boss fights have their own piece from `art/boss_music.py`, run the same way. `boss-stalk` plays when the boss appears, `boss-hunt` joins for the fight, and `boss-rage` joins when a head dies or it charges. `boss-head` plays once for each lost head and `boss-end` for the last one. The music reads all of that from `world.boss`; `BOSS_MIX` in `src/view/music.ts` sets the balance.
+Boss fights have their own piece from `art/boss_music.py`, run the same way. `boss-stalk` plays when the boss appears, `boss-hunt` joins for the fight, and `boss-rage` joins when a head dies or it charges. `boss-head` plays once for each lost head and `boss-end` for the last one. The music reads all of that from `world.boss`; `COLOSSUS` in `src/view/music.ts` sets the balance.
+
+The Long Hauler has another piece, from `art/hauler_music.py`: `hauler-land` as it jumps in, `hauler-stomp`, `hauler-grind` and `hauler-frenzy` as it gets angrier, `hauler-spasm` while limbs burst out of it, `hauler-launch` when they fly and `hauler-end`. It follows `world.hauler`, and `HAULER` sets the balance. The landing and the collapse are composed to the seconds in `src/data/hauler.ts`.
 
 ## Version
 
@@ -154,6 +156,16 @@ The endless mode is played in the street of `src/data/level.ts`, starts with a p
 `src/data/settings.ts` holds the choices and their defaults, and the browser remembers them. `src/view/settings.ts` is the menu, and `src/view/display.ts` handles full screen. `src/view/bars.ts` draws the health and ailments above enemies.
 
 `src/view/spatial.ts` decides how distance and direction change a sound. Speakers only place it left or right. Headphones place it all around: up the screen is ahead of the player and down the screen is behind. `AHEAD`, `BEHIND`, `MUFFLED` and `ECHOES` there set how strong that is.
+
+## The Long Hauler
+
+The boss of the first level: a trucker who keeps growing arms and legs, in the parking lot at the end of The Way Out.
+
+- `src/data/hauler.ts` has every number: how it walks and charges, each attack, how long acid stays, the leap into the lot and how long dying takes. The lot itself (`lot`) is in `src/data/wayout.ts`.
+- `src/sim/hauler.ts` is what it does. It is an ordinary entry in `World.zombies`, so shots, blasts, ailments, its bar and boss cards work on it. The limbs of a burst leave a gap to stand in between any two of them, which `tests/hauler.test.ts` checks.
+- The lot shuts behind the player, and no other zombie is in it until the boss is dead. Then an alley opens in the west. The game is saved when the boss dies (`haulerDied` in `src/main.ts`).
+- `src/view/haulerstage.ts` draws the gates, the shadow of the leap, flying limbs and their glow, and holds the camera. The body is `src/view/hauler.ts`. Without that file a stand-in made of boxes takes its place.
+- `tests/haulerfight.ts` plays the whole fight, to see how hard it is after changing a number.
 
 ## The Colossus
 

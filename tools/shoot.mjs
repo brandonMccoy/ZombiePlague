@@ -45,7 +45,7 @@ try {
     if (result.exceptionDetails) { code = 1; return `FAILED ${result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`; }
     return result.result.value;
   };
-  for (let i = 0; i < 300; i++) { await wait(200); if (await run('!!window.zombiePlague')) break; }
+  for (let i = 0; i < 900; i++) { await wait(200); if (await run('!!window.zombiePlague')) break; }
   const body = readFileSync(script, 'utf8'), kit = readFileSync(new URL('./stage.js', import.meta.url), 'utf8');
   const answer = await run(`(async () => { ${kit}\nconst game = window.zombiePlague; const tools = stage(game); const snap = tools.snap;\n${body}\n})()`);
   if (answer !== undefined) console.log(typeof answer === 'string' ? answer : JSON.stringify(answer, null, 1));

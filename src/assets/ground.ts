@@ -13,6 +13,18 @@ const MARGIN = 12; // metres drawn past the playable area, so the fog has someth
 
 export const makeGround = (level: LevelDef, rng: Rng): THREE.Object3D => (level.woods ? plainWoods(level) : hasModels ? texturedGround(level, rng) : paintedGround(level, rng));
 
+/** Lines between the bays of the parking lots. The largest have a double row down the middle as well. An alley has none. */
+function bays(level: LevelDef): { x: number; z: number; w: number; d: number }[] {
+  return level.lots.filter((r) => r.z1 - r.z0 > 10).flatMap((r) => {
+    const mid = (r.z0 + r.z1) / 2, large = r.z1 - r.z0 > 40, out = large ? [{ x: r.x0 + 5.7, z: mid, w: Math.floor((r.x1 - r.x0 - 11.4) / 3.2) * 3.2, d: 0 }] : [];
+    for (let x = r.x0 + 2.5; x < r.x1; x += 3.2) {
+      out.push({ x, z: r.z0 + 2.5, w: 0, d: 5 }, { x, z: r.z1 - 8.5, w: 0, d: 5 });
+      if (large && x > r.x0 + 5 && x < r.x1 - 5) out.push({ x, z: mid - 5, w: 0, d: 10 });
+    }
+    return out;
+  });
+}
+
 /** How far everything beside the road stands above it, metres. */
 const KERB = hasModels ? 0.13 : 0;
 /** Metres inside the nearest road. Below zero beside it. */
@@ -167,7 +179,7 @@ function roadPlan(level: LevelDef, rng: Rng, left: number, top: number, w: numbe
   g.fillStyle = '#00f';
   for (let i = 0; i < level.roads.length * 13; i++) { const r = level.roads[i % level.roads.length]; g.fillRect(range(r.x0, r.x1), range(r.z0, r.z1), range(0.8, 3.6), range(0.7, 2.4)); }
   if (level.roads.length === 2) crossroads(); else paintGrid(level, g, range);
-  for (const r of level.lots) for (let x = r.x0 + 2.5; x < r.x1; x += 3.2) for (const z of [r.z0 + 2.5, r.z1 - 8.5]) g.fillRect(x, z, 0.12, 5);
+  for (const b of bays(level)) g.fillRect(b.x, b.z, b.w || 0.12, b.d || 0.12);
   for (const d of level.storeys?.decks ?? []) for (const p of d.paint) paintFloor(g, p);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.NoColorSpace;
@@ -407,7 +419,7 @@ function paintedGround(level: LevelDef, rng: Rng): THREE.Mesh {
   g.fillStyle = 'rgba(224,220,205,.72)';
   for (let z = main.z0 + 0.5; z < main.z1 - 0.4; z += 1.1) for (const x of [-8.6, 6.2]) g.fillRect(x, z, 2.4, 0.55);
   for (let x = cross.x0 + 0.5; x < cross.x1 - 0.4; x += 1.1) for (const z of [-9.6, 7.2]) g.fillRect(x, z, 0.55, 2.4);
-  for (const r of level.lots) for (let x = r.x0 + 2.5; x < r.x1; x += 3.2) for (const z of [r.z0 + 2.5, r.z1 - 8.5]) g.fillRect(x, z, 0.1, 5);
+  for (const b of bays(level)) g.fillRect(b.x, b.z, b.w || 0.1, b.d || 0.1);
 
   // Kerbs.
   g.fillStyle = '#b0a998';

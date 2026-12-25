@@ -54,16 +54,13 @@ describe('the way out', () => {
     expect(bad).toEqual([]);
   });
 
-  it('is beaten by setting foot in the parking lot, and by nothing else', () => {
+  it('is not beaten by kills, or by setting foot in the parking lot', () => {
     const v = new World(EMPTY);
     v.kills = 10_000;
-    v.addZombie('walker', v.player.x + 3, v.player.z).health = 0.01;
     v.player.x = 41; v.player.z = -88;
-    v.step(NO_INPUT, 1 / 60);
-    expect(v.beaten).toBe(false);
-    for (let i = 0; i < 300 && !v.beaten; i++) v.step({ ...NO_INPUT, moveX: -1 }, 1 / 60);
-    expect(v.beaten).toBe(true);
-    expect(v.player.x).toBeGreaterThan(33);
+    for (let i = 0; i < 200; i++) v.step({ ...NO_INPUT, moveX: -1 }, 1 / 60);
+    expect(v.player.x).toBeLessThan(33);
+    expect(v.beaten).toBe(false); // Its boss comes first, see hauler.test.ts.
   });
 
   it('brings its zombies out as the player gets near, and puts back those left behind', () => {

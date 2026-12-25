@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { softDisc } from '../assets/kit';
 import { PUDDLE } from '../data/zombies';
 import { clamp, lerp, makeRng } from '../sim/math';
-import { puddleRadius, type Puddle } from '../sim/world';
+import { puddleKind, puddleRadius, type Puddle } from '../sim/world';
 
 /** Share of the picture's half width that the acid fills, so the drawn edge is where it stops hurting. */
 const FILL = 0.88;
@@ -80,7 +80,7 @@ export class Acid {
         pool.group.position.set(p.x, this.floor(p.x, p.z) + 0.027 + (p.id % 6) * 0.001, p.z);
         pool.group.rotation.x = -Math.atan(this.slope(p.x, p.z));
       }
-      const r = puddleRadius(p), drying = clamp((p.age - PUDDLE.lasts) / PUDDLE.evaporates, 0, 1);
+      const r = puddleRadius(p), { lasts, evaporates } = puddleKind(p), drying = clamp((p.age - lasts) / evaporates, 0, 1);
       pool.liquid.scale.set(r, 1, r);
       pool.liquid.material.opacity = 1 - drying ** 3 * 0.6;
       pool.liquid.material.emissiveIntensity = GLOW * (1 + Math.sin(time * 3 + p.id) * 0.2);
@@ -91,7 +91,7 @@ export class Acid {
         wisp.scale.setScalar((0.5 + t * 1.3) * (0.4 + (r / PUDDLE.radius) * 0.6));
         wisp.material.opacity = Math.sin(t * Math.PI) * (0.13 + Math.sin(drying * Math.PI) * 0.2);
       });
-      if (Math.random() < dt * 12) {
+      if (Math.random() < dt * (p.trail ? 4 : 12)) {
         const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * r * 0.9;
         bubble(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d);
       }

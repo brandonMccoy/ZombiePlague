@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { World, Zombie } from '../src/sim/world';
-import { bossLayers, type BossCue, FIGHT, Heat, threat, Tide } from '../src/view/music';
+import { bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, threat, Tide } from '../src/view/music';
 
 const street = (...zombies: Partial<Zombie>[]) => threat({ player: { x: 0, z: 0 }, zombies: zombies.map((z) => ({ kind: 'walker', state: 'chase', x: 4, z: 0, ...z })) } as unknown as World);
 const after = (tide: Tide, seconds: number, danger: number) => { let out = tide.step(0, danger); for (let i = 0; i < seconds * 60; i++) out = tide.step(1 / 60, danger); return out; };
@@ -74,5 +74,24 @@ describe('boss', () => {
   it('falls silent when the boss or the player dies', () => {
     expect(bossLayers(cue('dying', 3))).toEqual({ stalk: 0, hunt: 0, rage: 0 });
     expect(bossLayers(cue('fight', 1), true)).toEqual({ stalk: 1, hunt: 0, rage: 0 });
+  });
+});
+
+describe('hauler', () => {
+  const cue = (more: Partial<HaulerCue> = {}): HaulerCue => ({ phase: 'fight', anger: 0, spasm: false, charging: false, time: 10, ...more });
+  it('lands to the boots alone', () => expect(haulerLayers(cue({ phase: 'enter' }))).toEqual({ stomp: 1, grind: 0, frenzy: 0, spasm: 0 }));
+  it('gets louder as it gets angrier', () => {
+    const [calm, angry, furious] = [0, 1, 2].map((anger) => haulerLayers(cue({ anger })));
+    expect(calm).toEqual({ stomp: 1, grind: 1, frenzy: 0, spasm: 0 });
+    expect(angry.frenzy).toBeGreaterThan(0);
+    expect(furious.frenzy).toBeGreaterThan(angry.frenzy);
+    expect(haulerLayers(cue({ anger: 2, charging: true })).frenzy).toBe(1);
+  });
+  it('warns of the burst of limbs whatever its anger', () => {
+    for (const anger of [0, 1, 2]) expect(haulerLayers(cue({ anger, spasm: true }))).toMatchObject({ grind: 0, frenzy: 0, spasm: 1 });
+  });
+  it('falls silent when it dies, and steps back when the player does', () => {
+    expect(haulerLayers(cue({ phase: 'dying', spasm: true }))).toEqual({ stomp: 0, grind: 0, frenzy: 0, spasm: 0 });
+    expect(haulerLayers(cue({ anger: 2 }), true)).toEqual({ stomp: 1, grind: 0, frenzy: 0, spasm: 0 });
   });
 });

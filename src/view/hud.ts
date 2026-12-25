@@ -1,6 +1,7 @@
 import type { Device } from '../input/input';
 import { WEAPONS, type WeaponDef } from '../data/weapons';
 import { THROWABLES, THROWABLE_ORDER } from '../data/throwables';
+import { bossName } from '../data/level';
 import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
 import { secondsLeft } from '../sim/ailments';
 import type { World } from '../sim/world';
@@ -69,11 +70,14 @@ export class Hud {
       text('score-more', wave.rest > 0 ? `next in ${Math.ceil(wave.rest)}` : `${left} left`);
     } else if (world.boss && world.boss.deadFor < 0) {
       const left = world.boss.alive.length;
-      text('score-main', world.level.boss!.name);
+      text('score-main', bossName(world.level)!);
       text('score-more', `${left} ${left === 1 ? 'head' : 'heads'} left`);
+    } else if (world.hauler?.alive) {
+      text('score-main', bossName(world.level)!);
+      text('score-more', `${Math.ceil(world.hauler.share * 100)}% left`);
     } else {
       text('score-main', `${Math.round(world.toGoal ?? 0)} m`);
-      text('score-more', world.boss ? 'to the end of the bridge' : 'name' in goal ? `to ${goal.name}` : '');
+      text('score-more', world.boss ? 'to the end of the bridge' : world.hauler ? 'to the alley in the west' : 'name' in goal ? `to ${goal.name}` : '');
     }
     // A gun loaded shell by shell can fire at any point, so its count stays on show.
     const { shells }: WeaponDef = WEAPONS[w.id], reloading = p.reloading > 0;

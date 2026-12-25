@@ -1,7 +1,8 @@
 import type { Affinity, Elemental } from './elements';
+import { HAULER } from './hauler';
 import { XP } from './upgrades';
 
-export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'colossus';
+export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'colossus' | 'hauler';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -169,6 +170,12 @@ export const ZOMBIES = {
     windup: 1, recover: 1, xp: 260, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
     affinity: { fire: 0.8, acid: 0.25, ice: 1.25, electric: 1.25 },
   },
+  /** The trucker of the parking lot. What he does, and how hard he hits, is in hauler.ts. */
+  hauler: {
+    name: 'The Long Hauler', health: HAULER.health, tolerance: 130, speed: 0, radius: HAULER.radius, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 600, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
+    affinity: { fire: 1.25, acid: 0 },
+  },
 } satisfies Record<ZombieId, ZombieDef>;
 
 export const PUDDLE = {
@@ -207,5 +214,6 @@ export const DIRECTOR = {
     gator: { base: 0, perMinute: 0 },
     deer: { base: 0, perMinute: 0 },
     colossus: { base: 0, perMinute: 0 },
+    hauler: { base: 0, perMinute: 0 },
   } satisfies Record<ZombieId, { base: number; perMinute: number }>,
 };

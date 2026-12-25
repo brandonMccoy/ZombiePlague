@@ -2,7 +2,7 @@ import type { ZombieId } from '../data/zombies';
 import type { World } from '../sim/world';
 import { unpack } from './gunfire';
 
-/** Composed by art/music.py and art/boss_music.py. `menu` is a piece of its own, the ones called `boss` belong to boss fights, and the others are layers of one. */
+/** Composed by the scripts called music in art. `menu` is a piece of its own, `boss` is the Colossus, `hauler` the Long Hauler, and the others are layers of one. */
 const files = import.meta.glob<string>('../assets/sounds/music/*.ogg', { query: '?inline', import: 'default', eager: true });
 
 /** `play` follows the fight, `held` is a pause or a choice of cards, `quiet` is the end, `menu` is the main menu with its own piece, `off` is silence. */
@@ -73,13 +73,38 @@ export class Tide {
 
 /** What the music needs to know of a boss. See `boss` in World. */
 export interface BossCue { phase: 'enter' | 'fight' | 'dying' | 'dead'; heads: readonly { dead: boolean }[]; charging: boolean }
-export const BOSS_LAYERS = ['stalk', 'hunt', 'rage'] as const;
-export type BossLayer = (typeof BOSS_LAYERS)[number];
-const BOSS_MIX: Record<BossLayer, number> = { stalk: 0.4, hunt: 0.44, rage: 0.4 };
-/** Loudness of what plays once: the blow when a head dies, and the end of the piece. */
-const BLOW = 0.55, END = 0.6;
-/** Seconds in a bar of the boss's piece, how long it holds its breath after a blow, and from its end until the street's own music comes back. */
-const BOSS_BAR = 1.875, BREATH = 1.6, AFTER = 11;
+/** The same for the Long Hauler. `anger` goes from 0 to 2, `spasm` lasts until its limbs launch, and `time` is the seconds since its entrance began. */
+export interface HaulerCue { phase: BossCue['phase']; anger: number; spasm: boolean; charging: boolean; time: number }
+export type BossLayer = 'stalk' | 'hunt' | 'rage';
+export type HaulerLayer = 'stomp' | 'grind' | 'frenzy' | 'spasm';
+
+/** The music of one boss: its files, how loud each is and how it is timed. */
+interface Piece {
+  files: string;
+  /** Loudness of each layer when it is fully in, and how many seconds it loops after. The first one is there from the start. */
+  layers: Record<string, { loud: number; loop: number }>;
+  /** Loudness of what plays once. */
+  once: Record<string, number>;
+  /** Seconds in a bar. */
+  bar: number;
+  /** Seconds the layers wait for the boss to land, while `land` plays. */
+  lands: number;
+  /** Seconds from its end until the street's own music comes back. */
+  after: number;
+}
+const COLOSSUS: Piece = {
+  files: 'boss', bar: 1.875, lands: 0, after: 11,
+  layers: { stalk: { loud: 0.4, loop: LOOP }, hunt: { loud: 0.44, loop: LOOP }, rage: { loud: 0.4, loop: LOOP } }, once: { head: 0.55, end: 0.6 },
+};
+const HAULER: Piece = {
+  files: 'hauler', bar: 2, lands: 1.9, after: 13,
+  layers: { stomp: { loud: 0.42, loop: 96 }, grind: { loud: 0.44, loop: 96 }, frenzy: { loud: 0.36, loop: 96 }, spasm: { loud: 0.5, loop: 16 } }, once: { land: 0.6, launch: 0.55, end: 0.6 },
+};
+/** Seconds a piece holds its breath after a head is lost. */
+const BREATH = 1.6;
+
+/** What a piece should do now. More `lost` than before is a blow, and `tense` going out is a launch. */
+interface Stage { over: boolean; layers: Record<string, number>; lost: number; tense: boolean; /** It cannot wait for the next bar. */ urgent: boolean; /** Seconds since it came, for a boss that lands. */ time: number }
 
 /** How much of each layer the boss gets. The choir and horns wait for the first head to go, or for a charge. */
 export function bossLayers({ phase, heads, charging }: BossCue, playerDead = false): Record<BossLayer, number> {
@@ -89,63 +114,82 @@ export function bossLayers({ phase, heads, charging }: BossCue, playerDead = fal
   return { stalk: 1, hunt: 1, rage: Math.min(1, [0, 0.7, 1][Math.min(2, lost)] + (charging ? 0.5 : 0)) };
 }
 
-/** The boss's own piece. Its layers start together when it appears and run until its last head is gone. */
+/** The Long Hauler gets louder as it gets angrier. While limbs burst out of it the band is stuck and only the boots go on. */
+export function haulerLayers({ phase, anger, spasm, charging }: HaulerCue, playerDead = false): Record<HaulerLayer, number> {
+  if (phase === 'dying' || phase === 'dead') return { stomp: 0, grind: 0, frenzy: 0, spasm: 0 };
+  if (phase === 'enter' || playerDead) return { stomp: 1, grind: 0, frenzy: 0, spasm: 0 };
+  if (spasm) return { stomp: 0.4, grind: 0, frenzy: 0, spasm: 1 };
+  return { stomp: 1, grind: 1, frenzy: Math.min(1, [0, 0.7, 1][Math.min(2, anger)] + (charging ? 0.5 : 0)), spasm: 0 };
+}
+
+const over = (phase: BossCue['phase']): boolean => phase === 'dying' || phase === 'dead';
+const colossusStage = (cue: BossCue, playerDead: boolean): Stage =>
+  ({ over: over(cue.phase), layers: bossLayers(cue, playerDead), lost: cue.heads.filter((h) => h.dead).length, tense: false, urgent: cue.charging, time: Infinity });
+const haulerStage = (cue: HaulerCue, playerDead: boolean): Stage =>
+  ({ over: over(cue.phase), layers: haulerLayers(cue, playerDead), lost: 0, tense: cue.spasm && !playerDead, urgent: cue.charging, time: cue.time });
+
+/** Plays the piece of a boss. Its layers start together when it appears and run until it dies. */
 class BossScore {
   private readonly buffers = new Map<string, AudioBuffer>();
-  private readonly layers = new Map<BossLayer, { src: AudioBufferSourceNode; gain: GainNode; want: number }>();
+  private readonly layers = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; want: number }>();
   private loading = false;
   private began = 0;
   private lost = 0;
+  private tense = false;
+  private time = 0;
   private lull!: GainNode;
   private once: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   /** When the piece ended, or null before that. */
   private ended: number | null = null;
 
-  constructor(private readonly ctx: AudioContext, private readonly out: AudioNode, private readonly decode: (name: string) => Promise<AudioBuffer>) {}
+  constructor(private readonly piece: Piece, private readonly ctx: AudioContext, private readonly out: AudioNode, private readonly decode: (name: string) => Promise<AudioBuffer>) {}
 
-  /** Only one level needs these, and they are large in memory, so they wait for it. */
+  /** Only one level needs them, and they are large in memory, so they wait for it. */
   prepare(): void {
     if (this.loading) return;
     this.loading = true;
-    void (async () => { for (const name of [...BOSS_LAYERS, 'head', 'end']) this.buffers.set(name, await this.decode(`boss-${name}`)); })();
+    void (async () => { for (const name of [...Object.keys(this.piece.layers), ...Object.keys(this.piece.once)]) this.buffers.set(name, await this.decode(`${this.piece.files}-${name}`)); })();
   }
 
   /** True while the street's own music should keep out of the way. */
-  update(cue: BossCue | null, playerDead: boolean): boolean {
-    const now = this.ctx.currentTime;
-    if (!cue) { this.stop(0.4); this.ended = null; return false; }
+  update(stage: Stage | null): boolean {
+    const now = this.ctx.currentTime, { bar, after } = this.piece;
+    if (!stage) { this.stop(0.4); this.ended = null; return false; }
     this.prepare();
-    const over = cue.phase === 'dying' || cue.phase === 'dead', lost = cue.heads.filter((h) => h.dead).length;
-    if (over) {
+    const { lost, tense } = stage;
+    if (stage.over) {
       if (this.ended === null) {
         const heard = this.layers.size > 0;
         this.stop(0.05);
-        this.ended = heard ? now : now - AFTER;
-        if (heard) this.play('end', END);
+        this.ended = heard ? now : now - after;
+        if (heard) this.play('end');
       }
-      return now - this.ended < AFTER;
+      return now - this.ended < after;
     }
-    // Fewer lost than before is another try at the fight.
-    if (this.ended !== null || lost < this.lost) { this.stop(0.2); this.ended = null; }
+    // Fewer lost than before, or less time gone, is another try at the fight.
+    if (this.ended !== null || lost < this.lost || stage.time < this.time) { this.stop(0.2); this.ended = null; }
+    this.time = stage.time;
     if (!this.layers.size) {
-      if (!BOSS_LAYERS.every((name) => this.buffers.has(name))) return true;
-      this.start(lost);
+      if (!Object.keys(this.piece.layers).every((name) => this.buffers.has(name))) return true;
+      this.start(stage);
     }
     if (lost > this.lost) {
       this.lost = lost;
-      this.play('head', BLOW);
+      this.play('head');
       this.lull.gain.cancelScheduledValues(now);
       this.lull.gain.setTargetAtTime(0.12, now, 0.03);
-      this.lull.gain.setTargetAtTime(1, this.next(BOSS_BAR, BREATH), 0.01);
+      this.lull.gain.setTargetAtTime(1, this.next(bar, BREATH), 0.01);
     }
-    const want = bossLayers(cue, playerDead);
+    const launched = this.tense && !tense;
+    if (launched) this.play('launch');
+    this.tense = tense;
     for (const [name, layer] of this.layers) {
-      const to = want[name];
+      const to = stage.layers[name];
       if (to === layer.want) continue;
       // In on the beat, on the first of a bar unless a charge cannot wait for it. Out as an echo.
-      const rises = to > layer.want;
+      const rises = to > layer.want, first = name === Object.keys(this.piece.layers)[0];
       layer.gain.gain.cancelScheduledValues(now);
-      layer.gain.gain.setTargetAtTime(to * BOSS_MIX[name], rises && name !== 'stalk' ? this.next(cue.charging ? BOSS_BAR / 4 : BOSS_BAR) : now, name === 'stalk' ? 0.3 : rises ? 0.01 : 0.7);
+      layer.gain.gain.setTargetAtTime(to * this.piece.layers[name].loud, rises && !first && !tense ? this.next(stage.urgent || launched ? bar / 4 : bar) : now, first ? 0.3 : rises ? 0.01 : tense || name === 'spasm' ? 0.05 : 0.7);
       layer.want = to;
     }
     return true;
@@ -156,15 +200,17 @@ class BossScore {
     return this.began + Math.ceil(Math.max(0, this.ctx.currentTime + wait - this.began) / length) * length;
   }
 
-  private start(lost: number): void {
-    this.began = this.ctx.currentTime + 0.05;
+  private start({ lost, time }: Stage): void {
+    const falling = Math.max(0, this.piece.lands - time);
+    this.began = this.ctx.currentTime + Math.max(0.05, falling);
     this.lost = lost;
+    if (falling) this.play('land', time);
     this.lull = this.ctx.createGain();
     this.lull.connect(this.out);
-    for (const name of BOSS_LAYERS) {
+    for (const [name, { loop }] of Object.entries(this.piece.layers)) {
       const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
       src.buffer = this.buffers.get(name)!;
-      src.loop = true; src.loopStart = LEAD; src.loopEnd = LEAD + LOOP;
+      src.loop = true; src.loopStart = LEAD; src.loopEnd = LEAD + loop;
       gain.gain.value = 0;
       src.connect(gain).connect(this.lull);
       src.start(this.began, LEAD);
@@ -172,13 +218,13 @@ class BossScore {
     }
   }
 
-  private play(name: 'head' | 'end', loud: number): void {
+  private play(name: string, from = 0): void {
     const buffer = this.buffers.get(name);
     if (!buffer) return;
     const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
-    src.buffer = buffer; gain.gain.value = loud;
+    src.buffer = buffer; gain.gain.value = this.piece.once[name];
     src.connect(gain).connect(this.out);
-    src.start();
+    src.start(0, from);
     this.once = { src, gain };
   }
 
@@ -189,7 +235,7 @@ class BossScore {
       gain.gain.setTargetAtTime(0, now, fade);
       src.stop(now + fade * 8);
     }
-    this.layers.clear(); this.once = null; this.lost = 0;
+    this.layers.clear(); this.once = null; this.lost = 0; this.tense = false; this.time = 0;
   }
 }
 
@@ -207,7 +253,8 @@ export class Music {
   private heard!: Float32Array<ArrayBuffer>;
   private began = 0;
   private drummed = false;
-  private boss!: BossScore;
+  private colossus!: BossScore;
+  private hauler!: BossScore;
 
   private bed!: GainNode;
   private menu?: AudioBuffer;
@@ -232,7 +279,8 @@ export class Music {
     this.bed = ctx.createGain();
     this.bed.gain.value = 0;
     this.bed.connect(this.muffle).connect(this.duck).connect(this.hush).connect(out);
-    this.boss = new BossScore(ctx, this.muffle, (name) => this.decode(name));
+    this.colossus = new BossScore(COLOSSUS, ctx, this.muffle, (name) => this.decode(name));
+    this.hauler = new BossScore(HAULER, ctx, this.muffle, (name) => this.decode(name));
     // The page is not drawn while it is hidden, so `update` cannot do this. It brings the music back.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.hush.gain.setTargetAtTime(0, ctx.currentTime, 0.15); });
   }
@@ -272,12 +320,14 @@ export class Music {
     }
   }
 
-  update(world: World & { boss?: BossCue | null }, mood: Mood, dt: number): void {
+  update(world: World & { boss?: BossCue | null; hauler?: HaulerCue | null }, mood: Mood, dt: number): void {
     const now = this.ctx.currentTime, own = mood !== 'menu' && mood !== 'off';
     this.playTheme(mood === 'menu');
-    // The boss waits beyond the woods.
-    if (own && world.level.woods) this.boss.prepare();
-    const street = !this.boss.update(own ? world.boss ?? null : null, world.player.dead) && own;
+    // One waits beyond the woods, the other in the parking lot.
+    if (own && world.level.woods) this.colossus.prepare();
+    if (own && 'lot' in world.level && world.level.lot) this.hauler.prepare();
+    const dead = world.player.dead, bridge = this.colossus.update(own && world.boss ? colossusStage(world.boss, dead) : null);
+    const lot = this.hauler.update(own && world.hauler ? haulerStage(world.hauler, dead) : null), street = own && !bridge && !lot;
     this.bed.gain.setTargetAtTime(street ? 1 : 0, now, street ? 0.8 : 0.3);
     this.hush.gain.setTargetAtTime(mood === 'held' ? 0.7 : mood === 'off' ? 0 : 1, now, 0.2);
     if (this.buffers.size < LAYERS.length) return;

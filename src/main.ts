@@ -2,7 +2,7 @@ import './style.css';
 import title from './assets/title.webp?inline';
 import { loadSettings, saveSettings } from './data/settings';
 import { LEVELS, MENU_SCENE, WAVES_ENTRY } from './data/levels';
-import { floorOf, type LevelDef } from './data/level';
+import { bossName, floorOf, type LevelDef } from './data/level';
 import { loadScores, placeOf, storeScores, withScore, type Score } from './data/scores';
 import { bossStart, continued, fromTheStart, levelAfter, loadSave, newGame, reached, replayed, storeSave, waveGame, won, type Session } from './data/save';
 import { loadBeasts } from './assets/beast';
@@ -141,11 +141,11 @@ function load(level: LevelDef, then: () => void): void {
 const begin = (next: Session) => load(next.level.def, () => play(next));
 
 function fillMain(selected?: number): void {
-  const next = continued(save), boss = next?.atBoss ? next.level.def.boss : null;
+  const next = continued(save), boss = next?.atBoss ? bossName(next.level.def) : null;
   menus.main.open([
     item('Start new game', () => begin(newGame()), { hint: save.run ? 'Starts over with a pistol. Your saved game stays until you beat a level.' : 'One pistol, and a city full of the dead.' }),
     item('Continue game', () => { const at = continued(save); if (at) begin(at); }, {
-      off: !next, note: boss?.name ?? next?.level.name ?? 'No saved game', hint: boss ? `Goes on from the boss of ${next!.level.name}.` : levelAfter(next?.beaten ?? []) ? 'Goes on from the last level you beat.' : 'You have beaten every level there is so far. Play the last one again with your gear.',
+      off: !next, note: boss ?? next?.level.name ?? 'No saved game', hint: boss ? `Goes on from the boss of ${next!.level.name}.` : levelAfter(next?.beaten ?? []) ? 'Goes on from the last level you beat.' : 'You have beaten every level there is so far. Play the last one again with your gear.',
     }),
     item('Zombie Waves', openWaves, { hint: 'Endless waves, each worse than the last. See how far you get.' }),
     item('Level selection', openLevels, { hint: 'Play a level you have beaten again, or go straight to its boss.' }),
@@ -164,11 +164,11 @@ const allLevels = location.hash === '#all-levels';
 function openLevels(): void {
   menus.levels.open([
     ...LEVELS.flatMap((level, i) => {
-      const beaten = save.beaten.includes(level.id), at = save.bosses[level.id], { boss } = level.def, open = beaten || !!at || allLevels;
+      const beaten = save.beaten.includes(level.id), at = save.bosses[level.id], boss = bossName(level.def), open = beaten || !!at || allLevels;
       // A level the saved game has only got to the boss of can be started over as part of that game.
       const whole = !beaten && at && !at.replay ? item(`${i + 1}. ${level.name}`, () => begin(fromTheStart(save, bossStart(save, level))), { note: 'Boss reached', hint: 'Starts the level over, with the gear you brought into it.' }) : item(`${i + 1}. ${level.name}`, () => begin(replayed(save, level)), { off: !beaten && !allLevels, note: beaten ? 'Beaten' : allLevels ? 'Open for testing' : 'Locked', hint: 'Starts with your saved gear. A replay does not change your saved game.' });
       if (!boss) return [whole];
-      return [whole, item(open ? `Boss: ${boss.name}` : 'Boss fight', () => begin(bossStart(save, level)), {
+      return [whole, item(open ? `Boss: ${boss}` : 'Boss fight', () => begin(bossStart(save, level)), {
         off: !open, note: open ? level.name : 'Locked', hint: at ? 'Starts right before the boss, with what you had when you got there.' : 'Starts right before the boss, with your saved gear.',
       })];
     }),
@@ -342,7 +342,14 @@ function react(dt: number): void {
       case 'headBurst': input.rumble(1, 420); break;
       // From here on the level is beaten, whether or not they walk out of it.
       case 'bossDied': hud.toast(keepWin() ? `${world.level.boss!.name} is dead. Game saved.` : `${world.level.boss!.name} is dead`); break;
-      case 'bossFell': input.rumble(1, 700); break;
+      case 'bossFell': case 'haulerLands': case 'haulerFell': input.rumble(1, 700); break;
+      case 'haulerRoar': if (e.why === 'enter') hud.toast(bossName(world.level)!); input.rumble(0.7, 500); break;
+      case 'haulerStep': input.rumble(0.08 + e.force * 0.3, 70); break;
+      case 'haulerHit': if (e.act === 'reel' || e.act === 'charge') input.rumble(0.9, 260); break;
+      case 'limbTorn': input.rumble(0.4, 140); break;
+      case 'burstLaunch': input.rumble(1, 320); break;
+      case 'haulerDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
+      case 'lotOpens': hud.toast('The way out is open'); break;
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
   }

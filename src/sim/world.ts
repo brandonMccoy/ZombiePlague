@@ -1,5 +1,6 @@
 import { ATTACKS, ENTRANCE } from '../data/boss';
 import { END } from '../data/bridge';
+import { HAULER_ATTACKS, HAULER_ENTRANCE, type HaulerAct, type Lot } from '../data/hauler';
 import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, shocking, type ExplosiveId, type Harm, type PropDef, type PropId, type Surface } from '../data/props';
 import { floorOf, within, type LevelDef, type Rect } from '../data/level';
 import type { HeadAct, HeadId } from '../data/boss';
@@ -16,6 +17,7 @@ import { BROOD, DIRECTOR, KNOCKED_DOWN, PUDDLE, ZOMBIES, type Burst, type Charge
 import { buildUp, healthy, inflict, pace, updateAilments, type Ailing } from './ailments';
 import { buildColliders, distanceTo, propCollider, rayCircle, rayShape, firstHit, raycast, resolveCircle, type BoxCollider, type CircleCollider, type Collider } from './collision';
 import { Boss } from './boss';
+import { Hauler } from './hauler';
 import { BossCards } from './bosscards';
 import { angleDelta, clamp, headingOf, makeRng, rad, turnToward, type Rng } from './math';
 import { NavGrid } from './navgrid';
@@ -150,7 +152,12 @@ export const live = (o: StreetObject): boolean => { const s = shocking(o.prop); 
 
 export interface Pickup { id: number; kind: PickupKind; x: number; z: number; /** Seconds left. */ life: number }
 
-export interface Puddle { id: number; x: number; z: number; age: number; /** Spat out by a boss, so it is larger and spreads over a longer time. */ boss?: true }
+export interface Puddle { id: number; x: number; z: number; age: number; /** Spat out by the boss of the bridge, so it is larger and spreads over a longer time. */ boss?: true; /** Left behind by the boss of the parking lot: small, and soon gone. */ trail?: true }
+
+/** How a puddle spreads, lasts and hurts. */
+export const puddleKind = ({ boss, trail }: Puddle): { radius: number; spread: number; lasts: number; evaporates: number; damage: number } =>
+  (trail ? { ...HAULER_ATTACKS.acid, damage: HAULER_ATTACKS.acid.elemental.acid! } : boss ? { ...PUDDLE, ...pick(ATTACKS.acid) } : PUDDLE);
+const pick = ({ radius, spread, lasts }: { radius: number; spread: number; lasts: number }) => ({ radius, spread, lasts });
 
 /** A throwable in the air. It flies from 0 to 1 of the way in `flight` seconds. */
 export interface Thrown { id: number; kind: ThrowableId; x0: number; z0: number; x1: number; z1: number; age: number; flight: number }
@@ -179,8 +186,8 @@ export function patchRadius({ kind, age }: Patch): number {
 }
 
 /** Metres of ground a puddle covers now. It is dangerous exactly as far as this, and 0 once it has evaporated. */
-export function puddleRadius({ age, boss }: Puddle): number {
-  const { radius, spread: takes, lasts } = boss ? ATTACKS.acid : PUDDLE, spread = Math.min(1, age / takes), left = clamp(1 - (age - lasts) / PUDDLE.evaporates, 0, 1);
+export function puddleRadius(p: Puddle): number {
+  const { radius, spread: takes, lasts, evaporates } = puddleKind(p), spread = Math.min(1, p.age / takes), left = clamp(1 - (p.age - lasts) / evaporates, 0, 1);
   return radius * Math.sqrt(spread * left);
 }
 
@@ -251,7 +258,26 @@ export type GameEvent =
   | { type: 'headBurst'; head: HeadId; x: number; z: number; left: number; xp: number }
   /** The last head is gone. The level counts as beaten from here on. */
   | { type: 'bossDied'; x: number; z: number }
-  | { type: 'bossFell'; x: number; z: number };
+  | { type: 'bossFell'; x: number; z: number }
+  // ---- the boss of the parking lot, see hauler.ts
+  /** The gate slides shut behind the player, and the way out opens in the end. */
+  | { type: 'lotShuts' } | { type: 'lotOpens' }
+  | { type: 'haulerLeap'; x: number; z: number }
+  | { type: 'haulerLands'; x: number; z: number }
+  | { type: 'haulerRoar'; why: 'enter' | 'charge' | 'anger'; x: number; z: number }
+  | { type: 'haulerStep'; side: 'L' | 'R'; x: number; z: number; force: number }
+  | { type: 'haulerWindup'; act: HaulerAct; x: number; z: number }
+  /** The first moment of a blow. A charge sends it as it runs the player over, and `reel` is it running into something solid. */
+  | { type: 'haulerHit'; act: HaulerAct; x: number; z: number }
+  | { type: 'limbTorn'; x: number; z: number }
+  | { type: 'limbThrown'; x: number; z: number }
+  | { type: 'limbLands'; id: number; x: number; z: number; heading: number; glow: boolean }
+  /** It hit the player, and is gone. */
+  | { type: 'limbStrikes'; id: number; x: number; z: number; heading: number; glow: boolean }
+  | { type: 'burstLaunch'; x: number; z: number }
+  /** The level counts as beaten from here on. */
+  | { type: 'haulerDied'; x: number; z: number; xp: number }
+  | { type: 'haulerFell'; x: number; z: number };
 
 /** Where the endless mode stands. */
 export interface WaveState {
@@ -299,6 +325,12 @@ export class World {
   /** The bridge of a level that ends with a boss, and the boss once it has come. */
   readonly span: Span | null = null;
   boss: Boss | null = null;
+  /** The boss of a parking lot, once it has come. */
+  hauler: Hauler | null = null;
+  /** The gates of the lot it is fought in, as far as they are shut. */
+  readonly gates: { way: BoxCollider | null; exit: BoxCollider | null } = { way: null, exit: null };
+  /** Seconds since the gate shut behind the player, or -1. */
+  private sealed = -1;
   readonly bossCards = new BossCards(this);
   /** Where the damage being done comes from, for the cards. */
   private source: 'throwable' | null = null;
@@ -323,6 +355,7 @@ export class World {
     this.colliders = buildColliders(level);
     this.walls = buildColliders({ ...level, props: [] });
     this.cover = buildColliders({ ...level, props: level.props.filter((o) => !explosive(o.prop)) });
+    if (level.lot) this.gates.exit = this.shut(level.lot.exit);
     this.nav = new NavGrid(level.bounds, this.colliders, undefined, level.storeys?.ramps);
     this.player = {
       x: level.start.x, z: level.start.z, heading: rad(level.start.facing), vx: 0, vz: 0,
@@ -342,8 +375,9 @@ export class World {
     for (const t of level.throwables) this.addPickup({ throwable: t.throwable }, t.x, t.z);
     for (const i of level.items) this.addPickup({ item: i.item }, i.x, i.z);
     this.asleep = level.zombies;
-    if (atBoss && level.boss) {
-      this.player.x = level.boss.x + ENTRANCE.start; this.player.z = level.boss.z; this.player.heading = Math.PI / 2;
+    if (atBoss && (level.boss || level.lot)) {
+      if (level.boss) { this.player.x = level.boss.x + ENTRANCE.start; this.player.z = level.boss.z; this.player.heading = Math.PI / 2; }
+      if (level.lot) { this.player.x = level.lot.start.x; this.player.z = level.lot.start.z; this.player.heading = -Math.PI / 2; }
       this.reachedBoss = true;
       this.asleep = [];
     }
@@ -371,7 +405,8 @@ export class World {
 
   /** Metres left to walk to the place that beats the level, or null when it is beaten some other way. */
   get toGoal(): number | null {
-    const { span, player: p } = this;
+    const { span, hauler, player: p } = this;
+    if (hauler && !hauler.alive) { const { leave } = hauler.lot; return Math.hypot(Math.max(0, p.x - leave.x1, leave.x0 - p.x), Math.max(0, p.z - leave.z1, leave.z0 - p.z)); }
     if (span?.end != null) return Math.max(0, span.end + END.leave - p.x);
     if (span && p.x > span.x) return 0;
     return this.wayOut && this.wayOut(p.x, p.z);
@@ -379,8 +414,74 @@ export class World {
   /** On the bridge of a boss, where no zombie follows. */
   get onSpan(): boolean { return !!this.span && this.player.x > this.span.x; }
 
+  /** Shut in with a boss, or about to be. No other zombie comes any more. */
+  get cornered(): boolean { return this.onSpan || this.sealed >= 0; }
+  /** Whichever boss there is. */
+  private get foe(): { phase: string; deadFor: number; health: number } | null {
+    const { boss, hauler } = this;
+    return boss ? { phase: boss.phase, deadFor: boss.deadFor, health: boss.heads.reduce((sum, h) => sum + h.zombie.fullHealth, 0) } : hauler && { phase: hauler.phase, deadFor: hauler.deadFor, health: hauler.zombie.fullHealth };
+  }
+
+  private shut({ x, z0, z1 }: Lot['way']): BoxCollider {
+    const gate: BoxCollider = { kind: 'box', x, z: (z0 + z1) / 2, hx: 0.12, hz: (z1 - z0) / 2, cos: 1, sin: 0, low: true, surface: 'metal' };
+    this.colliders.push(gate);
+    return gate;
+  }
+
+  /** The lot at the end of a level: it shuts behind the player, and its boss drops in. */
+  private runLot(lot: Lot, dt: number): void {
+    const { player: p } = this;
+    if (this.sealed < 0) {
+      // Far enough in that the gate does not close on them.
+      if (p.dead || !within(lot.lot, p.x, p.z) || p.x > lot.way.x - 3) return;
+      this.sealed = 0;
+      this.gates.way = this.shut(lot.way);
+      this.asleep = [];
+      this.zombies = this.zombies.filter((z) => Math.hypot(z.x - p.x, z.z - p.z) < 24);
+      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
+      this.events.push({ type: 'lotShuts' });
+      return;
+    }
+    this.sealed += dt;
+    if (!this.hauler && !p.dead && this.sealed > HAULER_ENTRANCE.waits) {
+      this.hauler = new Hauler(this, lot);
+      this.events.push({ type: 'checkpoint', again: true });
+    }
+    this.bossCards.update(dt);
+    if (!this.hauler) return;
+    this.hauler.update(dt);
+    if (this.hauler.alive) return;
+    if (!p.dead) p.invulnerable = Infinity;
+    if (!this.gates.exit && within(lot.leave, p.x, p.z)) this.beatLevel();
+  }
+
+  openLot(): void {
+    const at = this.gates.exit ? this.colliders.indexOf(this.gates.exit) : -1;
+    if (at >= 0) this.colliders.splice(at, 1);
+    this.gates.exit = null;
+    this.events.push({ type: 'lotOpens' });
+  }
+
+  /** The lot's boss comes down so hard that nobody else is left standing. */
+  sweep(x: number, z: number): void {
+    for (const o of [...this.zombies]) {
+      const def: ZombieDef = ZOMBIES[o.kind];
+      if (def.boss) continue;
+      // Nothing that lives inside one gets out.
+      if (def.bursts || o.state === 'thrown') { this.zombies.splice(this.zombies.indexOf(o), 1); this.events.push({ type: 'burst', id: o.id, kind: o.kind, x: o.x, z: o.z, radius: 1 }); continue; }
+      this.damageZombie(o, 1e6, headingOf(o.x - x, o.z - z), 9, null, {}, 0);
+    }
+  }
+
+  /** Lets go of a body that was pushed into something. */
+  unstick(p: { x: number; z: number }): void { resolveCircle(this.colliders, p, PLAYER.radius); }
+
+  /** A drop of what runs out of the lot's boss. */
+  trail(x: number, z: number): void { this.puddles.push({ id: this.nextId++, x, z, age: 0, trail: true }); }
+
   /** Everything about the boss: when it comes, what it does, and the way out once it is dead. */
   private runBoss(dt: number): void {
+    if (this.level.lot) { this.runLot(this.level.lot, dt); return; }
     const { span, player: p } = this;
     if (!span) return;
     if (this.onSpan && !this.boss) {
@@ -409,7 +510,7 @@ export class World {
   }
 
   /** The level is won, whether or not the player has walked out of it yet. */
-  get won(): boolean { return this.beaten || (!!this.boss && this.boss.deadFor >= 0); }
+  get won(): boolean { return this.beaten || (this.foe?.deadFor ?? -1) >= 0; }
 
   /** Acid of a boss, and what it does to those things on the bridge that can break. */
   pour(x: number, z: number): void { this.puddles.push({ id: this.nextId++, x, z, age: 0, boss: true }); }
@@ -469,7 +570,7 @@ export class World {
 
   private checkGoal(): void {
     const { goal } = this.level, p = this.player;
-    if (this.span) return; // Only the way out behind a dead boss ends such a level.
+    if (this.span || this.level.lot) return; // Only the way out behind a dead boss ends such a level.
     if ('reach' in goal && p.x > goal.reach.x0 && p.x < goal.reach.x1 && p.z > goal.reach.z0 && p.z < goal.reach.z1) this.beatLevel();
   }
 
@@ -518,11 +619,12 @@ export class World {
       if (rolling) p.triggerHeld = input.fire;
       this.collectPickups();
       this.checkGoal();
-      if (!this.onSpan) this.rouse();
+      if (!this.cornered) this.rouse();
       // Nobody else joins the fight with a boss.
-      if (this.wave) this.runWaves(this.wave, dt); else if (!this.onSpan) this.runDirector(dt);
+      if (this.wave) this.runWaves(this.wave, dt); else if (!this.cornered) this.runDirector(dt);
     }
-    this.nav.setTarget(this.player.x, this.player.z, this.sight);
+    // The lot's boss finds his own way, and nobody else is left to need one.
+    if (!this.hauler) this.nav.setTarget(this.player.x, this.player.z, this.sight);
     this.updateZombies(dt);
     this.runBoss(dt);
     this.updatePuddles(dt);
@@ -564,7 +666,7 @@ export class World {
     const xp = this.progression;
     if (this.player.dead || xp.pendingChoices <= 0) return false;
     this.offer ??= makeOffer({
-      level: xp.choiceLevel, stacks: (id) => xp.stacks(id), weapons: this.player.weapons.map((w) => w.id), declined: this.declined, boss: !!this.level.boss && !this.won,
+      level: xp.choiceLevel, stacks: (id) => xp.stacks(id), weapons: this.player.weapons.map((w) => w.id), declined: this.declined, boss: !!(this.level.boss || this.level.lot) && !this.won,
     }, this.rng);
     return true;
   }
@@ -606,7 +708,7 @@ export class World {
     p.rollAsked = 0;
     this.events.push({ type: 'dodge', heading: headingOf(p.roll.x, p.roll.z) });
     const slow = this.progression.effect('slowOnDodge');
-    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window))) {
+    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window))) {
       this.bulletTime = slow.seconds;
       this.events.push({ type: 'bulletTime', seconds: slow.seconds });
     }
@@ -1088,7 +1190,7 @@ export class World {
     if (!reachable(z)) return;
     const def: ZombieDef = ZOMBIES[z.kind];
     // What a boss runs over on its way in does not wear it down before the fight.
-    if (def.boss && this.blasting && !this.source && this.boss?.phase !== 'fight') return;
+    if (def.boss && this.blasting && !this.source && this.foe?.phase !== 'fight') return;
     let damage = physical + elementalDamage(elemental, def.affinity);
     if (def.boss) {
       damage *= this.bossCards.power({ id: z.id, health: z.health, full: z.fullHealth }, weapon ? 'gun' : power > 0 && this.source ? this.source : 'other');
@@ -1129,15 +1231,16 @@ export class World {
 
   private behead(z: Zombie, xp: number, weapon: WeaponId | null): void {
     this.boss?.behead(z, xp);
+    this.hauler?.fall(xp);
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
     this.afterKill(z, weapon);
   }
 
   /** Every quarter of a boss that comes off is worth something with the right card. */
   private spoils(amount: number): void {
-    const { boss } = this;
-    if (!boss) return;
-    const quarters = this.bossCards.hurt(amount, boss.heads.reduce((sum, h) => sum + h.zombie.fullHealth, 0)), spoils = this.progression.effect('bossSpoils');
+    const { foe } = this;
+    if (!foe) return;
+    const quarters = this.bossCards.hurt(amount, foe.health), spoils = this.progression.effect('bossSpoils');
     if (spoils) for (let i = 0; i < quarters; i++) { this.heal(spoils.heal); for (let n = 0; n < spoils.ammoBoxes; n++) this.addAmmo(); }
   }
 
@@ -1178,14 +1281,14 @@ export class World {
   private updatePuddles(dt: number): void {
     const p = this.player;
     for (const o of this.puddles) o.age += dt;
-    this.puddles = this.puddles.filter((o) => o.age < (o.boss ? ATTACKS.acid.lasts : PUDDLE.lasts) + PUDDLE.evaporates);
+    this.puddles = this.puddles.filter((o) => { const { lasts, evaporates } = puddleKind(o); return o.age < lasts + evaporates; });
     p.acid = Math.max(0, p.acid - dt);
     // Overlapping puddles hurt no more than one. After another hit the acid waits until the player can be hurt again.
     if (p.dead || p.roll || p.acid > 0 || p.invulnerable > 0) return;
     const pool = this.puddles.find((o) => Math.hypot(o.x - p.x, o.z - p.z) < puddleRadius(o));
     if (!pool) return;
     p.acid = PUDDLE.interval;
-    this.damagePlayer(0, { acid: PUDDLE.damage * (pool.boss ? this.bossCards.taken() : 1) }, true);
+    this.damagePlayer(0, { acid: puddleKind(pool).damage * (pool.boss || pool.trail ? this.bossCards.taken() : 1) }, true);
   }
 
   /** Upgrades that react to a kill. */
@@ -1411,7 +1514,7 @@ export class World {
     this.separateZombies(dt);
     const { span } = this;
     for (const z of this.zombies) {
-      if (z.kind === 'colossus') continue;
+      if ((ZOMBIES[z.kind] as ZombieDef).boss) continue;
       // They will not follow onto the bridge. Something worse is out there.
       if (span && this.onSpan && z.x > span.x - 1.5 && z.x < span.x + 0.3) z.x = span.x - 1.5;
       // A long body is pushed about by its ends as well, all in one piece.
@@ -1499,13 +1602,13 @@ export class World {
   private separateZombies(dt: number): void {
     const list = this.zombies, p = this.player;
     for (let i = 0; i < list.length; i++) {
-      const a = list[i], { radius: ra, long: la = 0 }: ZombieDef = ZOMBIES[a.kind];
+      const a = list[i], { radius: ra, long: la = 0, boss }: ZombieDef = ZOMBIES[a.kind];
       // Nobody bumps into what lies under water.
-      if (a.under || a.kind === 'colossus') continue;
+      if (a.under || boss) continue;
       for (let j = i + 1; j < list.length; j++) {
-        const b = list[j], { radius: rb, long: lb = 0 }: ZombieDef = ZOMBIES[b.kind], min = ra + rb;
+        const b = list[j], { radius: rb, long: lb = 0, boss: huge }: ZombieDef = ZOMBIES[b.kind], min = ra + rb;
         let dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
-        if (b.under || b.kind === 'colossus' || d2 >= (min + la + lb) ** 2) continue;
+        if (b.under || huge || d2 >= (min + la + lb) ** 2) continue;
         // Long bodies meet where they are closest.
         if (la || lb) for (const s of parts(a)) for (const t of parts(b)) {
           const x = t.x - s.x, z = t.z - s.z, near = x * x + z * z;

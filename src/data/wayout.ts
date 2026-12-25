@@ -65,12 +65,18 @@ const pack = (zombie: ZombieId, ...at: [number, number][]) => at.map(([x, z]) =>
 
 export const WAY_OUT: LevelDef = {
   goal: { reach: { x0: 20, z0: -95, x1: 34.5, z1: -81 }, name: 'the parking lot', gate: { x: 36.5, z0: -93.4, z1: -82.6, sign: 'PARKING' } },
+  lot: {
+    name: 'The Long Hauler', x: 13.5, z: -91,
+    lot: { x0: -9.5, z0: -114, x1: 36.5, z1: -68 }, roam: { x0: -7, z0: -107, x1: 33.4, z1: -76 },
+    way: { x: 36.5, z0: -93.4, z1: -82.6 }, exit: { x: -9.5, z0: -94, z1: -87.5 },
+    leave: { x0: -24, z0: -94, x1: -12, z1: -87.5 }, start: { x: 30, z: -88 },
+  },
   bounds: BOUNDS,
   start: { x: -32, z: 1, facing: 90 },
   wake: 28,
   roads, sidewalks,
   // The parking lot, and one behind the shops of the second street.
-  lots: [{ x0: -9.5, z0: -114, x1: 36.5, z1: -68 }, { x0: 61, z0: 9.5, x1: 77, z1: 22 }],
+  lots: [{ x0: -9.5, z0: -114, x1: 36.5, z1: -68 }, { x0: -46, z0: -94, x1: -9.5, z1: -87.5 }, { x0: 61, z0: 9.5, x1: 77, z1: 22 }],
   parks: [{ x0: 106, z0: -111, x1: 124, z1: -97.5 }],
 
   buildings: [
@@ -81,7 +87,9 @@ export const WAY_OUT: LevelDef = {
     ...block(101.5, -34.5, { h: 10, color: 0x66707a }, { h: 3.6, color: 0x74675c, alley: 115 }),
     b(147.5, -34.5, 160, -9.5, 6, 0x5e666c),
     // North of the second street. The parking lot lies behind the shops in the west.
-    b(-44, -114, -9.5, -53.5, 9, 0x6f7a80, 'BANK', 0xd8b84a),
+    b(-44, -80, -9.5, -53.5, 9, 0x6f7a80, 'BANK', 0xd8b84a),
+    // An alley leads out of the lot, once its gate opens. What stands south of it is low, or it would hide it.
+    b(-44, -87.5, -9.5, -80, 3.6, 0x7f6652), b(-44, -114, -9.5, -94, 9, 0x5e666c),
     ...row(9.5, 36.5, -65, -53.5, { h: 7.5, color: 0x8c8571, alley: 24, signs: [['GROCERY', 0xd8a13c], ['LIQUOR', 0xc85ab0]] }), b(9.5, -68, 36.5, -65, 6.4, 0x6b5f58),
     ...block(55.5, -78.5, { h: 14, color: 0x5f6b74, signs: [['HOTEL', 0xd8a13c]] }, { h: 4, color: 0x666a72 }),
     ...block(101.5, -78.5, { h: 12, color: 0x8a5a48, alley: 113, signs: [['TOOLS', 0xd8a13c], ['BAR', 0xd8503c]] }, { h: 3.7, color: 0x75604f, alley: 109 }, 'E'),
@@ -160,10 +168,12 @@ export const WAY_OUT: LevelDef = {
     p('sedan', -4.8, -110.6, 90), p('sedan', 1.6, -110.4, 88), p('burntcar', 11.2, -110.8, 92), p('taxi', 24, -110.6, 90), p('sedan', 30.4, -110.4, 91),
     p('sedan', -1.6, -71.6, 90), p('burntcar', 8, -71.4, 87), p('ambulance', 20.8, -72, 90), p('sedan', 30.4, -71.6, 92),
 
+    p('barrel', 1, -100.6), p('fueldrum', 26.4, -101.4), p('barrel', 27.6, -80.4), p('propane', 0.4, -80.6),
+
     // ---- lamps
     ...lampsX(Z.A, -34, -16), ...lampsZ(X[0], -14, -31), ...lampsX(Z.B, 12, 31), ...lampsZ(X[1], -33, -13), ...lampsX(Z.A, 60, 79), ...lampsX(Z.A, 28),
     ...lampsZ(X[2], -13, -33), ...lampsX(Z.B, 103, 126), ...lampsZ(X[3], -57, -76), ...lampsX(Z.C, 127, 104), ...lampsZ(X[2], -99, -121), ...lampsX(Z.D, 81, 58), ...lampsZ(X[1], -120, -99),
-    p('lamp', -6, -91, 90), p('lamp', 14, -112, 0), p('lamp', 14, -70, 180),
+    p('lamp', -8.4, -84.6, 90), p('lamp', 14, -112, 0), p('lamp', 14, -70, 180), p('lamp', -8.4, -103, 90), p('lamp', 35.2, -103.4, -90), p('lamp', 35.2, -78, -90),
 
     // ---- what explodes
     p('barrel', -10.4, -2.6), p('fueldrum', -1.4, -18.4), p('barrel', 3.9, -23),
@@ -189,6 +199,7 @@ export const WAY_OUT: LevelDef = {
     { throwable: 'frag', x: 24, z: -58 }, { throwable: 'molotov', x: 26, z: -15 }, { throwable: 'frag', x: 66, z: -29 }, { throwable: 'ice', x: 68, z: -14 },
     { throwable: 'molotov', x: 113, z: -58 }, { throwable: 'frag', x: 121.6, z: -68 }, { throwable: 'ice', x: 109, z: -73.6 }, { throwable: 'molotov', x: 118, z: -107 },
     { throwable: 'frag', x: 80.6, z: -112 }, { throwable: 'molotov', x: 71, z: -148 }, { throwable: 'ice', x: 58, z: -112 },
+    { throwable: 'frag', x: 20, z: -106.4 }, { throwable: 'molotov', x: 7, z: -76 }, { throwable: 'ice', x: -7, z: -97 },
   ],
   items: [
     { item: 'ammo', x: -20, z: 7.8 }, { item: 'medkit', x: 7.6, z: -13 }, { item: 'armor', x: -7.4, z: -36 },
@@ -199,6 +210,8 @@ export const WAY_OUT: LevelDef = {
     { item: 'armor', x: 131.2, z: -66 }, { item: 'medkit', x: 145.2, z: -82 }, { item: 'ammo', x: 112.6, z: -108.6 }, { item: 'medkit', x: 119, z: -100.6 },
     { item: 'ammo', x: 99.8, z: -108 }, { item: 'medkit', x: 85, z: -117 }, { item: 'armor', x: 71, z: -144.4 }, { item: 'ammo', x: 68.4, z: -124.4 },
     { item: 'medkit', x: 53.4, z: -122 }, { item: 'ammo', x: 53.4, z: -105 }, { item: 'medkit', x: 38.4, z: -108 },
+    // In the corners of the lot, for the fight.
+    { item: 'medkit', x: -7, z: -105 }, { item: 'ammo', x: 33.4, z: -105.4 }, { item: 'medkit', x: 33.6, z: -76.6 }, { item: 'ammo', x: -7, z: -77 }, { item: 'armor', x: 14, z: -75.4 }, { item: 'ammo', x: 14, z: -106.4 },
   ],
 
   zombies: [
