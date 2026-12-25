@@ -4,7 +4,7 @@ import { loadSettings, saveSettings } from './data/settings';
 import { LEVELS, MENU_SCENE, WAVES_ENTRY } from './data/levels';
 import { floorOf, type LevelDef } from './data/level';
 import { loadScores, placeOf, storeScores, withScore, type Score } from './data/scores';
-import { continued, levelAfter, loadSave, newGame, replayed, storeSave, waveGame, won, type Session } from './data/save';
+import { bossStart, continued, fromTheStart, levelAfter, loadSave, newGame, reached, replayed, storeSave, waveGame, won, type Session } from './data/save';
 import { loadBeasts } from './assets/beast';
 import { loadBoss } from './assets/boss';
 import { loadDog } from './assets/dog';
@@ -125,10 +125,10 @@ function stage(next: World): void {
 
 function play(next: Session): void {
   session = next;
-  stage(new World(session.level.def, Date.now(), session.carried));
+  stage(new World(session.level.def, Date.now(), session.carried, session.atBoss));
   go('playing');
   const { goal } = world.level;
-  if ('name' in goal) hud.toast(`Reach ${goal.name}`);
+  if ('name' in goal && !session.atBoss) hud.toast(`Reach ${goal.name}`);
 }
 
 /** Another street takes a second or two to build, and the page stands still meanwhile. So it says so first. */
@@ -141,14 +141,14 @@ function load(level: LevelDef, then: () => void): void {
 const begin = (next: Session) => load(next.level.def, () => play(next));
 
 function fillMain(selected?: number): void {
-  const next = continued(save);
+  const next = continued(save), boss = next?.atBoss ? next.level.def.boss : null;
   menus.main.open([
     item('Start new game', () => begin(newGame()), { hint: save.run ? 'Starts over with a pistol. Your saved game stays until you beat a level.' : 'One pistol, and a city full of the dead.' }),
     item('Continue game', () => { const at = continued(save); if (at) begin(at); }, {
-      off: !next, note: next?.level.name ?? 'No saved game', hint: levelAfter(next?.beaten ?? []) ? 'Goes on from the last level you beat.' : 'You have beaten every level there is so far. Play the last one again with your gear.',
+      off: !next, note: boss?.name ?? next?.level.name ?? 'No saved game', hint: boss ? `Goes on from the boss of ${next!.level.name}.` : levelAfter(next?.beaten ?? []) ? 'Goes on from the last level you beat.' : 'You have beaten every level there is so far. Play the last one again with your gear.',
     }),
     item('Zombie Waves', openWaves, { hint: 'Endless waves, each worse than the last. See how far you get.' }),
-    item('Level selection', openLevels, { hint: 'Play a level you have beaten again.' }),
+    item('Level selection', openLevels, { hint: 'Play a level you have beaten again, or go straight to its boss.' }),
     item('Settings', openSettings, { hint: 'Sound and video.' }),
     item('Quit', quit, { hint: 'Closes this tab.' }),
   ], selected ?? (next ? 1 : 0));
@@ -163,9 +163,14 @@ const allLevels = location.hash === '#all-levels';
 
 function openLevels(): void {
   menus.levels.open([
-    ...LEVELS.map((level, i) => {
-      const beaten = save.beaten.includes(level.id);
-      return item(`${i + 1}. ${level.name}`, () => begin(replayed(save, level)), { off: !beaten && !allLevels, note: beaten ? 'Beaten' : allLevels ? 'Open for testing' : 'Locked', hint: 'Starts with your saved gear. A replay does not change your saved game.' });
+    ...LEVELS.flatMap((level, i) => {
+      const beaten = save.beaten.includes(level.id), at = save.bosses[level.id], { boss } = level.def, open = beaten || !!at || allLevels;
+      // A level the saved game has only got to the boss of can be started over as part of that game.
+      const whole = !beaten && at && !at.replay ? item(`${i + 1}. ${level.name}`, () => begin(fromTheStart(save, bossStart(save, level))), { note: 'Boss reached', hint: 'Starts the level over, with the gear you brought into it.' }) : item(`${i + 1}. ${level.name}`, () => begin(replayed(save, level)), { off: !beaten && !allLevels, note: beaten ? 'Beaten' : allLevels ? 'Open for testing' : 'Locked', hint: 'Starts with your saved gear. A replay does not change your saved game.' });
+      if (!boss) return [whole];
+      return [whole, item(open ? `Boss: ${boss.name}` : 'Boss fight', () => begin(bossStart(save, level)), {
+        off: !open, note: open ? level.name : 'Locked', hint: at ? 'Starts right before the boss, with what you had when you got there.' : 'Starts right before the boss, with your saved gear.',
+      })];
     }),
     item('Back', () => openMain(3), { hint: save.beaten.length ? '' : 'Beat a level to unlock it here.' }),
   ]);
@@ -186,7 +191,7 @@ function pause(): void {
     item('Resume', () => go('playing')),
     item('Settings', openSettings),
     world.wave ? item('End this run', endWaves, { hint: 'The wave you reached still counts for the top ten.' })
-      : item('Main menu', leaveGame, { hint: world.won ? 'You have beaten this level, and it is saved.' : 'Ends this level. What you did in it is not saved.' }),
+      : item('Main menu', leaveGame, { hint: world.won ? 'You have beaten this level, and it is saved.' : world.reachedBoss ? 'Ends this fight. You can start at the boss again.' : 'Ends this level. What you did in it is not saved.' }),
   ]);
   go('paused');
 }
@@ -221,10 +226,21 @@ function showResult(place: number | null, hint: string): void {
 function die(): void {
   if (world.wave) { endWaves(); return; }
   menus.dead.open([
-    item('Try again', () => begin(session), { hint: 'Starts this level over.' }),
+    ...(world.reachedBoss && save.bosses[session.level.id] ? [
+      item('Fight the boss again', () => begin(bossStart(save, session.level)), { hint: 'Starts right before the boss, with what you had when you got there.' }),
+      item('Start the level over', () => begin(fromTheStart(save, session))),
+    ] : [item('Try again', () => begin(session), { hint: 'Starts this level over.' })]),
     item('Main menu', leaveGame),
   ], 0, 0.4);
   go('dead');
+}
+
+/** From here the player can start again. A start at the boss is a checkpoint already. */
+function checkpoint(again: boolean): void {
+  if (session.atBoss) return;
+  save = reached(save, session, world.carry());
+  const kept = storeSave(save);
+  if (!again) hud.toast(kept ? 'Checkpoint saved' : 'Checkpoint');
 }
 
 /** Puts the beaten level and all that was found in it into the save. Returns false if the browser refuses, or if a replay leaves nothing to keep. */
@@ -306,6 +322,7 @@ function react(dt: number): void {
         input.rumble(0.5, 300);
         break;
       case 'waveCleared': hud.toast(`Wave ${e.wave} cleared`); break;
+      case 'checkpoint': checkpoint(e.again); break;
       case 'levelUp': sound.levelUp(); break;
       case 'explosion': input.rumble(0.7, 160); break;
       case 'thrown': input.rumble(0.25, 60); break;

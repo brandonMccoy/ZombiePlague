@@ -228,6 +228,8 @@ export type GameEvent =
   | { type: 'bowled'; id: number; x: number; z: number }
   | { type: 'bulletTime'; seconds: number }
   | { type: 'swapThrowable'; kind: ThrowableId }
+  /** The player got to where the boss waits, which is worth saving. `again` is once more as the boss comes, with what was picked up on the way. */
+  | { type: 'checkpoint'; again: boolean }
   | { type: 'shove'; x: number; z: number; radius: number }
   | { type: 'burn'; x: number; z: number }
   | { type: 'lastStand' }
@@ -312,8 +314,11 @@ export class World {
   wet = (x: number, z: number): number => creekAt(this.level.woods, x, z);
   private readonly wayOut: ((x: number, z: number) => number) | null = null;
 
-  /** `carried` is what the player brings from the level before. */
-  constructor(readonly level: LevelDef, seed = 1, carried: Carried | null = null) {
+  /** Whether the player has got to where the boss waits. */
+  reachedBoss = false;
+
+  /** `carried` is what the player brings from the level before. `atBoss` starts right before the boss instead of at the beginning. */
+  constructor(readonly level: LevelDef, seed = 1, carried: Carried | null = null, atBoss = false) {
     this.rng = makeRng(seed);
     this.colliders = buildColliders(level);
     this.walls = buildColliders({ ...level, props: [] });
@@ -337,6 +342,11 @@ export class World {
     for (const t of level.throwables) this.addPickup({ throwable: t.throwable }, t.x, t.z);
     for (const i of level.items) this.addPickup({ item: i.item }, i.x, i.z);
     this.asleep = level.zombies;
+    if (atBoss && level.boss) {
+      this.player.x = level.boss.x + ENTRANCE.start; this.player.z = level.boss.z; this.player.heading = Math.PI / 2;
+      this.reachedBoss = true;
+      this.asleep = [];
+    }
     this.rouse();
     if (level.boss) this.span = new Span(this, level.boss.x, level.boss.z);
     if ('reach' in level.goal) { const r = level.goal.reach; this.wayOut = this.nav.distancesTo((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); }
@@ -374,6 +384,7 @@ export class World {
     const { span, player: p } = this;
     if (!span) return;
     if (this.onSpan && !this.boss) {
+      if (!this.reachedBoss && !p.dead) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
       // What is left of the woods stays there. Only those already on the bridge fight on.
       this.asleep = [];
       this.zombies = this.zombies.filter((z) => z.x > span.x - 2 || Math.hypot(z.x - p.x, z.z - p.z) < 19);
@@ -381,6 +392,7 @@ export class World {
       if (!p.dead && on > ENTRANCE.from && (!here || on > ENTRANCE.latest)) {
         this.zombies = []; this.thrown = this.thrown.filter((t) => t.x1 > span.x);
         this.boss = new Boss(this, span);
+        this.events.push({ type: 'checkpoint', again: true });
       }
     }
     if (this.onSpan) span.update(this.boss ? this.boss.x : span.x);

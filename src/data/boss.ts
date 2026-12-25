@@ -72,4 +72,4 @@ export const LITTER = {
 /** Metres of bridge kept standing ahead of the player and behind the boss, both out of sight. */
 export const SPAN = { ahead: 52, behind: 40, /** How far ahead anything could be in the picture. */ seen: 26 };
 /** The boss comes once the player is this far onto the bridge. Zombies still about hold it up, but only until `latest`. */
-export const ENTRANCE = { from: 30, latest: 58, /** Where it starts behind the player. */ behind: 48 };
+export const ENTRANCE = { from: 30, latest: 58, /** Where it starts behind the player. */ behind: 48, /** Where a player who starts at the boss stands. */ start: 5 };

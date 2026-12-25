@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEVEL } from '../src/data/level';
 import { LEVELS, type LevelEntry } from '../src/data/levels';
-import { continued, EMPTY_SAVE, levelAfter, newGame, parseSave, replayed, won, type Save } from '../src/data/save';
+import { bossStart, continued, EMPTY_SAVE, fromTheStart, levelAfter, newGame, parseSave, reached, replayed, won, type Save } from '../src/data/save';
 import { UPGRADES } from '../src/data/upgrades';
 import { World } from '../src/sim/world';
 
@@ -71,12 +71,12 @@ describe('going through the levels', () => {
 describe('saves from when The Crossroads was the first level', () => {
   const carried = veteran().carry();
   it('go on with The Way Out and keep their gear', () => {
-    const next = continued(stored({ beaten: ['crossroads'], run: { beaten: ['crossroads'], carried } }))!;
+    const next = continued(stored({ beaten: ['crossroads'], run: { beaten: ['crossroads'], carried }, bosses: {} }))!;
     expect(next.level.id).toBe('way-out');
     expect(new World(next.level.def, 1, next.carried).carry()).toEqual(carried);
   });
   it('count The Way Out as beaten, and go on with the next level', () => {
-    const save = stored({ beaten: ['crossroads', 'way-out'], run: { beaten: ['crossroads', 'way-out'], carried } });
+    const save = stored({ beaten: ['crossroads', 'way-out'], run: { beaten: ['crossroads', 'way-out'], carried }, bosses: {} });
     expect(levelAfter(save.run!.beaten)?.id).toBe('garage');
     expect(continued(save)!.level.id).toBe('garage');
     expect(save.beaten).toContain(LEVELS[0].id);
@@ -89,4 +89,35 @@ it('only the living beat a level', () => {
   expect(w.beaten).toBe(false);
   w.player.dead = false; w.beatLevel();
   expect(w.beaten).toBe(true);
+});
+
+describe('the checkpoint before a boss', () => {
+  const early = new World(LEVEL).carry(), late = veteran().carry();
+  const run = won(EMPTY_SAVE, { level: a, carried: null, beaten: [], replay: false }, early), playing = continued(run, levels)!;
+  const save = stored(reached(run, playing, late));
+
+  it('is where Continue goes on, with what the player had there', () => {
+    expect(continued(save, levels)).toEqual({ level: b, carried: late, beaten: ['a'], replay: false, atBoss: true });
+    expect(save.beaten).toEqual(['a']);
+  });
+  it('lets the whole level be started over with the gear brought into it', () => {
+    expect(fromTheStart(save, bossStart(save, b))).toEqual({ level: b, carried: early, beaten: ['a'], replay: false });
+    expect(fromTheStart(save, playing)).toBe(playing);
+  });
+  it('leads on to the next level once the boss is dead, and stays there to be fought again', () => {
+    const after = stored(won(save, bossStart(save, b), late));
+    expect(after.beaten).toEqual(['a', 'b']);
+    expect(continued(after, levels)).toMatchObject({ level: { id: 'c' }, beaten: ['a', 'b'] });
+    expect(bossStart(after, b)).toMatchObject({ carried: late, replay: true, atBoss: true });
+    expect(won(after, bossStart(after, b), early).run).toEqual(after.run);
+  });
+  it('of an earlier game does not carry over into a new one', () => {
+    const again = won(save, newGame(), early);
+    expect(continued(again, levels)?.atBoss).toBeUndefined();
+  });
+  it('is not needed to start at the boss of a beaten level, and old saves without any still load', () => {
+    const old = parseSave(JSON.stringify({ beaten: ['a'], run: { beaten: ['a'], carried: late } }));
+    expect(old.bosses).toEqual({});
+    expect(bossStart(old, a)).toMatchObject({ carried: late, replay: true, atBoss: true });
+  });
 });

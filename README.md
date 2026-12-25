@@ -137,7 +137,8 @@ While the game loads, blood flows along a bar. `src/main.ts` says how far each s
 - `src/data/forest.ts` is the third level, The Burning Woods: out of a burning field, along a trail over three creeks, to the entrance of a highway bridge. `TRAIL` is the way through, `ENDS` are dead ends, and most things are placed by metres along the trail and to the right of it. Everything outside the open ground is one solid shape (`woods` in `src/sim/collision.ts`), so the trees need no colliders. Alligators notice the player from 14 m, so place them within about 11 m of a crossing, in water that stays open for 16 m to both sides. `tests/forest.test.ts` checks the length, that there is one way through, and that nothing is out of reach or wedged against the trees.
 - `wake` is how near the player has to be before placed zombies appear, for levels too long to hold them all at once. `headStart` makes the street send as many zombies as it would after that many seconds.
 - Open `index.html#all-levels` to try any level without beating the ones before it.
-- `src/data/save.ts` is the save, which the browser keeps. It is written only when a level is beaten, and holds weapons, ammo, throwables, armor, XP and upgrades. Continue starts the first level the saved game has not beaten.
+- `src/data/save.ts` is the save, which the browser keeps. It is written when a level is beaten and when a boss is reached, and holds weapons, ammo, throwables, armor, XP and upgrades. Continue starts the first level the saved game has not beaten, at its boss if the player got that far.
+- Every level with a `boss` has a checkpoint right before it. `World` sends `checkpoint` when the player gets there, `new World(level, seed, carried, true)` starts there, and dying to the boss or level selection leads back to it.
 - Replaying a level uses the saved gear and changes nothing in the save.
 
 ## Zombie Waves

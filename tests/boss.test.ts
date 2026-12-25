@@ -70,6 +70,27 @@ describe('explosions', () => {
   });
 });
 
+describe('the checkpoint', () => {
+  it('comes on the first step onto the bridge, and once more with the boss', () => {
+    const w = new World(EMPTY, 5);
+    w.player.x = w.span!.x - 3; w.player.z = w.span!.z; w.player.invulnerable = Infinity;
+    expect(of(run(w, 0.2, { moveX: 1 }), 'checkpoint')).toHaveLength(0);
+    expect(of(run(w, 2, { moveX: 1 }), 'checkpoint').map((e) => e.again)).toEqual([false]);
+    expect(of(run(w, 10, () => keepAway(w)), 'checkpoint').map((e) => e.again)).toEqual([true]);
+  });
+
+  it('starts right before the boss, without a zombie about, and the fight goes on from there', () => {
+    const w = new World(FOREST, 5, null, true);
+    w.player.invulnerable = Infinity;
+    expect(w.onSpan).toBe(true);
+    expect(w.zombies).toHaveLength(0);
+    expect(w.boss).toBeNull();
+    for (let i = 0; i < 900 && w.boss?.phase !== 'fight'; i++) run(w, STEP, keepAway(w));
+    expect(w.boss?.phase).toBe('fight');
+    expect(w.zombies).toHaveLength(3);
+  });
+});
+
 describe('the arrival', () => {
   it('comes from behind, at the entrance, once the player is well on the bridge', () => {
     const w = new World(EMPTY, 3);
