@@ -55,3 +55,17 @@ export const PLAYER = {
   /** Shots bend this many degrees toward a zombie when aiming with a stick. */
   stickAimAssistDegrees: 6,
 } as const;
+
+/** The dodge roll. Nothing hurts the player during it, except an ailment that has already set in. */
+export const DODGE = {
+  /** Metres. Enough to leave the reach of every zombie and the blast of a bloater, even when rolling right through it. */
+  distance: 4.6,
+  seconds: 0.55,
+  /** Speed at the start and at the end, times the average. The two add up to 2, and the end is about a run. */
+  start: 1.36,
+  end: 0.64,
+  /** Seconds from the end of one roll to the next. */
+  wait: 0.45,
+  /** Pressed this many seconds too early, it still counts. */
+  early: 0.2,
+} as const;

@@ -115,6 +115,7 @@ export class Input {
       player.aimAssist = true;
       player.fire = pad.held(PAD.rt);
       player.reload = pad.tapped(PAD.x);
+      player.dodge = pad.tapped(PAD.b);
       player.aimThrow = pad.held(PAD.lt);
       player.cycleThrowable = pad.tapped(PAD.y);
       player.cycleWeapon = pad.tapped(PAD.rb) || pad.tapped(PAD.right) ? 1
@@ -126,6 +127,7 @@ export class Input {
       player.aimX = aim.x; player.aimZ = aim.z;
       player.fire = down('Mouse0');
       player.reload = tap('KeyR');
+      player.dodge = tap('Space');
       player.aimThrow = down('Mouse2');
       if (player.aimThrow) player.throwAt = mouseSpot();
       player.cycleThrowable = tap('KeyG');

@@ -6,16 +6,16 @@ import { Horde, PITCH, VOICES, type Voice } from './horde';
 import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
 
-/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py and art/throwables_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog}/*.ogg', '../assets/sounds/throw/*.wav'], { query: '?inline', import: 'default', eager: true });
+/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/throwables_sounds.py and art/dodge_sounds.py. */
+const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog}/*.ogg', '../assets/sounds/{throw,player}/*.wav'], { query: '?inline', import: 'default', eager: true });
 
 export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
-  | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze';
+  | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing';
 const IMPACT_GAIN: Record<Impact, number> = {
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
   gurgle: 0.34, burst: 0.62, sizzle: 0.24, scorch: 0.2, gush: 0.6, tear: 0.42,
-  pin: 0.3, bottle: 0.5, whoosh: 0.6, crackle: 0.3, icebreak: 0.55, freeze: 0.4,
+  pin: 0.3, bottle: 0.5, whoosh: 0.6, crackle: 0.3, icebreak: 0.55, freeze: 0.4, tumble: 0.3, footing: 0.24,
 };
 
 /** Kind and file of every take, such as `roam` for roam3.ogg. */
@@ -119,6 +119,8 @@ export class Street {
           break;
         }
         case 'thrown': this.impact('swing', 0, 0, 0, 0.8); break;
+        // The leap, then hands and shoulder on the street, then both feet.
+        case 'dodge': this.impact('swing', 0, 0, 0, 0.9); this.impact('tumble', 0, 0, 0.17); this.impact('footing', 0, 0, 0.52); break;
         case 'blast': {
           const dx = e.x - ear.x, dz = e.z - ear.z;
           if (e.kind === 'frag') this.impact('explosion', dx, dz, 0);

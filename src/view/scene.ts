@@ -19,7 +19,7 @@ import { angleDelta, clamp, lerp, makeRng, rad } from '../sim/math';
 import { makeExplosive, Wrecks } from './wrecks';
 import { burns, patchRadius, type GameEvent, type Pickup, type StreetObject, type World, type Zombie } from '../sim/world';
 import { Acid } from './acid';
-import { PlayerBody, ZombieBody } from './acting';
+import { PlayerBody, ROLL_SECONDS, ZombieBody, rollShare, tumble } from './acting';
 import { Effects, MARK, Marks } from './effects';
 import { DOG_HEIGHT, DogBody } from './hound';
 import { Ragdoll } from './motion';
@@ -122,6 +122,8 @@ export class SceneView {
   private stride = 0;
   private legTurn = 0;
   private deadFor = 0;
+  /** The dodge roll being shown: seconds since it began, and which way it goes. It outlasts the real one by the moment it takes to get up. */
+  private roll: { age: number; heading: number; landed: boolean } | null = null;
   private time = 0;
 
   constructor(canvas: HTMLCanvasElement, private world: World) {
@@ -312,6 +314,7 @@ export class SceneView {
     this.wrecks.clear();
     this.barrels.clear();
     this.aimed = this.swing = 0;
+    this.roll = null;
     this.deadFor = this.shake = this.kick = this.pain = 0;
     this.player.root.rotation.set(0, 0, 0);
     this.heroFalls = undefined;
@@ -451,6 +454,7 @@ export class SceneView {
           this.shake = Math.max(this.shake, 0.55);
           break;
         case 'thrown': this.swing = SWING; break;
+        case 'dodge': this.roll = { age: 0, heading: e.heading, landed: false }; this.effects.dust(player.x, player.z, 0.7); break;
         case 'blast':
           if (e.kind === 'frag') {
             this.effects.blast(e.x, e.z, e.radius * 0.62);
@@ -611,7 +615,8 @@ export class SceneView {
   private updatePlayer(dt: number, showLaser: boolean): void {
     const p = this.world.player, m = this.player;
     m.root.position.set(p.x, this.floor(p.x, p.z), p.z);
-    m.root.rotation.y = p.heading;
+    if (!p.ailing.active.ice) this.rollOn(dt);
+    m.root.rotation.y = this.bodyHeading();
     const speed = Math.hypot(p.vx, p.vz), top = this.world.progression.stats.moveSpeed, { barrels } = this.weapons[this.world.weapon.id];
     // Six barrels take turns, so a full turn is six shots.
     if (barrels) barrels.rotation.z -= p.spin * dt * (WEAPONS.minigun.fireRate / 6) * Math.PI * 2;
@@ -645,8 +650,24 @@ export class SceneView {
     this.deadFor = p.dead ? this.deadFor + dt : 0;
     m.root.rotation.x = p.dead ? -(Math.min(1, this.deadFor * 2.4) ** 2) * (Math.PI / 2) : 0;
     if (p.dead) m.root.position.y += Math.min(1, this.deadFor * 2.4) * 0.22;
+    else if (this.roll) tumble(m.root, this.roll.age);
 
     this.lightPlayer(showLaser);
+  }
+
+  private rollOn(dt: number): void {
+    const { roll } = this, { player: p } = this.world;
+    if (!roll) return;
+    roll.age += dt;
+    // The shoulder meets the street.
+    if (!roll.landed && roll.age > 0.24) { roll.landed = true; this.effects.dust(p.x, p.z, 1.1); this.shake = Math.max(this.shake, 0.08); }
+    if (roll.age >= ROLL_SECONDS || p.dead) this.roll = null;
+  }
+
+  /** The body faces the aim, except in a roll, which it takes head first. */
+  private bodyHeading(): number {
+    const { heading } = this.world.player, { roll } = this;
+    return roll ? heading + angleDelta(heading, roll.heading) * rollShare(roll.age).turn : heading;
   }
 
   private lightPlayer(showLaser: boolean): void {
@@ -656,7 +677,7 @@ export class SceneView {
     this.torch.position.set(p.x + sx * 0.4, 1.9, p.z + sz * 0.4);
     this.torch.target.position.set(p.x + sx * 9, 0.4, p.z + sz * 9);
     this.bounce.position.set(p.x + sx * 0.7, 2.5, p.z + sz * 0.7 + 0.5);
-    this.laser.visible = showLaser && !p.dead && !p.aiming;
+    this.laser.visible = showLaser && !p.dead && !p.aiming && !this.roll;
     this.laser.position.set(p.x + sx * 0.9, GUN_HEIGHT, p.z + sz * 0.9);
     this.laser.rotation.y = p.heading;
     this.laser.scale.z = Math.max(0.1, this.world.sightLength() - 0.9);
@@ -677,7 +698,7 @@ export class SceneView {
     }
     m.hand.visible = true;
     m.root.position.set(p.x, this.floor(p.x, p.z), p.z);
-    m.root.rotation.set(0, p.heading, 0);
+    m.root.rotation.set(0, this.bodyHeading(), 0);
     this.kick = Math.max(0, this.kick - dt * 9);
     const reload = p.reloading > 0 ? Math.sin(this.world.reloadProgress * Math.PI) : 0;
     // Loading shell by shell, the gun stays tilted while the left hand goes back and forth.
@@ -688,6 +709,7 @@ export class SceneView {
     this.showAilments(p.ailing, p.x, p.z, 0.3, 1.3, 0.75, dt, p.vx, p.vz);
     this.tint(hero.person.material, p.ailing);
     if (!p.ailing.active.ice) hero.pose(dt, { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, top: this.world.progression.stats.moveSpeed, weapon: gun, reload, kick: this.kick, time: this.time, aim: this.aimed, swing: this.swing > 0 ? Math.sin((1 - this.swing / SWING) ** 0.6 * Math.PI) ** 0.7 : 0 }, m.hand);
+    if (this.roll) hero.roll(this.roll.age, m.hand);
     if (p.aiming) {
       const held = this.throwing.held[p.throwable];
       hero.person.bones.gripR.getWorldPosition(held.position);

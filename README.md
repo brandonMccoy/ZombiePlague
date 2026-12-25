@@ -15,6 +15,7 @@ Open the address it prints. `npm run build` writes the whole game to one file, `
 |---|---|---|
 | Move | Left stick | W A S D |
 | Aim | Right stick | Mouse |
+| Dodge roll, the way you move, or backward when standing still | B | Space |
 | Shoot | Right trigger | Left button |
 | Aim a throwable | Hold left trigger, right stick moves the marker | Hold right button, mouse moves the marker |
 | Throw it, or let go of the aim to put it away | Right trigger | Left button |

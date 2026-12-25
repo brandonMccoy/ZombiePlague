@@ -27,6 +27,7 @@ if (files['./models/moves.json']) {
 }
 export const hasMoves = clips.size > 0;
 export const clip = (name: string): Clip => clips.get(name)!;
+export const hasMove = (name: string): boolean => clips.has(name);
 export const movesOf = (kind: string): string[] => [...clips.keys()].filter((n) => n.replace(/\d+$/, '') === kind).sort();
 
 const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v3 = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0);

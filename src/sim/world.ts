@@ -3,7 +3,7 @@ import type { LevelDef } from '../data/level';
 import type { Carried } from '../data/save';
 import { elementalDamage, scaleElemental, type Affinity, type ElementId, type Elemental } from '../data/elements';
 import { DROPS, DROP_LIFETIME, ITEMS, type PickupKind } from '../data/pickups';
-import { PLAYER } from '../data/player';
+import { DODGE, PLAYER } from '../data/player';
 import { GROUND_TICK, THROW, THROWABLES, THROWABLE_ORDER, type GroundDef, type ThrowableDef, type ThrowableId } from '../data/throwables';
 import { SPIN_DOWN, WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
 import { OFFER, type Upgrade } from '../data/upgrades';
@@ -33,10 +33,12 @@ export interface PlayerInput {
   /** Where a mouse puts the landing marker, from the player. Null lets `aimX` and `aimZ` push it around instead. */
   throwAt: { x: number; z: number } | null;
   cycleThrowable: boolean;
+  /** Rolls the way `moveX` and `moveZ` point, or backward when they are zero. */
+  dodge: boolean;
 }
 
 export const NO_INPUT: Readonly<PlayerInput> = {
-  moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false, aimAssist: false, reload: false, cycleWeapon: 0, selectWeapon: null, aimThrow: false, throwAt: null, cycleThrowable: false,
+  moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false, aimAssist: false, reload: false, cycleWeapon: 0, selectWeapon: null, aimThrow: false, throwAt: null, cycleThrowable: false, dodge: false,
 };
 
 export interface CarriedWeapon { id: WeaponId; mag: number; reserve: number }
@@ -66,6 +68,11 @@ export interface Player {
   /** The trigger that threw something has to be let go before it fires a gun. */
   throwHeld: boolean;
   invulnerable: number;
+  /** The dodge roll going on: its direction, and how far through it is, 0 to 1. */
+  roll: { x: number; z: number; done: number } | null;
+  /** Seconds until the next roll, and seconds left in which an early press still counts. */
+  rollWait: number;
+  rollAsked: number;
   dead: boolean;
   /** Last Stand works once per run. */
   lastStandUsed: boolean;
@@ -96,6 +103,8 @@ export interface Zombie {
 interface Shot { weapon: WeaponId; damage: number; elemental: Elemental; pierce: number; knockback: number; range: number; ignites: boolean; /** What upgrades and crits multiply it by. */ power: number; flames: boolean }
 
 const THORN_KNOCKBACK = 5;
+/** Metres a second at which the player pushes bodies away, well above any walking speed. */
+const SHOULDER = 14;
 
 /** Something in the street that the elements can harm. */
 export interface StreetObject { id: number; prop: PropId; x: number; z: number; shape: Collider; harm: Harm; /** Ruined at 0. It still stands, but nothing harms it any more. */ health: number; ailing: Ailing; /** Seconds until it explodes, once something has set it off. */ fuse?: number }
@@ -165,6 +174,7 @@ export type GameEvent =
   | { type: 'blast'; kind: ThrowableId; x: number; z: number; radius: number }
   /** A barrel or tank in the street went off. It is gone from `objects`. */
   | { type: 'detonated'; id: number; prop: ExplosiveId; x: number; z: number; radius: number }
+  | { type: 'dodge'; heading: number }
   | { type: 'swapThrowable'; kind: ThrowableId }
   | { type: 'shove'; x: number; z: number; radius: number }
   | { type: 'burn'; x: number; z: number }
@@ -230,7 +240,7 @@ export class World {
       x: level.start.x, z: level.start.z, heading: rad(level.start.facing), vx: 0, vz: 0,
       health: this.progression.stats.maxHealth, armor: 0,
       weapons: [], current: 0, cooldown: 0, reloading: 0, reloadTotal: 1, wantsShot: false, triggerHeld: false, spin: 0,
-      throwables: { frag: 0, molotov: 0, ice: 0 }, throwable: 'frag', aiming: null, throwWait: 0, throwHeld: false, invulnerable: 0, dead: false, lastStandUsed: false, acid: 0, ailing: healthy(),
+      throwables: { frag: 0, molotov: 0, ice: 0 }, throwable: 'frag', aiming: null, throwWait: 0, throwHeld: false, invulnerable: 0, roll: null, rollWait: 0, rollAsked: 0, dead: false, lastStandUsed: false, acid: 0, ailing: healthy(),
     };
     for (const o of level.props) {
       const { harm }: PropDef = PROPS[o.prop];
@@ -305,9 +315,13 @@ export class World {
       this.ailPlayer(dt);
     }
     if (!this.player.dead) {
-      this.aimThrowable(input, dt);
+      this.startRoll(input, dt);
+      const p = this.player, rolling = !!p.roll;
+      this.aimThrowable(rolling ? { ...input, aimThrow: false } : input, dt);
       this.movePlayer(input, dt);
-      if (pace(this.player.ailing) > 0 && !this.player.aiming) this.updateWeapon(this.player.throwHeld ? { ...input, fire: false } : input, dt);
+      if (pace(p.ailing) > 0 && !p.aiming) this.updateWeapon(p.throwHeld || rolling ? { ...input, fire: false } : input, dt);
+      // A trigger held through a roll has not been pulled again.
+      if (rolling) p.triggerHeld = input.fire;
       this.collectPickups();
       this.checkGoal();
       this.rouse();
@@ -385,15 +399,40 @@ export class World {
 
   // ---- player
 
+  private startRoll(input: PlayerInput, dt: number): void {
+    const p = this.player;
+    p.rollWait = Math.max(0, p.rollWait - dt);
+    p.rollAsked = input.dodge ? DODGE.early : Math.max(0, p.rollAsked - dt);
+    if (p.roll || p.rollAsked <= 0 || p.rollWait > 0 || pace(p.ailing) === 0) return;
+    const len = Math.hypot(input.moveX, input.moveZ);
+    p.roll = len > 0.01 ? { x: input.moveX / len, z: input.moveZ / len, done: 0 } : { x: -Math.sin(p.heading), z: -Math.cos(p.heading), done: 0 };
+    p.rollAsked = 0;
+    this.events.push({ type: 'dodge', heading: headingOf(p.roll.x, p.roll.z) });
+  }
+
+  /** Moves the player along the roll. It starts fast and ends at about a run. */
+  private rollOn(roll: NonNullable<Player['roll']>, dt: number): void {
+    const p = this.player, { distance, seconds, start, end } = DODGE, far = (t: number) => distance * (start * t - ((start - end) / 2) * t * t);
+    const was = roll.done, now = (roll.done = Math.min(1, was + dt / seconds)), step = far(now) - far(was), speed = (distance / seconds) * (start - (start - end) * now);
+    p.x += roll.x * step; p.z += roll.z * step;
+    p.vx = roll.x * speed; p.vz = roll.z * speed;
+    if (now < 1) return;
+    p.roll = null;
+    p.rollWait = DODGE.wait;
+  }
+
   private movePlayer(input: PlayerInput, dt: number): void {
     const p = this.player, { spinMove = 1 }: WeaponDef = WEAPONS[this.weapon.id];
     const speed = this.progression.stats.moveSpeed * (1 - (1 - spinMove) * p.spin) * pace(p.ailing);
-    const len = Math.hypot(input.moveX, input.moveZ), scale = len > 1 ? 1 / len : 1;
-    const blend = 1 - Math.exp(-14 * dt);
-    p.vx += (input.moveX * scale * speed - p.vx) * blend;
-    p.vz += (input.moveZ * scale * speed - p.vz) * blend;
-    if (speed === 0) p.vx = p.vz = 0;
-    p.x += p.vx * dt; p.z += p.vz * dt;
+    if (p.roll) this.rollOn(p.roll, dt);
+    else {
+      const len = Math.hypot(input.moveX, input.moveZ), scale = len > 1 ? 1 / len : 1;
+      const blend = 1 - Math.exp(-14 * dt);
+      p.vx += (input.moveX * scale * speed - p.vx) * blend;
+      p.vz += (input.moveZ * scale * speed - p.vz) * blend;
+      if (speed === 0) p.vx = p.vz = 0;
+      p.x += p.vx * dt; p.z += p.vz * dt;
+    }
     resolveCircle(this.colliders, p, PLAYER.radius);
     p.invulnerable = Math.max(0, p.invulnerable - dt);
 
@@ -655,7 +694,7 @@ export class World {
    */
   damagePlayer(physical: number, elemental: Elemental = {}, lingering = false): boolean {
     const p = this.player;
-    if (p.dead || p.invulnerable > 0) return false;
+    if (p.dead || p.roll || p.invulnerable > 0) return false;
     const thorny = this.hurtPlayer(physical, elemental, lingering);
     if (!p.dead) for (const id of buildUp(p.ailing, elemental, this.playerAffinity, PLAYER.tolerance)) this.events.push({ type: 'afflicted', element: id, who: 'player', id: 0, x: p.x, z: p.z });
     return thorny;
@@ -692,7 +731,7 @@ export class World {
     } else if (p.health <= 0) {
       p.dead = true;
       p.ailing = healthy();
-      p.aiming = null;
+      p.aiming = p.roll = null;
       p.spin = 0;
       p.vx = p.vz = 0;
       this.events.push({ type: 'playerDied' });
@@ -858,7 +897,7 @@ export class World {
     this.puddles = this.puddles.filter((o) => o.age < PUDDLE.lasts + PUDDLE.evaporates);
     p.acid = Math.max(0, p.acid - dt);
     // Overlapping puddles hurt no more than one. After another hit the acid waits until the player can be hurt again.
-    if (p.dead || p.acid > 0 || p.invulnerable > 0) return;
+    if (p.dead || p.roll || p.acid > 0 || p.invulnerable > 0) return;
     if (!this.puddles.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < puddleRadius(o))) return;
     p.acid = PUDDLE.interval;
     this.damagePlayer(0, { acid: PUDDLE.damage }, true);
@@ -978,7 +1017,8 @@ export class World {
         if (z.timer <= 0) { this.burst(z, def.bursts); continue; }
       } else if (def.leaps && z.state === 'leap') {
         z.x += Math.sin(z.heading) * def.leaps.speed * own; z.z += Math.cos(z.heading) * def.leaps.speed * own;
-        const bites = Math.hypot(p.x - z.x, p.z - z.z) < def.radius + PLAYER.radius + 0.12;
+        // It flies right over a player who rolls.
+        const bites = !p.roll && Math.hypot(p.x - z.x, p.z - z.z) < def.radius + PLAYER.radius + 0.12;
         if (bites) this.strikePlayer(z);
         if (bites || z.timer <= 0) { z.state = 'recover'; z.timer = def.recover; }
       } else if (z.state === 'idle' || p.dead) {
@@ -1017,7 +1057,7 @@ export class World {
       const drag = Math.exp(-9 * dt);
       z.kx *= drag; z.kz *= drag;
     }
-    this.separateZombies();
+    this.separateZombies(dt);
     for (const z of this.zombies) resolveCircle(this.colliders, z, ZOMBIES[z.kind].radius);
   }
 
@@ -1035,7 +1075,7 @@ export class World {
   }
 
   /** Keeps bodies from overlapping each other and the player. */
-  private separateZombies(): void {
+  private separateZombies(dt: number): void {
     const list = this.zombies, p = this.player;
     for (let i = 0; i < list.length; i++) {
       const a = list[i], ra = ZOMBIES[a.kind].radius;
@@ -1048,8 +1088,10 @@ export class World {
         b.x += dx * push; b.z += dz * push;
       }
       const dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz), min = ra + PLAYER.radius;
-      if (!p.dead && d < min && d > 1e-4) {
-        a.x = p.x + (dx / d) * min; a.z = p.z + (dz / d) * min;
+      // A roll goes right through them. Whoever the player ends up inside of is shouldered aside, not moved in a blink.
+      if (!p.dead && !p.roll && d < min && d > 1e-4) {
+        const to = Math.min(min, d + SHOULDER * dt);
+        a.x = p.x + (dx / d) * to; a.z = p.z + (dz / d) * to;
       }
     }
   }

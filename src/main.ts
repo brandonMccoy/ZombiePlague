@@ -297,6 +297,7 @@ function react(dt: number): void {
       case 'levelUp': sound.levelUp(); break;
       case 'explosion': input.rumble(0.7, 160); break;
       case 'thrown': input.rumble(0.25, 60); break;
+      case 'dodge': input.rumble(0.3, 110); break;
       case 'swapThrowable': sound.swapThrowable(); break;
       case 'blast': input.rumble(e.kind === 'frag' ? 0.9 : 0.5, e.kind === 'frag' ? 260 : 160); break;
       case 'detonated': { const near = 1 - Math.hypot(e.x - world.player.x, e.z - world.player.z) / 24; if (near > 0) input.rumble(near, 280); break; }
@@ -344,7 +345,7 @@ function frame(now: number): void {
       for (let i = 0; i < steps; i++) {
         world.step(player, dt / steps);
         // Button taps count once, not once per step.
-        player.reload = false; player.cycleWeapon = 0; player.selectWeapon = null; player.cycleThrowable = false;
+        player.reload = false; player.cycleWeapon = 0; player.selectWeapon = null; player.cycleThrowable = player.dodge = false;
       }
       react(dt);
       sound.reload(world.weapon.id, world.reloadProgress);

@@ -24,6 +24,9 @@ export const ACTS = [
   ['swipe1', '76_01', 5.4, 7.4, 6.4], ['swipe2', '76_02', 8.3, 9.5, 9.2], ['swipe3', '113_13', 4.6, 6, 5.3], ['slam1', '14_09', 8.75, 9.7, 9.08], ['slam2', '14_09', 25.35, 26.7, 25.95], ['slam3', '14_09', 19.7, 20.8, 20.05],
 ];
 
+/** Rolls over the ground: name, recording, seconds from and to. The game itself moves the body along. */
+export const ROLLS = [['roll1', '127_24', 0.42, 1.86]];
+
 const list = [], numbers = [], cache = new Map();
 const read = (f) => cache.get(f) ?? cache.set(f, load(path(f), FPS, 0.1)).get(f);
 const put = (name, frames, more) => {
@@ -46,6 +49,12 @@ for (const [name, file, from, to, hit] of ACTS) {
   place(frames, -yawOf(h.turn.hips.clone().multiply(h.turn.spine).multiply(h.turn.chest)), h.hips.x, h.hips.z);
   for (const f of frames) f.drop = Math.min(f.drop, -0.01); // Some leapt for it. The dead stay down.
   put(name, frames, { seconds: frames.length / FPS, travel: 0, hit: hit - from });
+}
+for (const [name, file, from, to] of ROLLS) {
+  const all = read(file), i = (t) => Math.round((t - 0.1) * FPS), { copy } = await import('./mocap.mjs'), frames = all.frames.slice(i(from), i(to)).map(copy), way = frames.at(-1).hips.clone().sub(frames[0].hips);
+  place(frames, -Math.atan2(way.x, way.z), frames[0].hips.x, frames[0].hips.z);
+  for (const f of frames) f.hips.x = f.hips.z = 0;
+  put(name, frames, { seconds: frames.length / FPS, travel: 0 });
 }
 writeFileSync(new URL('../src/assets/models/moves.json', import.meta.url), JSON.stringify({ list, data: Buffer.from(Int16Array.from(numbers).buffer).toString('base64') }));
 console.log(list.length, 'movements,', Math.round(numbers.length * 2 / 1024), 'KB');

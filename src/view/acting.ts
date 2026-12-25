@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { clip, hasMoves, legOf, movesOf, Pose } from '../assets/moves';
-import type { Joint, Person } from '../assets/people';
+import { clip, hasMove, hasMoves, legOf, movesOf, Pose } from '../assets/moves';
+import { JOINTS, type Joint, type Person } from '../assets/people';
+import { DODGE } from '../data/player';
 import type { WeaponId } from '../data/weapons';
 import type { ZombieDef, ZombieId } from '../data/zombies';
 import { angleDelta, clamp, lerp } from '../sim/math';
@@ -54,6 +55,22 @@ const POINT = holdAt(0.16, 1.4, 0.62, new THREE.Vector3(-0.1, 0.05, 1), new THRE
 
 export interface PlayerActs { x: number; z: number; heading: number; vx: number; vz: number; top: number; weapon: WeaponId; /** 0 to 1 and back while a magazine is changed. */ reload: number; kick: number; time: number; /** Share of the way from holding a gun to being ready to throw, and how far the arm has swung, 0 to 1. */ aim: number; swing: number }
 
+// ---- the dodge roll
+
+const ROLL = 'roll1', upright = JOINTS.map(() => new THREE.Quaternion()), held = new THREE.Matrix4(), palm = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+/** Seconds to go down into the roll, and to come up out of it once it has ended. */
+const DOWN = 0.09, RISE = 0.24;
+/** Share of the recording that is over when the player can act again. The rest is getting up. */
+const ROLLED = 0.78;
+/** Metres of body around the thicker joints. */
+const THICK: Partial<Record<Joint, number>> = { hips: 0.13, spine: 0.13, chest: 0.14, neck: 0.1, head: 0.1, armL: 0.08, armR: 0.08, thighL: 0.1, thighR: 0.1 };
+const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
+export const ROLL_SECONDS = DODGE.seconds + RISE;
+/** `age` seconds after it began: how much of the body rolls, and how far it has turned from the aim toward where it goes. */
+export const rollShare = (age: number): { body: number; turn: number } => ({
+  body: smooth(age / DOWN) * (1 - smooth((age - DODGE.seconds) / RISE)), turn: smooth(age / 0.13) * (1 - smooth((age - DODGE.seconds + 0.06) / (RISE * 0.8))),
+});
+
 /** Runs, strafes and shoots. Holds the gun wherever `gun` is, in the space of the root. */
 export class PlayerBody {
   private readonly pace = new THREE.Vector2();
@@ -83,6 +100,26 @@ export class PlayerBody {
     LEGS.forEach((j, i) => p.bones[j].quaternion.slerp(still[i], 1 - going));
     p.bones.hips.position.lerp(at, 1 - going);
     legs.turn.copy(p.bones.hips.quaternion);
+  }
+
+  /** Call after `pose`. The gun goes wherever the right hand takes it. Without the recording the body tumbles over in one piece. */
+  roll(age: number, gun: THREE.Object3D): void {
+    const p = this.person, { body } = rollShare(age), done = age < DODGE.seconds ? (age / DODGE.seconds) * ROLLED : ROLLED + ((age - DODGE.seconds) / RISE) * (1 - ROLLED);
+    if (!hasMove(ROLL)) { tumble(p.root, age); return; }
+    const inRoot = (out: THREE.Matrix4) => { p.bones.hips.updateWorldMatrix(true, true); return out.copy(p.root.matrixWorld).invert().multiply(p.bones.handR.matrixWorld); };
+    gun.updateMatrix();
+    held.copy(inRoot(palm).invert()).multiply(gun.matrix);
+    JOINTS.forEach((j, i) => upright[i].copy(p.bones[j].quaternion));
+    at.copy(p.bones.hips.position);
+    main.sample(ROLL, done, false).apply(p);
+    JOINTS.forEach((j, i) => { const b = p.bones[j].quaternion; if (j.startsWith('grip')) b.copy(upright[i]); else b.slerp(upright[i], 1 - body); });
+    p.bones.hips.position.lerp(at, 1 - body);
+    // The hero is built broader than the man recorded, so the back is kept out of the street.
+    p.root.updateMatrixWorld(true);
+    let sunk = 0;
+    for (const j of JOINTS) sunk = Math.max(sunk, (THICK[j] ?? 0.06) - (at.setFromMatrixPosition(p.bones[j].matrixWorld).y - p.root.position.y));
+    p.bones.hips.position.y += sunk * body;
+    inRoot(palm).multiply(held).decompose(gun.position, gun.quaternion, one);
   }
 
   pose(dt: number, s: PlayerActs, gun: THREE.Object3D): void {
@@ -117,6 +154,17 @@ export class PlayerBody {
     const fore = FORE[s.weapon];
     armTo(p, 'L', at.copy(fore.wrist).applyMatrix4(gun.matrix).lerp(POUCH, s.reload).lerp(toss.copy(POINT.wrist).setZ(POINT.wrist.z - flung * 0.3), s.aim), LEFT, look.copy(q).multiply(fore.turn).slerp(POINT.turn, s.aim), lerp(fore.curl, POINT.curl, s.aim));
   }
+}
+
+/** One turn head over heels, for bodies with no recording to follow. */
+export function tumble(root: THREE.Object3D, age: number): void {
+  const t = smooth(age / DODGE.seconds), turned = t * Math.PI * 2, middle = 0.85, low = Math.sin(t * Math.PI) * 0.4;
+  root.rotation.order = 'YXZ';
+  root.rotation.x = turned;
+  // Around the belly, not the feet.
+  const back = -middle * Math.sin(turned), { y } = root.rotation;
+  root.position.x += Math.sin(y) * back; root.position.z += Math.cos(y) * back;
+  root.position.y += middle * (1 - Math.cos(turned)) - low;
 }
 
 // ---- the dead
