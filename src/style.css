@@ -133,7 +133,8 @@ body[data-loading] #menu-start .start, body:not([data-loading]) #menu-start .loa
 .loading p { position: absolute; bottom: calc(100% + 2.6vmin); width: 100%; }
 /* Everything here moves by transform alone, which the browser keeps up even while the page is busy. */
 #load-bar { position: relative; z-index: 1; aspect-ratio: 12.6; overflow: hidden; border-radius: 5px; background: linear-gradient(#0c090a, #171112); box-shadow: inset 0 2px 6px #000, 0 0 0 2px #2b2324; }
-#load-fill { position: absolute; inset: 0 -3% 0 0; background: url(./assets/loading/stream.webp) 100% 50% / 100% 100%; transform: translateX(-100%); animation: seep 2.6s .1s cubic-bezier(.3, .3, .4, 1) forwards; will-change: transform; }
+#load-seep { position: absolute; inset: 0 -3% 0 0; transform: translateX(-100%); animation: seep 2.6s .1s cubic-bezier(.3, .3, .4, 1) forwards; will-change: transform; }
+#load-fill { position: absolute; inset: 0; background: url(./assets/loading/stream.webp) 100% 50% / 100% 100%; will-change: transform; }
 #load-fill i { position: absolute; inset: 0; overflow: hidden; -webkit-mask: url(./assets/loading/stream.webp) 100% 50% / 100% 100%; mask: url(./assets/loading/stream.webp) 100% 50% / 100% 100%; }
 #load-fill i::before { content: ""; position: absolute; inset: 0 0 0 -50%; background: url(./assets/loading/ripples.webp) 0 0 / 33.3333% 100%; animation: run 1.9s linear infinite; will-change: transform; }
 #load-drips { position: absolute; inset: calc(100% - 4px) 0 auto; height: 13vmin; overflow: hidden; }
