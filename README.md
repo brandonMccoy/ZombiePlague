@@ -163,6 +163,7 @@ The boss of the third level: a three-headed alligator that follows the player ov
 - `src/sim/boss.ts` is what it does. Each head is an ordinary entry in `World.zombies`, so shots, blasts, ailments, arcs, bars and cards work on it like on anything else. The body is a wall that moves. A frozen or electrocuted head does nothing, and leaves its lane safe. The lane of a dead head goes to the nearest living one.
 - `src/sim/span.ts` is the bridge: sections, cars and breakables come ahead of the player and go behind the boss. The far end is added once the boss is dead, out of sight.
 - `src/view/bossstage.ts` draws all of it, holds the camera and shakes it. The body itself is `src/view/colossus.ts`: `think()` says where a head goes in each part of an attack, `neck()` bends the neck to get it there, `die()` is the end, and `burst()` throws the pieces of a head. `src/assets/boss.ts` holds the skeleton, with the same numbers as `art/boss.py`, and what ice, fire, current, acid and blood do to the skin.
+- Its voice comes from `art/boss_sounds.py`, where `heave()` turns recordings into something that size: an octave lower, with more chest and less treble. `boss-rumble` is the long growl that `src/view/street.ts` keeps going for as long as it lives.
 - The game is saved when the last head goes (`bossDied` in `src/main.ts`), and again on leaving the bridge.
 - `tests/bossfight.ts` plays the whole fight, to see how hard it is after changing a number.
 

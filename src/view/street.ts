@@ -1,3 +1,4 @@
+import { BOSS } from '../data/boss';
 import type { Surface } from '../data/props';
 import { ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
 import { burns, live, type GameEvent, type World } from '../sim/world';
@@ -11,14 +12,14 @@ const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloate
 
 export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
   | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute' | 'snap' | 'hoofs' | 'splash' | 'wade' | 'gator-hiss' | 'deer-snort'
-  | 'boss-roar' | 'boss-growl' | 'boss-lunge' | 'boss-bite' | 'boss-step' | 'boss-slam' | 'boss-retch' | 'boss-spew' | 'boss-burst' | 'boss-dying' | 'boss-fall' | 'boss-car';
+  | 'boss-roar' | 'boss-rumble' | 'boss-growl' | 'boss-lunge' | 'boss-bite' | 'boss-step' | 'boss-slam' | 'boss-retch' | 'boss-spew' | 'boss-burst' | 'boss-dying' | 'boss-fall' | 'boss-car';
 const IMPACT_GAIN: Record<Impact, number> = {
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
   gurgle: 0.34, burst: 0.62, sizzle: 0.24, scorch: 0.2, gush: 0.6, tear: 0.42,
   pin: 0.3, bottle: 0.5, whoosh: 0.6, crackle: 0.3, icebreak: 0.55, freeze: 0.4, tumble: 0.3, footing: 0.24, zap: 0.34, arcing: 0.26, electrocute: 0.3,
   snap: 0.5, hoofs: 0.3, splash: 0.5, wade: 0.2, 'gator-hiss': 0.2, 'deer-snort': 0.26,
-  'boss-roar': 0.95, 'boss-growl': 0.4, 'boss-lunge': 0.7, 'boss-bite': 0.75, 'boss-step': 0.62, 'boss-slam': 0.95, 'boss-retch': 0.6, 'boss-spew': 0.7, 'boss-burst': 1, 'boss-dying': 1, 'boss-fall': 1.15, 'boss-car': 0.7,
+  'boss-roar': 1.25, 'boss-rumble': 1.3, 'boss-growl': 0.75, 'boss-lunge': 0.85, 'boss-bite': 0.75, 'boss-step': 0.62, 'boss-slam': 0.95, 'boss-retch': 0.7, 'boss-spew': 0.7, 'boss-burst': 1, 'boss-dying': 1, 'boss-fall': 1.15, 'boss-car': 0.7,
 };
 
 /** Kind and file of every take, such as `roam` for roam3.ogg. */
@@ -67,6 +68,10 @@ const BOSS_VOICES: Record<Voice, string> = {
 };
 
 const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES };
+/** How much louder than a zombie's its throats are. Cries of pain come with nearly every shot, so they stay lower. */
+const HUGE: Partial<Record<Voice, number>> = { roam: 2.6, chase: 2.6, alert: 2.6, pain: 1.5 };
+/** Seconds the boss draws breath between two long growls: the least, and up to how much more. */
+const BREATH = { least: 0.9, more: 2.4 };
 /** Seconds between two strides of a charging deer. */
 const STRIDE = 0.3;
 
@@ -93,6 +98,9 @@ export class Street {
   /** The same for the hooves of deer that charge, and for beasts that wade. */
   private hoofs = 0;
   private wading = 0;
+  /** The long growl from deep in the boss, which goes with it, and the seconds until the next. */
+  private rumble: Playing | null = null;
+  private breath = 0;
 
   constructor(private readonly ctx: AudioContext, private readonly out: AudioNode, private readonly takes: ReadonlyMap<string, AudioBuffer[]>, private readonly output: () => Output) {}
 
@@ -101,6 +109,7 @@ export class Street {
     const ear = world.player, find = (id: number) => world.zombies.find((z) => z.id === id);
     let wounds = 0, blasts = 0, bolts = 0;
     this.ear = { x: ear.x, z: ear.z };
+    this.growl(world, dt);
     this.follow(find);
     for (const e of events) {
       switch (e.type) {
@@ -240,6 +249,23 @@ export class Street {
     if (cry && z) this.voice(z.id, z.kind, cry.voice, z.x - ear.x, z.z - ear.z);
   }
 
+  /** It growls all the while it lives, one breath after another. */
+  private growl(world: World, dt: number): void {
+    const { boss } = world;
+    if (!boss?.alive.length) {
+      if (this.rumble) { const { gain, source } = this.rumble, now = this.ctx.currentTime; gain.gain.setTargetAtTime(0, now, 0.08); source.stop(now + 0.5); this.rumble = null; }
+      this.breath = 0;
+      return;
+    }
+    const x = boss.x + BOSS.chest, { z } = boss;
+    if (this.rumble) this.rumble.at = { x, z };
+    if ((this.breath -= dt) > 0) return;
+    // Hurt and down to its last heads, it breathes faster.
+    const lost = boss.heads.length - boss.alive.length, speed = (0.95 + Math.random() * 0.1) * (1 + lost * 0.04);
+    this.rumble = this.play('boss-rumble', IMPACT_GAIN['boss-rumble'], speed, x - this.ear.x, z - this.ear.z, 0);
+    this.breath = (this.rumble?.length ?? 1) + (BREATH.least + Math.random() * BREATH.more) / (1 + lost * 0.5);
+  }
+
   /** Keeps every sound where it belongs while the player and the zombies move. */
   private follow(find: (id: number) => { x: number; z: number } | undefined): void {
     for (const [id, voice] of this.voices) {
@@ -251,6 +277,8 @@ export class Street {
 
   /** For a new game. */
   clear(): void {
+    if (this.rumble) { this.rumble.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02); this.rumble.source.stop(this.ctx.currentTime + 0.12); this.rumble = null; }
+    this.breath = 0;
     for (const id of [...this.voices.keys()]) this.hush(id);
     this.horde.clear();
   }
@@ -277,7 +305,7 @@ export class Street {
     if (!cut) return;
     // Every zombie keeps its own pitch for life.
     const own = 0.93 + ((id * 0.618034) % 1) * 0.14;
-    const playing = this.play(OWN_VOICES[kind]?.[voice] ?? voice, VOICES[voice].gain, PITCH[kind] * own * (0.98 + Math.random() * 0.04), dx, dz, 0);
+    const playing = this.play(OWN_VOICES[kind]?.[voice] ?? voice, VOICES[voice].gain * (kind === 'colossus' ? HUGE[voice] ?? 1 : 1), PITCH[kind] * own * (0.98 + Math.random() * 0.04), dx, dz, 0);
     if (!playing) return;
     cut.forEach((other) => this.hush(other));
     this.horde.speak(id, voice, playing.length, cut);
