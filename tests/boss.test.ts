@@ -33,6 +33,43 @@ function make(w: World, id: HeadId, act: 'strike' | 'chomp' | 'vomit'): void {
 }
 const clear = (w: World) => { for (const c of [...w.span!.cars]) w.span!.remove(c); for (const o of w.objects.filter((o) => o.loose)) w.clearObject(o); w.puddles = []; };
 
+describe('explosions', () => {
+  it.each([['frag', 400], ['molotov', 80], ['ice', 70]] as const)('a %s that goes off beside a head takes a good bite out of it', (kind, least) => {
+    const w = meet(), z = w.boss!.heads[1].zombie, was = z.health;
+    w['goOff'](kind, z.x + 2, z.z);
+    expect(was - z.health).toBeGreaterThan(least);
+  });
+
+  it.each(['barrel', 'propane', 'fueldrum'] as const)('a %s that the boss runs into hurts the head that broke it', (prop) => {
+    const w = meet(), b = w.boss!, z = b.heads[1].zombie;
+    clear(w);
+    const was = z.health;
+    w.span!['stand'](prop, z.x + 3.4, z.z);
+    run(w, 1.5, () => keepAway(w));
+    expect(w.objects.some((o) => o.prop === prop && Math.abs(o.x - z.x) < 4 && o.loose)).toBe(false);
+    expect(was - z.health).toBeGreaterThan(150);
+  });
+
+  it('do not wear it down before the fight begins, unless the player throws them', () => {
+    const w = new World(EMPTY, 5);
+    w.player.x = w.span!.x + 31; w.player.z = w.span!.z; w.player.invulnerable = Infinity;
+    for (let i = 0; i < 900 && !w.boss; i++) run(w, STEP, keepAway(w));
+    const z = w.boss!.heads[1].zombie;
+    w.span!['stand']('barrel', z.x, z.z);
+    run(w, 0.5);
+    expect(w.boss!.phase).not.toBe('fight');
+    expect(z.health).toBe(z.fullHealth);
+    w['goOff']('frag', z.x, z.z);
+    expect(z.health).toBeLessThan(z.fullHealth);
+  });
+
+  it('builds up ailments no faster than on others for the extra damage', () => {
+    const w = meet(), z = w.boss!.heads[1].zombie;
+    w['goOff']('ice', z.x + 2, z.z);
+    expect(z.ailing.active.ice).toBeUndefined();
+  });
+});
+
 describe('the arrival', () => {
   it('comes from behind, at the entrance, once the player is well on the bridge', () => {
     const w = new World(EMPTY, 3);

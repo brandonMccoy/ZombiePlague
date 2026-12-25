@@ -26,6 +26,8 @@ export const BOSS = {
   reels: 1.5, stunned: 2.4,
   /** Each lost head makes the others and the legs this much faster. */
   rage: 0.16,
+  /** How many times the damage of explosives and of burning ground counts on a head, which has the health of thirty zombies. Ailments build up as usual. */
+  blasts: 3.5,
 };
 
 /** How it walks. `gap` is measured from its front feet to the player. */

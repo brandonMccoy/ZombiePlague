@@ -10,6 +10,9 @@ const HEIGHT = 900, HEALTH = 7, AILMENT = 5, GAP = 1;
 const SLIGHT = 0.02;
 /** Those that are always on show are a boss's: their bars are thicker, and stay in the picture when a head rears up out of it. */
 const THICK = 1.6, ROOM = 70;
+/** Seconds that lost health stays on a boss's bar, and the share of the bar that then goes each second. */
+const LINGERS = 0.5, DRAINS = 0.35;
+const LOST_COLOR = new THREE.Color('#ffe2b0').convertLinearToSRGB();
 const HEALTH_COLOR = new THREE.Color('#d8392e').convertLinearToSRGB();
 const COLORS = Object.fromEntries(ELEMENT_IDS.map((id) => [id, new THREE.Color(ELEMENTS[id].color).convertLinearToSRGB()]));
 
@@ -25,6 +28,8 @@ export class EnemyBars {
   private readonly wide = { value: 1600 };
   /** Seconds each ailment began with, for its countdown. */
   private readonly began = new WeakMap<Ailing, Record<string, number>>();
+  /** What a boss's bar still shows of the health it just lost. */
+  private readonly lost = new WeakMap<Ailing, { share: number; health: number; since: number; at: number }>();
   private readonly at = new THREE.Vector3();
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly camera: THREE.PerspectiveCamera) {
@@ -81,6 +86,7 @@ export class EnemyBars {
       up = Math.max(12, Math.min(HEIGHT - ROOM, up));
     }
     this.bar(left, up, width, HEALTH * thick, HEALTH_COLOR, 1, health);
+    if (always) this.loss(ailing, left, up, width, HEALTH * thick, health);
     up += HEALTH * thick + GAP;
     for (const id of ELEMENT_IDS) {
       const seconds = secondsLeft(ailing, id), buildup = ailing.buildup[id];
@@ -90,6 +96,18 @@ export class EnemyBars {
       this.bar(left, up, width, tall, COLORS[id], active ? 1 : 0.8, active ? seconds / (began?.[id] || AILMENTS[id].seconds) : buildup);
       up += tall + GAP;
     }
+  }
+
+  /** Health that a boss just lost stays pale for a moment, then drains, so that one hit can be told from the next. */
+  private loss(ailing: Ailing, x: number, y: number, w: number, h: number, health: number): void {
+    const now = performance.now() / 1000;
+    let o = this.lost.get(ailing);
+    if (!o) this.lost.set(ailing, (o = { share: health, health, since: now, at: now }));
+    if (health < o.health - 0.004) o.since = now;
+    if (now - o.since > LINGERS) o.share -= (now - o.at) * DRAINS;
+    o.share = Math.max(o.share, health); o.health = health; o.at = now;
+    const wide = w * (o.share - health);
+    if (wide > 2) this.bar(x + w * health, y, wide, h, LOST_COLOR, 1, 1);
   }
 
   private bar(x: number, y: number, w: number, h: number, color: THREE.Color, bright: number, share: number): void {

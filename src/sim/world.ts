@@ -1,4 +1,4 @@
-import { ATTACKS, ENTRANCE } from '../data/boss';
+import { ATTACKS, BOSS, ENTRANCE } from '../data/boss';
 import { END } from '../data/bridge';
 import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, shocking, type ExplosiveId, type Harm, type PropDef, type PropId, type Surface } from '../data/props';
 import { floorOf, within, type LevelDef, type Rect } from '../data/level';
@@ -300,6 +300,8 @@ export class World {
   readonly bossCards = new BossCards(this);
   /** Where the damage being done comes from, for the cards. */
   private source: 'throwable' | null = null;
+  /** While something that blew up, or the fire it left, is doing the damage. */
+  private blasting = false;
   private spawnTimer = 0;
   /** When something last came up out of the water. */
   private surfacedAt = -Infinity;
@@ -727,8 +729,10 @@ export class World {
     // Walk a copy, because a kill can set off another blast.
     for (const o of [...this.zombies]) {
       const r = ZOMBIES[o.kind].radius, near = nearest(o, at);
+      this.blasting = true;
       if (this.inBlast(at, near, radius + r)) this.damageZombie(o, damage * force(near, r) * power, headingOf(o.x - x, o.z - z), def.knockback * force(near, r), null, scaleElemental(elemental, power), power, def.buildup);
     }
+    this.blasting = false;
     if (def.elemental) for (const o of this.objects) if (distanceTo(o.shape, x, z) < radius) this.harmObject(o, scaleElemental(elemental, power), power);
     if (damage > 0) this.setOff(x, z, radius, damage * power);
     for (const o of this.zombies) if (o.state === 'idle' && Math.hypot(o.x - x, o.z - z) < THROW.noise) this.alert(o);
@@ -747,8 +751,10 @@ export class World {
       const covers = (at: { x: number; z: number }) => mine.some((o) => this.inBlast(o, at, patchRadius(o)));
       if (g.hurtsPlayer && covers(p)) this.damagePlayer(0, g.elemental, true);
       this.source = kind in THROWABLES ? 'throwable' : null;
+      this.blasting = true;
       for (const z of [...this.zombies]) if (parts(z).some(covers)) this.damageZombie(z, 0, z.heading, 0, null, scaleElemental(g.elemental, power), power, g.buildup);
       this.source = null;
+      this.blasting = false;
       for (const o of this.objects) if (mine.some((m) => distanceTo(o.shape, m.x, m.z) < patchRadius(m))) this.harmObject(o, scaleElemental(g.elemental, power), power);
     }
   }
@@ -1069,8 +1075,11 @@ export class World {
   private damageZombie(z: Zombie, physical: number, heading: number, knockback: number, weapon: WeaponId | null, elemental: Elemental = {}, power = 1, buildup = 1): void {
     if (!reachable(z)) return;
     const def: ZombieDef = ZOMBIES[z.kind];
+    // What a boss runs over on its way in does not wear it down before the fight.
+    if (def.boss && this.blasting && !this.source && this.boss?.phase !== 'fight') return;
     let damage = physical + elementalDamage(elemental, def.affinity);
     if (def.boss) {
+      if (this.blasting) damage *= BOSS.blasts;
       damage *= this.bossCards.power({ id: z.id, health: z.health, full: z.fullHealth }, weapon ? 'gun' : power > 0 && this.source ? this.source : 'other');
       buildup *= this.bossCards.buildup();
       this.spoils(Math.min(damage, z.health));
