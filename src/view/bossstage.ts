@@ -139,8 +139,8 @@ export class BossStage {
         if (!h) break;
         // A blast throws the head back for longer, and tears meat off it.
         this.flash[h.id] = Math.max(this.flash[h.id], 1);
-        if (e.bullet || e.damage < 60) break;
-        const at = this.crown(h.zombie).clone(), force = clamp(e.damage / 400, 0.4, 1.2);
+        if (e.bullet || e.damage < 25) break;
+        const at = this.crown(h.zombie).clone(), force = clamp(e.damage / 130, 0.4, 1.2);
         this.flash[h.id] = 1.5 + force * 1.5;
         for (let i = 0; i < 5; i++) effects.spurt(at.x + 0.6, at.y - 0.7, at.z, e.heading + (i - 2) * 0.7, force);
         this.jolt(0.12 + force * 0.15);

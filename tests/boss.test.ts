@@ -34,7 +34,7 @@ function make(w: World, id: HeadId, act: 'strike' | 'chomp' | 'vomit'): void {
 const clear = (w: World) => { for (const c of [...w.span!.cars]) w.span!.remove(c); for (const o of w.objects.filter((o) => o.loose)) w.clearObject(o); w.puddles = []; };
 
 describe('explosions', () => {
-  it.each([['frag', 400], ['molotov', 80], ['ice', 70]] as const)('a %s that goes off beside a head takes a good bite out of it', (kind, least) => {
+  it.each([['frag', 100], ['molotov', 20], ['ice', 15]] as const)('a %s that goes off beside a head hurts it', (kind, least) => {
     const w = meet(), z = w.boss!.heads[1].zombie, was = z.health;
     w['goOff'](kind, z.x + 2, z.z);
     expect(was - z.health).toBeGreaterThan(least);
@@ -47,7 +47,7 @@ describe('explosions', () => {
     w.span!['stand'](prop, z.x + 3.4, z.z);
     run(w, 1.5, () => keepAway(w));
     expect(w.objects.some((o) => o.prop === prop && Math.abs(o.x - z.x) < 4 && o.loose)).toBe(false);
-    expect(was - z.health).toBeGreaterThan(150);
+    expect(was - z.health).toBeGreaterThan(80);
   });
 
   it('do not wear it down before the fight begins, unless the player throws them', () => {
@@ -63,11 +63,6 @@ describe('explosions', () => {
     expect(z.health).toBeLessThan(z.fullHealth);
   });
 
-  it('builds up ailments no faster than on others for the extra damage', () => {
-    const w = meet(), z = w.boss!.heads[1].zombie;
-    w['goOff']('ice', z.x + 2, z.z);
-    expect(z.ailing.active.ice).toBeUndefined();
-  });
 });
 
 describe('the checkpoint', () => {

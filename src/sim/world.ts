@@ -1,4 +1,4 @@
-import { ATTACKS, BOSS, ENTRANCE } from '../data/boss';
+import { ATTACKS, ENTRANCE } from '../data/boss';
 import { END } from '../data/bridge';
 import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, shocking, type ExplosiveId, type Harm, type PropDef, type PropId, type Surface } from '../data/props';
 import { floorOf, within, type LevelDef, type Rect } from '../data/level';
@@ -1091,7 +1091,6 @@ export class World {
     if (def.boss && this.blasting && !this.source && this.boss?.phase !== 'fight') return;
     let damage = physical + elementalDamage(elemental, def.affinity);
     if (def.boss) {
-      if (this.blasting) damage *= BOSS.blasts;
       damage *= this.bossCards.power({ id: z.id, health: z.health, full: z.fullHealth }, weapon ? 'gun' : power > 0 && this.source ? this.source : 'other');
       buildup *= this.bossCards.buildup();
       this.spoils(Math.min(damage, z.health));
