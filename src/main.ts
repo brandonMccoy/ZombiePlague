@@ -3,7 +3,6 @@ import { loadSettings, saveSettings } from './data/settings';
 import { LEVELS, MENU_SCENE, WAVES_ENTRY } from './data/levels';
 import type { LevelDef } from './data/level';
 import { loadScores, placeOf, storeScores, withScore, type Score } from './data/scores';
-import { ZOMBIES } from './data/zombies';
 import { continued, levelAfter, loadSave, newGame, replayed, storeSave, waveGame, won, type Session } from './data/save';
 import { loadDog } from './assets/dog';
 import { loadModels } from './assets/models';
@@ -157,7 +156,7 @@ function openLevels(): void {
 function openWaves(): void {
   showScores('menu-waves', scores.list);
   menus.waves.open([
-    item('Start', () => begin(waveGame()), { hint: 'You start with a pistol. Every wave brings a new gun into the street.' }),
+    item('Start', () => begin(waveGame()), { hint: 'You start with a pistol. Look for more guns in the street.' }),
     item('Back', () => openMain(2)),
   ]);
   go('waves');
@@ -275,7 +274,7 @@ function react(dt: number): void {
         if ('weapon' in e.kind) hud.toast(`${e.label} found`);
         break;
       case 'wave':
-        hud.toast(`Wave ${e.wave}`, e.joins && e.wave > 1 ? `${ZOMBIES[e.joins].name}s join in.` : '', 4);
+        hud.toast(`Wave ${e.wave}`);
         sound.wave();
         input.rumble(0.5, 300);
         break;
@@ -304,8 +303,8 @@ function wanted(): { name: string; x: number; z: number; away: number } | null {
   if (!wave) return null;
   const away = (o: { x: number; z: number }) => Math.hypot(o.x - p.x, o.z - p.z);
   if (!wave.rest && !wave.coming.length && zombies.length && zombies.length <= 3) {
-    const { kind, x, z } = zombies.reduce((a, b) => (away(b) < away(a) ? b : a));
-    return { name: ZOMBIES[kind].name, x, z, away: away({ x, z }) };
+    const { x, z } = zombies.reduce((a, b) => (away(b) < away(a) ? b : a));
+    return { name: 'Zombie', x, z, away: away({ x, z }) };
   }
   // Which one it is stays a surprise.
   const guns = world.pickups.filter((o) => 'weapon' in o.kind).sort((a, b) => away(a) - away(b));

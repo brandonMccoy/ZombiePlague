@@ -7,7 +7,7 @@ import { PLAYER } from '../data/player';
 import { GROUND_TICK, THROW, THROWABLES, THROWABLE_ORDER, type GroundDef, type ThrowableDef, type ThrowableId } from '../data/throwables';
 import { SPIN_DOWN, WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
 import { OFFER, type Upgrade } from '../data/upgrades';
-import { WAVES, newcomer, planWave, waveCrowd, waveGun, waveInterval, waveStrength } from '../data/waves';
+import { WAVES, planWave, waveCrowd, waveInterval, waveStrength } from '../data/waves';
 import { BROOD, DIRECTOR, PUDDLE, ZOMBIES, type Burst, type ZombieDef, type ZombieId } from '../data/zombies';
 import { buildUp, healthy, inflict, pace, updateAilments, type Ailing } from './ailments';
 import { buildColliders, distanceTo, propCollider, rayCircle, rayShape, firstHit, raycast, resolveCircle, type Collider } from './collision';
@@ -169,8 +169,7 @@ export type GameEvent =
   | { type: 'shove'; x: number; z: number; radius: number }
   | { type: 'burn'; x: number; z: number }
   | { type: 'lastStand' }
-  /** A wave begins. `joins` comes for the first time. */
-  | { type: 'wave'; wave: number; joins: ZombieId | null }
+  | { type: 'wave'; wave: number }
   | { type: 'waveCleared'; wave: number };
 
 /** Where the endless mode stands. */
@@ -1124,13 +1123,13 @@ export class World {
     wave.quiet = this.spawnTimer = 0;
     this.strength = waveStrength(n);
     const taken = (o: { x: number; z: number }) => this.pickups.some((p) => p.x === o.x && p.z === o.z);
-    // Guns nobody took stay where they are. The new one is the next in turn that is not lying about already.
-    const gun = WAVES.guns.map((_, i) => waveGun(n + i)).find((id) => !this.pickups.some((p) => 'weapon' in p.kind && p.kind.weapon === id)), at = gun && this.hidingPlace();
-    if (gun && at) this.addPickup({ weapon: gun }, at.x, at.z);
+    // Guns nobody took stay where they are.
+    const gun = WAVES.guns.find((id) => !this.player.weapons.some((w) => w.id === id) && !this.pickups.some((p) => 'weapon' in p.kind && p.kind.weapon === id)), at = this.hidingPlace();
+    if (at) this.addPickup(gun ? { weapon: gun } : { item: 'ammo' }, at.x, at.z);
     const some = <T extends { x: number; z: number }>(list: T[], count: number) => list.filter((o) => !taken(o)).map((o) => ({ o, r: this.rng() })).sort((a, b) => a.r - b.r).slice(0, count).map(({ o }) => o);
     for (const o of some(this.level.items, WAVES.restock.items)) this.addPickup({ item: o.item }, o.x, o.z);
     for (const o of some(this.level.throwables, WAVES.restock.throwables)) this.addPickup({ throwable: o.throwable }, o.x, o.z);
-    this.events.push({ type: 'wave', wave: n, joins: newcomer(n) });
+    this.events.push({ type: 'wave', wave: n });
   }
 
   /** Anywhere the player can walk to, but not right beside them or on top of something else. Null only in a level with no room. */

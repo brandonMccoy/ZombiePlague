@@ -132,7 +132,7 @@ The version stands at the bottom left of the main menu and comes from `package.j
 The endless mode is played in the street of `src/data/level.ts`, starts with a pistol every time and never touches the save.
 
 - `src/data/waves.ts` holds when each kind of zombie joins, how many come and how fast, how much tougher they get, and which gun each wave brings. `World.runWaves()` sends them.
-- Each wave's gun lies in a random place the player can walk to, and one nobody took stays there. The game does not say which gun it is. After the last gun they come round again, for the ammo.
+- Each wave's gun lies in a random place the player can walk to, and one nobody took stays there. One the player carries never comes again, and once all are out a wave hides a box of ammo instead. The game says neither which gun it is nor which zombies are new.
 - `src/data/scores.ts` is the top ten, which the browser keeps apart from the save. `src/view/scores.ts` draws it, and the letters to enter a name with a controller.
 
 ## Settings

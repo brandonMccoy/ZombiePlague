@@ -111,13 +111,10 @@ export class Hud {
 
   flashHurt(): void { this.hurt = 0.9; }
 
-  /** `more` is a smaller second line. */
-  toast(text: string, more = '', seconds = 2.2): void {
-    const small = document.createElement('small');
-    small.textContent = more;
-    $('toast').replaceChildren(text, small);
+  toast(text: string): void {
+    $('toast').textContent = text;
     $('toast').classList.add('on');
-    this.toastTimer = seconds;
+    this.toastTimer = 2.2;
   }
 
   /** An arrow at the edge of the screen toward what `name` stands for, while that is out of view. `at` is where it is on the screen. */

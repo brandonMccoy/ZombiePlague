@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NAME_LENGTH, TOP, parseScores, placeOf, withScore, type Score } from '../src/data/scores';
 import { LEVEL } from '../src/data/level';
-import { WAVES, newcomer, planWave, waveCrowd, waveGun, waveInterval, waveSize, waveStrength } from '../src/data/waves';
+import { WAVES, planWave, waveCrowd, waveInterval, waveSize, waveStrength } from '../src/data/waves';
 import { WEAPON_ORDER } from '../src/data/weapons';
 import { ZOMBIES } from '../src/data/zombies';
 import { distanceTo } from '../src/sim/collision';
@@ -22,11 +22,9 @@ function reach(w: World, wave: number): void {
 describe('planning waves', () => {
   it('brings in walkers, runners, brutes, bloaters, dogs and matrons, in that order', () => {
     const order = ['walker', 'runner', 'brute', 'bloater', 'dog', 'matron'];
-    order.forEach((kind, i) => {
-      expect(newcomer(i + 1)).toBe(kind);
+    order.forEach((_, i) => {
       expect([...kinds(i + 1)].sort()).toEqual(order.slice(0, i + 1).sort());
     });
-    expect(newcomer(7)).toBeNull();
     expect(kinds(40).size).toBe(6);
   });
   it('gets harder with every wave, without end', () => {
@@ -38,11 +36,7 @@ describe('planning waves', () => {
       expect(planWave(n, makeRng(n)).reduce((sum, g) => sum + g.count, 0)).toBe(waveSize(n));
     }
   });
-  it('offers every gun but the pistol once before any comes again', () => {
-    const first = WAVES.guns.map((_, i) => waveGun(i + 1));
-    expect([...first].sort()).toEqual(WEAPON_ORDER.filter((id) => id !== 'pistol').sort());
-    expect(waveGun(WAVES.guns.length + 1)).toBe(first[0]);
-  });
+  it('has every gun but the pistol', () => expect([...WAVES.guns].sort()).toEqual(WEAPON_ORDER.filter((id) => id !== 'pistol').sort()));
 });
 
 describe('playing waves', () => {
@@ -58,14 +52,20 @@ describe('playing waves', () => {
       expect(lying(w).slice(0, n - 1)).toEqual(before);
     }
   });
-  it('puts out another gun when the one in turn still lies there', () => {
+  it('never brings a gun the player carries, and hides ammo once all are out', () => {
     const w = new World(LEVEL);
-    reach(w, 5);
-    w.pickups = w.pickups.filter((p) => !('weapon' in p.kind) || p.kind.weapon !== 'rifle');
-    reach(w, 6);
-    expect([...kindsOf(w)].sort()).toEqual([...WAVES.guns].sort());
-    reach(w, 7);
-    expect(lying(w)).toHaveLength(5);
+    w.giveWeapon('shotgun');
+    reach(w, 1);
+    expect(kindsOf(w)).toEqual(['smg']);
+    w.pickups = w.pickups.filter((p) => !('weapon' in p.kind));
+    w.giveWeapon('smg');
+    reach(w, 4);
+    expect(kindsOf(w)).toEqual(['rifle', 'flamethrower', 'minigun']);
+    for (const gun of WAVES.guns) w.giveWeapon(gun);
+    w.pickups = [];
+    reach(w, 9);
+    expect(lying(w)).toEqual([]);
+    expect(w.pickups.filter((p) => 'item' in p.kind && p.kind.item === 'ammo').length).toBeGreaterThanOrEqual(5);
   });
   it('hides guns in places that differ, in the open and within reach', () => {
     const places = new Set<string>();

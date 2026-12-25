@@ -16,7 +16,7 @@ export const WAVES = {
     dog: { base: 0.14, perWave: 0.004, most: 0.18 },
     matron: { base: 0.05, perWave: 0.004, most: 0.09 },
   } as Partial<Record<ZombieId, { base: number; perWave: number; most: number }>>,
-  /** Each wave puts the next of these somewhere in the street, and the player is not told which. After the last they come round again, for the ammo. */
+  /** Each wave puts the next of these somewhere in the street, and the player is not told which. One they carry never comes again. Once all are out, a wave hides a box of ammo instead. */
   guns: ['shotgun', 'smg', 'rifle', 'flamethrower', 'minigun'] as WeaponId[],
   /** Metres a new gun keeps from the player, from other guns, and from walls and wrecks. */
   gunPlace: { away: 25, apart: 12, room: 0.9 },
@@ -38,10 +38,6 @@ export function waveStrength(wave: number): { health: number; damage: number; sp
   const past = Math.max(0, wave - 4);
   return { health: 1 + 0.12 * past + 0.01 * past ** 2, damage: 1 + 0.1 * past, speed: Math.min(1.45, 1 + 0.03 * past) };
 }
-
-export const waveGun = (wave: number): WeaponId => WAVES.guns[(wave - 1) % WAVES.guns.length];
-/** The kind that comes for the first time, or null. */
-export const newcomer = (wave: number): ZombieId | null => (Object.keys(WAVES.joins) as ZombieId[]).find((id) => WAVES.joins[id] === wave) ?? null;
 
 /** Everyone in a wave, in the order they come. Each entry arrives together: a pack of dogs, or one of anything else. */
 export function planWave(wave: number, rng: () => number): { kind: ZombieId; count: number }[] {
