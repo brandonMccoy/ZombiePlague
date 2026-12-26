@@ -61,7 +61,7 @@ describe('getting to the attendant', () => {
     run(w, ATTENDANT_SCENE.waits + 6, () => { w.player.invulnerable = 9; });
     expect(w.zombies.map((z) => z.kind)).toEqual(['attendant']);
     run(w, 30, () => { w.player.invulnerable = 9; if (w.zombies.some((z) => z.kind !== 'attendant' && !['walker', 'runner'].includes(z.kind))) throw new Error('Somebody else came'); });
-  }), 30_000);
+  }, 30_000);
 
   it('offers cards against bosses in this level', () => {
     const w = new World(EMPTY_ROOF);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { bridgeCar } from '../assets/bridge';
 import { Kit, spill } from '../assets/kit';
-import { makeGate } from '../assets/props';
+import { shopSign } from '../assets/kit';
 import { ATTENDANT, ATTENDANT_ATTACKS, ATTENDANT_DEATH, ATTENDANT_SCENE, type AttendantAct, type AttendantPhase, type Roof } from '../data/attendant';
 import type { RoofCar } from '../sim/attendant';
 import { angleDelta, clamp, lerp } from '../sim/math';
@@ -41,7 +41,7 @@ export interface AttendantLook {
 }
 
 /** Metres the view is away, with him close by and at his farthest, while he is still a man, and how far the player may be from its middle. */
-const VIEW = { near: 25, far: 34, scene: 13.5, wide: 12, deep: 8, /** Seconds it stays on what is left of him. */ lingers: 1.4 };
+const VIEW = { near: 25, far: 34, scene: 10.5, wide: 12, deep: 8, /** Seconds it stays on what is left of him. */ lingers: 1.4 };
 const SLIDES = 1.1;
 /** Craters that stay, and slabs that stand up round each. */
 const CRATERS = 6;
@@ -259,7 +259,7 @@ export class AttendantStage {
         this.jolt(0.2);
         break;
       case 'attendantDied': effects.label(`+${e.xp} XP`, e.x, 5.2, e.z, '#ffd84a'); this.jolt(0.7); break;
-      case 'attendantFell': for (let i = 0; i < 6; i++) effects.tremor(e.x + Math.sin(i * 1.05) * 1.9, e.z + Math.cos(i * 1.05) * 1.9, 0.9); this.crater(e.x, e.z, 3); this.jolt(1); this.stomp(0.5); break;
+      case 'attendantFell': for (let i = 0; i < 6; i++) effects.tremor(e.x + Math.sin(i * 1.05) * 1.9, e.z + Math.cos(i * 1.05) * 1.9, 0.9); this.crater(e.x, e.z, 3, false); this.jolt(1); this.stomp(0.5); break;
       case 'attendantTears': {
         const a = h?.heading ?? 0, x = e.x + Math.sin(a) * 1.2, z = e.z + Math.cos(a) * 1.2;
         for (let i = 0; i < 9; i++) effects.spurt(x, 1.9, z, a + (i - 4) * 0.25, 1);
@@ -275,19 +275,21 @@ export class AttendantStage {
   /** The door of the stairhouse stands open, with a light over it. */
   private open({ door }: Roof): void {
     const k = new Kit().box(1.5, 2.25, 0.05, 0, 1.12, 0.02, 0x050607).box(0.07, 2.25, 1.35, 0.8, 1.12, 0.68, 0x5b6468, { mat: 'metal' }).glowBox(1.3, 0.32, 0.08, 0, 2.52, 0.08, 0x4fdf8b);
-    const inside = k.build(), out = makeGate({ x: 0, z0: -1.1, z1: 1.1, sign: 'EXIT' }, () => 0), glow = new THREE.Mesh(this.plane, spill(0x3fd07c, 0.9));
-    inside.position.set(door.x, 0, door.z); out.position.set(door.x, 0, door.z + 0.3);
-    // Made for walls to the west, and this door faces south.
-    out.rotation.y = -Math.PI / 2;
+    // Arrows on the floor, like those of every other way out.
+    for (const at of [2.2, 3.8, 5.4]) for (const side of [-1, 1]) k.glowBox(0.22, 0.02, 1.7, side * 0.6, 0.02, at, 0x2fae66, { ry: side * -0.75 });
+    const inside = k.build(), sign = shopSign('EXIT', 0x4fdf8b, 'lit'), glow = new THREE.Mesh(this.plane, spill(0x3fd07c, 0.9));
+    inside.position.set(door.x, 0, door.z); sign.position.set(door.x, 3.35, door.z + 0.2);
     glow.position.set(door.x, 0.05, door.z + 1.6); glow.scale.setScalar(3);
-    this.group.add(inside, out, glow);
+    this.group.add(inside, sign, glow);
   }
 
-  private crater(x: number, z: number, radius: number): void {
+  /** `rubble` would lie on top of what comes out of him. */
+  private crater(x: number, z: number, radius: number, rubble = true): void {
     const g = new THREE.Group(), n = this.dug++;
     const mark = new THREE.Mesh(this.plane, new THREE.MeshStandardMaterial({ map: cracked(), transparent: true, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 - (n % CRATERS) }));
     mark.scale.setScalar(radius * 1.1); mark.rotation.y = n * 2.1; mark.position.y = 0.025 + (n % CRATERS) * 0.004; mark.receiveShadow = true;
-    g.add(mark, slabs(radius, n % 5));
+    g.add(mark);
+    if (rubble) g.add(slabs(radius, n % 5));
     g.position.set(x, 0, z);
     this.group.add(g);
     this.craters.push(g);
@@ -312,12 +314,13 @@ export class AttendantStage {
     this.slide(dt);
     this.flash = Math.max(0, this.flash - dt * 6);
     const watched = h && !world.player.dead && (h.alive || h.deadFor < ATTENDANT_DEATH.still + VIEW.lingers) ? 1 : 0;
-    this.held += clamp(watched - this.held, -dt * 0.6, dt * 0.9);
+    this.held += clamp(watched - this.held, -dt * 0.6, dt * (h && h.scene >= 0 ? 2 : 0.9));
     if (h) {
       const d = Math.hypot(h.x - world.player.x, h.z - world.player.z);
       this.apart += (clamp((d - 6) / 14 + h.y / 22, 0, 1) - this.apart) * (1 - Math.exp(-2 * dt));
-      const want = h.scene < 0 ? 0 : 1 - clamp((h.scene - ATTENDANT_SCENE.knees) / (ATTENDANT_SCENE.whole - ATTENDANT_SCENE.knees), 0, 1);
-      this.small += (want - this.small) * (1 - Math.exp(-4 * dt));
+      // Closer again for the end of him.
+      const want = h.scene < 0 ? clamp((h.deadFor - 2) / 2, 0, 1) * 0.65 : 1 - clamp((h.scene - ATTENDANT_SCENE.knees) / (ATTENDANT_SCENE.whole - ATTENDANT_SCENE.knees), 0, 1);
+      this.small += (want - this.small) * (1 - Math.exp(-(h.alive ? 4 : 1.8) * dt));
     }
     this.shadow(time);
     if (h) {
@@ -406,7 +409,7 @@ export class AttendantStage {
     const { attendant: h, player: p } = this.world;
     if (!h || this.held <= 0) return { x, z };
     if (h.scene >= 0) return { x: lerp(x, h.x - 0.6, this.eased), z: lerp(z, h.z, this.eased) };
-    const close = h.phase === 'fight' ? 0.5 : 0.7;
+    const close = h.phase === 'fight' ? 0.5 : 0.85;
     return { x: lerp(x, p.x + clamp((h.x - p.x) * close, -VIEW.wide, VIEW.wide), this.eased), z: lerp(z, p.z + clamp((h.z - p.z) * close, -VIEW.deep, VIEW.deep), this.eased) };
   }
 }

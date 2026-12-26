@@ -26,6 +26,8 @@ export interface RoofCar {
 type Doing = Exclude<AttendantAct, 'move'>;
 const inset = (r: Rect, by: number): Rect => ({ x0: r.x0 + by, x1: r.x1 - by, z0: r.z0 + by, z1: r.z1 - by });
 const into = (r: Rect, x: number, z: number) => ({ x: clamp(x, r.x0, r.x1), z: clamp(z, r.z0, r.z1) });
+/** Headings that keep his face in the picture, which looks at him from the south: as he roars in the opening, and at most to either side as he dies. */
+const SHOWN = { roar: -1, dies: 0.75 };
 /** Metres from his middle to the walls: standing, rolled up, and where a car may come down. */
 const ROOM = { stands: 2.4, rolls: ATTENDANT.ball + 0.15, cars: 2.6 };
 /** Metres a car leaves free round it when it comes to rest. In a narrower gap somebody could get stuck, so it folds up instead. */
@@ -125,6 +127,8 @@ export class Attendant {
     for (const t of grows) beat(t, 'grow');
     beat(whole, 'whole');
     if (now >= whole) this.touch();
+    // He roars to the side, where the picture shows his face.
+    if (now >= whole - 0.3) this.heading = turnToward(this.heading, SHOWN.roar, 3 * dt);
     if (at(roars)) this.roar('enter');
     if (now < ends) return;
     this.phase = 'fight';
@@ -511,6 +515,8 @@ export class Attendant {
 
   private die(dt: number): void {
     const { falls, tears, still, opens, radius } = ATTENDANT_DEATH, { world, x, z } = this, was = this.deadFor, now = (this.deadFor += dt), at = (t: number) => was < t && now >= t;
+    // He turns with his last roar, toward the player but never his back to the picture, or nobody would see what comes out of him.
+    if (was < falls - 0.4) this.heading = turnToward(this.heading, clamp(angleDelta(0, this.toPlayer), -SHOWN.dies, SHOWN.dies), 2.6 * dt);
     if (was < falls) this.touch();
     if (at(falls)) {
       world.events.push({ type: 'attendantFell', x, z });
