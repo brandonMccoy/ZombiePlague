@@ -74,7 +74,7 @@ function cracked(): THREE.Texture {
       const step = 9 + luck(i++) * 16;
       a += (luck(i++) - 0.5) * 0.8;
       const nx = x + Math.cos(a) * step, ny = y + Math.sin(a) * step;
-      for (const [w, style, off] of [[wide, 'rgba(5,4,4,.95)', 0], [wide * 0.3, 'rgba(150,146,138,.35)', wide * 0.6]] as const) { g.strokeStyle = style; g.lineWidth = Math.max(0.6, w); g.beginPath(); g.moveTo(x, y + off); g.lineTo(nx, ny + off); g.stroke(); }
+      for (const [w, style, off] of [[wide, 'rgba(5,4,4,.95)', 0], [wide * 0.3, 'rgba(110,107,100,.13)', wide * 0.6]] as const) { g.strokeStyle = style; g.lineWidth = Math.max(0.6, w); g.beginPath(); g.moveTo(x, y + off); g.lineTo(nx, ny + off); g.stroke(); }
       x = nx; y = ny; left -= step; wide *= 0.88;
       if (forks && luck(i++) < 0.3) run(x, y, a + (luck(i++) < 0.5 ? 0.8 : -0.8), left * 0.55, wide * 0.7, forks - 1);
     }

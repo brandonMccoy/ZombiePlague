@@ -223,6 +223,8 @@ class RealAttendant implements AttendantLook {
     if (scene) this.change(s, small);
     if (small) this.stand(man, s, time); else this.big(b, dt, time, s, seized);
     if (dead) this.end(b, time);
+    // The whole of him may stand on a roof.
+    if (this.popped.length) { const up = this.root.getWorldPosition(V()); for (const at of this.popped) at.sub(up); }
     this.wasScene = scene ? b.scene : -1; this.wasDead = b.dead;
   }
 
@@ -461,7 +463,7 @@ class RealAttendant implements AttendantLook {
     pale.raw.value = 1; pale.blood.value = 0.35;
     // Out to the waist, first slowly, then all at once by his own weight.
     const comes = over(d, END.man - 0.35, END.man + 0.7), reaches = over(d, END.man + 0.7, END.man + 1.35) * (1 - over(d, 7.1, 7.5)), limp = clamp((d - 7.05) / 0.45, 0, 1) ** 2, swing = Math.sin((d - 7.5) * 9) * Math.exp(-(d - 7.5) * 4) * Number(d > 7.5);
-    const fx = Math.sin(b.heading), fz = Math.cos(b.heading), chest = beast.bones.chest, out3 = V(0, 0, 1), at = this.cage.hollow.clone().applyMatrix4(chest.matrixWorld);
+    const fx = Math.sin(b.heading), fz = Math.cos(b.heading), chest = beast.bones.chest, out3 = V(0, 0, 1), at = this.cage.hollow.clone().applyMatrix4(chest.matrixWorld).sub(this.root.getWorldPosition(V()));
     beast.ahead('chest', out3);
     const slope = Math.atan2(out3.y, out3.x * fx + out3.z * fz), size = 1.4, way = lerp(-0.55, 0.62, comes);
     man.resize(); man.hide([...LEG('L'), ...LEG('R')]);
@@ -488,7 +490,7 @@ class RealAttendant implements AttendantLook {
     man.root.updateMatrixWorld(true);
 
     // The ticket flutters to the ground from where his hand was.
-    const hand = bones.clawR.getWorldPosition(V()), gone = d - 7.15;
+    const hand = bones.clawR.getWorldPosition(V()).sub(this.root.getWorldPosition(V())), gone = d - 7.15;
     if (gone <= 0) { this.let.copy(hand); ticket.position.copy(hand).add(V(fx * 0.05, 0.04, fz * 0.05)); ticket.quaternion.setFromEuler(e1.set(-0.5, b.heading, 0.15, 'YXZ')); return; }
     const falls = Math.min(1, gone / 0.95), y = lerp(this.let.y, 0.03, falls ** 0.9), side = Math.sin(gone * 7.5) * 0.32 * (1 - falls);
     const tx = b.x + fx * 2.75 - fz * 0.5, tz = b.z + fz * 2.75 + fx * 0.5;
