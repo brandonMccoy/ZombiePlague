@@ -1,7 +1,7 @@
 import './style.css';
 import title from './assets/title.webp?inline';
 import { loadSettings, saveSettings } from './data/settings';
-import { LEVELS, MENU_SCENE, WAVES_ENTRY } from './data/levels';
+import { LEVELS, MENU_SCENE, menuDead, WAVES_ENTRY } from './data/levels';
 import { bossName, floorOf, type LevelDef } from './data/level';
 import { loadScores, placeOf, storeScores, withScore, type Score } from './data/scores';
 import { bossStart, continued, fromTheStart, levelAfter, loadSave, newGame, reached, replayed, storeSave, waveGame, won, type Session } from './data/save';
@@ -37,11 +37,10 @@ const scores = loadScores();
 let session: Session = newGame();
 /** The street behind the menu. It never moves on, and the hero in it carries what was saved. */
 function menuWorld(): World {
-  const w = new World(WAVES_ENTRY.def, Date.now(), save.run?.carried), p = w.player, { x, z, facing, dead } = MENU_SCENE;
+  const w = new World(WAVES_ENTRY.def, Date.now(), save.run?.carried), p = w.player, { x, z, facing } = MENU_SCENE;
   p.x = x; p.z = z; p.heading = facing * Math.PI / 180;
-  const turn = p.heading + 0.56, sin = Math.sin(turn), cos = Math.cos(turn); // Seen from the menu's camera.
   w.zombies = [];
-  for (const [kind, behind, side] of dead) w.addZombie(kind, x - sin * behind + cos * side, z - cos * behind - sin * side, 'idle').heading = turn;
+  for (const o of menuDead()) w.addZombie(o.kind, o.x, o.z, 'idle').heading = o.heading;
   return w;
 }
 let world = menuWorld();

@@ -21,5 +21,11 @@ export const WAVES_ENTRY: LevelEntry = { id: 'waves', name: 'Zombie Waves', def:
 /** The picture behind the main menu, in the street of the wave mode: where the player stands, and the dead as metres behind them and to the side. */
 export const MENU_SCENE: { x: number; z: number; facing: number; dead: [kind: ZombieId, behind: number, side: number][] } = {
   x: 0, z: 0, facing: 0,
-  dead: [['walker', 7, -3], ['walker', 10, -1.2], ['runner', 8.5, 1.6], ['brute', 12, -4.5], ['walker', 13, 2.5], ['walker', 11, -6], ['bloater', 9, 3.4]],
+  dead: [['walker', 7, -3], ['walker', 10, -1.2], ['runner', 6.2, 1], ['brute', 12, -4.5], ['walker', 13, 2.5], ['walker', 11, -6], ['bloater', 6.5, 2.85]],
 };
+
+/** Where the dead of the menu's picture stand, as the menu's camera sees them, and which way they look. */
+export function menuDead(): { kind: ZombieId; x: number; z: number; heading: number }[] {
+  const { x, z, facing, dead } = MENU_SCENE, heading = facing * Math.PI / 180 + 0.56, sin = Math.sin(heading), cos = Math.cos(heading);
+  return dead.map(([kind, behind, side]) => ({ kind, x: x - sin * behind + cos * side, z: z - cos * behind - sin * side, heading }));
+}
