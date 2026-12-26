@@ -189,7 +189,7 @@ class RealAttendant implements AttendantLook {
   private wasScene = -1;
   /** Where the opening was played: the runner stays there. */
   private spot: { x: number; z: number; heading: number } | null = null;
-  private readonly held = { on: false, at: V(), turn: Q(), long: 4.4 };
+  private readonly held = { on: false, at: V(), turn: Q(), long: 4.4, from: { id: -1, ahead: 0, aside: 0, turn: 0 } };
 
   constructor() {
     this.root.add(this.beast.root, this.man.root, this.ticket);
@@ -397,7 +397,7 @@ class RealAttendant implements AttendantLook {
     const middle = BALL_MIDDLE, k = this.rolling, turn = q1.setFromAxisAngle(v1.set(1, 0, 0), this.spun);
     const root = beast.root, yaw = q2.setFromAxisAngle(UP, b.heading);
     root.quaternion.copy(yaw).multiply(turn);
-    const centre = V(b.x, b.y + lerp(middle.y * S, ATTENDANT.ball, k), b.z);
+    const centre = V(b.x, b.y + lerp(middle.y * S, ATTENDANT.ball - 0.15, k), b.z);
     root.position.copy(centre).sub(v2.copy(middle).multiplyScalar(S).setZ(middle.z * S * k).applyQuaternion(root.quaternion));
   }
 
@@ -411,13 +411,16 @@ class RealAttendant implements AttendantLook {
     const t = b.phase === 'windup' ? b.t : 1, c = b.car, k = over(t, ATTENDANT.takes, 0.8), out = b.phase === 'hit' ? b.t ** 1.6 : b.phase === 'recover' ? 1 : 0;
     if (b.phase === 'recover') return;
     held.long = c.long;
-    const fx = Math.sin(b.heading), fz = Math.cos(b.heading), cx = c.x - b.x, cz = c.z - b.z, ahead = cx * fx + cz * fz, aside = cx * fz - cz * fx;
+    const fx = Math.sin(b.heading), fz = Math.cos(b.heading), cx = c.x - b.x, cz = c.z - b.z, { from } = held;
+    // Once he has it, it goes with him, from where it stood when he took hold of it.
+    if (b.phase === 'windup' && t < ATTENDANT.takes || from.id !== c.id) Object.assign(from, { id: c.id, ahead: cx * fx + cz * fz, aside: cx * fz - cz * fx, turn: angleDelta(b.heading, c.heading) });
+    const { ahead, aside } = from;
     // It comes up in front of his chest, and then over him.
     const up = Math.max(0.0001, k), z = lerp(ahead, lerp(2.7, 0.15, over(up, 0.35, 1)), over(up, 0, 0.5)), y = 6.25 * over(up, 0, 0.95) + 0.05 * shake(b.t * 30, 3) * k, x = aside * (1 - over(up, 0, 0.6));
     const zz = lerp(z, 1.7, out), yy = y + Math.sin(out * Math.PI * 0.75) * 0.35;
     held.at.set(b.x + x * fz + zz * fx, b.y + yy, b.z - x * fx + zz * fz);
     // Its long side comes round to him, the nearer way.
-    const near = Math.abs(angleDelta(c.heading, b.heading)) < Math.PI / 2 ? b.heading : b.heading + Math.PI, yaw = c.heading + angleDelta(c.heading, near) * over(up, 0, 0.55), side = near === b.heading ? 1 : -1;
+    const near = Math.abs(from.turn) < Math.PI / 2 ? 0 : Math.PI, yaw = b.heading + from.turn + angleDelta(from.turn, near) * over(up, 0, 0.55), side = near === 0 ? 1 : -1;
     held.turn.setFromAxisAngle(UP, yaw);
     held.turn.premultiply(q1.setFromAxisAngle(v1.set(fz, 0, -fx), -Math.sin(k * Math.PI) * 0.55 - k * 0.12 + out * 0.75));
     held.on = t >= ATTENDANT.takes;
