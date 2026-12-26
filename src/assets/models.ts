@@ -7,7 +7,7 @@ import { ROOM, loadScans, loadSurfaces, SCAN } from './surface';
  * then `hasModels` is false and every model is built in code instead.
  * Vite packs the files into the page as text, because a page opened from disk may not fetch files.
  */
-const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge}/*.webp'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/town.glb', './models/towncars.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge,town}/*.webp'], { query: '?inline', import: 'default', eager: true });
 const file = (name: string) => files[`./models/${name}`] as string | undefined;
 export const hasModels = !!(file('city.glb') && file('surface/00-plain.webp'));
 
@@ -28,7 +28,7 @@ export async function loadModels(): Promise<void> {
   if (!hasModels || models.size) return;
   const [{ scene }] = await Promise.all([new GLTFLoader().parseAsync(bytes('city.glb').buffer, ''), loadSurfaces((name) => bytes(`surface/${name}.webp`))]);
   // Newer guns have files of their own, see art/minigun.py and art/flamethrower.py. So do the throwables, see art/throwables.py.
-  const guns = await Promise.all(['minigun.glb', 'flamethrower.glb', 'throwables.glb'].filter(file).map(async (name) => (await new GLTFLoader().parseAsync(bytes(name).buffer, '')).scene.children));
+  const guns = await Promise.all(['minigun.glb', 'flamethrower.glb', 'throwables.glb', 'towncars.glb'].filter(file).map(async (name) => (await new GLTFLoader().parseAsync(bytes(name).buffer, '')).scene.children));
   for (const node of [...scene.children, ...guns.flat()]) {
     // Three.js strips dots from node names, and keeps the original here.
     const name = (node.userData.name as string | undefined) ?? node.name, [owner, joint] = name.split('.joint.');
@@ -50,7 +50,7 @@ export async function loadModels(): Promise<void> {
   await loadScanned();
 }
 
-const SETS = ['scans', 'explosives', 'blockers', 'forest', 'bridge'], starts = new Map<string, number>();
+const SETS = ['scans', 'explosives', 'blockers', 'forest', 'bridge', 'town'], starts = new Map<string, number>();
 /** Which of the scanned pictures is the first of a set. */
 export const firstSheet = (set: string): number => starts.get(set) ?? 0;
 
@@ -75,7 +75,7 @@ async function loadScanned(): Promise<void> {
       for (const old of variants(kind)) models.delete(old);
     }
     const g = new THREE.BufferGeometry(), color = source.getAttribute('color'), at = source.getAttribute('uv1'), n = color.count, rgb = new Float32Array(n * 3), layer = new Float32Array(n);
-    for (let i = 0; i < n; i++) { rgb[i * 3] = color.getX(i); rgb[i * 3 + 1] = color.getY(i); rgb[i * 3 + 2] = color.getZ(i); layer[i] = first + Math.round(at.getX(i)); }
+    for (let i = 0; i < n; i++) { rgb[i * 3] = color.getX(i); rgb[i * 3 + 1] = color.getY(i); rgb[i * 3 + 2] = color.getZ(i); const which = Math.round(at.getX(i)); layer[i] = which >= 900 ? which - 900 : first + which; }
     for (const key of ['position', 'normal', 'uv']) g.setAttribute(key, source.getAttribute(key));
     g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
     g.setAttribute('layer', new THREE.BufferAttribute(layer, 1));
@@ -83,6 +83,9 @@ async function loadScanned(): Promise<void> {
     models.set(name, [...(models.get(name) ?? []), { slot: full.endsWith('.leaf') ? 'leaf' : 'paint', geometry: g }]);
   }));
 }
+
+/** Leaves cut out of a picture, instead of modelled one by one. */
+export const seeThrough = ({ geometry }: ModelPart): boolean => geometry.getAttribute('layer').getX(0) >= SCAN + (starts.get('forest') ?? starts.get('town') ?? Infinity);
 
 export const hasModel = (name: string): boolean => models.has(name);
 

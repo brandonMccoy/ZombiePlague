@@ -1,3 +1,4 @@
+import type { Facing, TownId } from './town';
 import type { Roof } from './attendant';
 import type { Lot } from './hauler';
 import type { ItemId } from './pickups';
@@ -12,7 +13,9 @@ import type { ZombieId } from './zombies';
  * All positions are in metres, rotations in degrees.
  */
 export interface Rect { x0: number; z0: number; x1: number; z1: number }
-export interface BuildingDef extends Rect { h: number; color: number; sign?: string; trim?: number }
+export interface BuildingDef extends Rect { h: number; color: number; sign?: string; trim?: number; /** One of the town's, see town() in town.ts, which fills in all three. */ look?: TownId; facing?: Facing; paint?: number }
+/** `highway`: three lanes one way, 16.8 m wide, like the bridge. `country`: cracked and patched, with a gravel shoulder and no kerb. Left out, it is a street of the city. */
+export interface Road extends Rect { kind?: 'highway' | 'country' }
 export interface PropPlacement { prop: PropId; x: number; z: number; rot?: number }
 
 /** Something painted on a floor. `turn` is in degrees, and 0 reads the right way up on screen. */
@@ -71,10 +74,14 @@ export interface LevelDef {
   sends?: Partial<Record<ZombieId, number>>;
   bounds: Rect;
   start: { x: number; z: number; facing: number };
-  roads: Rect[];
+  roads: Road[];
   sidewalks: Rect[];
   lots: Rect[];
   parks: Rect[];
+  /** Gravel and mud: driveways, a trailer park, the edge of a railway. */
+  gravel?: Rect[];
+  /** Wooded hillside. Neither bodies nor bullets get in. */
+  wild?: Rect[];
   buildings: BuildingDef[];
   storeys?: Storeys;
   woods?: Woods;

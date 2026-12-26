@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AXIS, makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
-import { groundAt, groundTime, makeGround } from '../assets/ground';
+import { groundAt, groundTime, KERB, makeGround } from '../assets/ground';
+import { makeHills } from '../assets/hills';
+import { townLight, wires } from '../assets/town';
 import { glow, makePaint, mergeModels, spill, textPlane, type Paint } from '../assets/kit';
 import { hasModels } from '../assets/models';
 import { makeWoods, stirWoods, woodland } from '../assets/woods';
@@ -129,7 +131,7 @@ export class SceneView {
   private readonly fires: { x: number; y: number; z: number; size?: number; /** Its flames are part of the forest. */ drawn?: true }[] = [];
   private readonly fireLights: THREE.PointLight[] = [];
   /** Where each street lamp hangs, and which of them are failing. */
-  private readonly lamps: (Spot & { y: number; failing: boolean; /** On a pillar in the garage: whiter, and nearer the ground. */ cold?: true })[] = [];
+  private readonly lamps: (Spot & { y: number; failing: boolean; /** On a pillar in the garage: whiter, and nearer the ground. */ cold?: true; color?: number; power?: number })[] = [];
   private readonly lampLights: THREE.SpotLight[] = [];
   private readonly patrolCars: Spot[] = [];
   /** Torchlight thrown back off the ground, so the player never vanishes into the dark. */
@@ -277,7 +279,7 @@ export class SceneView {
       const { objects, fires } = makeWoods(level, rng);
       this.scene.add(...objects);
       this.fires.push(...fires);
-    } else this.scene.add(makeGround(level, rng));
+    } else this.scene.add(makeGround(level, rng), ...makeHills(level, rng, KERB));
     if (storeys) {
       this.scene.add(...makeGarage(level, rng));
       for (const l of storeys.lights) { const turn = rad(l.turn); this.lamps.push({ x: l.x + Math.sin(turn) * 0.7, y: this.base(l.x, l.z) + 2.7, z: l.z + Math.cos(turn) * 0.7, failing: !!l.failing, cold: true }); }
@@ -288,9 +290,11 @@ export class SceneView {
       group.position.set((def.x0 + def.x1) / 2, 0, (def.z0 + def.z1) / 2);
       this.scene.add(group);
       this.buildings.push({ def, material, group });
+      const light = townLight(def);
+      if (light) this.lamps.push({ ...light, y: this.base(light.x, light.z) + light.y });
     }
     if ('reach' in level.goal && level.goal.gate) this.scene.add(makeGate(level.goal.gate, (x, z) => this.floor(x, z)));
-    const scenery: THREE.Object3D[] = clutter(level, rng);
+    const scenery: THREE.Object3D[] = [...clutter(level, rng), ...wires(level)];
     for (const p of level.props) {
       if (explosive(p.prop) || woodland(level, p.prop)) continue; // The first come and go, see updateObjects. The others stand in the forest already.
       const model = makeProp(p.prop, rng);
@@ -734,7 +738,7 @@ export class SceneView {
     this.updateCamera(dt);
     this.fadeBuildings(dt);
     groundTime.value = this.time % 1000;
-    if (this.world.level.woods) stirWoods(this.time, this.world.player.x, this.world.player.z);
+    if (this.world.level.woods || this.world.level.wild) stirWoods(this.time, this.world.player.x, this.world.player.z);
     this.rain.update(this.time, this.focus.x, this.focus.y, this.focus.z);
     this.post.ground = this.focus.y;
     this.lightAir(dt);
@@ -858,8 +862,8 @@ export class SceneView {
       light.position.set(l.x, l.y, l.z);
       light.distance = 12; light.angle = 1.05;
       light.target.position.set(l.x, this.base(l.x, l.z), l.z);
-      light.color.setHex(l.cold ? 0xcfe0c4 : 0xffb066);
-      light.intensity = (l.cold ? 44 : 62) * stutter * clamp((32 - away(l)) / 8, 0, 1) * (1 - dim * 2 > 0 ? 1 - dim * 2 : 0);
+      light.color.setHex(l.color ?? (l.cold ? 0xcfe0c4 : 0xffb066));
+      light.intensity = (l.power ?? (l.cold ? 44 : 62)) * stutter * clamp((32 - away(l)) / 8, 0, 1) * (1 - dim * 2 > 0 ? 1 - dim * 2 : 0);
     });
     const car = [...this.patrolCars].sort((a, b) => away(a) - away(b))[0];
     if (car) {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { around, heightAt, within, type FloorPaint, type LevelDef, type Rect } from '../data/level';
+import { around, heightAt, within, type FloorPaint, type LevelDef, type Rect, type Road } from '../data/level';
+import { slopes } from './hills';
 import { creekAt, groundIn, insideWoods } from '../data/woods';
 import type { Rng } from '../sim/math';
 import { hasModels } from './models';
@@ -26,11 +27,13 @@ function bays(level: LevelDef): { x: number; z: number; w: number; d: number }[]
 }
 
 /** How far everything beside the road stands above it, metres. */
-const KERB = hasModels ? 0.13 : 0;
+export const KERB = hasModels ? 0.13 : 0;
 /** Metres inside the nearest road. Below zero beside it. */
 const intoRoad = (level: LevelDef, x: number, z: number) => Math.max(...level.roads.map((r) => Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z)));
+/** The same for streets with a kerb. The others lie as high as the ground beside them. */
+const intoStreet = (level: LevelDef, x: number, z: number) => { let best = -Infinity; for (const r of level.roads) if (!r.kind) best = Math.max(best, Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z)); return best; };
 /** Height of the street, floor or ramp under a spot. Feet ride over a kerb instead of jumping. */
-export const groundAt = (level: LevelDef, x: number, z: number): number => level.boss && x > level.boss.x - 1 && Math.abs(z - level.boss.z) < 9.6 ? 0 : level.woods ? groundIn(level.woods, x, z) : heightAt(level, x, z) ?? KERB * clamp(0.5 - intoRoad(level, x, z) / 0.36, 0, 1);
+export const groundAt = (level: LevelDef, x: number, z: number): number => level.boss && x > level.boss.x - 1 && Math.abs(z - level.boss.z) < 9.6 ? 0 : level.woods ? groundIn(level.woods, x, z) : heightAt(level, x, z) ?? KERB * clamp(0.5 - intoStreet(level, x, z) / 0.36, 0, 1);
 
 /** Pixels per metre of the picture that says where road paint and repairs are. */
 const PLAN = 14;
@@ -42,16 +45,16 @@ function texturedGround(level: LevelDef, rng: Rng): THREE.Object3D {
   const inside = (r: Rect, x: number, z: number) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
 
   // Cut along every edge there is, so each piece is one kind of ground.
-  const decks = level.storeys?.decks ?? [], ramps = level.storeys?.ramps ?? [], all = [...level.roads, ...level.sidewalks, ...level.lots, ...level.parks, ...decks];
+  const decks = level.storeys?.decks ?? [], ramps = level.storeys?.ramps ?? [], all = [...level.roads, ...level.sidewalks, ...level.lots, ...level.parks, ...(level.gravel ?? []), ...(level.wild ?? []), ...decks], streets = level.roads.filter((r) => !r.kind), rural = level.roads.filter((r) => r.kind);
   const cuts = (from: number, to: number, list: number[]) => [...new Set([from, to, ...list.filter((v) => v > from && v < to)])].sort((a, b) => a - b);
   const xs = cuts(left, left + w, all.flatMap((r) => [r.x0, r.x1])), zs = cuts(top, top + h, all.flatMap((r) => [r.z0, r.z1]));
   const pieces: THREE.BufferGeometry[] = [];
   for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) {
     const x = (xs[i] + xs[i - 1]) / 2, z = (zs[j] + zs[j - 1]) / 2, is = (list: Rect[]) => list.some((r) => inside(r, x, z));
     if (is(decks)) continue;
-    // 0 is asphalt, 1 paving, 2 grass, 3 anything else. Below, 4 is a floor under a roof, 5 one under the sky, 6 a ramp.
-    const road = is(level.roads), zone = road || is(level.lots) ? 0 : is(level.sidewalks) ? 1 : is(level.parks) ? 2 : 3;
-    const g = new THREE.PlaneGeometry(xs[i] - xs[i - 1], zs[j] - zs[j - 1]).rotateX(-Math.PI / 2).translate(x, road ? 0 : KERB, z);
+    // 0 is asphalt, 1 paving, 2 grass, 3 anything else. Below, 4 is a floor under a roof, 5 one under the sky, 6 a ramp. -1 is gravel and -2 a wooded hillside.
+    const road = is(level.roads), zone = road || is(level.lots) ? 0 : is(level.sidewalks) ? 1 : is(level.parks) ? 2 : is(level.gravel ?? []) ? -1 : is(level.wild ?? []) ? -2 : level.wild && !level.sidewalks.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) ? 2 : 3;
+    const g = new THREE.PlaneGeometry(xs[i] - xs[i - 1], zs[j] - zs[j - 1]).rotateX(-Math.PI / 2).translate(x, is(streets) ? 0 : KERB, z);
     g.setAttribute('zone', new THREE.BufferAttribute(new Float32Array(4).fill(zone), 1));
     pieces.push(g);
   }
@@ -65,15 +68,23 @@ function texturedGround(level: LevelDef, rng: Rng): THREE.Object3D {
   // The ramp from below comes up through an opening.
   for (const d of decks) for (const r of around(d, ramps.find((o) => o.copy < 0 && within(d, o.x0, o.z0)))) lay(r, d.open ? 5 : 4, d.y, d.y);
   for (const r of ramps) lay(r, 6, r.y0, r.y1);
+  // A country road lies as high as its verges, and comes down to a street that has a kerb.
+  for (const r of rural) for (const o of streets) {
+    const a = Math.max(r.x0, o.x0), b = Math.min(r.x1, o.x1);
+    if (b - a < 0.5) continue;
+    if (r.z0 < o.z0 && r.z1 > o.z0 - 0.1) lay({ x0: a, x1: b, z0: o.z0, z1: o.z0 + 0.9 }, 0, KERB, 0.003);
+    if (r.z1 > o.z1 && r.z0 < o.z1 + 0.1) lay({ x0: a, x1: b, z0: o.z1 - 0.9, z1: o.z1 }, 0, 0.003, KERB);
+  }
   const plan = roadPlan(level, rng, left, top, w, h);
-  const ground = new THREE.Mesh(mergeGeometries(pieces), groundMaterial(plan, new THREE.Vector4(left, top, w, h), level.roads, level.storeys?.pitch));
+  const surface = groundMaterial(plan, new THREE.Vector4(left, top, w, h), rural.length && streets.length ? streets : level.roads, rural, level.storeys?.pitch), ground = new THREE.Mesh(mergeGeometries(pieces), surface);
+  if (level.wild?.length) group.add(...slopes(level, KERB, surface));
   ground.userData.own = plan; // Goes away with the street.
   ground.receiveShadow = true;
   group.add(ground);
 
   // Kerb stones, no two set quite alike.
   const stones: THREE.BufferGeometry[] = [];
-  for (const r of level.roads) {
+  for (const r of streets) {
     const along = r.x1 - r.x0 > r.z1 - r.z0;
     for (const side of [-1, 1]) {
       const edge = along ? (side < 0 ? r.z0 : r.z1) : side < 0 ? r.x0 : r.x1, from = along ? r.x0 : r.z0, to = along ? r.x1 : r.z1;
@@ -178,6 +189,7 @@ function roadPlan(level: LevelDef, rng: Rng, left: number, top: number, w: numbe
   const [main, cross] = level.roads;
   g.fillStyle = '#00f';
   for (let i = 0; i < level.roads.length * 13; i++) { const r = level.roads[i % level.roads.length]; g.fillRect(range(r.x0, r.x1), range(r.z0, r.z1), range(0.8, 3.6), range(0.7, 2.4)); }
+  for (const r of level.roads) if (r.kind) paintRural(level, r, g, range);
   if (level.roads.length === 2) crossroads(); else paintGrid(level, g, range);
   for (const b of bays(level)) g.fillRect(b.x, b.z, b.w || 0.12, b.d || 0.12);
   for (const d of level.storeys?.decks ?? []) for (const p of d.paint) paintFloor(g, p);
@@ -223,6 +235,7 @@ function paintFloor(g: CanvasRenderingContext2D, p: FloorPaint): void {
 /** The same paint for any number of streets: centre lines and parking lanes between the crossroads, crossings and stop lines at them. */
 function paintGrid(level: LevelDef, g: CanvasRenderingContext2D, range: (a: number, b: number) => number): void {
   for (const r of level.roads) {
+    if (r.kind) continue;
     const flat = r.x1 - r.x0 > r.z1 - r.z0, from = flat ? r.x0 : r.z0, to = flat ? r.x1 : r.z1, near = flat ? r.z0 : r.x0, far = flat ? r.z1 : r.x1, mid = (near + far) / 2;
     /** `a` runs along the street and `c` across it. */
     const rect = (a: number, c: number, long: number, wide: number) => (flat ? g.fillRect(a, c, long, wide) : g.fillRect(c, a, wide, long));
@@ -246,15 +259,32 @@ function paintGrid(level: LevelDef, g: CanvasRenderingContext2D, range: (a: numb
   }
 }
 
-function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[], pitch = 1): THREE.MeshStandardMaterial {
+/** Out of town: a highway keeps its lanes, and a country road little more than a trace of its middle line. */
+function paintRural(level: LevelDef, r: Road, g: CanvasRenderingContext2D, range: (a: number, b: number) => number): void {
+  const flat = r.x1 - r.x0 > r.z1 - r.z0, from = flat ? r.x0 : r.z0, to = flat ? r.x1 : r.z1, near = flat ? r.z0 : r.x0, far = flat ? r.z1 : r.x1, mid = (near + far) / 2;
+  const rect = (a: number, c: number, long: number, wide: number) => (flat ? g.fillRect(a, c, long, wide) : g.fillRect(c, a, wide, long));
+  const free = (a: number, side: number) => !level.roads.some((o) => o !== r && a > (flat ? o.x0 : o.z0) - 2 && a < (flat ? o.x1 : o.z1) + 2 && side > (flat ? o.z0 : o.x0) - 0.6 && side < (flat ? o.z1 : o.x1) + 0.6);
+  if (r.kind === 'highway') {
+    for (let a = from; a < to; a += 1) { g.fillStyle = '#f00'; if (free(a, far)) rect(a, far - 0.55, 1, 0.14); g.fillStyle = '#0f0'; if (free(a, near)) rect(a, near + 0.4, 1, 0.14); }
+    g.fillStyle = '#f00'; for (let a = from; a < to; a += 10) for (const o of [-2.8, 2.8]) rect(a, mid + o - 0.07, 4, 0.14);
+    return;
+  }
+  for (let a = from; a < to; a += 1.5) if (free(a, mid) && range(0, 1) > 0.25) { g.fillStyle = `rgb(0,${Math.round(range(95, 165))},0)`; rect(a, mid - 0.06, 1.5, 0.12); }
+  // Filled holes, one beside the other.
+  g.fillStyle = '#00f'; for (let i = 0; i < (to - from) * 0.45; i++) rect(range(from, to), range(near + 0.2, far - 1.4), range(0.5, 2.2), range(0.4, 1.3));
+}
+
+function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[], rural: Rect[], pitch = 1): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
+  // Its numbers of roads are written into it, so levels cannot share one.
+  m.customProgramCacheKey = () => `ground-${roads.length}-${rural.length}-${pitch}`;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, sheets, { plan: { value: plan }, area: { value: area }, cloud: { value: clouds() }, roads: { value: roads.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, now: groundTime });
+    Object.assign(s.uniforms, sheets, { plan: { value: plan }, area: { value: area }, cloud: { value: clouds() }, roads: { value: roads.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, rural: { value: rural.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, now: groundTime });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone; flat varying float vZone; varying vec2 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone = zone; vAt = position.xz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2DArray skins, reliefs; uniform sampler2D plan, cloud; uniform vec4 area, roads[${roads.length}]; uniform float now;
+        uniform sampler2DArray skins, reliefs; uniform sampler2D plan, cloud; uniform vec4 area, roads[${roads.length}]${rural.length ? `, rural[${rural.length}]` : ''}; uniform float now;
         flat varying float vZone; varying vec2 vAt;
         vec3 ink = vec3(0.0); vec3 rise = vec3(0.5, 0.5, 0.8); float puddle = 0.0, damp = 0.0;
         /** Lays one scan over what is there. Turned scans need their bumps turned as well. */
@@ -263,7 +293,9 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
           float c = cos(turn), n = sin(turn); vec2 uv = mat2(c, n, -n, c) * at / size;
           vec3 bump = texture(reliefs, vec3(uv, float(which))).rgb;
           bump.xy = (mat2(c, -n, n, c) * (bump.xy - 0.5)) + 0.5;
-          ink = mix(ink, texture(skins, vec3(uv, float(which))).rgb * 2.0 * tint, share);
+          vec3 dye = texture(skins, vec3(uv, float(which))).rgb * 2.0 * tint;
+          ${rural.length ? 'if (which == 18) dye = vec3(min(dye.r, dye.g * 1.3), dye.g, min(dye.b, dye.g * 0.62)); // Lamps bring out purple stalks that look like heather.' : ''}
+          ink = mix(ink, dye, share);
           rise = mix(rise, bump, share);
         }
         /** The same scan twice at different angles, so the eye finds no pattern. */
@@ -288,7 +320,19 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
         float into = -99.0;
         for (int i = 0; i < ${roads.length}; i++) into = max(into, min(min(w.x - roads[i].x, roads[i].z - w.x), min(w.y - roads[i].y, roads[i].w - w.y)));
         float gutter = into > 0.0 && vZone < 3.5 ? smoothstep(1.1, 0.1, into + (near.r - 0.5) * 0.9) : 0.0;
-        if (vZone > 3.5) {
+        float zo = vZone < -0.5 ? 3.0 : vZone, verge = -99.0;
+        ${rural.length ? `for (int i = 0; i < ${rural.length}; i++) verge = max(verge, min(min(w.x - rural[i].x, rural[i].z - w.x), min(w.y - rural[i].y, rural[i].w - w.y)));` : ''}
+        if (vZone < -1.5) {
+          // Needles and leaves under the trees, grass where there is light.
+          spread(19, w, 2.2, vec3(0.062, 0.04, 0.022), 1.0, mid.b);
+          lay(28, w, 3.0, 0.8, vec3(0.05, 0.04, 0.026), smoothstep(0.5, 0.62, mid.g * 0.7 + near.r * 0.35));
+          lay(18, w, 3.0, 0.3, vec3(0.055, 0.062, 0.03), smoothstep(0.5, 0.62, mid.r * 0.75 + near.b * 0.35));
+        } else if (vZone < -0.5) {
+          // Gravel pressed into mud.
+          spread(28, w, 3.0, vec3(0.048, 0.038, 0.026), 1.0, mid.r);
+          lay(27, w, 2.4, 0.5, vec3(0.06, 0.053, 0.044), smoothstep(0.36, 0.54, mid.g * 0.65 + near.g * 0.4));
+          lay(18, w, 3.0, 0.2, vec3(0.06, 0.06, 0.032), smoothstep(0.6, 0.7, mid.b * 0.75 + near.r * 0.35));
+        } else if (vZone > 3.5) {
           // Floated concrete, poured in bays, polished by tyres and dark with old oil.
           vec4 mark = texture2D(plan, (w - area.xy) / area.zw);
           bool open = vZone > 4.5, ramp = vZone > 5.5;
@@ -341,22 +385,31 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
           lay(28, w, 3.0, 0.0, vec3(0.05, 0.04, 0.027), smoothstep(0.42, 0.56, mid.r * 0.7 + near.g * 0.35));
           ink *= mix(1.0, 0.4, smoothstep(0.4, 0.75, near.r * 0.6 + mid.b * 0.45));
         }
+        if (verge > -3.0 && into < 0.0) {
+          float torn = verge + (near.r - 0.5) * 1.5 + (mid.g - 0.5) * 0.8;
+          if (vZone > -0.5 && vZone < 0.5 && verge > 0.0) {
+            // More cracks than road, and an edge that has crumbled away.
+            lay(30, w, 3.1, 2.2, vec3(0.056, 0.054, 0.052), smoothstep(0.4, 0.52, mid.b + (near.r - 0.5) * 0.3) * 0.85);
+            lay(28, w, 3.0, 0.3, vec3(0.052, 0.043, 0.03), smoothstep(1.3, 0.2, torn) * 0.6);
+            lay(27, w, 2.4, 0.5, vec3(0.075, 0.068, 0.058), smoothstep(0.42, 0.3, torn));
+          } else if (abs(vZone) > 0.5) lay(27, w, 2.4, 0.5, vec3(0.075, 0.068, 0.058), smoothstep(-1.5, -0.8, torn));
+        }
         // Water gathers in the low places and along the kerb.
         float low = far.g * 0.55 + mid.b * 0.45 + gutter * 0.2 + (near.r - 0.5) * 0.14 - dot(ink, vec3(0.5));
-        puddle = smoothstep(0.6, 0.64, low) * (vZone < 0.5 ? 1.0 : vZone < 1.5 ? smoothstep(0.64, 0.68, low) : smoothstep(0.62, 0.7, low) * 0.8);
+        puddle = smoothstep(0.6, 0.64, low) * (zo < 0.5 ? 1.0 : zo < 1.5 ? smoothstep(0.64, 0.68, low) : smoothstep(0.62, 0.7, low) * 0.8);
         damp = mix(0.55, 1.0, smoothstep(0.42, 0.62, low));
         // Under a roof only what leaks through is wet. Nothing stands on a ramp.
         if (vZone > 3.5 && vZone < 4.5) { puddle = smoothstep(0.73, 0.76, low); damp = smoothstep(0.62, 0.76, low); }
         else if (vZone > 4.5) puddle = vZone > 5.5 ? 0.0 : smoothstep(0.58, 0.63, low);
         ink *= mix(1.0, 0.5, damp) * mix(1.0, 0.6, puddle);
         diffuseColor.rgb = ink;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(rise.b * mix(1.0, vZone < 1.5 || vZone > 4.5 ? 0.5 : 0.75, damp), 0.12, 1.0), 0.035, puddle);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(rise.b * mix(1.0, zo < 1.5 || zo > 4.5 ? 0.5 : 0.75, damp), 0.12, 1.0), 0.035, puddle);')
       .replace('#include <normal_fragment_maps>', `{
           vec2 tip = (rise.xy * 2.0 - 1.0) * mix(1.7, 0.03, puddle);
           if (vZone < 3.5 || vZone > 4.5) tip += puddle * rings(w) * 0.11;
           normal = normalize(mat3(viewMatrix) * vec3(tip.x, sqrt(max(0.05, 1.0 - dot(tip, tip))), tip.y));
         }`)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n// How wet it is, for the reflections post.ts draws over it.\ngl_FragColor.a = 1.0 - max(puddle, damp * (vZone < 1.5 || vZone > 4.5 ? 0.2 : 0.04));');
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n// How wet it is, for the reflections post.ts draws over it.\ngl_FragColor.a = 1.0 - max(puddle, damp * (zo < 1.5 || zo > 4.5 ? 0.2 : 0.04));');
   };
   return m;
 }

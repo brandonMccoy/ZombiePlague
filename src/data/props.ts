@@ -125,6 +125,38 @@ export const PROPS = {
   pillar: { size: [0.56, 0.56], surface: 'brick' },
   booth: { size: [2.4, 1.7], surface: 'metal' },
   acunit: { size: [2.6, 2], surface: 'metal' },
+  // For the poor town, see src/assets/town.ts.
+  pickup: { harm: CAR, size: [5.4, 2], surface: 'car' },
+  blockcar: { harm: CAR, size: [4.3, 1.9], surface: 'car' },
+  camper: { size: [5.5, 2.3], surface: 'metal' },
+  utilitypole: { size: [0.4, 0.4], round: true, surface: 'wood' },
+  mailbox: { size: [0.4, 0.4], round: true, low: true },
+  couch: { harm: WOOD(120, 25), size: [2.1, 0.9], low: true },
+  whitegoods: { size: [1.6, 0.8], low: true },
+  lpgtank: { size: [3, 1.1], low: true },
+  icebox: { size: [2, 0.9], surface: 'metal' },
+  swingset: { size: [3.4, 2], low: true },
+  guardrail: { size: [4, 0.3], low: true },
+  chainlink: { size: [6, 0.2], low: true },
+  picketfence: { size: [6, 0.2], low: true },
+  woodfence: { size: [6, 0.2], surface: 'wood' },
+  shoppingcart: { size: [1, 0.6], low: true },
+  dish: { size: [1.2, 1.2], solid: false },
+  yardjunk: { size: [2.4, 1.8], solid: false },
+  roadsign: { size: [0.3, 0.3], round: true, surface: 'pole' },
+  townsign: { size: [4, 0.4], surface: 'wood' },
+  billboard: { size: [8, 0.6], surface: 'wood' },
+  polesignclub: { size: [0.5, 0.5], round: true, surface: 'pole' },
+  polesignburgers: { size: [0.5, 0.5], round: true, surface: 'pole' },
+  polesigngas: { size: [0.5, 0.5], round: true, surface: 'pole' },
+  // The railway. Track is laid in a row across a road, 6 m to a piece.
+  rails: { size: [6, 2.6], solid: false },
+  crossbuck: { size: [0.4, 0.4], round: true, surface: 'wood' },
+  hopper: { size: [12, 3.1], surface: 'metal' },
+  // These close a way through, like the city's.
+  semi: { size: [16, 3.2], surface: 'car' },
+  coaltruck: { size: [10, 4.5], surface: 'car' },
+  polesdown: { size: [10, 2.6], surface: 'wood' },
 } satisfies Record<string, PropDef>;
 
 export type PropId = keyof typeof PROPS;

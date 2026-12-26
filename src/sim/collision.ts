@@ -32,6 +32,7 @@ export function buildColliders(level: LevelDef): Collider[] {
   for (const b of level.buildings) {
     out.push(box((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2));
   }
+  for (const w of level.wild ?? []) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, false, 'wood'));
   if (level.storeys) {
     for (const w of level.storeys.walls) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, w.h < 1.3));
     for (const [list, low] of [[level.storeys.rails, true], [level.storeys.sides, false]] as const) for (const r of list) out.push(box((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, (r.x1 - r.x0) / 2, (r.z1 - r.z0) / 2, 0, low));

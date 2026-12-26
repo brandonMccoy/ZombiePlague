@@ -5,6 +5,7 @@ import { PROPS, type PropId } from '../data/props';
 import type { Rng } from '../sim/math';
 import { composed, plainBlocker } from './blockers';
 import { garageProp } from './garage';
+import { townBuilding, townProp } from './town';
 import { Kit, shopSign, textPlane, type Paint } from './kit';
 import { groundAt } from './ground';
 import { hasModel, hasModels, variants } from './models';
@@ -29,6 +30,8 @@ const TINTS: Partial<Record<PropId, number[]>> = {
 export function makeProp(id: PropId, rng: Rng): THREE.Group {
   const set = composed(id, rng, (part) => makeProp(part, rng));
   if (set) return set;
+  const rural = townProp(id, rng);
+  if (rural) return rural;
   const concrete = garageProp(id);
   if (concrete) return concrete;
   const names = variants(id);
@@ -134,6 +137,7 @@ export function clutter(level: LevelDef, rng: Rng): THREE.Group[] {
   // No drums or gas bottles, because the ones in this street explode.
   const heaps = ['bit.bag', 'bit.bags', 'bit.carton', 'bit.box', 'bit.can', 'bit.milk', 'bit.fruit', 'bit.chair', 'bit.cement', 'bit.tyres', 'bit.bag', 'bit.bags'];
   for (const b of level.buildings) {
+    if (b.look) continue; // These have their own.
     const front = b.sign !== undefined, z = b.z1 + 0.42;
     for (let x = b.x0 + 0.8; x < b.x1 - 0.8; x += 1.1 + rng() * 3.2) {
       // The door stays clear.
@@ -155,7 +159,7 @@ export function clutter(level: LevelDef, rng: Rng): THREE.Group[] {
     const x = r.x0 + 1 + rng() * (r.x1 - r.x0 - 2), z = r.z0 + 1 + rng() * (r.z1 - r.z0 - 2);
     if (clear(x, z, 1)) put(pick(['bit.branch', 'bit.branch', 'bit.log', 'bit.bag', 'bit.chair']), x, z, rng() * 6.3);
   }
-  for (const r of level.roads) for (let i = 0; i < 5; i++) {
+  for (const r of level.roads) if (!r.kind) for (let i = 0; i < 5; i++) {
     const along = r.x1 - r.x0 > r.z1 - r.z0, u = (i + 0.3 + rng() * 0.4) / 5, x = along ? r.x0 + u * (r.x1 - r.x0) : r.x0 + 1.9, z = along ? r.z0 + 3.1 : r.z0 + u * (r.z1 - r.z0), ry = rng() * 6;
     if (heightAt(level, x, z) === null) put('manhole', x, z, ry);
   }
@@ -181,6 +185,8 @@ export function makeGate({ x, z0, z1, sign, east }: { x: number; z0: number; z1:
 
 /** Origin at the footprint centre. Its front, with door and sign, faces +z. */
 export function makeBuilding(def: BuildingDef, rng: Rng, material: Paint): THREE.Group {
+  const town = townBuilding(def, material);
+  if (town) return town;
   const group = hasModels ? modelledBuilding(def, rng, material) : boxBuilding(def, rng, material);
   if (def.sign) {
     if (hasModels) {

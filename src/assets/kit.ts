@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { getModel, hasModels, tinted } from './models';
+import { getModel, hasModels, seeThrough, tinted } from './models';
 import { layerOf, makeSurface, tileSize, weathered, type Surface } from './surface';
 
 export type Paint = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
@@ -11,6 +11,17 @@ export const paint = makePaint();
 /** Leaves, seen from both sides. */
 export const leafy = makePaint();
 leafy.side = THREE.DoubleSide;
+/** Leaves of the forest and the wire of fences, seen through: the second picture says in blue where there is nothing. */
+export const veil = makePaint();
+veil.side = THREE.DoubleSide;
+if (hasModels) {
+  const base = veil.onBeforeCompile;
+  veil.onBeforeCompile = (s, renderer) => {
+    base.call(veil, s, renderer);
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (relief.b < 0.5 - clamp(log2(max(length(du), length(dv)) * 1024.0) * 0.14, 0.0, 0.34)) discard; relief.b = 0.62;');
+  };
+  veil.customProgramCacheKey = () => 'veil';
+}
 export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 interface Pose { rx?: number; ry?: number; rz?: number; /** What it is made of. */ mat?: Surface }
@@ -24,6 +35,7 @@ export class Kit {
   private solid: THREE.BufferGeometry[] = [];
   private lit: THREE.BufferGeometry[] = [];
   private leaves: THREE.BufferGeometry[] = [];
+  private veils: THREE.BufferGeometry[] = [];
 
   private add(geo: THREE.BufferGeometry, x: number, y: number, z: number, color: number, pose: Pose, lit: boolean): this {
     const g = geo;
@@ -71,7 +83,7 @@ export class Kit {
     );
     const tint = weathered(new THREE.Color(place.tint ?? 0xffffff));
     for (const part of getModel(name)) {
-      (part.slot === 'glow' ? this.lit : part.slot === 'leaf' ? this.leaves : this.solid).push(tinted(part, tint).applyMatrix4(at));
+      (part.slot === 'glow' ? this.lit : part.slot === 'leaf' ? (seeThrough(part) ? this.veils : this.leaves) : this.solid).push(tinted(part, tint).applyMatrix4(at));
     }
     return this;
   }
@@ -84,6 +96,7 @@ export class Kit {
       group.add(mesh);
     }
     if (this.leaves.length) group.add(new THREE.Mesh(mergeGeometries(this.leaves), leafy));
+    if (this.veils.length) group.add(new THREE.Mesh(mergeGeometries(this.veils), veil));
     if (this.lit.length) group.add(new THREE.Mesh(mergeGeometries(this.lit), glow));
     return group;
   }
@@ -126,6 +139,7 @@ export function mergeModels(models: THREE.Object3D[]): THREE.Group {
   for (const [material, list] of parts) {
     const mesh = new THREE.Mesh(mergeGeometries(list), material);
     mesh.castShadow = mesh.receiveShadow = material !== glow;
+    if (material === veil) mesh.castShadow = false; // It would be as solid as a wall.
     group.add(mesh);
   }
   return group;

@@ -97,10 +97,24 @@ function drawLand(woods: Woods, area: Rect, flames: Flame[]): THREE.DataTexture 
   return t;
 }
 
+/** For trees outside a level of the forest: no fire, no water, and `open` metres of open ground around. */
+export function landOf(area: Rect, fine: number, open: (x: number, z: number) => number): void {
+  const w = Math.ceil((area.x1 - area.x0) * fine), h = Math.ceil((area.z1 - area.z0) * fine), data = new Uint8Array(w * h * 4);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) data[(j * w + i) * 4] = clamp(Math.round((open(area.x0 + (i + 0.5) / fine, area.z0 + (j + 0.5) / fine) + 8) / 16 * 255), 0, 255);
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  uniforms.land.value?.dispose();
+  uniforms.land.value = t;
+  uniforms.landArea.value.set(area.x0, area.z0, area.x1 - area.x0, area.z1 - area.z0);
+  uniforms.field.value.set(1e5, 1e5, 1e5, 1e5); uniforms.highway.value.set(1e5, 1e5, 1e5 + 1, 1e5 + 1);
+  uniforms.cloud.value = clouds(); uniforms.first.value = firstSheet('forest');
+}
+
 // ---- ground and water
 
 /** Squares of ground wherever `wanted` says so, `size` metres each, in tiles. */
-function carpet(area: Rect, size: number, height: (x: number, z: number) => number, wanted: (x: number, z: number) => boolean, material: THREE.Material, flow?: (x: number, z: number) => [number, number]): THREE.Mesh[] {
+export function carpet(area: Rect, size: number, height: (x: number, z: number) => number, wanted: (x: number, z: number) => boolean, material: THREE.Material, flow?: (x: number, z: number) => [number, number]): THREE.Mesh[] {
   const out: THREE.Mesh[] = [], n = Math.round(32 / size);
   for (let tz = area.z0; tz < area.z1; tz += 32) for (let tx = area.x0; tx < area.x1; tx += 32) {
     const at = new Map<number, number>(), p: number[] = [], nrm: number[] = [], way: number[] = [], index: number[] = [];
@@ -429,7 +443,7 @@ let stuff: Stuff | undefined;
 export const woodsStuff = (): Stuff => stuff ??= { wood: bark('wood'), leaf: bark('leaf'), grass: bark('grass'), ember: bark('ember'), shadow: leafShadow(), soil: soil(), creek: water(false), river: water(true), flame: flameMaterial(), smoke: smokeMaterial() };
 
 /** Collects everything that stands about, then makes one mesh for each shape in each tile. */
-class Stand {
+export class Stand {
   private readonly lots = new Map<string, { m: THREE.Matrix4; tint: THREE.Color }[]>();
   constructor(private readonly ground: (x: number, z: number) => number) {}
 

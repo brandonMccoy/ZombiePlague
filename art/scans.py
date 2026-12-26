@@ -171,7 +171,8 @@ def at(p, x=0, y=0, z=0, turn=0, scale=1, tint=(1, 1, 1), tip=(0, 0)):
 
 def pack():
     """Finds a place for every picture, biggest first, and writes the sheets."""
-    order, sheets, spot = sorted(cells, key=lambda k: -cells[k]['size']), [], None
+    # Those with a `mark` have no picture: the game draws them itself, see loadScanned() in src/assets/models.ts.
+    order, sheets, spot = sorted((k for k in cells if 'mark' not in cells[k]), key=lambda k: -cells[k]['size']), [], None
     free = []
     for k in order:
         s = cells[k]['size']
@@ -220,12 +221,13 @@ def join(name, placed):
             for i, mat in enumerate(me.materials):
                 use = tri[np.repeat(tm == i, 3)]
                 if not len(use): continue
-                c = cells[mat.name]; layer, x, y = c['at']; s = c['size']
+                c = cells[mat.name]; layer, x, y = (900 + c['mark'], 0, 0) if 'mark' in c else c['at']; s = c['size']
                 u = uv[use]; u = u - np.floor(np.repeat((u.reshape(-1, 3, 2).min(1) + 1e-4), 3, 0)); u = np.clip(u, .003, .997)
                 verts.append(coords(me)[lv[use]]); normals.append(ln.reshape(-1, 3)[use])
                 uvs.append(np.stack([(x + u[:, 0] * s) / SHEET, 1 - (y + (1 - u[:, 1]) * s) / SHEET], 1))
                 # A tint can also be picked for each triangle, by where it is on the piece.
-                tint = np.repeat([a['tint'](*c) for c in coords(me)[lv[use]].reshape(-1, 3, 3).mean(1)], 3, 0) if callable(a['tint']) else np.tile(a['tint'], (len(use), 1))
+                # With `fine`, for each corner.
+                tint = np.array([a['tint'](*c) for c in coords(me)[lv[use]]]) if a.get('fine') else np.repeat([a['tint'](*c) for c in coords(me)[lv[use]].reshape(-1, 3, 3).mean(1)], 3, 0) if callable(a['tint']) else np.tile(a['tint'], (len(use), 1))
                 colors.append(np.concatenate([tint, np.ones((len(use), 1))], 1)); layers.append(np.full(len(use), layer)); leafy.append(np.full(len(use), 'leav' in mat.name.lower() or 'leaf' in mat.name.lower()))
             bpy.data.meshes.remove(me)
     v, nrm, uv, col, lay, leaf = map(np.concatenate, (verts, normals, uvs, colors, layers, leafy))
