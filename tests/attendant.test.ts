@@ -166,8 +166,13 @@ describe('his end', () => {
     h['begin']('call');
     run(w, 5, () => { w.player.health = 100; w.player.invulnerable = 9; });
     expect(w.zombies.length).toBeGreaterThan(3);
+    // One has only just begun to climb, and one stands right beside the player.
+    const low = w.addZombie('walker', roof.climbs[0].x, roof.climbs[0].z, 'climb'); low.climb = 0;
+    w.addZombie('runner', w.player.x + 1.5, w.player.z);
     slay(w);
     expect(w.won).toBe(true);
+    run(w, 2 * STEP);
+    expect(w.zombies.length).toBe(0);
     const events = run(w, ATTENDANT_DEATH.opens + 0.2);
     expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['attendantFell', 'attendantTears', 'roofOpens']));
     expect(w.zombies.length).toBe(0);

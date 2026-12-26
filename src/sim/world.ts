@@ -547,6 +547,15 @@ export class World {
     }
   }
 
+  /** All common zombies drop dead at once, also those still low on a wall, where nothing else reaches them. */
+  dropAll(x: number, z: number): void {
+    for (const o of [...this.zombies]) {
+      if ((ZOMBIES[o.kind] as ZombieDef).boss) continue;
+      if (o.climb !== undefined) o.climb = Math.max(o.climb, SWARM.exposed);
+      this.damageZombie(o, 1e6, headingOf(o.x - x, o.z - z), 2, null, {}, 0);
+    }
+  }
+
   /** A blow of a boss, which a roll goes right under. `knock` throws the player away from it. */
   bossStrike(by: Zombie, damage: number, knock: number, from: { x: number; z: number }): 'hit' | 'missed' | 'none' {
     const p = this.player;

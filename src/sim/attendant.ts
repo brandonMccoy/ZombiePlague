@@ -518,10 +518,10 @@ export class Attendant {
     // He turns with his last roar, toward the player but never his back to the picture, or nobody would see what comes out of him.
     if (was < falls - 0.4) this.heading = turnToward(this.heading, clamp(angleDelta(0, this.toPlayer), -SHOWN.dies, SHOWN.dies), 2.6 * dt);
     if (was < falls) this.touch();
+    // Whoever he called dies the moment he does.
+    if (was === 0) world.dropAll(x, z);
     if (at(falls)) {
       world.events.push({ type: 'attendantFell', x, z });
-      // Whoever he called falls with him.
-      world.trample(x, z, Infinity);
       const body: CircleCollider = { kind: 'circle', x, z, r: radius, low: false, surface: 'flesh' };
       world.colliders.push(body);
       this.touch(radius);
