@@ -128,14 +128,21 @@ def reed(note, d):
     return (x * .6 + band(noise(d), hz(note) * .8, hz(note) * 3.5) * .5) * swell(t, .35, .6)
 
 
-def wood(f, d=.25):
-    t = T(d); return np.tanh((np.sin(2 * np.pi * f * t) * np.exp(-t * 34) + .6 * np.sin(2 * np.pi * f * 2.71 * t) * np.exp(-t * 55) + band(noise(d), f, f * 6) * np.exp(-t * 150) * .8) * 1.5) * np.minimum(1, (d - t) * 30)
+def log(f, d=.3):
+    """A fallen trunk, struck with a branch. It must not ring: Brandon heard a cowbell in the one that did."""
+    t = T(d); thud = np.sin(2 * np.pi * np.cumsum(f * (1 + .5 * np.exp(-t * 70))) / SR) * np.exp(-t * 26)
+    return np.tanh((thud + band(noise(d), 120, 900) * np.exp(-t * 60) * .9) * 1.3) * np.minimum(1, (d - t) * 30)
+
+
+def twig():
+    """Dry and small, underfoot."""
+    t = T(.07); return band(noise(.07), 1200, 5500) * (np.exp(-t * 190) + .5 * np.where(t > .016, np.exp(-np.maximum(0, t - .016) * 240), 0))
 
 
 def creak(d=1.6):
     """A trunk that has stood a hundred years and is about to stop."""
     t = T(d); rate = 24 + 30 * np.sin(np.pi * t / d) ** 2 * m.rng.uniform(.6, 1.2); teeth = np.diff(np.floor(np.cumsum(rate) / SR), prepend=0)
-    ring = np.exp(-T(.05) * 90) * (np.sin(2 * np.pi * 310 * T(.05)) + np.sin(2 * np.pi * 540 * T(.05)))
+    ring = np.exp(-T(.05) * 90) * band(noise(.05), 180, 800) * 1.4
     return np.convolve(teeth, ring)[:len(t)] * swell(t, .3, .5)
 
 
@@ -171,7 +178,8 @@ def forest_tension():
         for step in range(48):  # Three to the half beat: it hurries without getting anywhere.
             here = s + step * FOREST.beat / 6 + m.rng.normal(0, .004); q = step % 12
             if q in ((0, 2, 3, 5, 6, 9, 10) if verse else (0, 3, 5, 6, 9)): bows.add(take(cello, c[(0, 2, 0, 1)[(step // 3) % 4]] + ('3' if q in (5, 10) else '2'), .24, 1200 + 90 * at, 10), here, .52 if q in (0, 6) else .36, -.35)
-            if q in (0, 4, 6, 8, 11): sticks.add(take(wood, (420, 560, 690)[step % 3]), here, .2 if q % 6 else .28, (.7, -.2, .3)[step % 3])
+            if q in (0, 4, 6, 8, 11): sticks.add(take(log, (92, 108, 124)[step % 3]), here, .34 if q % 6 else .46, (.7, -.2, .3)[step % 3])
+            if q in (2, 5, 8, 11): sticks.add(take(twig), here, .3, (-.7, .5)[step % 2])
             if q % 6 == 0: low.add(take(bass, c[0] + ('1' if NOTE[c[0]] > 1 else '2'), .6, 240 + 40 * at), here, .55)
         for beat in range(0, 8, 2): low.add(drum(47, .6, .7, 7, .3, 900), s + beat * FOREST.beat, .5); low.add(drum(44, .5, .6, 9, .2, 900), s + (beat + 1 / 3) * FOREST.beat, .3)
         for note, p in ((c[0] + '4', -.7), (c[1] + '4', .7)): air.add(strings(note, 7, 220, 1500, 4, 1.2, 5) * (.55 + .45 * np.sin(2 * np.pi * 7 * T(7))), s - .4, .17, p)
@@ -196,7 +204,7 @@ def forest_fight():
             if q == 6 and not fill: drums.add(pick(crash), here, .42 * hard, .1)
             if fill: drums.add(pick(tom[(112, 90, 72)[(step - 36) // 4]]), here, (.35 + .035 * (step - 36)) * hard, .6 - .1 * (step - 36))
             elif q in (1, 4, 7, 11): drums.add(pick(tom[(72, 90, 112)[step % 3]]), here, .28 * hard, (.6, -.6)[step % 2])
-            if q % 2 == 0: sticks.add(take(wood, (380, 520, 760)[step // 2 % 3]), here, .2 * hard, (.6, -.6, 0)[step // 2 % 3])
+            if q % 2 == 0: sticks.add(take(twig), here, (.42 if q % 6 == 0 else .28) * hard, (.6, -.6, 0)[step // 2 % 3])
             if q in (0, 2, 3, 5, 6, 8, 9) and at >= 2: axes.add(take(guitar, low, .13 if q % 6 else .26, 14 if q % 6 else 6), here, .42 if q % 6 == 0 else .3)
             if step % 2 == 0: bows.add(take(cello, c[(0, 1, 2, 1, 0, 2)[step // 2 % 6]] + '4', .2, 2300, 13), here, .15, -.5)
         for q, half, beats in HORN[at % 4]:
