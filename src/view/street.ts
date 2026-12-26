@@ -7,14 +7,15 @@ import { Horde, PITCH, VOICES, type Voice } from './horde';
 import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
 
-/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
+/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/pumper_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
+const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
 
 export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
   | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute' | 'snap' | 'hoofs' | 'splash' | 'wade' | 'gator-hiss' | 'deer-snort'
   | 'boss-roar' | 'boss-rumble' | 'boss-growl' | 'boss-lunge' | 'boss-bite' | 'boss-step' | 'boss-slam' | 'boss-retch' | 'boss-spew' | 'boss-burst' | 'boss-dying' | 'boss-fall' | 'boss-car'
   | 'hauler-roar' | 'hauler-groan' | 'hauler-swing' | 'hauler-strain' | 'hauler-tear' | 'hauler-spasm' | 'hauler-burst' | 'hauler-step' | 'hauler-land' | 'hauler-limb' | 'hauler-dying' | 'hauler-heap'
-  | 'attendant-hey' | 'attendant-bitten' | 'attendant-shove' | 'attendant-skull' | 'attendant-knees' | 'attendant-grow' | 'attendant-roar' | 'attendant-breath' | 'attendant-grunt' | 'attendant-swing' | 'attendant-lift' | 'attendant-car' | 'attendant-crush' | 'attendant-step' | 'attendant-fists' | 'attendant-land' | 'attendant-roll' | 'attendant-bounce' | 'attendant-climb' | 'attendant-dying' | 'attendant-fall' | 'attendant-torn';
+  | 'attendant-hey' | 'attendant-bitten' | 'attendant-shove' | 'attendant-skull' | 'attendant-knees' | 'attendant-grow' | 'attendant-roar' | 'attendant-breath' | 'attendant-grunt' | 'attendant-swing' | 'attendant-lift' | 'attendant-car' | 'attendant-crush' | 'attendant-step' | 'attendant-fists' | 'attendant-land' | 'attendant-roll' | 'attendant-bounce' | 'attendant-climb' | 'attendant-dying' | 'attendant-fall' | 'attendant-torn'
+  | 'pumper-kick' | 'pumper-doors' | 'pumper-nozzle' | 'pumper-cap' | 'pumper-light' | 'pumper-scream' | 'pumper-roar' | 'pumper-laugh' | 'pumper-grunt' | 'pumper-breath' | 'pumper-puff' | 'pumper-line' | 'pumper-sweep' | 'pumper-burst' | 'pumper-shot' | 'pumper-toss' | 'pumper-can' | 'pumper-step' | 'pumper-dying' | 'pumper-pull' | 'pumper-snap' | 'pumper-lit' | 'pumper-pump' | 'pumper-burns' | 'pumper-falls' | 'pumper-out' | 'sewer-jump';
 const IMPACT_GAIN: Record<Impact, number> = {
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
@@ -24,6 +25,7 @@ const IMPACT_GAIN: Record<Impact, number> = {
   'boss-roar': 1.25, 'boss-rumble': 1.3, 'boss-growl': 0.75, 'boss-lunge': 0.85, 'boss-bite': 0.75, 'boss-step': 0.62, 'boss-slam': 0.95, 'boss-retch': 0.7, 'boss-spew': 0.7, 'boss-burst': 1, 'boss-dying': 1, 'boss-fall': 1.15, 'boss-car': 0.7,
   'hauler-roar': 1.15, 'hauler-groan': 0.8, 'hauler-swing': 0.8, 'hauler-strain': 0.7, 'hauler-tear': 0.75, 'hauler-spasm': 0.95, 'hauler-burst': 1.05, 'hauler-step': 0.5, 'hauler-land': 1.2, 'hauler-limb': 0.5, 'hauler-dying': 1.1, 'hauler-heap': 1,
   'attendant-hey': 0.55, 'attendant-bitten': 0.7, 'attendant-shove': 0.55, 'attendant-skull': 0.7, 'attendant-knees': 0.6, 'attendant-grow': 1, 'attendant-roar': 1.3, 'attendant-breath': 1.05, 'attendant-grunt': 0.7, 'attendant-swing': 0.95, 'attendant-lift': 0.9, 'attendant-car': 0.95, 'attendant-crush': 0.9, 'attendant-step': 0.62, 'attendant-fists': 1.1, 'attendant-land': 1.35, 'attendant-roll': 0.8, 'attendant-bounce': 1.1, 'attendant-climb': 0.3, 'attendant-dying': 1.2, 'attendant-fall': 1.15, 'attendant-torn': 1.15,
+  'pumper-kick': 0.7, 'pumper-doors': 0.95, 'pumper-nozzle': 0.55, 'pumper-cap': 0.4, 'pumper-light': 0.55, 'pumper-scream': 0.85, 'pumper-roar': 0.95, 'pumper-laugh': 0.6, 'pumper-grunt': 0.42, 'pumper-breath': 0.32, 'pumper-puff': 0.5, 'pumper-line': 0.9, 'pumper-sweep': 1, 'pumper-burst': 0.85, 'pumper-shot': 0.5, 'pumper-toss': 0.45, 'pumper-can': 0.45, 'pumper-step': 0.22, 'pumper-dying': 0.75, 'pumper-pull': 0.7, 'pumper-snap': 0.9, 'pumper-lit': 0.7, 'pumper-pump': 1.4, 'pumper-burns': 0.95, 'pumper-falls': 0.65, 'pumper-out': 0.45, 'sewer-jump': 0.6,
 };
 
 /** Kind and file of every take, such as `roam` for roam3.ogg. */
@@ -76,7 +78,11 @@ const ATTENDANT_VOICES: Record<Voice, string> = {
   roam: 'attendant-grunt', chase: 'attendant-grunt', alert: 'attendant-grunt', pain: 'attendant-grunt', attack: 'attendant-swing', die: 'attendant-grunt',
 };
 
-const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES, attendant: ATTENDANT_VOICES };
+/** The Pump Jockey only grunts at a bullet. His laugh and his screams belong to what he does. */
+const PUMPER_VOICES: Record<Voice, string> = {
+  roam: 'pumper-grunt', chase: 'pumper-grunt', alert: 'pumper-grunt', pain: 'pumper-grunt', attack: 'pumper-grunt', die: 'pumper-grunt',
+};
+const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES, attendant: ATTENDANT_VOICES, pumper: PUMPER_VOICES };
 /** How much louder than a zombie's its throats are. Cries of pain come with nearly every shot, so they stay lower. */
 const HUGE: Partial<Record<Voice, number>> = { roam: 2.6, chase: 2.6, alert: 2.6, pain: 1.5 };
 /** Seconds the boss draws breath between two long growls: the least, and up to how much more. */
@@ -291,6 +297,18 @@ export class Street {
         case 'attendantDied': this.impact('attendant-dying', e.x - ear.x, e.z - ear.z, 0); break;
         case 'attendantFell': this.impact('attendant-fall', e.x - ear.x, e.z - ear.z, 0); break;
         case 'attendantTears': this.impact('attendant-torn', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'pumperScene': this.impact(({ kick: 'pumper-kick', open: 'pumper-doors', nozzle: 'pumper-nozzle', flare: 'pumper-cap', light: 'pumper-light', scream: 'pumper-scream' } as const)[e.beat], e.x - ear.x, e.z - ear.z, 0); break;
+        case 'pumperRoar': if (e.why === 'anger') this.impact('pumper-roar', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'pumperStep': this.impact('pumper-step', e.x - ear.x, e.z - ear.z, 0, 1.05 - e.force * 0.1, 0.6 + e.force * 0.6); break;
+        // He enjoys the big ones.
+        case 'pumperWindup': if (e.act === 'sweep' || (e.act === 'toss' && Math.random() < 0.6)) this.impact('pumper-laugh', e.x - ear.x, e.z - ear.z, 0.1); break;
+        case 'pumperPuff': this.impact('pumper-puff', e.x - ear.x, e.z - ear.z, 0, 0.94 + e.n * 0.05); break;
+        case 'pumperFire': this.impact(({ line: 'pumper-line', sweep: 'pumper-sweep', burst: 'pumper-burst', shot: 'pumper-shot' } as Partial<Record<typeof e.act, Impact>>)[e.act] ?? 'pumper-shot', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'pumperToss': this.impact('pumper-toss', e.x - ear.x, e.z - ear.z, 0); this.impact('whoosh', e.x - ear.x, e.z - ear.z, 0.05, 0.8, 0.6); break;
+        case 'canLands': this.impact('pumper-can', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'pumperDied': this.impact('pumper-dying', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'pumperBeat': this.impact(`pumper-${e.beat}`, e.x - ear.x, e.z - ear.z, 0); break;
+        case 'playerJumps': this.impact('sewer-jump', 0, 0, 0); break;
         case 'bowled': this.impact('flesh', e.x - ear.x, e.z - ear.z, 0, 0.75); this.impact('fall', e.x - ear.x, e.z - ear.z, FALL, 1.05); break;
         case 'shove': this.impact('shove', 0, 0, 0); break;
         case 'playerHurt':
@@ -326,9 +344,10 @@ export class Street {
 
   /** It growls all the while it lives, one breath after another. */
   private growl(world: World, dt: number): void {
-    const { boss, hauler, attendant } = world, big = boss?.alive.length ? { x: boss.x + BOSS.chest, z: boss.z, kind: 'boss-rumble', lost: boss.heads.length - boss.alive.length } as const
+    const { boss, hauler, attendant, pumper } = world, big = boss?.alive.length ? { x: boss.x + BOSS.chest, z: boss.z, kind: 'boss-rumble', lost: boss.heads.length - boss.alive.length } as const
       : hauler?.phase === 'fight' ? { x: hauler.x, z: hauler.z, kind: 'hauler-groan', lost: hauler.anger } as const
-        : attendant?.alive && attendant.phase === 'fight' ? { x: attendant.x, z: attendant.z, kind: 'attendant-breath', lost: attendant.anger } as const : null;
+        : attendant?.alive && attendant.phase === 'fight' ? { x: attendant.x, z: attendant.z, kind: 'attendant-breath', lost: attendant.anger } as const
+          : pumper?.alive && pumper.phase === 'fight' ? { x: pumper.x, z: pumper.z, kind: 'pumper-breath', lost: pumper.anger } as const : null;
     if (!big) {
       if (this.rumble) { const { gain, source } = this.rumble, now = this.ctx.currentTime; gain.gain.setTargetAtTime(0, now, 0.08); source.stop(now + 0.5); this.rumble = null; }
       this.breath = 0;

@@ -10,7 +10,7 @@ const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 
 const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 
 /** Points that lie on the ground and drag along, points wound round him, and points from there to his hand. */
-const LOOSE = 58, COIL = 44, LAST = 8, ALL = LOOSE + COIL + LAST, ROUND = 7, THICK = 0.026;
+const LOOSE = 58, COIL = 66, LAST = 8, ALL = LOOSE + COIL + LAST, ROUND = 7, THICK = 0.026;
 /** Where it tears. */
 const BREAK = 24;
 /** The same as a share of its length, from the pump to his hand. */
@@ -39,11 +39,15 @@ export class Hose {
   private readonly was = Array.from({ length: LOOSE }, () => V());
   private long = 3;
   private torn = false;
+  /** How thick it still is at each point. */
+  private readonly fat = new Float32Array(ALL).fill(1);
   private laid = false;
   private rest = 0;
   /** Coils that have burnt through lie where they fell. */
   private readonly fell = Array.from({ length: COIL }, () => V());
   private dropped = false;
+  /** Where the half that stays with him comes to rest, from him to the tear. */
+  private readonly lies = Array.from({ length: LOOSE - BREAK }, () => V());
 
   constructor() {
     const g = new THREE.BufferGeometry(), index: number[] = [];
@@ -66,15 +70,19 @@ export class Hose {
     this.coil(p);
     // The part on the ground ends where the first turn begins.
     const end = points[LOOSE], start = p.from;
+    const far = start.distanceTo(end), slack = lerp(far * 1.08 + Math.min(0.9, far * 0.3), far * 1.002, p.taut);
     if (p.fresh || !this.laid) {
-      this.laid = true;
-      for (let i = 0; i < LOOSE; i++) { const k = i / (LOOSE - 1), v = points[i].lerpVectors(start, end, k); v.y = lerp(v.y, 0.03, Math.sin(k * Math.PI) ** 0.5); v.x += Math.sin(k * 9) * 0.25 * Math.sin(k * Math.PI); was[i].copy(v); }
+      this.laid = true; this.long = slack;
+      for (let i = 0; i < LOOSE; i++) { const k = i / (LOOSE - 1), v = points[i].lerpVectors(start, end, k); v.y = lerp(v.y, 0.03, Math.sin(k * Math.PI) ** 0.5); v.x += Math.sin(k * Math.PI) * far * 0.3; was[i].copy(v); }
     }
-    const far = start.distanceTo(end), slack = lerp(far * 1.10 + 0.9, far * 1.002, p.taut);
     if (!tears) this.long += (slack - this.long) * (1 - Math.exp(-(p.taut > 0.3 ? 25 : slack > this.long ? 12 : 1.5) * dt));
     this.rest = Math.min(0.06, this.rest + dt);
     for (; this.rest >= 1 / 120; this.rest -= 1 / 120) this.step(p, end, 1 / 120);
     points[0].copy(start);
+    // The pump takes its half along, and most of what lay round him burns away: only pieces of it are left.
+    this.mesh.geometry.setDrawRange(p.dead >= END.pump ? BREAK * ROUND * 6 : 0, Infinity);
+    const eaten = p.dead < 0 ? 0 : over(p.dead, END.burns + 0.6, END.out - 0.6);
+    for (let i = 0; i < ALL; i++) this.fat[i] = i < LOOSE - 6 ? 1 : lerp(1, clamp((Math.sin(i * 0.55 + 1) + 0.15) * 3, 0, 0.85), eaten);
     this.draw();
   }
 
@@ -86,15 +94,15 @@ export class Hose {
       const low = at('footL').add(at('footR')).multiplyScalar(0.5), knee = at('calfL').add(at('calfR')).multiplyScalar(0.5), spots: [number, THREE.Vector3][] = [[0.09, low], [0.55, knee], [1.0, at('hips')], [1.27, at('chest')], [1.58, at('neck')]];
       const middle = (h: number, out: THREE.Vector3) => { let i = 0; while (i < spots.length - 2 && h > spots[i + 1][0]) i++; return out.lerpVectors(spots[i][1], spots[i + 1][1], (h - spots[i][0]) / (spots[i + 1][0] - spots[i][0])); };
       // It comes in from the pump, and always from the same side.
-      const come = Math.atan2(from.x - low.x, from.z - low.z) + 1.35, round = wound * 2 * Math.PI * 2;
+      const come = Math.atan2(from.x - low.x, from.z - low.z) + 1.35, round = wound * 3.5 * Math.PI * 2;
       for (let i = 0; i < COIL; i++) {
         const u = i / (COIL - 1), share = lerp(1 - wound, 1, u) , [h, r] = wrap(share), a = come + u * round, v = points[LOOSE + i];
         middle(h, v);
-        const wide = r * (1 + 0.05 * Math.sin(i * 2.1)), y = v.y + 0.035 * Math.sin(a * 1.0 + 0.6) + 0.02 * Math.sin(i * 1.3);
+        const wide = r * (1 + 0.04 * Math.sin(i * 0.9)), y = v.y + 0.035 * Math.sin(a * 1.0 + 0.6) + 0.02 * Math.sin(i * 0.5);
         v.x += Math.sin(a) * wide; v.z += Math.cos(a) * wide * 0.86; v.y = Math.max(0.03, y);
       }
       if (falls > 0) {
-        if (!this.dropped) { this.dropped = true; for (let i = 0; i < COIL; i++) { const a = i * 0.71, r = 0.42 + 0.20 * Math.sin(i * 0.9) + 0.10 * Math.sin(i * 2.3); fell[i].set(low.x + Math.sin(a) * r, 0.03 + 0.045 * Math.abs(Math.sin(i * 0.37)), low.z + Math.cos(a) * r); } }
+        if (!this.dropped) { this.dropped = true; for (let i = 0; i < COIL; i++) { const a = i * 0.36, r = 0.27 + 0.05 * Math.sin(i * 0.31) + 0.03 * Math.sin(i * 0.83); fell[i].set(low.x + Math.sin(a) * r + 0.09 * Math.sin(i * 0.13), 0.03 + 0.03 * Math.abs(Math.sin(i * 0.29)), low.z + Math.cos(a) * r + 0.10 * Math.cos(i * 0.17)); } }
         for (let i = 0; i < COIL; i++) points[LOOSE + i].lerp(fell[i], falls);
       }
     } else {
@@ -110,12 +118,18 @@ export class Hose {
 
   /** Lets it fall, drag and stretch. */
   private step(p: Pull, end: THREE.Vector3, h: number): void {
-    const { points, was, torn } = this, link = this.long / (LOOSE - 1), age = torn ? p.dead - END.snap : -1;
+    const { points, was, torn, lies } = this, l0 = lies[0], link = this.long / (LOOSE - 1), age = torn ? p.dead - END.snap : -1;
     for (let i = 1; i < LOOSE; i++) {
       const v = points[i], w = was[i], x = v.x, y = v.y, z = v.z, low = v.y < 0.045, drag = low ? 0.86 : 0.992;
       v.x += (v.x - w.x) * drag; v.z += (v.z - w.z) * drag; v.y += (v.y - w.y) * 0.99 - 9.8 * h * h;
       // Fuel shoots out of the end that is still on the pump, and it lashes about.
       if (age >= 0 && age < 1.6 && i <= BREAK && i > BREAK - 12) { const k = ((i - BREAK + 12) / 12) ** 2 * (1 - age / 1.6); v.y += k * 0.0016 * (1 + shake(age * 9, 3)); v.x += k * 0.0026 * shake(age * 7, 4); v.z += k * 0.0026 * shake(age * 7, 5); }
+      // The other half springs back to him, and comes to lie in slack bends.
+      if (age >= 0 && i >= BREAK) {
+        const j = LOOSE - 1 - i, near = (1 - j / (LOOSE - BREAK)) ** 2, k = 0.055 * smooth(age / 0.5), l = lies[j];
+        v.x += (l.x + (end.x - l0.x) * near - v.x) * k; v.z += (l.z + (end.z - l0.z) * near - v.z) * k;
+        if (age > 0.4) { w.x += (v.x - w.x) * 0.5; w.z += (v.z - w.z) * 0.5; }
+      }
       w.set(x, y, z);
     }
     for (let n = 0; n < 14; n++) {
@@ -144,6 +158,11 @@ export class Hose {
     const index = this.mesh.geometry.getIndex()!, a = (BREAK - 1) * ROUND * 6;
     for (let k = 0; k < ROUND; k++) { const p = (BREAK - 1) * ROUND + k, q = (BREAK - 1) * ROUND + ((k + 1) % ROUND), six = torn ? [0, 0, 0, 0, 0, 0] : [p, p + ROUND, q, q, p + ROUND, q + ROUND]; six.forEach((v, i) => index.setX(a + k * 6 + i, v)); }
     index.needsUpdate = true;
+    if (torn) {
+      const { points, lies } = this, home = Math.atan2(points[0].x - points[LOOSE].x, points[0].z - points[LOOSE].z), link = this.long / (LOOSE - 1);
+      lies[0].copy(points[LOOSE]);
+      for (let j = 1; j < lies.length; j++) { const a = home + 0.3 + 1.25 * Math.sin(j * 0.30 + 0.5) + 0.03 * j; lies[j].set(lies[j - 1].x + Math.sin(a) * link, 0.03, lies[j - 1].z + Math.cos(a) * link); }
+    }
     if (torn) for (let i = BREAK - 6; i < BREAK + 6; i++) { const back = i < BREAK ? -1 : 1, k = (6 - Math.abs(i - BREAK)) / 6, w = this.was[i], v = this.points[i]; const way = V().subVectors(this.points[Math.min(LOOSE - 1, i + 1)], this.points[i - 1]).normalize(); w.copy(v).addScaledVector(way, -back * k * 0.05); w.y -= k * 0.03; }
   }
 
@@ -157,10 +176,10 @@ export class Hose {
       side.addScaledVector(way, -side.dot(way));
       if (side.lengthSq() < 1e-6) side.set(way.y, way.z, way.x).addScaledVector(way, -(way.y * way.x + way.z * way.y + way.x * way.z));
       side.normalize(); up.crossVectors(way, side);
-      const p = points[i];
+      const p = points[i], thick = THICK * this.fat[i];
       for (let k = 0; k < ROUND; k++) {
         const c = Math.cos((k / ROUND) * Math.PI * 2), s = Math.sin((k / ROUND) * Math.PI * 2), x = side.x * c + up.x * s, y = side.y * c + up.y * s, z = side.z * c + up.z * s;
-        at.setXYZ(i * ROUND + k, p.x + x * THICK, p.y + y * THICK, p.z + z * THICK); nor.setXYZ(i * ROUND + k, x, y, z);
+        at.setXYZ(i * ROUND + k, p.x + x * thick, p.y + y * thick, p.z + z * thick); nor.setXYZ(i * ROUND + k, x, y, z);
       }
     }
     at.needsUpdate = nor.needsUpdate = true;
