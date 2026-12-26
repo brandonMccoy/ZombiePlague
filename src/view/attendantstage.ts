@@ -274,9 +274,9 @@ export class AttendantStage {
 
   /** The door of the stairhouse stands open, with a light over it. */
   private open({ door }: Roof): void {
-    const k = new Kit().box(1.5, 2.25, 0.05, 0, 1.12, 0.02, 0x050607).box(0.07, 2.25, 1.35, 0.8, 1.12, 0.68, 0x5b6468, { mat: 'metal' }).glowBox(1.3, 0.32, 0.08, 0, 2.52, 0.08, 0x4fdf8b);
+    const k = new Kit().box(1.5, 2.25, 0.05, 0, 1.12, 0.2, 0x050607).box(0.07, 2.25, 1.35, 0.8, 1.12, 0.68, 0x5b6468, { mat: 'metal' }).glowBox(1.3, 0.32, 0.08, 0, 2.52, 0.08, 0x4fdf8b);
     // Arrows on the floor, like those of every other way out.
-    for (const at of [2.2, 3.8, 5.4]) for (const side of [-1, 1]) k.glowBox(0.22, 0.02, 1.7, side * 0.6, 0.02, at, 0x2fae66, { ry: side * -0.75 });
+    for (const at of [2.2, 3.8, 5.4]) for (const side of [-1, 1]) k.glowBox(0.22, 0.02, 1.7, side * 0.6, 0.02, at, 0x2fae66, { ry: side * 0.75 });
     const inside = k.build(), sign = shopSign('EXIT', 0x4fdf8b, 'lit'), glow = new THREE.Mesh(this.plane, spill(0x3fd07c, 0.9));
     inside.position.set(door.x, 0, door.z); sign.position.set(door.x, 3.35, door.z + 0.2);
     glow.position.set(door.x, 0.05, door.z + 1.6); glow.scale.setScalar(3);
