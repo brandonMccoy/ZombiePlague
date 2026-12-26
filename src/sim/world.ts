@@ -3,6 +3,7 @@ import { ATTACKS, ENTRANCE } from '../data/boss';
 import { END } from '../data/bridge';
 import { HAULER_ATTACKS, HAULER_ENTRANCE, type HaulerAct, type Lot } from '../data/hauler';
 import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, shocking, type ExplosiveId, type Harm, type PropDef, type PropId, type Surface } from '../data/props';
+import { PLUNGE, PUMPER_SCENE, type PumperAct, type Station } from '../data/pumper';
 import { floorOf, hasBoss, within, type LevelDef, type Rect } from '../data/level';
 import type { HeadAct, HeadId } from '../data/boss';
 import type { Carried } from '../data/save';
@@ -25,6 +26,7 @@ import { angleDelta, clamp, headingOf, makeRng, rad, turnToward, type Rng } from
 import { NavGrid } from './navgrid';
 import { makeOffer } from './offers';
 import { Progression } from './progression';
+import { Pumper, standsIn } from './pumper';
 import { Span } from './span';
 
 /** What the player wants this step, whatever device it came from. */
@@ -85,6 +87,8 @@ export interface Player {
   rollWait: number;
   rollAsked: number;
   dead: boolean;
+  /** Jumping into a hole: from its edge at `x`, `z` to its middle, and how far through the jump it is, 0 to 1. */
+  plunge: { x: number; z: number; mx: number; mz: number; t: number } | null;
   /** Last Stand works once per run. */
   lastStandUsed: boolean;
   /** Seconds until acid on the ground can hurt again. */
@@ -173,7 +177,7 @@ export function thrownAt({ x0, z0, x1, z1 }: Pick<Thrown, 'x0' | 'z0' | 'x1' | '
 }
 
 type GroundId = ThrowableId | ExplosiveId;
-const GROUNDS: readonly GroundId[] = [...THROWABLE_ORDER, 'fueldrum'];
+const GROUNDS: readonly GroundId[] = [...THROWABLE_ORDER, 'fueldrum', 'gascan'];
 
 /** Ground that burns or is frozen over. */
 export interface Patch { id: number; kind: GroundId; x: number; z: number; age: number }
@@ -305,7 +309,26 @@ export type GameEvent =
   /** The level counts as beaten from here on. */
   | { type: 'attendantDied'; x: number; z: number; xp: number }
   | { type: 'attendantFell'; x: number; z: number }
-  | { type: 'attendantTears'; x: number; z: number };
+  | { type: 'attendantTears'; x: number; z: number }
+  // ---- the boss of the gas station, see pumper.ts
+  | { type: 'stationShuts' }
+  /** What happens in the opening. */
+  | { type: 'pumperScene'; beat: 'kick' | 'open' | 'nozzle' | 'flare' | 'light' | 'scream'; x: number; z: number }
+  | { type: 'pumperRoar'; why: 'enter' | 'anger'; x: number; z: number }
+  | { type: 'pumperStep'; side: 'L' | 'R'; x: number; z: number; force: number }
+  | { type: 'pumperWindup'; act: PumperAct; x: number; z: number }
+  /** A small burst that does no harm and tells what is coming: number `n` of `of`. */
+  | { type: 'pumperPuff'; n: number; of: number; x: number; z: number; heading: number }
+  /** Fire that does harm starts at the nozzle. For `shot` it is a dart at a gas can. */
+  | { type: 'pumperFire'; act: PumperAct; seconds: number; x: number; z: number }
+  /** A gas can leaves his hand, and lands. When it goes off, that is `detonated`. */
+  | { type: 'pumperToss'; x: number; z: number }
+  | { type: 'canLands'; x: number; z: number }
+  /** The level counts as beaten from here on. */
+  | { type: 'pumperDied'; x: number; z: number; xp: number }
+  /** What happens as he dies. `pull` comes three times, the last one with `snap`, and `falls` twice: to his knees and over. */
+  | { type: 'pumperBeat'; beat: 'pull' | 'snap' | 'lit' | 'pump' | 'burns' | 'falls' | 'out'; x: number; z: number }
+  | { type: 'playerJumps'; x: number; z: number };
 
 /** Where the endless mode stands. */
 export interface WaveState {
@@ -358,6 +381,8 @@ export class World {
   /** The boss of the garage's roof, once the player is up there with him, and the cars he throws. */
   attendant: Attendant | null = null;
   roofCars: RoofCar[] = [];
+  /** The boss of the gas station, once he is about to come out of its store. */
+  pumper: Pumper | null = null;
   /** The stairs down are open. */
   private stairs = false;
   /** The gates of the lot it is fought in, as far as they are shut. */
@@ -390,12 +415,13 @@ export class World {
     this.cover = buildColliders({ ...level, props: level.props.filter((o) => !explosive(o.prop)) });
     if (level.lot) this.gates.exit = this.shut(level.lot.exit);
     if (level.roof) { this.roofCars = parkRoof(this, level.roof); for (const c of this.roofCars) this.colliders.push(c.shape); }
+    if (level.station) standsIn(this, level.station);
     this.nav = new NavGrid(level.bounds, this.colliders, undefined, level.storeys?.ramps);
     this.player = {
       x: level.start.x, z: level.start.z, heading: rad(level.start.facing), vx: 0, vz: 0,
       health: this.progression.stats.maxHealth, armor: 0,
       weapons: [], current: 0, cooldown: 0, reloading: 0, reloadTotal: 1, wantsShot: false, triggerHeld: false, spin: 0,
-      throwables: { frag: 0, molotov: 0, ice: 0 }, throwable: 'frag', aiming: null, throwWait: 0, throwHeld: false, invulnerable: 0, roll: null, rollWait: 0, rollAsked: 0, dead: false, lastStandUsed: false, acid: 0, ailing: healthy(),
+      throwables: { frag: 0, molotov: 0, ice: 0 }, throwable: 'frag', aiming: null, throwWait: 0, throwHeld: false, invulnerable: 0, roll: null, rollWait: 0, rollAsked: 0, dead: false, plunge: null, lastStandUsed: false, acid: 0, ailing: healthy(),
     };
     for (const o of level.props) {
       const { harm }: PropDef = PROPS[o.prop];
@@ -413,6 +439,7 @@ export class World {
       if (level.boss) { this.player.x = level.boss.x + ENTRANCE.start; this.player.z = level.boss.z; this.player.heading = Math.PI / 2; }
       if (level.lot) { this.player.x = level.lot.start.x; this.player.z = level.lot.start.z; this.player.heading = -Math.PI / 2; }
       if (level.roof) { this.player.x = level.roof.start.x; this.player.z = level.roof.start.z; this.player.heading = Math.PI / 2; }
+      if (level.station) { this.player.x = level.station.start.x; this.player.z = level.station.start.z; this.player.heading = Math.PI / 2; }
       this.reachedBoss = true;
       this.asleep = [];
     }
@@ -440,6 +467,7 @@ export class World {
 
   /** Metres left to walk to the place that beats the level, or null when it is beaten some other way. */
   get toGoal(): number | null {
+    if (this.pumper && this.level.station) return this.pumper.alive ? 0 : Math.max(0, Pumper.rim(this.level.station, this.player));
     const { span, hauler, attendant, player: p } = this, leave = hauler && !hauler.alive ? hauler.lot.leave : attendant && !attendant.alive ? attendant.roof.leave : null;
     if (leave) { return Math.hypot(Math.max(0, p.x - leave.x1, leave.x0 - p.x), Math.max(0, p.z - leave.z1, leave.z0 - p.z)); }
     if (span?.end != null) return Math.max(0, span.end + END.leave - p.x);
@@ -453,7 +481,8 @@ export class World {
   get cornered(): boolean { return this.onSpan || this.sealed >= 0; }
   /** Whichever boss there is. */
   private get foe(): { phase: string; deadFor: number; health: number } | null {
-    const { boss, hauler, attendant } = this;
+    const { boss, hauler, attendant, pumper } = this;
+    if (pumper) return { phase: pumper.phase, deadFor: pumper.deadFor, health: pumper.zombie.fullHealth };
     if (attendant) return { phase: attendant.phase, deadFor: attendant.deadFor, health: attendant.zombie.fullHealth };
     return boss ? { phase: boss.phase, deadFor: boss.deadFor, health: boss.heads.reduce((sum, h) => sum + h.zombie.fullHealth, 0) } : hauler && { phase: hauler.phase, deadFor: hauler.deadFor, health: hauler.zombie.fullHealth };
   }
@@ -521,6 +550,66 @@ export class World {
     if (this.attendant.alive) return;
     if (!p.dead) p.invulnerable = Infinity;
     if (this.stairs && within(roof.leave, p.x, p.z)) this.beatLevel();
+  }
+
+  /** The gas station: its gate shuts behind the player, and the man who works there comes out. */
+  private runStation(at: Station, dt: number): void {
+    const { player: p } = this, { lot } = at, inside = (z: Zombie) => within(lot, z.x, z.z);
+    if (this.sealed < 0) {
+      if (p.dead || !within(lot, p.x, p.z) || p.x < at.way.x + 1.9) return;
+      this.sealed = 0;
+      this.gates.way = this.shut(at.way);
+      this.asleep = [];
+      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
+      this.events.push({ type: 'stationShuts' });
+      return;
+    }
+    if (!this.pumper) {
+      // Those who got in as well are dealt with first. The others stay behind the gate.
+      if (!this.zombies.some(inside)) this.sealed += dt;
+      if (p.dead || this.sealed <= PUMPER_SCENE.waits) return;
+      this.pumper = new Pumper(this, at);
+      this.puddles = []; this.patches = []; this.thrown = [];
+      this.events.push({ type: 'checkpoint', again: true });
+    }
+    const boss = this.pumper;
+    if (boss.time < 5) this.zombies = this.zombies.filter((z) => z === boss.zombie || Math.hypot(z.x - p.x, z.z - p.z) < 14 && boss.time < 2);
+    this.bossCards.update(dt);
+    boss.update(dt);
+    if (p.plunge) return;
+    p.x = clamp(p.x, lot.x0 + 0.45, lot.x1 - 0.45); p.z = clamp(p.z, lot.z0 + 0.45, lot.z1 - 0.45);
+    if (boss.alive) return;
+    if (p.dead) return;
+    p.invulnerable = Infinity;
+    if (!boss.beckons) return;
+    p.plunge = { x: p.x, z: p.z, mx: at.hole.x, mz: at.hole.z, t: 0 };
+    p.aiming = p.roll = null; p.reloading = p.spin = 0;
+    this.events.push({ type: 'playerJumps', x: p.x, z: p.z });
+  }
+
+  /** The player sees nothing but the way down any more. */
+  private plunge(o: NonNullable<Player['plunge']>, dt: number): void {
+    const p = this.player, went = clamp((o.t = Math.min(1, o.t + dt / PLUNGE.seconds)) / 0.7, 0, 1);
+    p.x = o.x + (o.mx - o.x) * went * 0.8; p.z = o.z + (o.mz - o.z) * went * 0.8;
+    p.vx = p.vz = 0;
+    p.heading = turnToward(p.heading, headingOf(o.mx - o.x, o.mz - o.z), 14 * dt);
+    if (o.t >= 1) this.beatLevel();
+  }
+
+  /** A gas can comes to rest. Returns its id. */
+  dropCan(x: number, z: number): number {
+    const shape = propCollider({ prop: 'gascan', x, z }), id = this.nextId++;
+    this.objects.push({ id, prop: 'gascan', x, z, shape, harm: PROPS.gascan.harm, health: PROPS.gascan.harm.health, ailing: healthy(), loose: true });
+    this.colliders.push(shape);
+    this.unstick(this.player);
+    return id;
+  }
+
+  /** The pump goes up, with every can still lying about, and leaves nothing to bump into. */
+  blowPump({ pump, hole }: Station): void {
+    for (const o of this.objects) if (o.prop === 'gascan') o.fuse ??= 0.05 + this.rng() * 0.3;
+    for (const c of this.colliders.filter((c) => c.x === pump.x && c.z === pump.z)) this.colliders.splice(this.colliders.indexOf(c), 1);
+    this.pickups = this.pickups.filter((o) => ((o.x - hole.x) / hole.rx) ** 2 + ((o.z - hole.z) / hole.rz) ** 2 > 1);
   }
 
   openRoof(): void { this.stairs = true; this.events.push({ type: 'roofOpens' }); }
@@ -596,6 +685,7 @@ export class World {
   private runBoss(dt: number): void {
     if (this.level.lot) { this.runLot(this.level.lot, dt); return; }
     if (this.level.roof) { this.runRoof(this.level.roof, dt); return; }
+    if (this.level.station) { this.runStation(this.level.station, dt); return; }
     const { span, player: p } = this;
     if (!span) return;
     if (this.onSpan && !this.boss) {
@@ -723,10 +813,21 @@ export class World {
       if (input.dodge) this.attendant.skip();
       input = NO_INPUT;
     }
+    if (this.pumper?.holds) {
+      if (input.dodge) this.pumper.skip();
+      input = NO_INPUT;
+    }
+    if (this.pumper?.guides && !this.player.dead) {
+      // Nothing holds the player up on the way to where it is safe to watch from.
+      this.player.ailing = healthy();
+      const to = this.pumper.guide(), { x, z } = this.pumper;
+      input = { ...NO_INPUT, moveX: to?.x ?? 0, moveZ: to?.z ?? 0, aimX: x - this.player.x, aimZ: z - this.player.z };
+    }
+    if (this.player.plunge) { this.plunge(this.player.plunge, dt); input = NO_INPUT; }
     if (!this.player.dead) {
       this.ailPlayer(dt);
     }
-    if (!this.player.dead) {
+    if (!this.player.dead && !this.player.plunge) {
       this.startRoll(input, dt);
       const p = this.player, rolling = !!p.roll;
       this.aimThrowable(rolling ? { ...input, aimThrow: false } : input, dt);
@@ -742,7 +843,7 @@ export class World {
       if (this.wave) this.runWaves(this.wave, dt); else if (!this.cornered) this.runDirector(dt);
     }
     // The lot's boss finds his own way, and nobody else is left to need one.
-    if (!this.hauler) this.nav.setTarget(this.player.x, this.player.z, this.sight);
+    if (!this.hauler && !this.pumper) this.nav.setTarget(this.player.x, this.player.z, this.sight);
     this.updateZombies(dt);
     this.runBoss(dt);
     this.updatePuddles(dt);
@@ -826,7 +927,7 @@ export class World {
     p.rollAsked = 0;
     this.events.push({ type: 'dodge', heading: headingOf(p.roll.x, p.roll.z) });
     const slow = this.progression.effect('slowOnDodge');
-    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window) || this.attendant?.threatens(slow.window))) {
+    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window) || this.attendant?.threatens(slow.window) || this.pumper?.threatens(slow.window))) {
       this.bulletTime = slow.seconds;
       this.events.push({ type: 'bulletTime', seconds: slow.seconds });
     }
@@ -1351,6 +1452,7 @@ export class World {
     this.boss?.behead(z, xp);
     this.hauler?.fall(xp);
     this.attendant?.fall(xp);
+    this.pumper?.fall(xp);
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
     this.afterKill(z, weapon);
   }
@@ -1476,7 +1578,8 @@ export class World {
     else { this.colliders.splice(this.colliders.indexOf(o.shape), 1); if (!o.loose) this.nav.open(o.shape, this.colliders); }
     this.events.push({ type: 'detonated', id: o.id, prop, x, z, radius: def.radius });
     if (def.ground) this.patches.push({ id: this.nextId++, kind: prop, x, z, age: 0 });
-    this.blast(x, z, def, 1);
+    // What a boss throws counts as his doing.
+    this.blast(x, z, prop === 'gascan' ? { ...def, own: def.own * this.bossCards.taken() } : def, 1);
   }
 
   /** `physical` damage only counts for a power unit. */

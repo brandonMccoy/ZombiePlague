@@ -1,5 +1,6 @@
 import { p, type LevelDef, type PropPlacement, type Rect, type Road } from './level';
 import type { PropId } from './props';
+import { station } from './pumper';
 import { town } from './town';
 import type { ZombieId } from './zombies';
 
@@ -14,15 +15,15 @@ const EXIT = 24, HOLLOW = -50, OUT = 108, HIGHWAY = 0, LOWER = -62, UPPER = -112
 const LANE = 4, KERB = 5.5, WALL = 9.5;
 /** Metres from the middle of the highway to the woods. */
 const VERGE = 10.5;
-/** Where the lot of the gas station begins. Its boss will wait in there one day. */
-const GAS = 188;
+/** Where the lot of the gas station begins, and the station itself, whose boss is in the store. */
+const GAS = 188, STATION = station('The Pump Jockey', GAS + 16, STRIP - 7);
 
 /** The corners of the route, from the start to the gas station. */
 export const ROUTE: readonly (readonly [x: number, z: number])[] = [
   [-28, HIGHWAY], [EXIT, HIGHWAY], [EXIT, LOWER], [HOLLOW, LOWER], [HOLLOW, UPPER], [EXIT, UPPER], [EXIT, MAIN], [OUT, MAIN], [OUT, STRIP], [GAS + 4, STRIP],
 ];
 
-const BOUNDS: Rect = { x0: -76, z0: -250, x1: 206, z1: 22 };
+const BOUNDS: Rect = { x0: -76, z0: -250, x1: 222, z1: 22 };
 const r = (x0: number, z0: number, x1: number, z1: number): Rect => ({ x0, z0, x1, z1 });
 const flat = (z: number, x0: number, x1: number, wide = LANE) => r(x0, z - wide, x1, z + wide);
 const upright = (x: number, z0: number, z1: number, wide = LANE) => r(x - wide, z0, x + wide, z1);
@@ -43,7 +44,7 @@ const sidewalks: Rect[] = [r(-8, MAIN - WALL, 138, MAIN - KERB), r(-8, MAIN + KE
 /** The pieces of ground people lived and worked on. */
 const TRAILERS = r(-39, -52.5, 7, -21), CHURCHYARD = r(14.5, -92, 33.5, -71.5), PULL_OUT = r(126, STRIP + WALL, 148, -186);
 const LOWER_YARDS = r(-40.5, -87.6, 14.5, LOWER - WALL), UPPER_YARDS_SOUTH = r(-40.5, UPPER + WALL, 14.5, -87.6), UPPER_YARDS = r(-40.5, -135, 1.5, UPPER - WALL);
-const RAILWAY = r(1.5, -141.4, 46.5, -134.6), TOWN_LOT = r(53.5, MAIN + WALL, 74.5, -137), CLUB_LOT = r(118, -234, 148, STRIP - WALL), BURGER_LOT = r(152, -242.5, 184.5, STRIP - WALL), GAS_LOT = r(GAS, -224, 218, -192);
+const RAILWAY = r(1.5, -141.4, 46.5, -134.6), TOWN_LOT = r(53.5, MAIN + WALL, 74.5, -137), CLUB_LOT = r(118, -234, 148, STRIP - WALL), BURGER_LOT = r(152, -242.5, 184.5, STRIP - WALL), GAS_LOT = r(GAS, STATION.z, STATION.lot.x1 + 1.5, STATION.lot.z1 + 2.5);
 /** Between the shops of Main Street. */
 const ALLEYS = [r(33, -182.5, 36.2, MAIN - WALL), r(70, -182.5, 74.4, MAIN - WALL)];
 
@@ -89,7 +90,7 @@ const EDGE = 12;
 const wild = shutIn([
   flat(HIGHWAY, -88, 218, VERGE), upright(EXIT, -71.5, -VERGE, WALL), flat(LOWER, -88, 54, WALL), upright(HOLLOW, -140, LOWER, WALL), flat(UPPER, HOLLOW, 54, WALL), upright(EXIT, MAIN, UPPER, WALL),
   flat(MAIN, -8, 138, WALL), upright(OUT, STRIP, MAIN, WALL), flat(STRIP, 84, GAS, WALL),
-  TRAILERS, CHURCHYARD, PULL_OUT, LOWER_YARDS, UPPER_YARDS_SOUTH, UPPER_YARDS, RAILWAY, TOWN_LOT, CLUB_LOT, BURGER_LOT, GAS_LOT, ...ALLEYS, ...buildings.map(({ x0, z0, x1, z1 }) => r(x0, z0, x1, z1)),
+  TRAILERS, CHURCHYARD, PULL_OUT, LOWER_YARDS, UPPER_YARDS_SOUTH, UPPER_YARDS, RAILWAY, TOWN_LOT, CLUB_LOT, BURGER_LOT, GAS_LOT, STATION.store, ...ALLEYS, ...buildings.map(({ x0, z0, x1, z1 }) => r(x0, z0, x1, z1)),
 ], r(BOUNDS.x0 - EDGE, BOUNDS.z0 - EDGE, BOUNDS.x1 + EDGE, BOUNDS.z1 + EDGE));
 
 type Way = 'N' | 'S' | 'E' | 'W';
@@ -112,6 +113,7 @@ const pack = (zombie: ZombieId, ...at: [x: number, z: number][]) => at.map(([x, 
 
 export const MERCY_GAP: LevelDef = {
   goal: { reach: { x0: GAS + 1.5, z0: STRIP - 6, x1: GAS + 14, z1: STRIP + 6 }, name: 'the gas station', gate: { x: GAS, z0: STRIP - 5.4, z1: STRIP + 5.4, sign: 'GAS', east: true } },
+  station: STATION,
   // A bloater's acid would shut the narrow places. Alligators and deer stay in their woods.
   without: ['bloater', 'gator', 'deer'],
   sends: { dog: 1, runner: 1 },
@@ -120,7 +122,7 @@ export const MERCY_GAP: LevelDef = {
   bounds: BOUNDS,
   start: { x: -28, z: 0, facing: 90 },
   roads, sidewalks,
-  lots: [TOWN_LOT, CLUB_LOT, BURGER_LOT, GAS_LOT],
+  lots: [TOWN_LOT, CLUB_LOT, BURGER_LOT, { ...GAS_LOT, plain: true }, { ...STATION.store, plain: true }],
   parks: [CHURCHYARD, LOWER_YARDS, UPPER_YARDS_SOUTH, UPPER_YARDS],
   gravel: [TRAILERS, RAILWAY, PULL_OUT, ...ALLEYS],
   wild, buildings,
@@ -190,8 +192,10 @@ export const MERCY_GAP: LevelDef = {
     // Burgers, with a lane round the back.
     p('polesignburgers', 154.4, -214.8), p('sedan', 155.8, -230, 84), p('taxi', 179.8, -228.6, 98), p('burntcar', 162.4, -217, 12), p('sedan', 174.4, -216.6, -6), p('dumpster', 160.4, -241.4), p('shoppingcart', 177.6, -221, 50), p('trash', 176.6, -239.6), p('barrel', 158, -221), p('propane', 178.6, -240.6),
     p('bus', 160, -206, 172), p('police', 172, -210.6, 28), p('sandbags', 178.6, -206, 92), p('sandbags', 178.4, -210.6, 86), p('fueldrum', 167.6, -204.4), p('barrel', 151, -209.6),
-    // The gas station is not there yet, only its sign.
+    // The gas station: a fence on three sides, low enough to look over. The pumps and the store come from STATION.
     p('polesigngas', 184.6, -200.6), ...fence('chainlink', GAS, STRIP - WALL, GAS, STRIP - 5.6, 4), ...fence('chainlink', GAS, STRIP + 5.6, GAS, STRIP + WALL, 4),
+    ...fence('chainlink', GAS, STATION.lot.z1 + 0.2, STATION.lot.x1 + 0.2, STATION.lot.z1 + 0.2), ...fence('chainlink', STATION.lot.x1 + 0.2, STATION.z, STATION.lot.x1 + 0.2, STATION.lot.z1 + 0.2, 5),
+    p('lamp', 195, STATION.lot.z1 + 0.7, 180), p('lamp', 214, STATION.lot.z1 + 0.7, 180),
 
     // ---- light. Two lamps in three went out with the mine.
     ...lampsX(LOWER, 1, 12, -30), ...lampsX(LOWER, -1, -10), ...lampsZ(EXIT, -1, -14, -47), ...lampsZ(HOLLOW, -1, -80, -104), ...lampsX(UPPER, 1, -26, 10), ...lampsX(UPPER, -1, -8), ...lampsZ(EXIT, 1, -127), ...lampsZ(EXIT, -1, -149),

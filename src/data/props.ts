@@ -1,4 +1,5 @@
 import type { Affinity, Elemental } from './elements';
+import { CAN_FIRE } from './pumper';
 import type { GroundDef } from './throwables';
 
 /** What a bullet can hit besides zombies. Buildings are brick. */
@@ -91,6 +92,11 @@ export const PROPS = {
       ground: { radius: 3.8, lasts: 10, fades: 3, elemental: { fire: 3 }, buildup: 1, hurtsPlayer: true },
     },
   },
+  // Thrown by the boss of the gas station.
+  gascan: {
+    harm: VOLATILE(20), size: [0.45, 0.45], round: true, surface: 'metal',
+    explodes: { damage: 45, elemental: { fire: 12 }, radius: 2.9, knockback: 5, own: 0.45, ground: CAN_FIRE },
+  },
   // Broken, it electrocutes whoever comes close. Destroyed, it explodes.
   powerunit: {
     harm: { health: 170, tolerance: 60, affinity: { ice: 0, electric: 0 } }, size: [1.6, 1.48], surface: 'metal',
@@ -160,6 +166,6 @@ export const PROPS = {
 } satisfies Record<string, PropDef>;
 
 export type PropId = keyof typeof PROPS;
-export type ExplosiveId = 'barrel' | 'propane' | 'fueldrum' | 'powerunit';
+export type ExplosiveId = 'barrel' | 'propane' | 'fueldrum' | 'powerunit' | 'gascan';
 export const explosive = (id: PropId): Explosive | undefined => (PROPS[id] as PropDef).explodes;
 export const shocking = (id: PropId): Shocks | undefined => (PROPS[id] as PropDef).shocks;

@@ -126,7 +126,7 @@ const v1 = V(), v2 = V(), v3 = V(), v4 = V(), q1 = Q(), q2 = Q(), q3 = Q(), e1 =
 const turned = (out: THREE.Quaternion, x: number, y = 0, z = 0) => out.setFromEuler(e1.set(x, y, z, 'YXZ'));
 
 /** Bends a leg to its foot. All in the space of the root. `down` is how far the knee points at the ground instead of ahead. */
-function legTo(a: Attendant, side: 'L' | 'R', hips: THREE.Quaternion, foot: THREE.Vector3, out: number, pitch: number, yaw: number, down: number): void {
+export function legTo(a: Pick<Attendant, 'at' | 'bones' | 'turn'>, side: 'L' | 'R', hips: THREE.Quaternion, foot: THREE.Vector3, out: number, pitch: number, yaw: number, down: number): void {
   const { at } = a, thigh = `thigh${side}` as const, calf = `calf${side}` as const, ankle = `foot${side}` as const;
   const hip = v1.copy(at[thigh]).sub(at.hips).applyQuaternion(hips).add(a.bones.hips.position), to = v2.copy(foot).sub(hip);
   const upper = at[thigh].distanceTo(at[calf]), lower = at[calf].distanceTo(at[ankle]), d = clamp(to.length(), Math.abs(upper - lower) + 0.03, (upper + lower) * 0.997);
@@ -142,7 +142,7 @@ function legTo(a: Attendant, side: 'L' | 'R', hips: THREE.Quaternion, foot: THRE
 }
 
 /** Where a foot or a fist is in its step: how far ahead, 1 to -1, and how high, 0 to 1. */
-function pace(at: number, down: number): [number, number] {
+export function pace(at: number, down: number): [number, number] {
   const s = at - Math.floor(at);
   if (s < down) return [1 - (2 * s) / down, 0];
   const t = (s - down) / (1 - down), e = t * t * (3 - 2 * t);

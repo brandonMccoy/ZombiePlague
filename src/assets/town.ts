@@ -52,7 +52,7 @@ function sheet(w: number, h: number, map: THREE.Texture, bright = 0): THREE.Mesh
 
 interface Look { w: number; h: number; back?: number; ink?: number; edge?: number; font?: string; small?: string; bright?: number }
 /** Painted boards, or plastic with tubes behind it when `bright`. `small` is a second line. */
-function board(text: string, { w, h, back = 0x6b5a40, ink = 0xe8dcb8, edge, font = SERIF, small, bright }: Look): THREE.Mesh {
+export function board(text: string, { w, h, back = 0x6b5a40, ink = 0xe8dcb8, edge, font = SERIF, small, bright }: Look): THREE.Mesh {
   const map = picture(`${text}|${small}|${w}|${h}|${back}|${bright}`, w * PX, h * PX, (g, luck) => {
     const { width: W, height: H } = g.canvas;
     g.fillStyle = hex(back); g.fillRect(0, 0, W, H);

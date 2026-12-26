@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import { bossName, hasBoss } from '../src/data/level';
+import { MERCY_GAP } from '../src/data/mercygap';
+import { CAN_FIRE, PUMPER, PUMPER_ACTS, PUMPER_DEATH, PUMPER_SCENE, type PumperAct } from '../src/data/pumper';
+import { PROPS } from '../src/data/props';
+import { ZOMBIES } from '../src/data/zombies';
+import { distanceTo } from '../src/sim/collision';
+import { Pumper, detour } from '../src/sim/pumper';
+import { NO_INPUT, World, type GameEvent } from '../src/sim/world';
+import { bout, EMPTY_GAP } from './pumperfight';
+
+const STEP = 1 / 60, at = MERCY_GAP.station!;
+function until(w: World, done: () => boolean, most = 30, each?: () => void): GameEvent[] {
+  const all: GameEvent[] = [];
+  for (let i = 0; i < most * 60 && !done(); i++) { w.step(NO_INPUT, STEP); all.push(...w.drainEvents()); each?.(); }
+  return all;
+}
+/** Right at the start of the fight, with a player who cannot be hurt unless asked. */
+function meet(seed = 3, safe = false): World {
+  const w = new World(EMPTY_GAP, seed, null, true);
+  until(w, () => w.pumper?.phase === 'fight');
+  if (safe) w.player.invulnerable = Infinity;
+  return w;
+}
+const slay = (w: World) => { w.pumper!.zombie.under = false; w['damageZombie'](w.pumper!.zombie, 1e6, 0, 0, null); };
+/** Runs until he is at this attack. */
+function awaits(w: World, act: PumperAct, part = 'windup'): void { until(w, () => w.pumper!.act === act && w.pumper!.actPhase === part, 90, () => { w.player.health = 100; }); expect(w.pumper!.act).toBe(act); }
+
+describe('the boss of the gas station', () => {
+  it('belongs to level 4', () => { expect(hasBoss(MERCY_GAP)).toBe(true); expect(bossName(MERCY_GAP)).toBe(at.name); });
+
+  it('shuts the gate behind the player and saves a checkpoint, and can be started from there', () => {
+    const w = new World(EMPTY_GAP);
+    w.player.x = 184; w.player.z = -208;
+    const seen: GameEvent[] = [];
+    for (let i = 0; i < 300 && !w.pumper; i++) { w.step({ ...NO_INPUT, moveX: 1 }, STEP); seen.push(...w.drainEvents()); }
+    expect(seen.map((e) => e.type)).toEqual(expect.arrayContaining(['stationShuts', 'checkpoint']));
+    expect(w.pumper).toBeTruthy();
+    const v = new World(EMPTY_GAP, 1, null, true);
+    expect(v.player.x).toBeGreaterThan(at.lot.x0);
+    until(v, () => !!v.pumper, 4);
+    expect(v.pumper).toBeTruthy();
+  });
+
+  it('kicks the doors open, runs to the working pump and lights the nozzle before the fight, and a dodge skips to it', () => {
+    const w = new World(EMPTY_GAP, 1, null, true), stood = { x: w.player.x, z: w.player.z };
+    const seen = until(w, () => w.pumper?.phase === 'fight').flatMap((e) => (e.type === 'pumperScene' ? [e.beat] : []));
+    expect(seen).toEqual(['kick', 'open', 'nozzle', 'flare', 'light', 'scream']);
+    expect(Math.hypot(w.pumper!.x - at.pump.x, w.pumper!.z - at.pump.z)).toBeLessThan(2);
+    expect(Math.hypot(w.player.x - stood.x, w.player.z - stood.z)).toBeLessThan(0.1);
+    expect(w.pumper!.doors).toBe(0);
+    const v = new World(EMPTY_GAP, 1, null, true);
+    until(v, () => (v.pumper?.time ?? 0) > 1.2);
+    v.step({ ...NO_INPUT, dodge: true }, STEP);
+    until(v, () => v.pumper!.phase === 'fight', 0.5);
+    expect(v.pumper!.phase).toBe('fight');
+  });
+
+  it('leaves no other zombie about', () => {
+    const w = new World(MERCY_GAP, 5, null, true);
+    until(w, () => (w.pumper?.time ?? 0) > PUMPER_SCENE.ends + 5);
+    expect(w.zombies.map((z) => z.kind)).toEqual(['pumper']);
+  });
+
+  it('warns with two harmless bursts, then fires straight along a row or a column for 2 seconds without a step', () => {
+    const w = meet(4, true);
+    awaits(w, 'line');
+    const p = w.pumper!;
+    w.player.invulnerable = 0; w.player.health = 100;
+    const warned = until(w, () => p.actPhase === 'hit', 4, () => { if (p.actPhase === 'windup') expect(w.player.health).toBe(100); });
+    expect(warned.filter((e) => e.type === 'pumperPuff')).toHaveLength(2);
+    w.player.invulnerable = Infinity;
+    const quarter = Math.abs((p.heading / (Math.PI / 2)) % 1);
+    expect(Math.min(quarter, 1 - quarter)).toBeLessThan(1e-6);
+    const began = w.time, stood = { x: p.x, z: p.z };
+    let far = 0;
+    until(w, () => p.actPhase !== 'hit', 4, () => { far = Math.max(far, p.reach); });
+    expect(w.time - began).toBeCloseTo(2, 1);
+    expect(Math.hypot(p.x - stood.x, p.z - stood.z)).toBeLessThan(0.02);
+    const along = Math.abs(Math.sin(p.way)) > 0.5;
+    const edge = along ? (Math.sin(p.way) > 0 ? at.lot.x1 - p.x : p.x - at.lot.x0) : Math.cos(p.way) > 0 ? at.lot.z1 - p.z : p.z - at.lot.z0;
+    expect(far).toBeGreaterThan(edge - 1.2);
+  });
+
+  it('warns four times before a sweep from the middle of the top or the bottom, which spares the corners on his side and nothing on the other', () => {
+    for (const seed of [2, 9]) {
+      const w = meet(seed, true);
+      awaits(w, 'sweep');
+      const p = w.pumper!, top = p.z < at.z + 7, near = top ? at.lot.z0 + 0.5 : at.lot.z1 - 0.5, far = top ? at.lot.z1 - 0.5 : at.lot.z0 + 0.5;
+      expect(Math.abs(p.x - at.x)).toBeLessThan(0.5);
+      expect(until(w, () => p.actPhase === 'hit', 4).filter((e) => e.type === 'pumperPuff')).toHaveLength(4);
+      const burnt = new Set<number>(), spots = [-14, -10, -5, 0, 5, 10, 14], me = w.player;
+      const saved = { x: me.x, z: me.z };
+      until(w, () => p.actPhase !== 'hit', 4, () => {
+        for (const dx of spots) { me.x = at.x + dx; me.z = far; if (p.flaming && p.threatens(0.001)) burnt.add(dx); }
+        for (const s of [-1, 1]) { me.x = at.x + s * 14.4; me.z = near; expect(p.threatens(0.001), `corner ${s}`).toBe(false); }
+        me.x = saved.x; me.z = saved.z;
+      });
+      expect([...burnt].sort((a, b) => a - b)).toEqual(spots);
+    }
+  });
+
+  it('only burns: armour does not count, and it sets the player alight', () => {
+    const w = meet(4, true);
+    awaits(w, 'line', 'hit');
+    const p = w.pumper!, me = w.player;
+    me.invulnerable = 0; me.armor = 100; me.health = 100;
+    until(w, () => me.health < 60 || p.actPhase !== 'hit', 3, () => { me.x = p.x + Math.sin(p.way) * 4; me.z = p.z + Math.cos(p.way) * 4; });
+    expect(me.health).toBeLessThan(100);
+    expect(Object.keys(me.ailing.active).filter((id) => id !== 'fire')).toEqual([]);
+  });
+
+  it('throws gas cans, lights them where they land, and they leave a smaller, shorter fire than a drum', () => {
+    const w = meet(4, true);
+    awaits(w, 'toss');
+    const seen = until(w, () => w.pumper!.act === 'move', 20), n = (t: GameEvent['type']) => seen.filter((e) => e.type === t).length;
+    expect(n('pumperToss')).toBeGreaterThan(0);
+    expect(n('canLands')).toBe(n('pumperToss'));
+    expect(seen.filter((e) => e.type === 'detonated' && e.prop === 'gascan')).toHaveLength(n('canLands'));
+    expect(w.patches.some((f) => f.kind === 'gascan')).toBe(true);
+    const drum = PROPS.fueldrum.explodes.ground;
+    expect(CAN_FIRE.radius).toBeLessThan(drum.radius);
+    expect(CAN_FIRE.lasts).toBeLessThan(drum.lasts);
+  });
+
+  it('answers somebody at his feet with a short burst at where they stood', () => {
+    const w = meet(4, true), p = w.pumper!, stay = () => { if (p.act === 'move') { w.player.x = p.x - 1.8; w.player.z = p.z; } };
+    until(w, () => p.act === 'burst', 10, stay);
+    expect(p.act).toBe('burst');
+    until(w, () => p.actPhase === 'recover', 3, () => expect(p.reach).toBeLessThan(5));
+  });
+
+  it('bears fire well and cold badly', () => {
+    const { fire, ice } = ZOMBIES.pumper.affinity!;
+    expect(fire).toBeLessThan(0.3);
+    expect(ice).toBeGreaterThan(1.3);
+  });
+
+  it('can be won with a pistol', () => { expect([17, 34, 51].map((seed) => bout(seed, 'pistol', 0.8)).filter((b) => b.won).length).toBeGreaterThan(1); }, 120_000);
+  it('is lost by someone who stands still', () => { const w = meet(); until(w, () => w.player.dead, 60); expect(w.player.dead).toBe(true); });
+
+  it('finds a way round the pumps', () => {
+    const from = { x: at.wreck.x - 4, z: at.wreck.z }, to = { x: at.pump.x + 3.5, z: at.pump.z }, w = new World(EMPTY_GAP);
+    for (let i = 0; i < 2000 && Math.hypot(from.x - to.x, from.z - to.z) > 0.1; i++) {
+      const s = detour(at, from, to), d = Math.hypot(s.x - from.x, s.z - from.z) || 1, go = Math.min(0.05, d);
+      from.x += ((s.x - from.x) / d) * go; from.z += ((s.z - from.z) / d) * go;
+      expect(w.colliders.every((c) => distanceTo(c, from.x, from.z) > 0.4)).toBe(true);
+    }
+    expect(Math.hypot(from.x - to.x, from.z - to.z)).toBeLessThan(0.2);
+  });
+});
+
+describe('the end of him', () => {
+  it.each([[14, 7], [7.4, 9.5], [6, 4], [0, 1], [-13, 12], [13, 13]])('walks the player from %f, %f to the other side of the lot before the pump goes up', (dx, dz) => {
+    const w = meet(4, true), me = w.player;
+    me.x = at.x + dx; me.z = at.z + dz;
+    slay(w);
+    let was = { x: me.x, z: me.z }, step = 0, there = Infinity;
+    until(w, () => w.pumper!.open, 15, () => {
+      step = Math.max(step, Math.hypot(me.x - was.x, me.z - was.z)); was = { x: me.x, z: me.z };
+      there = Math.hypot(me.x - at.hole.x, me.z - at.hole.z);
+    });
+    expect(step).toBeLessThan(0.2);
+    expect(there).toBeGreaterThan(8);
+    expect(me.dead).toBe(false);
+  });
+
+  it('beats the level only once the player goes to the hole and jumps in', () => {
+    const w = meet(4), me = w.player;
+    slay(w);
+    const seen = until(w, () => w.pumper!.phase === 'dead', 20), beats = seen.flatMap((e) => (e.type === 'pumperBeat' ? [e.beat] : []));
+    expect(seen.some((e) => e.type === 'pumperDied')).toBe(true);
+    expect(beats).toEqual(['pull', 'pull', 'pull', 'snap', 'lit', 'burns', 'pump', 'falls', 'falls', 'out']);
+    until(w, () => false, 2);
+    expect(w.beaten).toBe(false);
+    expect(me.plunge).toBe(null);
+    let jumped = 0, rim = 0;
+    for (let i = 0; i < 900 && !w.beaten; i++) {
+      const s = me.x < at.x - 1 ? { x: me.x + 1, z: me.z } : at.hole;
+      w.step({ ...NO_INPUT, moveX: s.x - me.x, moveZ: s.z - me.z }, STEP);
+      if (w.drainEvents().some((e) => e.type === 'playerJumps')) { jumped++; rim = Pumper.rim(at, me); }
+    }
+    expect(jumped).toBe(1);
+    expect(rim).toBeGreaterThan(0);
+    expect(w.beaten).toBe(true);
+  });
+
+  it('dies from every place he can stand, near a grave, with time for all of it', () => {
+    for (const [dx, dz] of [[-14, 1], [14, 13], [6, 8], [-7, 5], [0, 13]]) {
+      const w = meet(4, true), p = w.pumper!;
+      p.x = at.x + dx; p.z = at.z + dz;
+      slay(w);
+      until(w, () => p.winds >= 0, 5);
+      expect(Math.min(...at.graves.map((g) => Math.hypot(g.x - p.x, g.z - p.z))), `${dx}, ${dz}`).toBeLessThan(1);
+      expect(Pumper.rim(at, p)).toBeGreaterThan(1);
+      expect(p.deadFor).toBeLessThan(PUMPER_DEATH.stumble.most + 0.1);
+    }
+  });
+
+  it('gives a lone attack of 2 seconds', () => { expect(PUMPER_ACTS.line.hit).toBe(2); expect(PUMPER.angers).toHaveLength(2); });
+});

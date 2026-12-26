@@ -67,6 +67,7 @@ That makes `city.glb` (streets, cars, guns, the matron and the crawlers). The re
 | `art/forest.py` | `forest.glb` and `forest/`: the trees, undergrowth, rocks, burning wood of level 3. About a minute | The downloads |
 | `art/town.py` | `town.glb` and `town/`: the homes, shops, fences, poles and yard things of the mountain town in level 4. About 3 minutes; names after `--` build only those, for a quick look, and leave the rest out of the file | The downloads |
 | `art/towncars.py` | `towncars.glb`: pickups, the car on blocks, the semi and the overturned coal truck. About 3 minutes | The downloads |
+| `art/pumps.py` | `pumps.glb`: the pumps, nozzle, gas can and doors of the gas station. Seconds. Its store and the hole into the sewer are in `art/station.py`, which `art/town.py` builds along with the town | The downloads |
 | `art/bridge.py` | `bridge.glb` and `bridge/`: the pieces of the highway bridge, and the undersides of cars. About a minute | The downloads |
 | `art/surfaces.py` | `surface/`: brick, asphalt, metal and the other surfaces | The downloads |
 | `tools/moves.mjs` | `moves.json`: how people and zombies move. Run it with Node | The recordings, by `art/fetch.py mocap` |
@@ -125,6 +126,8 @@ The Long Hauler has another piece, from `art/hauler_music.py`: `hauler-land` as 
 
 The attendant on the garage roof has a third, from `art/attendant_music.py`. The roof's loudspeakers play `attendant-tune` until he is bitten, and `tapeSpeed` drags it down as he changes under `attendant-scene`. `attendant-pound`, `attendant-siege` and `attendant-fury` stack up as he gets angrier, `attendant-swarm` plays while the zombies he called are about, `attendant-air` while he is in the air, `attendant-slam` as he lands and `attendant-end` as he dies. It follows `world.attendant`, and `ATTENDANT` sets the balance. The scene and the end are composed to the seconds in the last lines of that script.
 
+The one at the gas station has a fourth, a western showdown from `art/pumper_music.py`. After `pumper-scene`, `pumper-duel`, `pumper-gallop` and `pumper-inferno` stack up as he gets angrier. `pumper-draw` plays alone during his warnings, `pumper-ignite` as the flame catches, `pumper-blaze` while it is out and `pumper-end` as the hose winds round him. It follows `world.pumper`, and `PUMPER` sets the balance.
+
 ## Version
 
 The version stands at the bottom left of the main menu and comes from `package.json`. The first number stays 0 while the game is in beta.
@@ -165,6 +168,16 @@ The endless mode is played in the street of `src/data/level.ts`, starts with a p
 `src/data/settings.ts` holds the choices and their defaults, and the browser remembers them. `src/view/settings.ts` is the menu, and `src/view/display.ts` handles full screen. `src/view/bars.ts` draws the health and ailments above enemies.
 
 `src/view/spatial.ts` decides how distance and direction change a sound. Speakers only place it left or right. Headphones place it all around: up the screen is ahead of the player and down the screen is behind. `AHEAD`, `BEHIND`, `MUFFLED` and `ECHOES` there set how strong that is.
+
+## The Pump Jockey
+
+The boss at the end of Mercy Gap, at the gas station. He still works there, and his flamethrower is a pump and a road flare.
+
+- `src/data/pumper.ts` has every number: how he moves, each attack and its warning, his gas cans, the seconds of the opening and of his death, and the arena (`station()`: its gate, the pumps, where he sweeps from, where the player is walked to as he dies, the hole). `src/data/station.ts` says where everything of the station stands. The seconds of the opening and the death are also in his music, so the two must change together.
+- `src/sim/pumper.ts` is what he does. His fire does only heat, so it goes by resistance to fire. Small bursts always come first, 2 before a line and 4 before a sweep, and they do no harm. A dodge roll passes through the fire. A gas can on the ground is an ordinary `gascan` in `World.objects`, so the player can shoot it as well.
+- When he dies the game is saved (`pumperDied` in `src/main.ts`) and the player is walked to the other side of the lot (`guide()`). The pump leaves a hole. Whoever comes to its rim jumps in (`Player.plunge`), and that ends the level.
+- `src/view/pumperstage.ts` draws the station, the gate, the fire, the cans and the explosion, and holds the camera. `Effects.stream` is the fire that crosses the lot. `src/view/pumper.ts` is his body, `src/view/hose.ts` the hose, `src/view/flare.ts` the flare, `src/view/jumping.ts` the jump.
+- `tests/pumperfight.ts` plays the whole fight, to see how hard it is after changing a number.
 
 ## The Attendant
 

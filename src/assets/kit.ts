@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { getModel, hasModels, seeThrough, tinted } from './models';
-import { layerOf, makeSurface, tileSize, weathered, type Surface } from './surface';
+import { firstSheet, getModel, hasModels, seeThrough, tinted } from './models';
+import { layerOf, makeSurface, SCAN, tileSize, weathered, type Surface } from './surface';
 
 export type Paint = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
 /** Textured when the Blender files are there. Without them, flat colours look best faceted. */
@@ -18,7 +18,7 @@ if (hasModels) {
   const base = veil.onBeforeCompile;
   veil.onBeforeCompile = (s, renderer) => {
     base.call(veil, s, renderer);
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (relief.b < 0.5 - clamp(log2(max(length(du), length(dv)) * 1024.0) * 0.14, 0.0, 0.34)) discard; relief.b = 0.62;');
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (relief.b < (vLayer >= ' + (SCAN + firstSheet('town')).toFixed(1) + ' ? 0.4 : 0.5 - clamp(log2(max(length(du), length(dv)) * 1024.0) * 0.14, 0.0, 0.34))) discard; relief.b = 0.62;');
   };
   veil.customProgramCacheKey = () => 'veil';
 }

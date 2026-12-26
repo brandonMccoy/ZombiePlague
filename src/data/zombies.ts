@@ -1,9 +1,10 @@
 import { ATTENDANT } from './attendant';
 import type { Affinity, Elemental } from './elements';
 import { HAULER } from './hauler';
+import { PUMPER } from './pumper';
 import { XP } from './upgrades';
 
-export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'colossus' | 'hauler' | 'attendant';
+export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'colossus' | 'hauler' | 'attendant' | 'pumper';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -183,6 +184,12 @@ export const ZOMBIES = {
     windup: 1, recover: 1, xp: 700, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
     affinity: { ice: 0.75, acid: 1.25 },
   },
+  /** The man from the gas station with his flamethrower. What he does, and how hard he hits, is in pumper.ts. */
+  pumper: {
+    name: 'The Pump Jockey', health: PUMPER.health, tolerance: 130, speed: 0, radius: PUMPER.radius, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 800, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
+    affinity: { fire: 0.15, ice: 1.6 },
+  },
 } satisfies Record<ZombieId, ZombieDef>;
 
 export const PUDDLE = {
@@ -223,5 +230,6 @@ export const DIRECTOR = {
     colossus: { base: 0, perMinute: 0 },
     hauler: { base: 0, perMinute: 0 },
     attendant: { base: 0, perMinute: 0 },
+    pumper: { base: 0, perMinute: 0 },
   } satisfies Record<ZombieId, { base: number; perMinute: number }>,
 };

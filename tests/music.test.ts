@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEVELS, WAVES_ENTRY } from '../src/data/levels';
 import type { World, Zombie } from '../src/sim/world';
-import { attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide } from '../src/view/music';
+import { attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, pumperLayers, type PumperCue, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide } from '../src/view/music';
 
 const street = (...zombies: Partial<Zombie>[]) => threat({ player: { x: 0, z: 0 }, zombies: zombies.map((z) => ({ kind: 'walker', state: 'chase', x: 4, z: 0, ...z })) } as unknown as World);
 const after = (tide: Tide, seconds: number, danger: number) => { let out = tide.step(0, danger); for (let i = 0; i < seconds * 60; i++) out = tide.step(1 / 60, danger); return out; };
@@ -140,4 +140,26 @@ describe('the music of a level', () => {
       expect(loop / verse).toBeCloseTo(Math.round(loop / verse), 6);
     }
   });
+});
+
+describe('pumper', () => {
+  const cue = (more: Partial<PumperCue> = {}): PumperCue => ({ phase: 'fight', time: 60, anger: 0, warning: false, flaming: false, winds: -1, ...more });
+  const only = (name: string) => ({ duel: 0, gallop: 0, inferno: 0, draw: 0, blaze: 0, [name]: 1 });
+  it('gets louder as he gets angrier', () => {
+    const [calm, angry, furious] = [0, 1, 2].map((anger) => pumperLayers(cue({ anger })).inferno);
+    expect(calm).toBe(0);
+    expect(angry).toBeGreaterThan(0);
+    expect(furious).toBeGreaterThan(angry);
+  });
+  it('stops for his warnings, however angry he is, and burns with the flame', () => {
+    expect(pumperLayers(cue({ anger: 2, warning: true }))).toEqual(only('draw'));
+    expect(pumperLayers(cue({ flaming: true })).blaze).toBe(1);
+    expect(pumperLayers(cue({ flaming: true, warning: true })).draw).toBe(0);
+  });
+  it('waits while he stumbles, and leaves his death to the end', () => {
+    expect(pumperLayers(cue({ phase: 'dying' }))).toEqual(only('draw'));
+    expect(Object.values(pumperLayers(cue({ phase: 'dying', winds: 0 })))).toEqual([0, 0, 0, 0, 0]);
+    expect(Object.values(pumperLayers(cue({ phase: 'dead', winds: 10.5 })))).toEqual([0, 0, 0, 0, 0]);
+  });
+  it('steps back when the player dies', () => expect(pumperLayers(cue({ anger: 2, flaming: true }), true)).toEqual(only('duel')));
 });

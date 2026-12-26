@@ -16,7 +16,7 @@ export const makeGround = (level: LevelDef, rng: Rng): THREE.Object3D => (level.
 
 /** Lines between the bays of the parking lots. The largest have a double row down the middle as well. An alley has none. */
 function bays(level: LevelDef): { x: number; z: number; w: number; d: number }[] {
-  return level.lots.filter((r) => r.z1 - r.z0 > 10).flatMap((r) => {
+  return level.lots.filter((r) => !r.plain && r.z1 - r.z0 > 10).flatMap((r) => {
     const mid = (r.z0 + r.z1) / 2, large = r.z1 - r.z0 > 40, out = large ? [{ x: r.x0 + 5.7, z: mid, w: Math.floor((r.x1 - r.x0 - 11.4) / 3.2) * 3.2, d: 0 }] : [];
     for (let x = r.x0 + 2.5; x < r.x1; x += 3.2) {
       out.push({ x, z: r.z0 + 2.5, w: 0, d: 5 }, { x, z: r.z1 - 8.5, w: 0, d: 5 });
@@ -274,17 +274,20 @@ function paintRural(level: LevelDef, r: Road, g: CanvasRenderingContext2D, range
   g.fillStyle = '#00f'; for (let i = 0; i < (to - from) * 0.45; i++) rect(range(from, to), range(near + 0.2, far - 1.4), range(0.5, 2.2), range(0.4, 1.3));
 }
 
+/** A hole in the street: its middle in the world, and half its width and depth. See PIT in src/data/station.ts for the shape of its edge. */
+export const groundPit = { value: new THREE.Vector4(0, 0, 0, 0) };
+
 function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[], rural: Rect[], pitch = 1): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
   // Its numbers of roads are written into it, so levels cannot share one.
   m.customProgramCacheKey = () => `ground-${roads.length}-${rural.length}-${pitch}`;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, sheets, { plan: { value: plan }, area: { value: area }, cloud: { value: clouds() }, roads: { value: roads.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, rural: { value: rural.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, now: groundTime });
+    Object.assign(s.uniforms, sheets, { plan: { value: plan }, area: { value: area }, cloud: { value: clouds() }, roads: { value: roads.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, rural: { value: rural.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, now: groundTime, pit: groundPit });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone; flat varying float vZone; varying vec2 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone = zone; vAt = position.xz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2DArray skins, reliefs; uniform sampler2D plan, cloud; uniform vec4 area, roads[${roads.length}]${rural.length ? `, rural[${rural.length}]` : ''}; uniform float now;
+        uniform sampler2DArray skins, reliefs; uniform sampler2D plan, cloud; uniform vec4 pit, area, roads[${roads.length}]${rural.length ? `, rural[${rural.length}]` : ''}; uniform float now;
         flat varying float vZone; varying vec2 vAt;
         vec3 ink = vec3(0.0); vec3 rise = vec3(0.5, 0.5, 0.8); float puddle = 0.0, damp = 0.0;
         /** Lays one scan over what is there. Turned scans need their bumps turned as well. */
@@ -314,6 +317,7 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
           return sum;
         }`)
       .replace('#include <map_fragment>', `
+        if (pit.z > 0.0) { vec2 hole = (vAt - pit.xy) / pit.zw; float turn = atan(hole.y, hole.x); if (length(hole) < 1.0 + 0.1 * sin(3.0 * turn + 1.0) + 0.06 * sin(5.0 * turn + 2.2) + 0.035 * sin(9.0 * turn)) discard; }
         vec2 w = vAt;
         if (vZone > 5.5) w.x = mod(w.x, ${pitch.toFixed(1)}); // The same on both floors a ramp belongs to.
         vec3 far = texture2D(cloud, w * 0.011).rgb, mid = texture2D(cloud, w * 0.043 + 0.37).rgb, near = texture2D(cloud, w * 0.17 + 0.71).rgb;

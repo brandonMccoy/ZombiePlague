@@ -44,7 +44,7 @@ const GREEN = 0x5cff3a;
 const SLIDES = 1.1;
 
 /** A rolling gate of steel bars, as tall as a man. */
-function gate({ x, z0, z1 }: Lot['way']): THREE.Group {
+export function gate({ x, z0, z1 }: Lot['way']): THREE.Group {
   const k = new Kit(), long = z1 - z0, steel = 0x3a4246, m = { mat: 'metal' } as const;
   for (const y of [0.18, 1.02, 1.86]) k.box(0.09, 0.09, long, 0, y, 0, steel, m);
   for (let z = -long / 2; z <= long / 2 + 0.01; z += long / Math.round(long / 0.22)) k.box(0.045, 1.76, 0.045, 0, 1, z, steel, m);

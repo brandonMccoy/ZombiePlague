@@ -7,7 +7,7 @@ import { ROOM, loadScans, loadSurfaces, SCAN } from './surface';
  * then `hasModels` is false and every model is built in code instead.
  * Vite packs the files into the page as text, because a page opened from disk may not fetch files.
  */
-const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/town.glb', './models/towncars.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge,town}/*.webp'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/town.glb', './models/towncars.glb', './models/pumps.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge,town}/*.webp'], { query: '?inline', import: 'default', eager: true });
 const file = (name: string) => files[`./models/${name}`] as string | undefined;
 export const hasModels = !!(file('city.glb') && file('surface/00-plain.webp'));
 
@@ -28,7 +28,7 @@ export async function loadModels(): Promise<void> {
   if (!hasModels || models.size) return;
   const [{ scene }] = await Promise.all([new GLTFLoader().parseAsync(bytes('city.glb').buffer, ''), loadSurfaces((name) => bytes(`surface/${name}.webp`))]);
   // Newer guns have files of their own, see art/minigun.py and art/flamethrower.py. So do the throwables, see art/throwables.py.
-  const guns = await Promise.all(['minigun.glb', 'flamethrower.glb', 'throwables.glb', 'towncars.glb'].filter(file).map(async (name) => (await new GLTFLoader().parseAsync(bytes(name).buffer, '')).scene.children));
+  const guns = await Promise.all(['minigun.glb', 'flamethrower.glb', 'throwables.glb', 'towncars.glb', 'pumps.glb'].filter(file).map(async (name) => (await new GLTFLoader().parseAsync(bytes(name).buffer, '')).scene.children));
   for (const node of [...scene.children, ...guns.flat()]) {
     // Three.js strips dots from node names, and keeps the original here.
     const name = (node.userData.name as string | undefined) ?? node.name, [owner, joint] = name.split('.joint.');

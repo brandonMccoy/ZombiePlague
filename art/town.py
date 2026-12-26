@@ -109,6 +109,7 @@ class Place:
             half, out = (hx, hy) if side % 2 == 0 else (hy, hx); M = Matrix.Translation((cx, cy, 0)) @ Matrix.Rotation(math.radians(90 * side), 4, 'Z'); cut, frame, glass = [], [], []
             for wx, wz, ww, wh, kind, cover in (holes or {}).get(side, ()):
                 cut.append((wx - ww / 2 + half, wz - z0, wx + ww / 2 + half, wz + wh - z0)); a, b, c, d = wx - ww / 2, wx + ww / 2, wz, wz + wh
+                if kind == 'gap': continue
                 if kind == 'door': self.door(M, wx, wz, ww, wh, out, cover); continue
                 if kind: glass.append(face([(a, -out + .07, c), (b, -out + .07, c), (b, -out + .07, d), (a, -out + .07, d)], pane(kind), 4))
                 y = -out - .02
@@ -589,5 +590,6 @@ if __name__ == '__main__':
         if not only or name in only:
             for n in range(1, COUNT.get(name, 4) + 1): make(n)
     if not only or 'roadside' in only: roadside()
+    if not only or 'station' in only: import station; station.build()
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
     scans.export('town')

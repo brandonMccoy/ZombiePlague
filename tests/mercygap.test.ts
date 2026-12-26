@@ -79,15 +79,14 @@ describe('the poor town', () => {
     for (const kind of ['gator', 'deer', 'bloater'] as const) { expect(kinds.has(kind)).toBe(false); expect(MERCY_GAP.without).toContain(kind); }
   });
 
-  it('is beaten at the gas station, and not before', () => {
+  it('is not beaten by walking into the gas station, which holds a boss', () => {
     const v = new World(EMPTY);
     v.kills = 10_000;
     v.player.x = 180; v.player.z = -208;
-    v.step(NO_INPUT, 1 / 60);
+    for (let i = 0; i < 400; i++) v.step({ ...NO_INPUT, moveX: 1 }, 1 / 60);
+    expect(v.player.x).toBeGreaterThan(191);
     expect(v.beaten).toBe(false);
-    for (let i = 0; i < 300 && !v.beaten; i++) v.step({ ...NO_INPUT, moveX: 1 }, 1 / 60);
-    expect(v.beaten).toBe(true);
-    expect(v.player.x).toBeLessThan(191);
+    expect(v.pumper).toBeTruthy();
   });
 
   it.each(['walker', 'runner', 'brute', 'matron', 'dog'] as const)('lets a %s walk from every spawn to the nearest corner', (kind) => {

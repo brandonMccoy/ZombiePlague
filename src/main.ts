@@ -52,7 +52,8 @@ await loadModels();
 await flowTo(0.42, 400);
 /** Loaded this way so the game also runs without him. */
 const loadAttendant = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/attendant.ts', { eager: true, import: 'loadAttendant' }))[0];
-await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadBoss(), loadHauler(), loadAttendant?.()]);
+const loadPumper = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/pumper.ts', { eager: true, import: 'loadPumper' }))[0];
+await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadBoss(), loadHauler(), loadAttendant?.(), loadPumper?.()]);
 await flowTo(0.58, 1700);
 const view = new SceneView(canvas, world);
 await view.warmUp(async (share) => {
@@ -365,6 +366,18 @@ function react(dt: number): void {
       case 'carLands': input.rumble(0.7, 220); break;
       case 'attendantDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
       case 'attendantFell': input.rumble(1, 700); break;
+      case 'pumperScene':
+        if (e.beat === 'kick') { hud.toast('Dodge to skip'); input.rumble(0.4, 140); }
+        if (e.beat === 'open') input.rumble(0.8, 260);
+        break;
+      case 'pumperRoar': if (e.why === 'enter') hud.toast(bossName(world.level)!); input.rumble(0.7, 500); break;
+      case 'pumperPuff': input.rumble(0.15, 80); break;
+      case 'pumperFire': input.rumble(e.act === 'shot' ? 0.2 : 0.5, e.act === 'shot' ? 80 : e.seconds * 700); break;
+      case 'pumperDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
+      case 'pumperBeat':
+        if (e.beat === 'pull') input.rumble(0.3, 120);
+        if (e.beat === 'pump') input.rumble(1, 900);
+        break;
       case 'roofOpens': hud.toast('The stairs are open'); break;
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
@@ -418,7 +431,7 @@ function frame(now: number): void {
       } else {
         deadFor = 0;
         // Cards wait until the boss of the lot or the roof has come in, or gone down.
-        const { phase } = world.hauler ?? world.attendant ?? { phase: null }, watching = phase === 'enter' || phase === 'dying';
+        const { phase } = world.hauler ?? world.attendant ?? world.pumper ?? { phase: null }, watching = phase === 'enter' || phase === 'dying' || (!!world.player.plunge && !world.beaten);
         if (!watching && !offerCards() && world.beaten) win();
       }
     }

@@ -86,7 +86,7 @@ export function makeHills(level: LevelDef, rng: Rng, base: number): THREE.Object
   // Yards nobody has mown, in patches, and weeds in the gravel.
   for (const r of level.parks) for (let i = 0; i < (r.x1 - r.x0) * (r.z1 - r.z0) * 1.5; i++) { const x = range(r.x0, r.x1), z = range(r.z0, r.z1); if (Math.sin(x * 0.52 + Math.sin(z * 0.37) * 2) + Math.sin(z * 0.61 - x * 0.2) > -0.5) tuft(x, z, 0.85); }
   for (const r of level.gravel ?? []) for (let i = 0; i < (r.x1 - r.x0) * (r.z1 - r.z0) * 0.35; i++) { const x = range(r.x0, r.x1), z = range(r.z0, r.z1); if (Math.sin(x * 0.4 + 1) + Math.sin(z * 0.45 + x * 0.1) > 0.7) tuft(x, z, 0.7); }
-  for (const r of [...level.parks, ...level.lots, ...(level.gravel ?? []), ...level.buildings]) for (let i = 0; i < ((r.x1 - r.x0) + (r.z1 - r.z0)) * 3; i++) {
+  for (const r of [...level.parks, ...level.lots.filter((l) => !l.plain), ...(level.gravel ?? []), ...level.buildings]) for (let i = 0; i < ((r.x1 - r.x0) + (r.z1 - r.z0)) * 3; i++) {
     const across = rng() < (r.x1 - r.x0) / (r.x1 - r.x0 + r.z1 - r.z0), x = across ? range(r.x0, r.x1) : rng() < 0.5 ? r.x0 : r.x1, z = across ? (rng() < 0.5 ? r.z0 : r.z1) : range(r.z0, r.z1);
     tuft(x + range(-0.35, 0.35), z + range(-0.35, 0.35), 0.75);
   }
