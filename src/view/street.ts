@@ -7,13 +7,14 @@ import { Horde, PITCH, VOICES, type Voice } from './horde';
 import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
 
-/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
+/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
+const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
 
 export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
   | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute' | 'snap' | 'hoofs' | 'splash' | 'wade' | 'gator-hiss' | 'deer-snort'
   | 'boss-roar' | 'boss-rumble' | 'boss-growl' | 'boss-lunge' | 'boss-bite' | 'boss-step' | 'boss-slam' | 'boss-retch' | 'boss-spew' | 'boss-burst' | 'boss-dying' | 'boss-fall' | 'boss-car'
-  | 'hauler-roar' | 'hauler-groan' | 'hauler-swing' | 'hauler-strain' | 'hauler-tear' | 'hauler-spasm' | 'hauler-burst' | 'hauler-step' | 'hauler-land' | 'hauler-limb' | 'hauler-dying' | 'hauler-heap';
+  | 'hauler-roar' | 'hauler-groan' | 'hauler-swing' | 'hauler-strain' | 'hauler-tear' | 'hauler-spasm' | 'hauler-burst' | 'hauler-step' | 'hauler-land' | 'hauler-limb' | 'hauler-dying' | 'hauler-heap'
+  | 'attendant-hey' | 'attendant-bitten' | 'attendant-shove' | 'attendant-skull' | 'attendant-knees' | 'attendant-grow' | 'attendant-roar' | 'attendant-breath' | 'attendant-grunt' | 'attendant-swing' | 'attendant-lift' | 'attendant-car' | 'attendant-crush' | 'attendant-step' | 'attendant-fists' | 'attendant-land' | 'attendant-roll' | 'attendant-bounce' | 'attendant-climb' | 'attendant-dying' | 'attendant-fall' | 'attendant-torn';
 const IMPACT_GAIN: Record<Impact, number> = {
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
@@ -22,6 +23,7 @@ const IMPACT_GAIN: Record<Impact, number> = {
   snap: 0.5, hoofs: 0.3, splash: 0.5, wade: 0.2, 'gator-hiss': 0.2, 'deer-snort': 0.26,
   'boss-roar': 1.25, 'boss-rumble': 1.3, 'boss-growl': 0.75, 'boss-lunge': 0.85, 'boss-bite': 0.75, 'boss-step': 0.62, 'boss-slam': 0.95, 'boss-retch': 0.7, 'boss-spew': 0.7, 'boss-burst': 1, 'boss-dying': 1, 'boss-fall': 1.15, 'boss-car': 0.7,
   'hauler-roar': 1.15, 'hauler-groan': 0.8, 'hauler-swing': 0.8, 'hauler-strain': 0.7, 'hauler-tear': 0.75, 'hauler-spasm': 0.95, 'hauler-burst': 1.05, 'hauler-step': 0.5, 'hauler-land': 1.2, 'hauler-limb': 0.5, 'hauler-dying': 1.1, 'hauler-heap': 1,
+  'attendant-hey': 0.55, 'attendant-bitten': 0.7, 'attendant-shove': 0.55, 'attendant-skull': 0.7, 'attendant-knees': 0.6, 'attendant-grow': 1, 'attendant-roar': 1.3, 'attendant-breath': 1.05, 'attendant-grunt': 0.7, 'attendant-swing': 0.95, 'attendant-lift': 0.9, 'attendant-car': 0.95, 'attendant-crush': 0.9, 'attendant-step': 0.62, 'attendant-fists': 1.1, 'attendant-land': 1.35, 'attendant-roll': 0.8, 'attendant-bounce': 1.1, 'attendant-climb': 0.3, 'attendant-dying': 1.2, 'attendant-fall': 1.15, 'attendant-torn': 1.15,
 };
 
 /** Kind and file of every take, such as `roam` for roam3.ogg. */
@@ -69,7 +71,12 @@ const BOSS_VOICES: Record<Voice, string> = {
   roam: 'boss-growl', chase: 'boss-growl', alert: 'boss-growl', pain: 'boss-lunge', attack: 'boss-lunge', die: 'boss-growl',
 };
 
-const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES };
+/** Shots only make him grunt. */
+const ATTENDANT_VOICES: Record<Voice, string> = {
+  roam: 'attendant-grunt', chase: 'attendant-grunt', alert: 'attendant-grunt', pain: 'attendant-grunt', attack: 'attendant-swing', die: 'attendant-grunt',
+};
+
+const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES, attendant: ATTENDANT_VOICES };
 /** How much louder than a zombie's its throats are. Cries of pain come with nearly every shot, so they stay lower. */
 const HUGE: Partial<Record<Voice, number>> = { roam: 2.6, chase: 2.6, alert: 2.6, pain: 1.5 };
 /** Seconds the boss draws breath between two long growls: the least, and up to how much more. */
@@ -102,6 +109,10 @@ export class Street {
   private wading = 0;
   /** The long growl from deep in the boss, which goes with it, and the seconds until the next. */
   private rumble: Playing | null = null;
+  /** How many fits of growing The Attendant has had. */
+  private grown = 0;
+  /** The parking attendant has called out to the player. */
+  private called = false;
   private breath = 0;
 
   constructor(private readonly ctx: AudioContext, private readonly out: AudioNode, private readonly takes: ReadonlyMap<string, AudioBuffer[]>, private readonly output: () => Output) {}
@@ -112,6 +123,9 @@ export class Street {
     let wounds = 0, blasts = 0, bolts = 0, limbs = 0;
     this.ear = { x: ear.x, z: ear.z };
     this.growl(world, dt);
+    const man = world.attendant, waves = !!man && man.scene >= 0 && man.scene < 1;
+    if (waves && !this.called) this.impact('attendant-hey', man.x - ear.x, man.z - ear.z, 0.15);
+    this.called = waves;
     this.follow(find);
     for (const e of events) {
       switch (e.type) {
@@ -242,6 +256,41 @@ export class Street {
         case 'burstLaunch': this.impact('hauler-burst', e.x - ear.x, e.z - ear.z, 0); break;
         case 'haulerDied': this.impact('hauler-dying', e.x - ear.x, e.z - ear.z, 0); break;
         case 'haulerFell': this.impact('hauler-heap', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'attendantScene': {
+          const dx = e.x - ear.x, dz = e.z - ear.z;
+          if (e.beat === 'bite') { this.impact('attendant-bitten', dx, dz, 0); this.impact('flesh', dx, dz, 0); }
+          else if (e.beat === 'shove') this.impact('attendant-shove', dx, dz, 0);
+          else if (e.beat === 'skull') { this.impact('attendant-skull', dx, dz, 0); this.impact('fall', dx, dz, 0.02); this.grown = 0; }
+          else if (e.beat === 'knees') this.impact('attendant-knees', dx, dz, 0);
+          // Every fit leaves him with a deeper voice.
+          else if (e.beat === 'grow') this.impact('attendant-grow', dx, dz, 0, 1.32 - 0.16 * this.grown++, 0.7 + 0.12 * this.grown);
+          else this.impact('attendant-fists', dx, dz, 0, 1, 0.7);
+          break;
+        }
+        case 'attendantRoar': this.impact('attendant-roar', e.x - ear.x, e.z - ear.z, 0, e.why === 'enter' ? 0.9 : e.why === 'call' ? 0.96 : 1.08); break;
+        case 'attendantStep': this.impact('attendant-step', e.x - ear.x, e.z - ear.z, 0, 1.08 - e.force * 0.14, 0.45 + e.force * 0.6); break;
+        case 'attendantWindup': {
+          const cry = ({ swipe: 'attendant-swing', slam: 'attendant-swing', leap: 'attendant-grunt', throw: 'attendant-lift', roll: 'attendant-grunt' } as Partial<Record<typeof e.act, Impact>>)[e.act];
+          if (cry) this.impact(cry, e.x - ear.x, e.z - ear.z, e.act === 'slam' ? 0.3 : 0.1, e.act === 'slam' ? 0.88 : 1);
+          break;
+        }
+        case 'attendantHit': {
+          const dx = e.x - ear.x, dz = e.z - ear.z;
+          if (e.act === 'swipe') this.impact('whoosh', dx, dz, 0, 0.55, 1.3);
+          if (e.act === 'slam') this.impact('attendant-fists', dx, dz, 0);
+          if (e.act === 'leap') this.impact('attendant-land', dx, dz, 0);
+          break;
+        }
+        case 'attendantLeap': this.impact('attendant-swing', e.x - ear.x, e.z - ear.z, 0, 0.92); this.impact('attendant-fists', e.x - ear.x, e.z - ear.z, 0, 1.15, 0.6); break;
+        case 'attendantRolls': this.impact(e.bounce ? 'attendant-bounce' : 'attendant-roll', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'carThrown': this.impact('attendant-swing', e.x - ear.x, e.z - ear.z, 0, 1.05); this.impact('whoosh', e.x - ear.x, e.z - ear.z, 0.05, 0.5, 1.4); break;
+        case 'carLands': this.impact('attendant-car', e.x - ear.x, e.z - ear.z, 0, e.again ? 0.9 : 1); break;
+        case 'carFlattened': this.impact('attendant-crush', e.x - ear.x, e.z - ear.z, 0); break;
+        // Up to nine of them come over the walls together.
+        case 'swarmClimbs': if (limbs++ < 4) this.impact('attendant-climb', e.x - ear.x, e.z - ear.z, limbs * 0.12); break;
+        case 'attendantDied': this.impact('attendant-dying', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'attendantFell': this.impact('attendant-fall', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'attendantTears': this.impact('attendant-torn', e.x - ear.x, e.z - ear.z, 0); break;
         case 'bowled': this.impact('flesh', e.x - ear.x, e.z - ear.z, 0, 0.75); this.impact('fall', e.x - ear.x, e.z - ear.z, FALL, 1.05); break;
         case 'shove': this.impact('shove', 0, 0, 0); break;
         case 'playerHurt':
@@ -277,8 +326,9 @@ export class Street {
 
   /** It growls all the while it lives, one breath after another. */
   private growl(world: World, dt: number): void {
-    const { boss, hauler } = world, big = boss?.alive.length ? { x: boss.x + BOSS.chest, z: boss.z, kind: 'boss-rumble', lost: boss.heads.length - boss.alive.length } as const
-      : hauler?.phase === 'fight' ? { x: hauler.x, z: hauler.z, kind: 'hauler-groan', lost: hauler.anger } as const : null;
+    const { boss, hauler, attendant } = world, big = boss?.alive.length ? { x: boss.x + BOSS.chest, z: boss.z, kind: 'boss-rumble', lost: boss.heads.length - boss.alive.length } as const
+      : hauler?.phase === 'fight' ? { x: hauler.x, z: hauler.z, kind: 'hauler-groan', lost: hauler.anger } as const
+        : attendant?.alive && attendant.phase === 'fight' ? { x: attendant.x, z: attendant.z, kind: 'attendant-breath', lost: attendant.anger } as const : null;
     if (!big) {
       if (this.rumble) { const { gain, source } = this.rumble, now = this.ctx.currentTime; gain.gain.setTargetAtTime(0, now, 0.08); source.stop(now + 0.5); this.rumble = null; }
       this.breath = 0;

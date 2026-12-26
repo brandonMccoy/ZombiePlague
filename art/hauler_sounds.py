@@ -113,20 +113,22 @@ def layered(folder, sounds, layers, rise_seconds):
     return mix
 
 
-def main(folder):
-    OUT.mkdir(parents=True, exist_ok=True)
-    for old in OUT.glob('*.ogg'):
+def mixed(folder, out, kinds, sharp):
+    """Writes every take of these sounds. `sharp` ones begin with a blow."""
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob('*.ogg'):
         old.unlink()
     sounds = {}
-    for kind, (low, drive, deep, takes) in SOUNDS.items():
+    for kind, (low, drive, deep, takes) in kinds.items():
         for i, (voice, over) in enumerate(takes):
             parts = []
             if voice:
                 x = layered(folder, sounds, voice, .03)
-                x = heave(x, *deep, np.random.default_rng(i + 1))
+                if deep:
+                    x = heave(x, *deep, np.random.default_rng(i + 1))
                 parts.append(x / np.abs(x).max())
             if over:
-                x = layered(folder, sounds, over, .002 if kind in SHARP else .006)
+                x = layered(folder, sounds, over, .002 if kind in sharp else .006)
                 parts.append(x / np.abs(x).max() * (.8 if voice else 1))
             mix = np.zeros(max(map(len, parts)))
             for x in parts:
@@ -134,8 +136,8 @@ def main(folder):
             mix = filtered(mix, RATE, low)
             size = int(.06 * RATE)
             mix = np.tanh(mix / np.sqrt(np.convolve(mix ** 2, np.ones(size) / size, 'same').max()) * .4 * drive)
-            save(OUT / f'{kind}{i + 1}.ogg', mix / np.abs(mix).max() * .93)
+            save(out / f'{kind}{i + 1}.ogg', mix / np.abs(mix).max() * .93)
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]))
+    mixed(Path(sys.argv[1]), OUT, SOUNDS, SHARP)
