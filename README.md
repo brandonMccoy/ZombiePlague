@@ -58,6 +58,7 @@ That makes `city.glb` (streets, cars, guns, the matron and the crawlers). The re
 | `art/people.py` | `people.glb` and `people/`: the player, walkers, runners, brutes and bloaters | The MPFB add-on for Blender and its CC0 asset packs in `art/library/humans` |
 | `art/gator.py`, `art/deer.py` | `gator/` and `deer/`: the same for the alligator and the deer, with the tools in `art/dog.py`. About a minute each | Only Blender |
 | `art/boss.py` | `boss_body/`, `boss_top/`, `boss_middle/`, `boss_bottom/` and `boss_stump/`: the three-headed alligator. Name parts after `--` to build only those. A head takes about 15 minutes, the body 30. `DRAFT=1` is much faster and coarser | Only Blender |
+| `art/hauler_base.py`, then `art/hauler.py` | `hauler_body/`, `hauler_arm/`, `hauler_gaunt/` and `hauler_leg/`: The Long Hauler and the three kinds of limbs that grow on him. The first dresses the man and is needed only once. Name parts after `--` to build only those. The body takes about 15 minutes. `DRAFT=1` is faster and coarser | Blender with MPFB, like `art/people.py` |
 | `art/dog.py` | `dog/`: the dog, its two coats and its bones. About a minute | Only Blender |
 | `art/scans.py` | `scans.glb` and `scans/`: scanned street furniture and litter | The downloads |
 | `art/explosives.py` | `explosives.glb` and `explosives/`: the barrel, propane tank, fuel drum and power unit, whole and blown open. Seconds | The downloads |
@@ -102,7 +103,7 @@ The minigun is two recordings of real M134 miniguns, and its barrels wind up and
 
 ## Zombies and impacts
 
-The voices and impacts in `src/assets/sounds/street` are CC0 recordings from freesound.org. `art/street.py` lists each one and cuts them. `art/hound.py` does the same for the dog in `src/assets/sounds/dog`, `art/beast_sounds.py` for the alligator and the deer in `src/assets/sounds/beasts`, `art/boss_sounds.py` mixes several slowed ones into each sound of the boss in `src/assets/sounds/boss`, and `art/effects.py` for pickups, blasts, menus, wind and the player in `src/assets/sounds/effects`. `art/bloater.py` cuts the bursts and acid in `src/assets/sounds/bloater`, and `art/matron.py` the blood and the crawlers' cries in `src/assets/sounds/matron`.
+The voices and impacts in `src/assets/sounds/street` are CC0 recordings from freesound.org. `art/street.py` lists each one and cuts them. `art/hound.py` does the same for the dog in `src/assets/sounds/dog`, `art/beast_sounds.py` for the alligator and the deer in `src/assets/sounds/beasts`, `art/boss_sounds.py` mixes several slowed ones into each sound of the boss in `src/assets/sounds/boss`, `art/hauler_sounds.py` does so for The Long Hauler in `src/assets/sounds/hauler`, and `art/effects.py` for pickups, blasts, menus, wind and the player in `src/assets/sounds/effects`. `art/bloater.py` cuts the bursts and acid in `src/assets/sounds/bloater`, and `art/matron.py` the blood and the crawlers' cries in `src/assets/sounds/matron`.
 
 - `src/view/horde.ts` decides which zombies are heard: how many at once, who cuts off whom, how long they rest, and the pitch of each kind.
 - `src/view/street.ts` plays each sound from where it happens. `surface` in `src/data/props.ts` says what a prop sounds like when shot.
@@ -164,7 +165,8 @@ The boss of the first level: a trucker who keeps growing arms and legs, in the p
 - `src/data/hauler.ts` has every number: how it walks and charges, each attack, how long acid stays, the leap into the lot and how long dying takes. The lot itself (`lot`) is in `src/data/wayout.ts`.
 - `src/sim/hauler.ts` is what it does. It is an ordinary entry in `World.zombies`, so shots, blasts, ailments, its bar and boss cards work on it. The limbs of a burst leave a gap to stand in between any two of them, which `tests/hauler.test.ts` checks.
 - The lot shuts behind the player, and no other zombie is in it until the boss is dead. Then an alley opens in the west. The game is saved when the boss dies (`haulerDied` in `src/main.ts`).
-- `src/view/haulerstage.ts` draws the gates, the shadow of the leap, flying limbs and their glow, and holds the camera. The body is `src/view/hauler.ts`. Without that file a stand-in made of boxes takes its place.
+- `src/view/haulerstage.ts` draws the gates, the shadow of the leap, flying limbs and their glow, and holds the camera. The body is `src/view/hauler.ts`. Without its models a stand-in made of boxes takes its place.
+- In `src/view/hauler.ts` the capital names (`GRAB`, `RIPPED`, `COCKED` and so on) are shapes of his body, and `doing()` says which of them each part of an attack goes through. Legs, arms and back follow. `grow()` decides which limbs are on him, `fly()` draws every limb, also those in the air and on the ground, and `pour()` the acid. `src/assets/hauler.ts` holds the skeleton, how loose limbs bend, their glow, and what ice, fire, current and blood do to him.
 - `tests/haulerfight.ts` plays the whole fight, to see how hard it is after changing a number.
 
 ## The Colossus

@@ -21,6 +21,7 @@ import { angleDelta, clamp, lerp, makeRng, rad } from '../sim/math';
 import { makeExplosive, makePowerUnit, TERMINALS, Wrecks } from './wrecks';
 import { Bolts, type Bolt } from './bolts';
 import { BOSS_VIEW, BossStage } from './bossstage';
+import { HAULER_ENTRANCE } from '../data/hauler';
 import { HaulerStage, PlainHauler, type HaulerLook } from './haulerstage';
 import { Grip, seizeModel } from './seizure';
 import { burns, live, parts, patchRadius, type GameEvent, type Pickup, type StreetObject, type World, type Zombie } from '../sim/world';
@@ -706,7 +707,7 @@ export class SceneView {
     this.acid.update(this.world.puddles, this.time, dt, (x, z) => this.effects.bubble(x, z));
     this.throwing.update(this.world, this.time, dt, this.effects, (x, z) => this.near({ x, z }, 22, 18));
     this.lightFires();
-    this.lightStreet();
+    this.lightStreet(dt);
     for (const p of this.fires) {
       if (!this.near(p, 20, 16)) continue;
       if (p.drawn) { if (this.rng() < dt * 3.5) this.effects.ember(p.x + (this.rng() - 0.5) * 3, p.y, p.z + (this.rng() - 0.5) * 2); continue; }
@@ -736,7 +737,7 @@ export class SceneView {
     this.bars.begin();
     for (const z of this.world.zombies) {
       if (z.kind === 'colossus') { const c = this.boss.crown(z); this.bars.add(c.x, c.y, c.z, 160, z.health / z.fullHealth, z.ailing, true); continue; }
-      if (z.kind === 'hauler') { if (!z.under) { const c = this.hauler.crown(); this.bars.add(c.x, c.y, c.z, 190, z.health / z.fullHealth, z.ailing, true); } continue; }
+      if (z.kind === 'hauler') { if (!z.under) { const c = this.hauler.brow(); this.bars.add(c.x, c.y, c.z, 190, z.health / z.fullHealth, z.ailing, true); } continue; }
       // Under water and in the air there is nothing to hit yet, and a bar would give a lurker away.
       if (z.under || z.state === 'thrown' || !this.near(z, 24, 20)) continue;
       const tall = TALL[z.kind] ?? 2.05, flat = z.state === 'down' ? floored(z) : 0;
@@ -789,7 +790,7 @@ export class SceneView {
   /** Lights what is in view after a step to another floor. */
   private shine(): void {
     this.lightFires();
-    this.lightStreet();
+    this.lightStreet(0);
     this.moon.intensity = this.moonlight * (1 - 0.6 * this.shade);
     this.rain.update(this.time, this.focus.x, this.focus.y, this.focus.z);
     this.lightAir(0);
@@ -803,7 +804,7 @@ export class SceneView {
       s.x = l.position.x; s.y = l.position.y; s.z = l.position.z; s.cone = cone;
       s.color.copy(l.color); s.power = l.intensity * share;
     };
-    this.lampLights.forEach((l, i) => show(i, l, 0.0024, true));
+    this.lampLights.forEach((l, i) => show(i, l, i === LAMP_LIGHTS - 1 && this.sought > 0.5 ? 0 : 0.0024, true));
     this.fireLights.forEach((l, i) => show(LAMP_LIGHTS + i, l, 0.0016, false));
     show(LAMP_LIGHTS + FIRE_LIGHTS, this.beacon, 0.0011, false);
     this.effects.lights(lights.slice(LAMP_LIGHTS + FIRE_LIGHTS + 1));
@@ -815,19 +816,35 @@ export class SceneView {
     this.post.hurt = Math.max(this.pain, low * (0.55 + 0.15 * Math.sin(this.time * 5)));
   }
 
+  /** How far one of the lamps has turned to the boss of the parking lot, 0 to 1. */
+  private sought = 0;
+
   /** Moves the few real lights to whatever is nearest, and dims each before it has to jump. */
-  private lightStreet(): void {
+  private lightStreet(dt: number): void {
     const { x, z } = this.focus, away = (f: Spot) => Math.hypot(f.x - x, f.z - z);
     if (this.world.level.woods) this.lightWoods(away);
     const lamps = [...this.lamps].sort((a, b) => away(a) - away(b));
+    // In the parking lot the farthest of them goes out, and comes back as a break in the clouds over the boss, who would be lost in the dark.
+    const h = this.world.hauler, seen = !!h && (h.phase !== 'enter' || h.time > HAULER_ENTRANCE.shadow);
+    this.sought = clamp(this.sought + (seen ? dt : -dt) / 0.8, 0, 1);
     this.lampLights.forEach((light, i) => {
+      const dim = i === LAMP_LIGHTS - 1 ? this.sought : 0;
+      if (h && dim > 0.5) {
+        light.position.set(h.x + 0.6, 9.2, h.z + 5);
+        light.target.position.set(h.x, 1.8, h.z);
+        light.distance = 20; light.angle = 0.46;
+        light.color.setHex(0xb9cbea);
+        light.intensity = 150 * (dim * 2 - 1);
+        return;
+      }
       const l = lamps[i];
       if (!l) return;
       const t = this.time * 9 + l.x, stutter = l.failing && Math.sin(t) + Math.sin(t * 2.7) + Math.sin(t * 0.31) > 1.1 ? 0.12 : 1;
       light.position.set(l.x, l.y, l.z);
+      light.distance = 12; light.angle = 1.05;
       light.target.position.set(l.x, this.base(l.x, l.z), l.z);
       light.color.setHex(l.cold ? 0xcfe0c4 : 0xffb066);
-      light.intensity = (l.cold ? 44 : 62) * stutter * clamp((32 - away(l)) / 8, 0, 1);
+      light.intensity = (l.cold ? 44 : 62) * stutter * clamp((32 - away(l)) / 8, 0, 1) * (1 - dim * 2 > 0 ? 1 - dim * 2 : 0);
     });
     const car = [...this.patrolCars].sort((a, b) => away(a) - away(b))[0];
     if (car) {

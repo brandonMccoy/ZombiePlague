@@ -12,13 +12,13 @@ export const hasPeople = './models/people.glb' in files;
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
 export type Joint = (typeof JOINTS)[number];
-const PARENT: Record<Joint, Joint | null> = {
+export const PARENT: Record<Joint, Joint | null> = {
   hips: null, spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck',
   clavL: 'chest', armL: 'clavL', foreL: 'armL', handL: 'foreL', gripL: 'handL', clavR: 'chest', armR: 'clavR', foreR: 'armR', handR: 'foreR', gripR: 'handR',
   thighL: 'hips', calfL: 'thighL', footL: 'calfL', thighR: 'hips', calfR: 'thighR', footR: 'calfR',
 };
 /** Limbs count as hanging straight down, whatever way they pointed when the body was made. */
-const TOWARD: Partial<Record<Joint, string>> = {
+export const TOWARD: Partial<Record<Joint, string>> = {
   armL: 'foreL', foreL: 'handL', handL: 'gripL', gripL: 'tip.gripL', armR: 'foreR', foreR: 'handR', handR: 'gripR', gripR: 'tip.gripR',
   thighL: 'calfL', calfL: 'footL', thighR: 'calfR', calfR: 'footR',
 };

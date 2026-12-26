@@ -162,4 +162,5 @@ def main(folder):
             save(OUT / f'{kind}{i + 1}.ogg', mix / np.abs(mix).max() * .93)
 
 
-main(Path(sys.argv[1]))
+if __name__ == '__main__':
+    main(Path(sys.argv[1]))

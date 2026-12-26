@@ -25,6 +25,8 @@ export interface FlyingLimb { id: number; x: number; y: number; z: number; headi
 /** What draws him, see hauler.ts in this folder. */
 export interface HaulerLook {
   readonly root: THREE.Object3D;
+  /** Where limbs broke through his skin in the last `pose`. */
+  readonly popped?: readonly THREE.Vector3[];
   pose(dt: number, b: HaulerPose, time: number): void;
   fly(limbs: readonly FlyingLimb[]): void;
   /** A limb that has landed stays there for a while. */
@@ -118,6 +120,8 @@ export class HaulerStage {
     const h = this.world.hauler!;
     return this.body?.root.visible ? this.body.crown() : this.at.set(h.x, h.y + 4.6, h.z);
   }
+  /** Where his bar stands: clear of the arms that grow from his shoulders, and steady while his head rolls. */
+  brow(): THREE.Vector3 { const h = this.world.hauler!; return this.at.set(h.x, h.y + 5.5, h.z); }
   /** The ways a current takes through him. */
   wires(): THREE.Vector3[][] {
     const h = this.world.hauler!, v = (side: number, y: number) => new THREE.Vector3(h.x + Math.cos(h.heading) * side, y, h.z - Math.sin(h.heading) * side);
@@ -182,7 +186,10 @@ export class HaulerStage {
       case 'haulerDied': effects.label(`+${e.xp} XP`, e.x, 4.9, e.z, '#ffd84a'); this.jolt(0.7); break;
       case 'haulerFell':
         for (let i = 0; i < 6; i++) effects.tremor(e.x + Math.sin(i * 1.05) * 1.8, e.z + Math.cos(i * 1.05) * 1.8, 0.8);
-        effects.headburst(e.x, 1.6, e.z);
+        // Blood and meat, but no smoke: the heap he has become has to be seen.
+        effects.gore(e.x, e.z, 3.4, 0x8c0f08, 0x3a0503, [0x4a100c, 0x2e0705, 0x5a1f16]);
+        for (let i = 0; i < 10; i++) effects.spurt(e.x + Math.sin(i * 0.63) * 1.2, 0.8, e.z + Math.cos(i * 0.63) * 1.2, i * 0.63, 1);
+        effects.meatFrom(e.x, 1.2, e.z, 0, Math.PI, 60, 7); effects.pool(e.x, e.z, 3.6); effects.pool(e.x + 1.4, e.z + 0.9, 2.4);
         this.jolt(1); this.stomp(0.5);
         break;
       case 'lotOpens': {
@@ -221,6 +228,11 @@ export class HaulerStage {
       x: h.x, y: h.y, z: h.z, heading: h.heading, speed: h.speed, gait: h.gait, act: h.act, phase: h.actPhase, t: h.t, aim: h.aim, ways: h.ways, anger: h.anger, dead: h.deadFor,
       frozen: !!active.ice, electric: !!active.electric, burning: !!active.fire, hurt: this.flash, health: h.share,
     }, time);
+    for (const p of body.popped ?? []) {
+      const away = Math.atan2(p.x - h.x, p.z - h.z);
+      this.effects.spurt(p.x, p.y, p.z, away, 0.55);
+      this.effects.meatFrom(p.x, p.y, p.z, away, 0.8, 3, 3);
+    }
     body.fly(h.limbs);
   }
 

@@ -7,6 +7,7 @@ import { loadScores, placeOf, storeScores, withScore, type Score } from './data/
 import { bossStart, continued, fromTheStart, levelAfter, loadSave, newGame, reached, replayed, storeSave, waveGame, won, type Session } from './data/save';
 import { loadBeasts } from './assets/beast';
 import { loadBoss } from './assets/boss';
+import { loadHauler } from './assets/hauler';
 import { loadDog } from './assets/dog';
 import { loadModels } from './assets/models';
 import { loadPeople } from './assets/people';
@@ -49,7 +50,7 @@ document.getElementById('version')!.textContent = `v${__VERSION__} beta`;
 await flowTo(0.38, 1700);
 await loadModels();
 await flowTo(0.42, 400);
-await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadBoss()]);
+await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadBoss(), loadHauler()]);
 await flowTo(0.58, 1700);
 const view = new SceneView(canvas, world);
 await view.warmUp(async (share) => {
@@ -401,7 +402,9 @@ function frame(now: number): void {
         if (deadFor > 1.3) die();
       } else {
         deadFor = 0;
-        if (!offerCards() && world.beaten) win();
+        // Cards wait until the boss of the lot has come in, or gone down.
+        const watching = world.hauler?.phase === 'enter' || world.hauler?.phase === 'dying';
+        if (!watching && !offerCards() && world.beaten) win();
       }
     }
   } else if (screen === 'levelup') {
