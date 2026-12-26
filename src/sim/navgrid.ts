@@ -66,6 +66,12 @@ export class NavGrid {
     this.link();
   }
 
+  /** Something came to stand here. */
+  shut(by: Collider, clearance = 0.45): void {
+    for (let i = 0; i < this.blocked.length; i++) if (!this.blocked[i] && distanceTo(by, this.cellX(i), this.cellZ(i)) < clearance) { this.blocked[i] = 1; this.targetCell = -1; }
+    this.link();
+  }
+
   isOpen(x: number, z: number): boolean {
     const i = this.indexAt(x, z);
     return i >= 0 && !this.blocked[i];

@@ -62,7 +62,7 @@ describe('the parking garage', () => {
     const way = grid();
     way.setTarget(top.x, top.z);
     let last = heightAt(GARAGE, p.x, p.z) ?? 0.13;
-    for (let i = 0; i < 12000 && !v.beaten; i++) {
+    for (let i = 0; i < 12000 && !v.gates.way; i++) {
       const next = way.nextStep(p.x, p.z) ?? expect.fail(`lost at ${spot(p.x, p.z)}`), d = Math.hypot(next.x - p.x, next.z - p.z) || 1;
       v.step({ ...NO_INPUT, moveX: (next.x - p.x) / d, moveZ: (next.z - p.z) / d }, 1 / 60);
       p.health = 100;
@@ -72,7 +72,9 @@ describe('the parking garage', () => {
       if (name && !seen.includes(name)) seen.push(name);
     }
     expect(seen).toEqual(['Level 1', 'Level 2', 'Level 3', 'Level 4', 'The roof']);
-    expect(v.beaten).toBe(true);
+    // That is where the fight begins, see attendant.test.ts.
+    expect(v.gates.way).toBeTruthy();
+    expect(v.beaten).toBe(false);
   }, 60_000);
 
   it('takes everything on a ramp along when the player changes floors, both ways', () => {
@@ -175,14 +177,15 @@ describe('the parking garage', () => {
     }
   });
 
-  it('is beaten on the roof and nowhere else', () => {
+  it('shuts the arena behind the player on the roof and nowhere else', () => {
     const v = new World(EMPTY), { player: p } = v;
     p.x = 7; p.z = -34; // On the lowest floor, under the goal.
     for (let i = 0; i < 300; i++) v.step({ ...NO_INPUT, moveX: 1 }, 1 / 60);
-    expect(v.beaten).toBe(false);
+    expect(v.gates.way).toBeFalsy();
     p.x = PITCH * 4 + 15; p.z = -33.6;
-    for (let i = 0; i < 300 && !v.beaten; i++) v.step({ ...NO_INPUT, moveX: 1 }, 1 / 60);
-    expect(v.beaten).toBe(true);
+    for (let i = 0; i < 300 && !v.gates.way; i++) v.step({ ...NO_INPUT, moveX: 1 }, 1 / 60);
+    expect(v.gates.way).toBeTruthy();
+    expect(v.beaten).toBe(false);
   });
 
   it.each(['walker', 'runner', 'brute', 'matron', 'dog'] as const)('lets a %s walk from every spawn to the nearest corner', (kind) => {

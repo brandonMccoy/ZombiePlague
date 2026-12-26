@@ -1,8 +1,9 @@
+import { ATTENDANT_SCENE, SWARM, type AttendantAct, type Roof } from '../data/attendant';
 import { ATTACKS, ENTRANCE } from '../data/boss';
 import { END } from '../data/bridge';
 import { HAULER_ATTACKS, HAULER_ENTRANCE, type HaulerAct, type Lot } from '../data/hauler';
 import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, shocking, type ExplosiveId, type Harm, type PropDef, type PropId, type Surface } from '../data/props';
-import { floorOf, within, type LevelDef, type Rect } from '../data/level';
+import { floorOf, hasBoss, within, type LevelDef, type Rect } from '../data/level';
 import type { HeadAct, HeadId } from '../data/boss';
 import type { Carried } from '../data/save';
 import { elementalDamage, scaleElemental, type Affinity, type ElementId, type Elemental } from '../data/elements';
@@ -16,6 +17,7 @@ import { creekAt } from '../data/woods';
 import { BROOD, DIRECTOR, KNOCKED_DOWN, PUDDLE, ZOMBIES, type Burst, type Charge, type Lurk, type ZombieDef, type ZombieId } from '../data/zombies';
 import { buildUp, healthy, inflict, pace, updateAilments, type Ailing } from './ailments';
 import { buildColliders, distanceTo, propCollider, rayCircle, rayShape, firstHit, raycast, resolveCircle, type BoxCollider, type CircleCollider, type Collider } from './collision';
+import { Attendant, parkRoof, type RoofCar } from './attendant';
 import { Boss } from './boss';
 import { Hauler } from './hauler';
 import { BossCards } from './bosscards';
@@ -90,8 +92,8 @@ export interface Player {
   ailing: Ailing;
 }
 
-/** `thrown` is a crawler still in the air, `leap` a dog springing at the player, `charge` a deer running at them, `surface` an alligator coming up, `down` one knocked off its feet. */
-export type ZombieState = 'idle' | 'chase' | 'windup' | 'leap' | 'charge' | 'surface' | 'recover' | 'thrown' | 'down';
+/** `thrown` is a crawler still in the air, `leap` a dog springing at the player, `charge` a deer running at them, `surface` an alligator coming up, `down` one knocked off its feet, `climb` one coming over the wall of the roof. */
+export type ZombieState = 'idle' | 'chase' | 'windup' | 'leap' | 'charge' | 'surface' | 'recover' | 'thrown' | 'down' | 'climb';
 
 export interface Zombie {
   id: number; kind: ZombieId;
@@ -113,6 +115,8 @@ export interface Zombie {
   wait: number;
   /** The attack it winds up for is a charge. */
   charging: boolean;
+  /** How far over a wall it has climbed, 0 to 1, while it does. `x` and `z` are where it will stand. */
+  climb?: number;
   ailing: Ailing;
 }
 
@@ -120,7 +124,7 @@ export interface Zombie {
 interface Shot { weapon: WeaponId; damage: number; elemental: Elemental; pierce: number; knockback: number; range: number; ignites: boolean; chills: boolean; arcs: boolean; /** Who it has chilled. The pellets of a shotgun count as one. */ chilled: Set<Zombie>; /** What upgrades and crits multiply it by. */ power: number; flames: boolean }
 
 /** Whether anything can touch it. Not in the air, and not under water. */
-const reachable = (z: Zombie): boolean => z.health > 0 && z.state !== 'thrown' && !z.under;
+const reachable = (z: Zombie): boolean => z.health > 0 && z.state !== 'thrown' && !z.under && (z.climb ?? 1) >= SWARM.exposed;
 
 /** The middle of each circle a body is made of, the front one first. Most have only one. */
 export function parts(z: Pick<Zombie, 'x' | 'z' | 'heading' | 'kind'>): { x: number; z: number }[] {
@@ -277,7 +281,31 @@ export type GameEvent =
   | { type: 'burstLaunch'; x: number; z: number }
   /** The level counts as beaten from here on. */
   | { type: 'haulerDied'; x: number; z: number; xp: number }
-  | { type: 'haulerFell'; x: number; z: number };
+  | { type: 'haulerFell'; x: number; z: number }
+  // ---- the boss of the garage's roof, see attendant.ts
+  /** The gate slides shut behind the player, and the stairs down open in the end. */
+  | { type: 'roofShuts' } | { type: 'roofOpens' }
+  /** What happens in the opening. `grow` comes once for each jerk. */
+  | { type: 'attendantScene'; beat: 'bite' | 'shove' | 'skull' | 'knees' | 'grow' | 'whole'; x: number; z: number }
+  | { type: 'attendantRoar'; why: 'enter' | 'call' | 'anger'; x: number; z: number }
+  | { type: 'attendantStep'; side: 'L' | 'R'; x: number; z: number; force: number }
+  | { type: 'attendantWindup'; act: AttendantAct; x: number; z: number }
+  /** The first moment of a blow. A roll sends it once more as it runs the player over, and `reel` follows its last bounce. */
+  | { type: 'attendantHit'; act: AttendantAct; x: number; z: number }
+  | { type: 'attendantLeap'; x: number; z: number }
+  | { type: 'attendantLands'; x: number; z: number; radius: number }
+  /** Every half turn of the ball, and every time it comes off something. */
+  | { type: 'attendantRolls'; x: number; z: number; bounce: boolean }
+  | { type: 'carTaken'; id: number; x: number; z: number }
+  | { type: 'carThrown'; id: number; x: number; z: number }
+  /** `again` is a car that was thrown before, or dropped. It will not be thrown once more. */
+  | { type: 'carLands'; id: number; x: number; z: number; again: boolean }
+  | { type: 'carFlattened'; id: number; x: number; z: number }
+  | { type: 'swarmClimbs'; id: number; x: number; z: number }
+  /** The level counts as beaten from here on. */
+  | { type: 'attendantDied'; x: number; z: number; xp: number }
+  | { type: 'attendantFell'; x: number; z: number }
+  | { type: 'attendantTears'; x: number; z: number };
 
 /** Where the endless mode stands. */
 export interface WaveState {
@@ -327,6 +355,11 @@ export class World {
   boss: Boss | null = null;
   /** The boss of a parking lot, once it has come. */
   hauler: Hauler | null = null;
+  /** The boss of the garage's roof, once the player is up there with him, and the cars he throws. */
+  attendant: Attendant | null = null;
+  roofCars: RoofCar[] = [];
+  /** The stairs down are open. */
+  private stairs = false;
   /** The gates of the lot it is fought in, as far as they are shut. */
   readonly gates: { way: BoxCollider | null; exit: BoxCollider | null } = { way: null, exit: null };
   /** Seconds since the gate shut behind the player, or -1. */
@@ -356,6 +389,7 @@ export class World {
     this.walls = buildColliders({ ...level, props: [] });
     this.cover = buildColliders({ ...level, props: level.props.filter((o) => !explosive(o.prop)) });
     if (level.lot) this.gates.exit = this.shut(level.lot.exit);
+    if (level.roof) { this.roofCars = parkRoof(this, level.roof); for (const c of this.roofCars) this.colliders.push(c.shape); }
     this.nav = new NavGrid(level.bounds, this.colliders, undefined, level.storeys?.ramps);
     this.player = {
       x: level.start.x, z: level.start.z, heading: rad(level.start.facing), vx: 0, vz: 0,
@@ -375,9 +409,10 @@ export class World {
     for (const t of level.throwables) this.addPickup({ throwable: t.throwable }, t.x, t.z);
     for (const i of level.items) this.addPickup({ item: i.item }, i.x, i.z);
     this.asleep = level.zombies;
-    if (atBoss && (level.boss || level.lot)) {
+    if (atBoss && hasBoss(level)) {
       if (level.boss) { this.player.x = level.boss.x + ENTRANCE.start; this.player.z = level.boss.z; this.player.heading = Math.PI / 2; }
       if (level.lot) { this.player.x = level.lot.start.x; this.player.z = level.lot.start.z; this.player.heading = -Math.PI / 2; }
+      if (level.roof) { this.player.x = level.roof.start.x; this.player.z = level.roof.start.z; this.player.heading = Math.PI / 2; }
       this.reachedBoss = true;
       this.asleep = [];
     }
@@ -405,8 +440,8 @@ export class World {
 
   /** Metres left to walk to the place that beats the level, or null when it is beaten some other way. */
   get toGoal(): number | null {
-    const { span, hauler, player: p } = this;
-    if (hauler && !hauler.alive) { const { leave } = hauler.lot; return Math.hypot(Math.max(0, p.x - leave.x1, leave.x0 - p.x), Math.max(0, p.z - leave.z1, leave.z0 - p.z)); }
+    const { span, hauler, attendant, player: p } = this, leave = hauler && !hauler.alive ? hauler.lot.leave : attendant && !attendant.alive ? attendant.roof.leave : null;
+    if (leave) { return Math.hypot(Math.max(0, p.x - leave.x1, leave.x0 - p.x), Math.max(0, p.z - leave.z1, leave.z0 - p.z)); }
     if (span?.end != null) return Math.max(0, span.end + END.leave - p.x);
     if (span && p.x > span.x) return 0;
     return this.wayOut && this.wayOut(p.x, p.z);
@@ -418,7 +453,8 @@ export class World {
   get cornered(): boolean { return this.onSpan || this.sealed >= 0; }
   /** Whichever boss there is. */
   private get foe(): { phase: string; deadFor: number; health: number } | null {
-    const { boss, hauler } = this;
+    const { boss, hauler, attendant } = this;
+    if (attendant) return { phase: attendant.phase, deadFor: attendant.deadFor, health: attendant.zombie.fullHealth };
     return boss ? { phase: boss.phase, deadFor: boss.deadFor, health: boss.heads.reduce((sum, h) => sum + h.zombie.fullHealth, 0) } : hauler && { phase: hauler.phase, deadFor: hauler.deadFor, health: hauler.zombie.fullHealth };
   }
 
@@ -455,6 +491,74 @@ export class World {
     if (!this.gates.exit && within(lot.leave, p.x, p.z)) this.beatLevel();
   }
 
+  /** The roof of the garage: it shuts behind the player, and the man on duty is bitten. */
+  private runRoof(roof: Roof, dt: number): void {
+    const { player: p } = this, inside = (z: Zombie) => within(roof.lot, z.x, z.z);
+    if (this.sealed < 0) {
+      if (p.dead || !within(roof.lot, p.x, p.z) || p.x < roof.way.x + 2.4) return;
+      this.sealed = 0;
+      this.gates.way = this.shut(roof.way);
+      this.asleep = [];
+      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
+      this.events.push({ type: 'roofShuts' });
+      return;
+    }
+    if (!this.attendant) {
+      // Those who got in as well are dealt with first. The others stay behind the gate.
+      if (!this.zombies.some(inside)) this.sealed += dt;
+      if (p.dead || this.sealed <= ATTENDANT_SCENE.waits) return;
+      this.attendant = new Attendant(this, roof);
+      this.puddles = []; this.patches = []; this.thrown = [];
+      this.events.push({ type: 'checkpoint', again: true });
+    }
+    // They are left behind as soon as nobody looks that way.
+    if (this.attendant.time < 5) this.zombies = this.zombies.filter((z) => z === this.attendant!.zombie || inside(z) || Math.hypot(z.x - p.x, z.z - p.z) < 14 && this.attendant!.time < 2.5);
+    this.bossCards.update(dt);
+    this.attendant.update(dt);
+    // No blow is hard enough to put somebody through the gate or over the wall.
+    const { lot } = roof;
+    for (const o of [p, ...this.zombies]) if (o === p || within(lot, o.x, o.z) || (o as Zombie).climb !== undefined || this.attendant.time > 5) { o.x = clamp(o.x, lot.x0 + 0.45, lot.x1 - 0.45); if (!(this.stairs && o === p)) o.z = clamp(o.z, lot.z0 + 0.45, lot.z1 - 0.45); }
+    if (this.attendant.alive) return;
+    if (!p.dead) p.invulnerable = Infinity;
+    if (this.stairs && within(roof.leave, p.x, p.z)) this.beatLevel();
+  }
+
+  openRoof(): void { this.stairs = true; this.events.push({ type: 'roofOpens' }); }
+
+  /** Takes a car off the ground, or puts it back. Zombies find their way round those that stand. */
+  liftCar(c: RoofCar): void {
+    const at = this.colliders.indexOf(c.shape);
+    if (at < 0) return;
+    this.colliders.splice(at, 1);
+    this.nav.open(c.shape, this.colliders);
+  }
+  setCar(c: RoofCar): void {
+    c.state = 'parked';
+    this.colliders.push(c.shape);
+    this.nav.shut(c.shape);
+    this.unstick(this.player);
+  }
+
+  /** Something this heavy leaves nothing alive of a common zombie. */
+  trample(x: number, z: number, radius: number): void {
+    for (const o of [...this.zombies]) {
+      const { boss, radius: r }: ZombieDef = ZOMBIES[o.kind];
+      if (!boss && reachable(o) && Math.hypot(o.x - x, o.z - z) < radius + r) this.damageZombie(o, 1e6, headingOf(o.x - x, o.z - z), 7, null, {}, 0);
+    }
+  }
+
+  /** A blow of a boss, which a roll goes right under. `knock` throws the player away from it. */
+  bossStrike(by: Zombie, damage: number, knock: number, from: { x: number; z: number }): 'hit' | 'missed' | 'none' {
+    const p = this.player;
+    if (p.dead) return 'none';
+    if (p.roll) { this.bossCards.dodged(); return 'missed'; }
+    if (p.invulnerable > 0) return 'none';
+    this.strikeBack(this.damagePlayer(damage * this.bossCards.taken()), by);
+    const dx = p.x - from.x, dz = p.z - from.z, d = Math.hypot(dx, dz) || 1;
+    if (knock) { p.vx = (dx / d) * knock; p.vz = (dz / d) * knock; }
+    return 'hit';
+  }
+
   openLot(): void {
     const at = this.gates.exit ? this.colliders.indexOf(this.gates.exit) : -1;
     if (at >= 0) this.colliders.splice(at, 1);
@@ -482,6 +586,7 @@ export class World {
   /** Everything about the boss: when it comes, what it does, and the way out once it is dead. */
   private runBoss(dt: number): void {
     if (this.level.lot) { this.runLot(this.level.lot, dt); return; }
+    if (this.level.roof) { this.runRoof(this.level.roof, dt); return; }
     const { span, player: p } = this;
     if (!span) return;
     if (this.onSpan && !this.boss) {
@@ -570,7 +675,7 @@ export class World {
 
   private checkGoal(): void {
     const { goal } = this.level, p = this.player;
-    if (this.span || this.level.lot) return; // Only the way out behind a dead boss ends such a level.
+    if (hasBoss(this.level)) return; // Only the way out behind a dead boss ends such a level.
     if ('reach' in goal && p.x > goal.reach.x0 && p.x < goal.reach.x1 && p.z > goal.reach.z0 && p.z < goal.reach.z1) this.beatLevel();
   }
 
@@ -605,6 +710,10 @@ export class World {
   /** Advances the game. Keep dt at or below about 1/30 s. */
   step(input: PlayerInput, dt: number): void {
     this.time += dt;
+    if (this.attendant?.holds) {
+      if (input.dodge) this.attendant.skip();
+      input = NO_INPUT;
+    }
     if (!this.player.dead) {
       this.ailPlayer(dt);
     }
@@ -666,7 +775,7 @@ export class World {
     const xp = this.progression;
     if (this.player.dead || xp.pendingChoices <= 0) return false;
     this.offer ??= makeOffer({
-      level: xp.choiceLevel, stacks: (id) => xp.stacks(id), weapons: this.player.weapons.map((w) => w.id), declined: this.declined, boss: !!(this.level.boss || this.level.lot) && !this.won,
+      level: xp.choiceLevel, stacks: (id) => xp.stacks(id), weapons: this.player.weapons.map((w) => w.id), declined: this.declined, boss: hasBoss(this.level) && !this.won,
     }, this.rng);
     return true;
   }
@@ -708,7 +817,7 @@ export class World {
     p.rollAsked = 0;
     this.events.push({ type: 'dodge', heading: headingOf(p.roll.x, p.roll.z) });
     const slow = this.progression.effect('slowOnDodge');
-    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window))) {
+    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window) || this.attendant?.threatens(slow.window))) {
       this.bulletTime = slow.seconds;
       this.events.push({ type: 'bulletTime', seconds: slow.seconds });
     }
@@ -1232,6 +1341,7 @@ export class World {
   private behead(z: Zombie, xp: number, weapon: WeaponId | null): void {
     this.boss?.behead(z, xp);
     this.hauler?.fall(xp);
+    this.attendant?.fall(xp);
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
     this.afterKill(z, weapon);
   }
@@ -1439,6 +1549,12 @@ export class World {
         if (z.timer <= 0) { z.state = 'chase'; z.kx = z.kz = 0; }
         continue;
       }
+      if (z.state === 'climb') {
+        z.climb = Math.min(1, (z.climb ?? 0) + own / SWARM.climb[z.kind as keyof typeof SWARM.climb]);
+        z.kx = z.kz = 0;
+        if (z.climb === 1) { z.state = 'chase'; delete z.climb; }
+        continue;
+      }
       if (own === 0) {
         // Frozen solid, or stiff with current. Blows can still push it.
       } else if (z.state === 'down') {
@@ -1604,11 +1720,11 @@ export class World {
     for (let i = 0; i < list.length; i++) {
       const a = list[i], { radius: ra, long: la = 0, boss }: ZombieDef = ZOMBIES[a.kind];
       // Nobody bumps into what lies under water.
-      if (a.under || boss) continue;
+      if (a.under || boss || a.state === 'climb') continue;
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j], { radius: rb, long: lb = 0, boss: huge }: ZombieDef = ZOMBIES[b.kind], min = ra + rb;
         let dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
-        if (b.under || huge || d2 >= (min + la + lb) ** 2) continue;
+        if (b.under || huge || b.state === 'climb' || d2 >= (min + la + lb) ** 2) continue;
         // Long bodies meet where they are closest.
         if (la || lb) for (const s of parts(a)) for (const t of parts(b)) {
           const x = t.x - s.x, z = t.z - s.z, near = x * x + z * z;

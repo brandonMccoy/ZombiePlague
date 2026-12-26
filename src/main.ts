@@ -50,7 +50,9 @@ document.getElementById('version')!.textContent = `v${__VERSION__} beta`;
 await flowTo(0.38, 1700);
 await loadModels();
 await flowTo(0.42, 400);
-await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadBoss(), loadHauler()]);
+/** Loaded this way so the game also runs without him. */
+const loadAttendant = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/attendant.ts', { eager: true, import: 'loadAttendant' }))[0];
+await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadBoss(), loadHauler(), loadAttendant?.()]);
 await flowTo(0.58, 1700);
 const view = new SceneView(canvas, world);
 await view.warmUp(async (share) => {
@@ -351,6 +353,19 @@ function react(dt: number): void {
       case 'burstLaunch': input.rumble(1, 320); break;
       case 'haulerDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
       case 'lotOpens': hud.toast('The way out is open'); break;
+      case 'attendantScene':
+        if (e.beat === 'bite') hud.toast('Dodge to skip');
+        if (e.beat === 'grow' || e.beat === 'whole') input.rumble(e.beat === 'whole' ? 0.9 : 0.4, 220);
+        break;
+      case 'attendantRoar': if (e.why === 'enter') hud.toast(bossName(world.level)!); input.rumble(0.8, 600); break;
+      case 'attendantStep': input.rumble(0.1 + e.force * 0.3, 70); break;
+      case 'attendantHit': if (e.act === 'slam' || e.act === 'reel' || e.act === 'roll') input.rumble(0.8, 240); break;
+      case 'attendantLands': input.rumble(1, 450); break;
+      case 'attendantRolls': input.rumble(e.bounce ? 0.6 : 0.2, e.bounce ? 160 : 60); break;
+      case 'carLands': input.rumble(0.7, 220); break;
+      case 'attendantDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
+      case 'attendantFell': input.rumble(1, 700); break;
+      case 'roofOpens': hud.toast('The stairs are open'); break;
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
   }
@@ -402,8 +417,8 @@ function frame(now: number): void {
         if (deadFor > 1.3) die();
       } else {
         deadFor = 0;
-        // Cards wait until the boss of the lot has come in, or gone down.
-        const watching = world.hauler?.phase === 'enter' || world.hauler?.phase === 'dying';
+        // Cards wait until the boss of the lot or the roof has come in, or gone down.
+        const { phase } = world.hauler ?? world.attendant ?? { phase: null }, watching = phase === 'enter' || phase === 'dying';
         if (!watching && !offerCards() && world.beaten) win();
       }
     }

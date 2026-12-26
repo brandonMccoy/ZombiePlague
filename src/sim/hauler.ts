@@ -260,17 +260,8 @@ export class Hauler {
     if (this.sweeps(p.x, p.z)) this.spent = this.strike(damage, knock) !== 'none';
   }
 
-  /** A blow, which a roll goes right under. `knock` throws the player away from it. */
-  private strike(damage: number, knock = 0, from = { x: this.x, z: this.z }): 'hit' | 'missed' | 'none' {
-    const { world } = this, p = world.player;
-    if (p.dead) return 'none';
-    if (p.roll) { world.bossCards.dodged(); return 'missed'; }
-    if (p.invulnerable > 0) return 'none';
-    world.strikeBack(world.damagePlayer(damage * world.bossCards.taken()), this.zombie);
-    const dx = p.x - from.x, dz = p.z - from.z, d = Math.hypot(dx, dz) || 1;
-    if (knock) { p.vx = (dx / d) * knock; p.vz = (dz / d) * knock; }
-    return 'hit';
-  }
+  /** `knock` throws the player away from it. */
+  private strike(damage: number, knock = 0, from = { x: this.x, z: this.z }): 'hit' | 'missed' | 'none' { return this.world.bossStrike(this.zombie, damage, knock, from); }
 
   private toss(): void {
     const { past } = HAULER_ATTACKS.throw, a = this.heading, x = this.x + Math.sin(a) * 1.1 - Math.cos(a) * 0.7, z = this.z + Math.cos(a) * 1.1 + Math.sin(a) * 0.7;

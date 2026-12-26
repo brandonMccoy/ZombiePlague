@@ -1,3 +1,4 @@
+import type { Roof } from './attendant';
 import { b, p, type Deck, type FloorPaint, type LevelDef, type PropPlacement, type Ramp, type Rect } from './level';
 import type { PropId } from './props';
 import type { ZombieId } from './zombies';
@@ -144,8 +145,30 @@ const below = starts.flatMap((x, i): PropPlacement[] => [
 /** Low walls round what would be the ramp down, if there were a cellar. It was fenced off to store things. */
 const store = (a0: number, n0: number, a1: number, n1: number) => ({ ...area(0, a0, n0, a1, n1), h: 1.1 });
 
+/** The east of the roof, where the last man on duty still is. A low wall keeps it apart from the ramp. */
+const SPLIT = 18.6, GATE = [TOP, 37.4] as const, STAIRS = [35.4, 36.4, 41, 41] as const;
+const lined = (row: 'south' | 'north' | 'far', cars: Record<number, string>) => Object.entries(cars).map(([i, look]) => {
+  const at = (row === 'far' ? side(+i) : bay(+i)) + BAY / 2, odd = ((+i * 37) % 11) / 5 - 1;
+  return { look, ...(row === 'far' ? on(FLOORS, WIDE - 2.9, at) : on(FLOORS, at, row === 'south' ? 2.9 : DEEP - 2.9)), turn: (row === 'far' ? 180 : row === 'south' ? 90 : -90) + odd * 2.5 };
+});
+/** Metres from the edge of the roof to where somebody who climbs over its wall lands. */
+const LANDS = EDGE + 0.9;
+const over = (row: 'south' | 'north' | 'far', ...bays: number[]) => bays.map((i) => ({
+  ...(row === 'far' ? on(FLOORS, WIDE - LANDS, side(i) + BAY / 2) : on(FLOORS, bay(i) + BAY / 2, row === 'south' ? LANDS : DEEP - LANDS)), heading: row === 'far' ? -Math.PI / 2 : row === 'south' ? Math.PI : 0,
+}));
+const ROOF: Roof = {
+  name: 'The Attendant', ...on(FLOORS, 30.5, 20),
+  lot: area(FLOORS, SPLIT, EDGE, WIDE - EDGE, DEEP - EDGE),
+  way: { x: PITCH * FLOORS + SPLIT - EDGE / 2, z0: -GATE[1], z1: -GATE[0] },
+  door: on(FLOORS, (STAIRS[0] + STAIRS[2]) / 2, STAIRS[1]), leave: area(FLOORS, STAIRS[0] + 1.4, STAIRS[1] - 1.7, STAIRS[2] - 1.4, STAIRS[1]),
+  start: on(FLOORS, 22.4, 34),
+  cars: [...lined('south', { 6: 'red', 7: 'pale', 9: 'taxi', 10: 'blue' }), ...lined('far', { 0: 'pale', 2: 'police', 3: 'blue', 5: 'red' }), ...lined('north', { 6: 'blue', 8: 'red', 9: 'police' })],
+  climbs: [...over('south', 5, 8, 11), ...over('far', 1, 4, 6, 9), ...over('north', 7, 10)],
+};
+
 export const GARAGE: LevelDef = {
-  goal: { reach: area(FLOORS, 22, TOP, 33, 37.4), name: 'the roof', gate: { x: PITCH * FLOORS + 20.6, z0: -37.4, z1: -TOP, sign: 'ROOF', east: true } },
+  goal: { reach: area(FLOORS, 22, GATE[0], 33, GATE[1]), name: 'the roof', gate: { x: PITCH * FLOORS + SPLIT, z0: -GATE[1], z1: -GATE[0], sign: 'ROOF', east: true } },
+  roof: ROOF,
   bounds: BOUNDS,
   start: { x: 22, z: 9.5, facing: 270 },
   wake: 28,
@@ -174,7 +197,8 @@ export const GARAGE: LevelDef = {
       // The front of the garage, with the way in at its west end.
       { x0: 0, x1: 5, z0: -0.35, z1: 0, h: 1.2 }, { x0: 11.7, x1: WIDE, z0: -0.35, z1: 0, h: 1.2 },
       // Lift and stairs, all the way up.
-      { ...area(0, DOWN[0], 24.4, DOWN[1], TOP), h: 2.7 }, { ...area(1, 17.6, TOP, 21, DEEP - EDGE), h: 2.7 }, { ...area(3, 17.6, 38.2, 22.2, DEEP - EDGE), h: 2.7 }, { ...area(FLOORS, 35.4, 36.4, 41, 41), h: 2.8 },
+      { ...area(0, DOWN[0], 24.4, DOWN[1], TOP), h: 2.7 }, { ...area(1, 17.6, TOP, 21, DEEP - EDGE), h: 2.7 }, { ...area(3, 17.6, 38.2, 22.2, DEEP - EDGE), h: 2.7 }, { ...area(FLOORS, ...STAIRS), h: 2.8 },
+      { ...area(FLOORS, SPLIT - EDGE, EDGE, SPLIT, FOOT), h: 1.02 }, { ...area(FLOORS, SPLIT - EDGE, GATE[1], SPLIT, DEEP - EDGE), h: 1.02 },
       store(DOWN[0], FOOT, DOWN[0] + EDGE, 24.4), store(DOWN[1] - EDGE, FOOT, DOWN[1], 24.4), store(DOWN[0], FOOT, DOWN[1], FOOT + EDGE),
     ],
     lights,
@@ -206,10 +230,10 @@ export const GARAGE: LevelDef = {
     set(3, 'roadblock', 19.6, 34.2, 90), set(3, 'wirewall', 25.2, 7.6, 90), set(3, 'sandbags', 25.2, 1.6, 90),
     set(3, 'police', 7.3, 25.4, 80), set(3, 'sandbags', 10.4, 17.4, 12), set(3, 'sawhorse', 7, 11.6, 20), set(3, 'sandbags', 17.4, 10.8, 84), set(3, 'ambulance', 22.7, 22, 92), set(3, 'police', 29.8, 34, 14), set(3, 'barrier', 33.2, 27.6, 30), set(3, 'sandbags', 36.4, 21, 8), set(3, 'crate', 32.9, 16), set(3, 'crate', 33.1, 14.6, 12),
 
-    // ---- the roof: a small yard at the top of the ramp, and then room for what will wait there one day
-    ...parked(4, { south: 's.b..st...s.', north: '.s......t..', near: 's.b..s.....', far: '.s.b...s...' }),
-    set(4, 'fence', 9, 28.6), set(4, 'fence', 3, 28.6), set(4, 'fence', 19.4, 40.2, 90), set(4, 'sandbags', 17.6, 38.2, 20), set(4, 'barrier', 8.4, 32, 60),
-    set(4, 'acunit', 28.4, 26.6), set(4, 'acunit', 28.4, 22.4), set(4, 'acunit', 9.2, 5), set(4, 'acunit', 37, 5.4, 90),
+    // ---- the roof: a small yard at the top of the ramp. The cars beyond it come from ROOF
+    ...parked(4, { south: 's.b.........', north: '.s..........', near: 's.b..s.....', far: '...........' }),
+    set(4, 'fence', 9, 28.6), set(4, 'fence', 3, 28.6), set(4, 'sandbags', 16.6, 38.6, 20), set(4, 'barrier', 8.4, 32, 60),
+    set(4, 'acunit', 9.2, 5),
     set(4, 'lamp', 1.4, 34, 90), set(4, 'lamp', 20.4, 41.4), set(4, 'lamp', 42.4, 30, -90), set(4, 'lamp', 42.4, 12, -90), set(4, 'lamp', 22, 1.4, 180), set(4, 'lamp', 1.4, 12, 90),
 
     // ---- what explodes, and leaves nothing burning

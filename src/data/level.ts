@@ -1,3 +1,4 @@
+import type { Roof } from './attendant';
 import type { Lot } from './hauler';
 import type { ItemId } from './pickups';
 import type { PropId } from './props';
@@ -58,6 +59,8 @@ export interface LevelDef {
   boss?: { name: string; x: number; z: number };
   /** A boss drops into this lot at the end. Its death beats the level, and opens the way out. */
   lot?: Lot;
+  /** A man on duty up here turns into a boss at the end. Its death beats the level, and opens the stairs down. */
+  roof?: Roof;
   /** Metres at which the placed zombies appear, for levels too long to have them all about at once. Left out, they are there from the start. */
   wake?: number;
   /** The street sends as many zombies as it would after this many seconds. For later levels. */
@@ -245,4 +248,6 @@ export const LEVEL: LevelDef = {
 };
 
 /** The name of the boss at the end of a level, if it has one. */
-export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name;
+export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name ?? level.roof?.name;
+/** Whether a boss waits at the end of a level. */
+export const hasBoss = (level: LevelDef): boolean => bossName(level) !== undefined;

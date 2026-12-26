@@ -22,6 +22,7 @@ import { makeExplosive, makePowerUnit, TERMINALS, Wrecks } from './wrecks';
 import { Bolts, type Bolt } from './bolts';
 import { BOSS_VIEW, BossStage } from './bossstage';
 import { HAULER_ENTRANCE } from '../data/hauler';
+import { AttendantStage, PlainAttendant, type AttendantLook } from './attendantstage';
 import { HaulerStage, PlainHauler, type HaulerLook } from './haulerstage';
 import { Grip, seizeModel } from './seizure';
 import { burns, live, parts, patchRadius, type GameEvent, type Pickup, type StreetObject, type World, type Zombie } from '../sim/world';
@@ -47,6 +48,13 @@ THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replac
 
 /** The body of the parking lot's boss. Loaded this way so the game also runs without it. */
 const BODY = Object.values(import.meta.glob<new () => HaulerLook>('./hauler.ts', { eager: true, import: 'HaulerBody' }))[0];
+
+/** The boss of the garage's roof, and how a common zombie climbs over its wall. */
+const ATTENDANT_BODY = Object.values(import.meta.glob<new () => AttendantLook>('./attendant.ts', { eager: true, import: 'AttendantBody' }))[0];
+type Climb = (root: THREE.Object3D, person: Person, climb: number, wallHeight: number, depth: number) => void;
+const climbOver = Object.values(import.meta.glob<Climb>('./climbing.ts', { eager: true, import: 'climbOver' }))[0];
+/** Metres the wall of the roof is high, and from its outer side to where somebody lands behind it. */
+const WALL = { high: 1.02, deep: 1.2 };
 
 /** The 3/4 view. Change these to reframe the whole game. */
 /** Metres and degrees for the picture behind the main menu. */
@@ -152,6 +160,7 @@ export class SceneView {
   private readonly boss: BossStage;
   /** The parking lot of another, and that one. */
   private readonly hauler: HaulerStage;
+  private readonly attendant: AttendantStage;
   /** Bolts that jumped to a body a moment ago, and the last discharge of units that blew up. */
   private leaps: { from: THREE.Vector3; victim: number; x: number; z: number; age: number }[] = [];
   private discharges: { x: number; z: number; radius: number; age: number }[] = [];
@@ -226,6 +235,7 @@ export class SceneView {
     this.bolts = new Bolts(this.scene);
     this.boss = new BossStage(this.scene, this.effects, this.fires);
     this.hauler = new HaulerStage(this.scene, this.effects, () => new (BODY && hasModels ? BODY : PlainHauler)());
+    this.attendant = new AttendantStage(this.scene, this.effects, base, () => new (ATTENDANT_BODY && hasModels ? ATTENDANT_BODY : PlainAttendant)());
     prepareZombies(this.rng);
     this.resize();
     this.reset(world);
@@ -408,6 +418,7 @@ export class SceneView {
     this.focus.set(world.player.x, this.base(world.player.x, world.player.z), world.player.z);
     this.boss.reset(world);
     this.hauler.reset(world);
+    this.attendant.reset(world);
     this.readyBoss();
     this.lean = 0;
     this.shade = this.indoors();
@@ -416,7 +427,7 @@ export class SceneView {
 
   /** Draws the boss once while the level loads, or the game would stop for a moment as it comes. */
   private readyBoss(): void {
-    const rare = [...this.boss.rare(), ...this.hauler.rare()];
+    const rare = [...this.boss.rare(), ...this.hauler.rare(), ...this.attendant.rare()];
     if (!rare.length) return;
     const seen = rare.map((o) => { const all: THREE.Object3D[] = []; o.traverse((c) => { if (c.frustumCulled) { c.frustumCulled = false; all.push(c); } }); return all; }).flat();
     this.renderer.setRenderTarget(this.post.target);
@@ -455,7 +466,8 @@ export class SceneView {
     // The heads of a boss are far above it.
     const { x: hx, z: hz } = this.under(2.2), head = this.world.boss?.alive.find((h) => Math.hypot(h.zombie.x - hx, h.zombie.z - hz) < 1.9);
     if (head) return { x: hx - this.world.player.x, z: hz - this.world.player.z };
-    const { hauler } = this.world;
+    const { hauler, attendant } = this.world;
+    if (attendant?.alive && Math.hypot(attendant.x - hx, attendant.z - hz) < 2) return { x: hx - this.world.player.x, z: hz - this.world.player.z };
     if (hauler?.alive && Math.hypot(hauler.x - hx, hauler.z - hz) < 1.5) return { x: hx - this.world.player.x, z: hz - this.world.player.z };
     const at = this.under(GUN_HEIGHT);
     return { x: at.x - this.world.player.x, z: at.z - this.world.player.z };
@@ -504,7 +516,7 @@ export class SceneView {
   handle(events: GameEvent[]): void {
     const { player } = this.world;
     for (const e of events) {
-      this.boss.handle(e); this.hauler.handle(e);
+      this.boss.handle(e); this.hauler.handle(e); this.attendant.handle(e);
       switch (e.type) {
         case 'floor': this.changeFloors(e.from, e.dx); break;
         case 'shot': {
@@ -533,13 +545,13 @@ export class SceneView {
           if (!e.bullet && e.damage < 12) break;
           // The hit sends a ripple through whatever is soft.
           if (view) { view.flash = 1; view.swing.z = Math.max(-1.2, view.swing.z - 0.7); }
-          const y = LOW[e.kind] ?? (e.kind === 'colossus' ? 1.2 + this.rng() * 1.1 : e.kind === 'hauler' ? 1.6 + this.rng() * 1.8 : 1.05 + this.rng() * 0.45), force = clamp(e.damage / 30, 0.35, 1.1);
+          const y = LOW[e.kind] ?? (e.kind === 'colossus' ? 1.2 + this.rng() * 1.1 : e.kind === 'hauler' || e.kind === 'attendant' ? 1.6 + this.rng() * 1.8 : 1.05 + this.rng() * 0.45), force = clamp(e.damage / 30, 0.35, 1.1);
           view?.body?.struck(e.heading, force);
           view?.hound?.struck(e.heading, force);
           if (e.bullet) view?.hound?.pierce(e.heading, this.rng);
           if (view && e.bullet) this.pierce(view.model, e.heading, y);
           // On the side of him that the bullet came from.
-          const deep = e.kind === 'hauler' ? 0.8 : 0;
+          const deep = e.kind === 'hauler' ? 0.8 : e.kind === 'attendant' ? 1.2 : 0;
           this.effects.wound(e.x - Math.sin(e.heading) * deep, y, e.z - Math.cos(e.heading) * deep, e.heading, e.bullet ? 0.6 : 0.2);
           break;
         }
@@ -701,6 +713,7 @@ export class SceneView {
     this.updateObjects(dt);
     this.boss.update(dt, this.time);
     this.hauler.update(dt, this.time);
+    this.attendant.update(dt, this.time);
     this.drawBolts(dt);
     this.updatePickups();
     this.effects.update(dt, this.camera);
@@ -738,6 +751,8 @@ export class SceneView {
     for (const z of this.world.zombies) {
       if (z.kind === 'colossus') { const c = this.boss.crown(z); this.bars.add(c.x, c.y, c.z, 160, z.health / z.fullHealth, z.ailing, true); continue; }
       if (z.kind === 'hauler') { if (!z.under) { const c = this.hauler.brow(); this.bars.add(c.x, c.y, c.z, 190, z.health / z.fullHealth, z.ailing, true); } continue; }
+      if (z.kind === 'attendant') { if (this.world.attendant!.phase === 'fight') { const c = this.attendant.brow(); this.bars.add(c.x, c.y, c.z, 190, z.health / z.fullHealth, z.ailing, true); } continue; }
+      if ((z.climb ?? 1) < 0.6) continue;
       // Under water and in the air there is nothing to hit yet, and a bar would give a lurker away.
       if (z.under || z.state === 'thrown' || !this.near(z, 24, 20)) continue;
       const tall = TALL[z.kind] ?? 2.05, flat = z.state === 'down' ? floored(z) : 0;
@@ -825,13 +840,13 @@ export class SceneView {
     if (this.world.level.woods) this.lightWoods(away);
     const lamps = [...this.lamps].sort((a, b) => away(a) - away(b));
     // In the parking lot the farthest of them goes out, and comes back as a break in the clouds over the boss, who would be lost in the dark.
-    const h = this.world.hauler, seen = !!h && (h.phase !== 'enter' || h.time > HAULER_ENTRANCE.shadow);
+    const h = this.world.hauler ?? this.world.attendant, seen = !!h && (h === this.world.attendant || h.phase !== 'enter' || h.time > HAULER_ENTRANCE.shadow), up = h ? this.base(h.x, h.z) : 0;
     this.sought = clamp(this.sought + (seen ? dt : -dt) / 0.8, 0, 1);
     this.lampLights.forEach((light, i) => {
       const dim = i === LAMP_LIGHTS - 1 ? this.sought : 0;
       if (h && dim > 0.5) {
-        light.position.set(h.x + 0.6, 9.2, h.z + 5);
-        light.target.position.set(h.x, 1.8, h.z);
+        light.position.set(h.x + 0.6, up + 9.2, h.z + 5);
+        light.target.position.set(h.x, up + 1.8, h.z);
         light.distance = 20; light.angle = 0.46;
         light.color.setHex(0xb9cbea);
         light.intensity = 150 * (dim * 2 - 1);
@@ -1012,6 +1027,7 @@ export class SceneView {
     for (const z of this.world.zombies) {
       if (z.kind === 'colossus') { this.showAilments(z.ailing, z.x, z.z, 1.6, 2.6, 1.7, dt * 2.5); continue; }
       if (z.kind === 'hauler') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 0.9, 3.8, 1.5, dt * 2.5); continue; }
+      if (z.kind === 'attendant') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 1.4, 4, 1.9, dt * 2.5); continue; }
       alive.add(z.id);
       let view = this.zombies.get(z.id);
       if (!view) {
@@ -1021,6 +1037,11 @@ export class SceneView {
         this.dynamic.add(view.model.root);
       }
       this.poseZombie(z, view, dt);
+      if (z.climb !== undefined) {
+        const { root, person } = view.model;
+        if (climbOver && person) climbOver(root, person, z.climb, WALL.high, WALL.deep);
+        else { const k = z.climb, back = WALL.deep * (1 - k); root.position.x -= Math.sin(z.heading) * back; root.position.z -= Math.cos(z.heading) * back; root.position.y += k < 0.6 ? lerp(-1.7, WALL.high, k / 0.6) : lerp(WALL.high, 0, (k - 0.6) / 0.4); }
+      }
       this.stir(z, view, dt);
       if (z.under) continue;
       const { radius, speed } = ZOMBIES[z.kind], going = z.state === 'chase' ? speed * 0.85 * pace(z.ailing) : 0;
@@ -1083,7 +1104,7 @@ export class SceneView {
   private updateObjects(dt: number): void {
     this.wrecks.update(dt, this.effects);
     // What a boss left behind goes with its piece of the bridge.
-    if (this.world.span || this.world.hauler) for (const [id, model] of this.barrels) if (!this.world.objects.some((o) => o.id === id)) { this.dynamic.remove(model); this.barrels.delete(id); }
+    if (this.world.span || this.world.hauler || this.world.attendant) for (const [id, model] of this.barrels) if (!this.world.objects.some((o) => o.id === id)) { this.dynamic.remove(model); this.barrels.delete(id); }
     for (const o of this.world.objects) {
       if (explosive(o.prop) && !this.barrels.has(o.id)) {
         const model = o.prop === 'powerunit' ? makePowerUnit() : makeExplosive(o.prop as ExplosiveId);
@@ -1139,7 +1160,7 @@ export class SceneView {
     for (const l of this.leaps) {
       // It stays on a body that moves.
       const at = l.victim ? world.zombies.find((z) => z.id === l.victim) : world.player, kind = l.victim ? (at as Zombie | undefined)?.kind : undefined, { x, z } = at ?? l;
-      const to = new THREE.Vector3(x, this.base(x, z) + ((kind && LOW[kind]) ?? (kind === 'colossus' || kind === 'hauler' ? 2.3 : 1.15)), z);
+      const to = new THREE.Vector3(x, this.base(x, z) + ((kind && LOW[kind]) ?? (kind === 'colossus' || kind === 'hauler' || kind === 'attendant' ? 2.3 : 1.15)), z);
       for (let i = 0; i < 2; i++) bolts.through([l.from, to], { width: 0.42 - i * 0.12, jag: 0.15, seed: l.victim + i * 5, forks: 2, power: 1.5 * (1 - l.age / 0.3) });
     }
     this.discharges = this.discharges.filter((d) => (d.age += dt) < 0.55);
@@ -1150,7 +1171,7 @@ export class SceneView {
     const p = world.player;
     if (p.ailing.active.electric && !p.dead) this.shootThrough(this.hero ? { person: this.hero.person } : { model: this.player }, 0, dt);
     for (const z of world.zombies) if ((ZOMBIES[z.kind] as ZombieDef).boss && z.ailing.active.electric) {
-      const ways = z.kind === 'hauler' ? this.hauler.wires() : this.boss.wires(z), turn = Math.floor(time * 9);
+      const ways = z.kind === 'attendant' ? this.attendant.wires() : z.kind === 'hauler' ? this.hauler.wires() : this.boss.wires(z), turn = Math.floor(time * 9);
       for (let i = 0; i < 3; i++) if (ways.length) bolts.through(ways[(turn + i) % ways.length], { width: 0.42, jag: 0.22, bend: 0.06, over: 0.7, seed: z.id + i * 9, forks: 3, power: i ? 0.9 : 1.5 });
     }
     for (const z of world.zombies) { const view = this.zombies.get(z.id); if (view && z.ailing.active.electric && near(z)) this.shootThrough(view.model.person ? { person: view.model.person } : { model: view.model, hound: view.hound }, z.id, dt); }
@@ -1449,7 +1470,7 @@ export class SceneView {
     if (this.portrait) { this.posePortrait(); return; }
     const p = this.world.player, ahead = p.dead ? 0 : CAMERA.lookAhead, ease = 1 - Math.exp(-5 * dt);
     // Leaning toward the marker keeps far throws on the screen.
-    const fight = this.world.level.lot ? this.hauler : this.boss, to = fight.focus(p.x + (p.aiming ? p.aiming.x * LEAN : Math.sin(p.heading) * ahead), p.z + (p.aiming ? p.aiming.z * LEAN : Math.cos(p.heading) * ahead));
+    const fight = this.world.level.roof ? this.attendant : this.world.level.lot ? this.hauler : this.boss, to = fight.focus(p.x + (p.aiming ? p.aiming.x * LEAN : Math.sin(p.heading) * ahead), p.z + (p.aiming ? p.aiming.z * LEAN : Math.cos(p.heading) * ahead));
     this.focus.x += (to.x - this.focus.x) * ease;
     this.focus.z += (to.z - this.focus.z) * ease;
     this.focus.y += (this.base(p.x, p.z) - this.focus.y) * (1 - Math.exp(-9 * dt));
@@ -1459,7 +1480,7 @@ export class SceneView {
     const jolt = this.shake ** 1.5 * 1.6;
     const jx = Math.sin(this.time * 71) * jolt, jy = Math.sin(this.time * 93 + 1) * jolt + fight.sink();
     // Narrow windows pull back, so the sides of the street stay in view.
-    const dist = this.hauler.distance(lerp(CAMERA.distance, BOSS_VIEW.distance, this.boss.held ** 2 * (3 - 2 * this.boss.held))) * this.pullBack();
+    const dist = this.attendant.distance(this.hauler.distance(lerp(CAMERA.distance, BOSS_VIEW.distance, this.boss.held ** 2 * (3 - 2 * this.boss.held)))) * this.pullBack();
     const pitch = rad(CAMERA.pitch);
     this.camera.position.set(this.focus.x + jx, this.focus.y + Math.sin(pitch) * dist + jy, this.focus.z + Math.cos(pitch) * dist);
     this.camera.lookAt(this.focus.x + jx, this.focus.y + 1, this.focus.z);

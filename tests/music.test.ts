@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { LEVELS, WAVES_ENTRY } from '../src/data/levels';
 import type { World, Zombie } from '../src/sim/world';
-import { bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, threat, Tide } from '../src/view/music';
+import { attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide } from '../src/view/music';
 
 const street = (...zombies: Partial<Zombie>[]) => threat({ player: { x: 0, z: 0 }, zombies: zombies.map((z) => ({ kind: 'walker', state: 'chase', x: 4, z: 0, ...z })) } as unknown as World);
 const after = (tide: Tide, seconds: number, danger: number) => { let out = tide.step(0, danger); for (let i = 0; i < seconds * 60; i++) out = tide.step(1 / 60, danger); return out; };
@@ -93,5 +94,50 @@ describe('hauler', () => {
   it('falls silent when it dies, and steps back when the player does', () => {
     expect(haulerLayers(cue({ phase: 'dying', spasm: true }))).toEqual({ stomp: 0, grind: 0, frenzy: 0, spasm: 0 });
     expect(haulerLayers(cue({ anger: 2 }), true)).toEqual({ stomp: 1, grind: 0, frenzy: 0, spasm: 0 });
+  });
+});
+
+describe('attendant', () => {
+  const cue = (more: Partial<AttendantCue> = {}): AttendantCue => ({ phase: 'fight', time: 60, anger: 0, airborne: false, rolling: false, swarm: false, ...more });
+  it('gets louder as it gets angrier or rolls', () => {
+    const [calm, angry, furious] = [0, 1, 2].map((anger) => attendantLayers(cue({ anger })).fury);
+    expect(calm).toBe(0);
+    expect(angry).toBeGreaterThan(0);
+    expect(furious).toBeGreaterThan(angry);
+    expect(attendantLayers(cue({ rolling: true })).fury).toBeGreaterThan(0);
+    expect(attendantLayers(cue({ anger: 2, rolling: true })).fury).toBe(1);
+  });
+  it('holds its breath in the air, whatever else goes on', () => expect(attendantLayers(cue({ airborne: true, swarm: true, anger: 2 }))).toEqual({ pound: 0, siege: 0, fury: 0, swarm: 0, air: 1 }));
+  it('adds the swarm while there is one', () => {
+    expect(attendantLayers(cue()).swarm).toBe(0);
+    expect(attendantLayers(cue({ swarm: true })).swarm).toBe(1);
+  });
+  it('falls silent when it dies, and steps back when the player does', () => {
+    expect(Object.values(attendantLayers(cue({ phase: 'dying', airborne: true })))).toEqual([0, 0, 0, 0, 0]);
+    expect(attendantLayers(cue({ anger: 2, swarm: true }), true)).toEqual({ pound: 1, siege: 0, fury: 0, swarm: 0, air: 0 });
+  });
+});
+
+describe('the loudspeakers on the roof', () => {
+  it('play as they should until the bite', () => { expect(tapeSpeed(0)).toBe(1); expect(tapeSpeed(1.69)).toBe(1); });
+  it('drag after it and stop once he is fully grown', () => {
+    expect(tapeSpeed(3)).toBeLessThan(1);
+    expect(tapeSpeed(7.5)).toBeLessThan(0.3);
+    for (const time of [8.3, 9, 60]) expect(tapeSpeed(time)).toBe(0);
+    for (let time = 0; time < 12; time += 0.05) expect(tapeSpeed(time)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('the music of a level', () => {
+  it('is never that of another level', () => {
+    const files = LEVELS.map((l) => scoreOf(l.def).files);
+    expect(new Set(files).size).toBe(files.length);
+  });
+  it('is the first piece for the first level and the waves', () => { expect(scoreOf(LEVELS[0].def)).toBe(STREET); expect(scoreOf(WAVES_ENTRY.def)).toBe(STREET); });
+  it('loops on a bar and is made of whole verses', () => {
+    for (const { loop, bar, verse } of [STREET, ...Object.values(SCORES)]) {
+      expect(loop / bar).toBeCloseTo(Math.round(loop / bar), 6);
+      expect(loop / verse).toBeCloseTo(Math.round(loop / verse), 6);
+    }
   });
 });

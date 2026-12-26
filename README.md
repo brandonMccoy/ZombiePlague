@@ -114,9 +114,13 @@ The music is written for this game by `art/music.py`, so it needs no licence. It
 
 The main menu has a piece of its own, `menu`, also two minutes long. `python art/music.py "folder" menu` composes only that one.
 
+Each level has its own music. The piece above belongs to the first level and to the waves. `art/level_music.py` composes the others, also as `calm`, `tension` and `fight`, for the levels named in their files: `garage-`, `forest-` and `town-`. `SCORES` in `src/view/music.ts` finds them by the `id` of the level and holds their tempo. A level without an entry there plays the first piece, and a test fails if two levels share one.
+
 Boss fights have their own piece from `art/boss_music.py`, run the same way. `boss-stalk` plays when the boss appears, `boss-hunt` joins for the fight, and `boss-rage` joins when a head dies or it charges. `boss-head` plays once for each lost head and `boss-end` for the last one. The music reads all of that from `world.boss`; `COLOSSUS` in `src/view/music.ts` sets the balance.
 
 The Long Hauler has another piece, from `art/hauler_music.py`: `hauler-land` as it jumps in, `hauler-stomp`, `hauler-grind` and `hauler-frenzy` as it gets angrier, `hauler-spasm` while limbs burst out of it, `hauler-launch` when they fly and `hauler-end`. It follows `world.hauler`, and `HAULER` sets the balance. The landing and the collapse are composed to the seconds in `src/data/hauler.ts`.
+
+The attendant on the garage roof has a third, from `art/attendant_music.py`. The roof's loudspeakers play `attendant-tune` until he is bitten, and `tapeSpeed` drags it down as he changes under `attendant-scene`. `attendant-pound`, `attendant-siege` and `attendant-fury` stack up as he gets angrier, `attendant-swarm` plays while the zombies he called are about, `attendant-air` while he is in the air, `attendant-slam` as he lands and `attendant-end` as he dies. It follows `world.attendant`, and `ATTENDANT` sets the balance. The scene and the end are composed to the seconds in the last lines of that script.
 
 ## Version
 
@@ -157,6 +161,17 @@ The endless mode is played in the street of `src/data/level.ts`, starts with a p
 `src/data/settings.ts` holds the choices and their defaults, and the browser remembers them. `src/view/settings.ts` is the menu, and `src/view/display.ts` handles full screen. `src/view/bars.ts` draws the health and ailments above enemies.
 
 `src/view/spatial.ts` decides how distance and direction change a sound. Speakers only place it left or right. Headphones place it all around: up the screen is ahead of the player and down the screen is behind. `AHEAD`, `BEHIND`, `MUFFLED` and `ECHOES` there set how strong that is.
+
+## The Attendant
+
+The boss at the end of the parking garage, on the roof. A parking attendant is still on duty there until a runner bites him.
+
+- `src/data/attendant.ts` has every number: how he moves, each attack, the swarm, the seconds of the opening and of his death. The arena (`roof`: its gate, cars, the places the dead climb over and the stairs) is in `src/data/garage.ts`.
+- `src/sim/attendant.ts` is what he does, and what happens to the cars. He is an ordinary entry in `World.zombies`, so shots, blasts, ailments, his bar and boss cards work on him. A thrown car stays as something to hide behind, unless it was thrown before or would leave a gap to get stuck in: then it is crushed flat and can be walked over. Broken ground is only drawn.
+- The roof shuts behind the player, and no other zombie is there but the ones he calls. Those climb over the wall (`climb` of a zombie, 0 to 1). The stairs open when he is dead. The game is saved when he dies (`attendantDied` in `src/main.ts`).
+- `src/view/attendantstage.ts` draws the gate, the cars, the shadow under a leap, the broken ground and the way out, and holds the camera. The outer line of the shadow is the ground that will break. The inner one grows as he comes down, and meets it as he lands. The body is `src/view/attendant.ts`. Without its models a stand-in made of boxes takes its place.
+- A dodge skips the opening, up to where he has finished changing.
+- `tests/attendantfight.ts` plays the whole fight, to see how hard it is after changing a number.
 
 ## The Long Hauler
 

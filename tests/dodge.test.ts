@@ -31,7 +31,8 @@ describe('dodge roll', () => {
     expect(w.player.z).toBeCloseTo(-DODGE.distance, 1);
   });
 
-  it.each(Object.keys(ZOMBIES) as ZombieId[])('leaves the reach of a %s, away from it and right through it', (kind) => {
+  // The attendant is wider than a roll is long. His own blows miss a roll, see attendant.test.ts.
+  it.each((Object.keys(ZOMBIES) as ZombieId[]).filter((k) => k !== 'attendant'))('leaves the reach of a %s, away from it and right through it', (kind) => {
     const def: ZombieDef = ZOMBIES[kind], close = def.radius + PLAYER.radius;
     // What it can still hit from where it stands. A dog leaps after the player instead.
     const reach = def.bursts ? def.bursts.radius + PLAYER.radius : close + (def.leaps ? 0.12 : def.reach + 0.25);
