@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { JOINTS, PARENT, TOWARD, type Joint, type Person } from './people';
+import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
 
 /**
  * The trucker made by art/hauler.py: his body, and three kinds of loose limbs that are drawn as many times as the fight needs.
@@ -18,7 +19,6 @@ const BONES: readonly HaulerBone[] = [...JOINTS, 'jaw'];
 export interface Spot { bone: Joint; at: THREE.Vector3; way: THREE.Vector3 }
 export interface GrownSpot extends Spot { name: string; kind: LimbKind; size: number }
 
-interface Part { shape: THREE.BufferGeometry; map: THREE.Texture; relief: THREE.Texture; data: Record<string, unknown> }
 const parts = {} as Record<'body' | LimbKind, Part>;
 const hasHauler = (['body', ...LIMB_KINDS] as const).every((p) => `./models/hauler_${p}/hauler_${p}.json` in shapes);
 
@@ -28,42 +28,16 @@ export const haulerReady = (): boolean => !!parts.body && LIMB_KINDS.every((k) =
 
 async function load(id: 'body' | LimbKind): Promise<void> {
   if (parts[id]) return;
-  const folder = `./models/hauler_${id}`, data = JSON.parse(shapes[`${folder}/hauler_${id}.json`]) as Record<string, string>;
-  const raw = (key: string) => { const t = atob(data[key]), out = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i); return out.buffer; };
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(raw('position')), 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(new Int16Array(raw('normal')), 3, true));
-  g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(raw('uv')), 2, true));
-  g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(raw('coat1')), (v) => (v / 255) ** 2), 3));
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw('index')), 1));
-  const joints = new Uint8Array(raw('joints')), weights = new Uint8Array(raw('weights'));
-  if (id === 'body') {
-    // The file lists the bones in an order of its own.
-    const order = Object.keys(data.bones).map((b) => Math.max(0, BONES.indexOf(b as HaulerBone)));
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(joints.map((j) => order[j]), 4));
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
-  } else {
+  const part = await readPart(`./models/hauler_${id}/`, `hauler_${id}`, shapes, pictures, BONES), g = part.shape;
+  if (id !== 'body') {
     // How much each of its four bones moves a corner, in their own order.
-    const share = new Uint8Array(weights.length);
+    const { joints, weights } = part, share = new Uint8Array(weights.length);
     for (let i = 0; i < weights.length; i++) share[i - (i % 4) + Math.min(3, joints[i])] += weights[i];
+    g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight');
     g.setAttribute('share', new THREE.BufferAttribute(share, 4, true));
   }
-  const picture = async (name: string, color: boolean) => {
-    const t = await new THREE.TextureLoader().loadAsync(pictures[`${folder}/${name}.webp`]);
-    t.flipY = false; t.anisotropy = 8;
-    if (color) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-  const [map, relief] = await Promise.all([picture('coat1', true), picture('relief', false)]);
-  parts[id] = { shape: g, map, relief, data };
+  parts[id] = part;
 }
-
-const NOISE = /* glsl */ `
-  float hash3(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-  float lumps(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
-const RELIEF = /* glsl */ `vec2 tip = (texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * normalScale;
-  normal = normalize(tbn * vec3(tip, sqrt(max(0.05, 1.0 - dot(tip, tip)))));`;
 
 /** What ails him, and what the fight does to his skin. Shared by the body and every limb on it. */
 export interface HaulerSkin {
@@ -75,20 +49,6 @@ export interface HaulerSkin {
   time: { value: number };
 }
 export const haulerSkin = (): HaulerSkin => ({ ice: { value: 0 }, shock: { value: 0 }, burn: { value: 0 }, blood: { value: 0 }, charge: { value: 0 }, swell: { value: 0 }, time: { value: 0 } });
-/** Ice, fire and current, the same on every part of him. */
-const AILS = /* glsl */ `
-  float light3 = dot(diffuseColor.rgb, vec3(0.33)), cold = ice * smoothstep(0.15, 0.5, ice * 1.2 - rough3 * 0.45 + 0.2);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006), burn * smoothstep(0.25, 0.6, rough3) * 0.9);
-  glow3 += vec3(1.0, 0.22, 0.03) * burn * smoothstep(0.6, 0.74, rough3) * 1.1;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.34, 0.46) * (0.35 + 0.7 * rough3 + light3 * 2.2), cold * 0.82);
-  wet3 = mix(wet3, 1.0, cold);
-  glow3 += vec3(0.25, 0.5, 1.0) * shock * (0.12 + 0.6 * smoothstep(0.6, 0.75, rough3));`;
-
-/** Moonlight along his upper edges, so that he stands out from a dark street. */
-const MOON = /* glsl */ `
-  vec3 up3 = normalize((viewMatrix * vec4(0.25, 1.0, -0.35, 0.0)).xyz);
-  totalEmissiveRadiance += vec3(0.30, 0.40, 0.58) * (0.03 + diffuseColor.rgb) * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.2) * smoothstep(-0.1, 0.8, dot(normal, up3)) * 1.5;`;
-
 function bodyMaterial({ map, relief, data }: Part, skin: HaulerSkin): THREE.MeshStandardMaterial {
   const holes = (data.holes as { at: number[] }[]).map((h) => new THREE.Vector3(...h.at));
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map, normalMap: relief, side: THREE.DoubleSide, alphaTest: 0.4 });
