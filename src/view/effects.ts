@@ -39,6 +39,8 @@ const HIT: Record<Surface, { dust: number; chips: number; count: number; sparks:
   flesh: { dust: 0x3a0a08, chips: 0x4a100c, count: 4, sparks: 0, puff: 0.7 },
 };
 
+/** Whether there is no ground at a spot. */
+export type Over = (x: number, z: number) => boolean;
 const r = () => Math.random() * 2 - 1;
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
@@ -77,6 +79,9 @@ class Scraps {
     this.mesh.setColorAt(i, this.color.setHex(color));
     this.mesh.instanceColor!.needsUpdate = true;
   }
+
+  /** Whatever lies where the ground is gone falls. */
+  drop(over: Over): void { for (const b of this.bits) if (b?.rest && over(b.x, b.z)) { b.rest = false; b.vx = b.vy = b.vz = 0; } }
 
   /** Carries what lies or flies over `from` along to the same place `dx` metres east. */
   move(from: Rect, dx: number): void { for (const b of this.bits) if (b && within(from, b.x, b.z)) { b.x += dx; if (b.rest) { b.rest = false; b.vx = b.vy = b.vz = 0; } } }
@@ -159,11 +164,26 @@ export class Marks {
   }
 
   clear(): void {
+    this.hole = null;
     for (let i = 0; i < this.max; i++) this.mesh.setMatrixAt(i, HIDDEN);
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** No mark lies over a hole, not even by its edge. */
+  private hole: Over | null = null;
+  private hangs(x: number, z: number, size: number): boolean {
+    const { hole } = this;
+    return !!hole && [0, 1, 2, 3, 4, 5, 6, 7].some((i) => [0, 0.55, 1.1].some((far) => hole(x + Math.sin(i * 0.785) * size * far, z + Math.cos(i * 0.785) * size * far)));
+  }
+  drop(over: Over): void {
+    this.hole = over;
+    const at = this.mesh.instanceMatrix.array;
+    for (let i = 0; i < this.max; i++) if (this.hangs(at[i * 16 + 12], at[i * 16 + 14], Math.hypot(at[i * 16], at[i * 16 + 2]))) this.mesh.setMatrixAt(i, HIDDEN);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
   add(cell: number, x: number, y: number, z: number, size: number, turn: number, spread = 0, kind = 0, wall?: { x: number; z: number }): void {
+    if (this.hangs(x, z, size)) return;
     const i = this.next;
     this.next = (i + 1) % this.max;
     this.m.makeRotationY(turn).scale(new THREE.Vector3(size, 1, size));
@@ -237,6 +257,9 @@ export class Effects {
   }
 
   /** Whatever is added next stands on the ground at this spot. */
+  /** The ground gives way: scraps on it fall, and marks on it are gone. */
+  hollow(over: Over): void { for (const o of [this.scraps, this.cases, this.marks]) o.drop(over); }
+
   /** The player changed floors on a ramp: whatever is on it goes along, see Ramp. */
   move(from: Rect, dx: number): void {
     for (const o of [this.sprites, this.scraps, this.cases, this.marks]) o.move(from, dx);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ISLAND, MANHOLE, PIT, PUMP, SOCKET, WRECK } from '../data/station';
+import { ISLAND, MANHOLE, PIT, PUMP, SOCKET, ragged, WRECK } from '../data/station';
 import { clamp, rad } from '../sim/math';
 import { groundPit, groundTime } from './ground';
 import { Kit, makePaint } from './kit';
@@ -123,7 +123,15 @@ export function makeStation(): Station {
   if (hasModel('manhole')) throwOut(model('manhole'), MANHOLE.x, 0.05, MANHOLE.z, new THREE.Vector3(12.6, 0.06, 4.1), 5.2, new THREE.Vector3(Math.PI * 4, 1, 0));
   for (let i = 0; i < 18; i++) {
     const a = luck(i + 40) * 6.28, far = i % 3 === 0 ? 0.55 : 1.18 + luck(i + 70) * 0.5, inside = far < 1;
-    throwOut(chunk(i), PIT.x + Math.cos(a) * 0.8, 0, PIT.z + Math.sin(a) * 0.6, new THREE.Vector3(PIT.x + Math.cos(a) * PIT.rx * far, inside ? PIT.bottom + 0.1 : 0.05, PIT.z + Math.sin(a) * PIT.rz * far - (inside ? 2 : 0)), 1.2 + luck(i + 9) * 2.6, new THREE.Vector3(inside ? 5 : Math.PI * 2, luck(i) * 9, inside ? 3 : Math.PI * 2));
+    throwOut(chunk(i), PIT.x + Math.cos(a) * 0.8, 0, PIT.z + Math.sin(a) * 0.6, new THREE.Vector3(PIT.x + Math.cos(a) * PIT.rx * far * ragged(a), inside ? PIT.bottom + 0.1 : 0.05, PIT.z + Math.sin(a) * PIT.rz * far * ragged(a) - (inside ? 2 : 0)), 1.2 + luck(i + 9) * 2.6, new THREE.Vector3(inside ? 5 : Math.PI * 2, luck(i) * 9, inside ? 3 : Math.PI * 2));
+  }
+
+  // Everything comes to rest on something: the street, a ledge of the sewer or the bed of its water.
+  const reach = new THREE.Box3();
+  for (const s of shards) {
+    s.mesh.position.set(0, 0, 0); s.mesh.rotation.set(s.spin.x, s.spin.y, s.spin.z); s.mesh.updateMatrixWorld(true);
+    const low = reach.setFromObject(s.mesh).min.y, deep = s.to.y < -1, wet = deep && Math.abs(s.to.z - PIT.z + 2.05) < 0.85;
+    s.to.y = (deep ? PIT.bottom - (wet ? 0.35 : 0.02) : 0) - low;
   }
 
   const at = new THREE.Vector3();

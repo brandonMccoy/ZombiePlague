@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { Kit } from '../assets/kit';
 import { makeCan, makeStation, type Station as StationModel } from '../assets/station';
 import { PROPS } from '../data/props';
-import { PUMPER_ATTACKS, PUMPER_DEATH, PUMPER_SCENE, type PumperAct, type PumperPhase } from '../data/pumper';
-import { SOCKET } from '../data/station';
+import { PUMPER_ACTS, PUMPER_ATTACKS, PUMPER_DEATH, PUMPER_DRINKS, PUMPER_SCENE, type PumperAct, type PumperPhase } from '../data/pumper';
+import { overHole, PIT, SOCKET } from '../data/station';
 import { clamp, lerp } from '../sim/math';
 import type { GameEvent, World } from '../sim/world';
 import type { Effects } from './effects';
@@ -42,6 +42,10 @@ export interface PumperLook {
   foot(side: 'L' | 'R'): THREE.Vector3;
   /** The end of the nozzle, and which way it points. */
   muzzle(): { at: THREE.Vector3; way: THREE.Vector3 };
+  /** Where his mouth is, for what he belches after a drink. */
+  mouth?(): THREE.Vector3;
+  /** Heading of the body as drawn: he turns to the camera to drink. */
+  faces?(): number;
   /** The burning end of his flare, or null while it is out. */
   flare(): THREE.Vector3 | null;
   /** Where the can in his hand is, with its origin in the middle of its handle. False if he holds none. */
@@ -60,7 +64,10 @@ const SLIDES = 1.1, BLOWS = 1.2;
 const LICK = 1 / 12;
 
 /** A ring on the ground where a can comes down. */
-const RED = 0xff3a1c;
+const RED = 0xff3a1c, GREEN = 0x7dff6a;
+
+/** Height of the ground at a spot over what it was: less than 0 only in the hole. */
+export function sunk({ level: { station: at }, pumper }: World, x: number, z: number): number { return at && pumper?.open && overHole(x - at.x, z - at.z) < 1.02 ? PIT.bottom : 0; }
 
 /** Draws the fight at the gas station: the station itself, its gate, the man who works there, his fire, his cans, and the end of the pump. */
 export class PumperStage {
@@ -90,7 +97,7 @@ export class PumperStage {
   private readonly at = new THREE.Vector3();
   private readonly m = new THREE.Matrix4();
 
-  constructor(scene: THREE.Scene, private readonly effects: Effects, private readonly floor: (x: number, z: number) => number, private readonly make: () => PumperLook) {
+  constructor(scene: THREE.Scene, private readonly effects: Effects, private readonly floor: (x: number, z: number) => number, private readonly make: () => PumperLook, /** Clears away what lay on ground that is gone. */ private readonly gone: (over: (x: number, z: number) => boolean) => void) {
     scene.add(this.group);
     // Always there, since another light would mean new shaders for everything.
     this.light = new THREE.PointLight(0xff4a1c, 0, 8, 1.7);
@@ -156,6 +163,14 @@ export class PumperStage {
       case 'pumperRoar': this.jolt(0.45); break;
       case 'pumperStep': { const p = this.body?.root.visible ? this.body.foot(e.side) : this.at.set(e.x, 0, e.z); if (e.force > 0.5) effects.dust(p.x, p.z, 0.45); break; }
       case 'pumperFire': this.jolt(e.act === 'shot' ? 0.12 : 0.3); if (e.act === 'shot' && h) this.dart(h.aim); break;
+      case 'pumperGulp': {
+        // He grows stronger with every gulp.
+        const c = this.body?.crown() ?? this.at.set(e.x, 1.8, e.z);
+        effects.motes(c.x, 1.2, c.z, 14, GREEN);
+        effects.label(`+${Math.round((PUMPER_DRINKS.heals / e.of) * 100)}%`, e.x + (e.n % 2 ? 0.5 : -0.5), 2.7, e.z, '#7dff6a');
+        break;
+      }
+      case 'pumperHeals': effects.ring(e.x, e.z, 1.8, GREEN); this.jolt(0.35); break;
       case 'canLands': effects.dust(e.x, e.z, 0.7); this.jolt(0.08); break;
       case 'zombieHit': if (h?.zombie.id === e.id) this.flash = Math.max(this.flash, clamp(e.damage / 60, 0.35, 1)); break;
       case 'pumperDied': effects.label(`+${e.xp} XP`, e.x, 2.9, e.z, '#ffd84a'); this.jolt(0.4); break;
@@ -174,7 +189,8 @@ export class PumperStage {
 
   /** The pump and all that is under it. */
   private explode(x: number, z: number, pump: { x: number; z: number }): void {
-    const { effects } = this;
+    const { effects } = this, over = (px: number, pz: number) => sunk(this.world, px, pz) < 0;
+    effects.hollow(over); this.gone(over);
     effects.blast(pump.x, pump.z, 5.2);
     effects.ring(x, z, 7, 0xffb070);
     effects.splashFire(pump.x, pump.z, 3.6);
@@ -247,6 +263,9 @@ export class PumperStage {
     else if (h.flaming) {
       if (h.act === 'burst') { effects.jet(n.x, n.y, n.z, h.heading, h.reach); effects.jet(n.x, n.y, n.z, h.heading, h.reach * 0.8); }
       else effects.stream(n.x, n.y, n.z, h.heading, Math.max(1, h.reach));
+    } else if (h.act === 'drink') {
+      const at = h.actPhase === 'recover' ? h.actTime - PUMPER_ACTS.drink.recover * 0.35 : -1, m = this.body?.mouth?.();
+      if (m && at >= 0 && at < 0.3) effects.jet(m.x, m.y + 0.05, m.z, this.body?.faces?.() ?? h.heading, 1.2);
     } else if (h.phase === 'fight' && h.scene < 0) effects.tongue(n.x, n.y, n.z, 0.16);
   }
 

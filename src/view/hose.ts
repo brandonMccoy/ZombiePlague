@@ -107,7 +107,7 @@ export class Hose {
       }
     } else {
       // All of it still on the ground: these points only lead up to the nozzle.
-      const home = V(from.x - to.x, 0, from.z - to.z).normalize(), sag = V(to.x, 0.04, to.z).addScaledVector(V(back.x, 0, back.z).normalize().add(home).normalize(), 0.72), drop = V().copy(to).addScaledVector(back, 0.42);
+      const home = V(from.x - to.x, 0, from.z - to.z).normalize(), sag = V(to.x, 0.04, to.z).addScaledVector(V(back.x, 0, back.z).normalize().addScaledVector(home, back.y > 0.5 ? 0.35 : 1).normalize(), 0.72), drop = V().copy(to).addScaledVector(back, 0.42);
       for (let i = 0; i < COIL + LAST; i++) curve(points[LOOSE + i], sag, V().copy(sag).addScaledVector(home, -0.42), drop, last, i / (COIL + LAST - 1));
       return;
     }

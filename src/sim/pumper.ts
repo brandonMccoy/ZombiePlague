@@ -1,6 +1,6 @@
 import type { Rect } from '../data/level';
 import { PLAYER } from '../data/player';
-import { PLUNGE, PUFFS, PUFF_LASTS, PUMPER, PUMPER_ACTS, PUMPER_ATTACKS, PUMPER_DEATH, PUMPER_SCENE, type PumperAct, type PumperPhase, type Station } from '../data/pumper';
+import { PLUNGE, PUFFS, PUFF_LASTS, PUMPER, PUMPER_ACTS, PUMPER_ATTACKS, PUMPER_DEATH, PUMPER_DRINKS, PUMPER_SCENE, type PumperAct, type PumperPhase, type Station } from '../data/pumper';
 import { overHole } from '../data/station';
 import { angleDelta, clamp, headingOf, lerp, turnToward } from './math';
 import type { World, Zombie } from './world';
@@ -74,6 +74,9 @@ export class Pumper {
   private readonly waits: Record<'sweep' | 'toss', number>;
   private want: { act: 'line' | 'sweep'; at: Spot; flat: boolean; since: number } | null = null;
   private row = 0;
+  /** Drinks he has had, and attacks since the last one. */
+  drinks = 0;
+  private since = 1;
   private bursts = 0;
   /** The way a sweep turns, and where it began. */
   private turns = 1; private begins = 0;
@@ -209,14 +212,22 @@ export class Pumper {
     const fast = dt * (1 + PUMPER.rage * this.anger);
     for (const id of ['sweep', 'toss'] as const) this.waits[id] -= fast;
     this.pause -= fast;
-    // He finishes what he is at before he gets angrier, so that no warning is ever cut short.
-    if (this.act === 'move' && this.anger < PUMPER.angers.length && this.share <= PUMPER.angers[this.anger]) {
-      this.anger++;
-      this.world.events.push({ type: 'pumperRoar', why: 'anger', x: this.x, z: this.z });
-      this.want = null; this.pause = 0.8; this.waits.toss = 0;
+    // Fire that is out burns on to its end, but he breaks off a warning for a drink.
+    if (this.thirsty && this.act !== 'drink' && (this.act === 'move' || this.actPhase !== 'hit')) {
+      this.drinks++; this.since = 0; this.row = 0;
+      this.begin('drink', this.heading);
     }
     if (this.act === 'move') this.stalk(dt);
     else { this.actTime += dt; this.perform(dt); }
+  }
+
+  private get thirsty(): boolean { return this.since > 0 && !this.flying.length && this.share <= (PUMPER_DRINKS.at[this.drinks] ?? -1); }
+
+  /** A little more health with every moment he swallows. */
+  private swallow(dt: number): void {
+    const { zombie: z, world, x, actTime: now } = this, { heals, gulps } = PUMPER_DRINKS, { hit } = PUMPER_ACTS.drink, was = Math.max(0, now - dt);
+    z.health = Math.min(z.fullHealth, z.health + z.fullHealth * heals * (Math.min(now, hit) - was) / hit);
+    gulps.forEach((at, i) => { if (was < at && now >= at) world.events.push({ type: 'pumperGulp', n: i + 1, of: gulps.length, x, z: this.z }); });
   }
 
   private stalk(dt: number): void {
@@ -243,9 +254,11 @@ export class Pumper {
     if (want.act === 'sweep') {
       if (left > 0.35 && want.since < 7) return;
       const top = want.at.z < this.station.z + 7, { lot } = this.station, side = p.x > this.x ? 1 : -1;
-      // It starts at the corner nearer to the player and goes over to the other.
-      const corner = (s: number) => headingOf((s > 0 ? lot.x1 : lot.x0) - this.x, (top ? lot.z1 : lot.z0) - this.z);
-      this.begins = corner(side); this.turns = angleDelta(this.begins, corner(-side));
+      // From the middle of the side nearer to the player, over what is in front of him, to the middle of the other.
+      const edge = (s: number) => headingOf((s > 0 ? lot.x1 : lot.x0) - this.x, (lot.z0 + lot.z1) / 2 - this.z);
+      this.begins = edge(side); this.turns = angleDelta(this.begins, edge(-side));
+      // The short way round is the one that goes past the front of him.
+      if (Math.cos(this.begins + this.turns / 2) * (top ? 1 : -1) < 0) this.turns -= Math.sign(this.turns) * Math.PI * 2;
       this.begin('sweep', this.begins);
     } else if (left < line.off || want.since > line.patience) {
       const dx = p.x - this.x, dz = p.z - this.z;
@@ -258,6 +271,7 @@ export class Pumper {
   private perch(): Spot { const { top, bottom } = this.station; return apart(this, top) < apart(this, bottom) ? top : bottom; }
 
   private begin(act: Doing, heading: number): void {
+    if (act !== 'drink') this.since++;
     this.act = act; this.want = null;
     this.next('windup');
     this.puffed = 0;
@@ -281,17 +295,24 @@ export class Pumper {
     while (this.puffed < this.puffs) { this.puffed++; world.events.push({ type: 'pumperPuff', n: this.puffed, of: PUFFS[act]!.length, ...this.nozzle, heading: this.way }); }
     if (this.flaming) this.scorch(dt);
     if (act === 'toss' && part === 'hit') this.hurl(dt, t);
+    if (act === 'drink' && part === 'hit') this.swallow(dt);
     if (!ends) return;
     if (part === 'windup') {
       this.heading = act === 'toss' ? this.heading : this.way;
       this.next('hit');
       this.burnIn = 0; this.rolled = false;
       if (act === 'shot') this.light();
-      else if (act !== 'toss') world.events.push({ type: 'pumperFire', act, seconds: PUMPER_ACTS[act].hit, ...this.nozzle });
+      else if (act !== 'toss' && act !== 'drink') world.events.push({ type: 'pumperFire', act, seconds: PUMPER_ACTS[act].hit, ...this.nozzle });
     } else if (part === 'hit') {
       if (act === 'toss' && this.throws < this.targets.length) this.next('hit');
       else if (act === 'shot' && this.cans.length) { this.next('hit'); this.light(); }
-      else this.next('recover');
+      else {
+        this.next('recover');
+        if (act !== 'drink') return;
+        this.anger = Math.min(this.drinks, 2);
+        world.events.push({ type: 'pumperHeals', x: this.x, z: this.z }, { type: 'pumperRoar', why: 'anger', x: this.x, z: this.z });
+        this.waits.toss = 0;
+      }
     } else this.finish(act);
   }
 
@@ -306,8 +327,8 @@ export class Pumper {
     if (act === 'sweep') this.waits.sweep = lerp(...sweep.wait, rng());
     if (act !== 'burst') this.bursts = 0;
     this.rest();
-    if (act === 'line' && --this.row > 0) this.pause = 0.15;
-    if (act === 'burst' && apart(this, p) < 5) this.pause = 0.6;
+    if (act === 'line' && --this.row > 0) this.pause = 0.05;
+    if (act === 'burst' && apart(this, p) < 5) this.pause = 0.4;
   }
 
   // ---- fire

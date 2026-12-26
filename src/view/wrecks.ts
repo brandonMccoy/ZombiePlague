@@ -62,6 +62,11 @@ export class Wrecks {
     this.list = []; this.stumps = [];
   }
 
+  /** Those that lie where the ground is gone go with it. */
+  hollow(over: (x: number, z: number) => boolean): void {
+    this.list = this.list.filter((w) => { const gone = over(w.x + w.vx * w.falls, w.z + w.vz * w.falls); if (gone) this.scene.remove(w.model); return !gone; });
+  }
+
   /** What is left standing of a power unit. */
   leave(x: number, z: number, turn: number): void {
     const k = new Kit(), stump = (hasModel('powerunit.stump') ? k.model('powerunit.stump', 0, 0, 0) : k.box(1.5, 0.6, 1.4, 0, 0.3, 0, 0x1c1a18)).build();

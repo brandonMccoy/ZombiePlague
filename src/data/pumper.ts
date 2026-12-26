@@ -3,23 +3,30 @@ import type { Rect } from './level';
 import { ISLAND, PIT, PUMP, WRECK } from './station';
 
 /** The Pump Jockey: the man who filled the tanks at the gas station of Mercy Gap. All in metres, seconds and points of health. */
-export type PumperAct = 'move' | 'line' | 'sweep' | 'toss' | 'shot' | 'burst' | 'reel';
+export type PumperAct = 'move' | 'line' | 'sweep' | 'toss' | 'shot' | 'burst' | 'drink' | 'reel';
 export type PumperPhase = 'windup' | 'hit' | 'recover';
 
 /**
- * Seconds of each part of what he does. `line` is fire straight across the lot, `sweep` turns it from one corner to the next, and `burst` is short and close.
+ * Seconds of each part of what he does. `line` is fire straight across the lot, `sweep` turns it from the middle of one side to the middle of the other, and `burst` is short and close.
  * `toss` throws gas cans, and `shot` lights those that lie there: their `hit` is for one can and comes once for each.
+ * `drink` gives him health back, evenly through its `hit`.
  */
 export const PUMPER_ACTS: Record<Exclude<PumperAct, 'move' | 'reel'>, Record<PumperPhase, number>> = {
-  line: { windup: 1.35, hit: 2, recover: 0.6 },
-  sweep: { windup: 2.5, hit: 3, recover: 0.7 },
-  toss: { windup: 0.5, hit: 0.42, recover: 0.3 },
-  shot: { windup: 0.5, hit: 0.32, recover: 0.5 },
-  burst: { windup: 0.45, hit: 0.45, recover: 0.5 },
+  line: { windup: 0.85, hit: 2, recover: 0.3 },
+  sweep: { windup: 1.5, hit: 2.8, recover: 0.4 },
+  toss: { windup: 0.35, hit: 0.36, recover: 0.2 },
+  shot: { windup: 0.3, hit: 0.28, recover: 0.25 },
+  burst: { windup: 0.3, hit: 0.45, recover: 0.3 },
+  drink: { windup: 0.5, hit: 2.4, recover: 0.7 },
 };
 /** Small harmless bursts that give a fire away: when each of them comes in the windup, and how long one lasts. */
-export const PUFFS: Partial<Record<PumperAct, readonly number[]>> = { line: [0.35, 0.75], sweep: [0.5, 0.95, 1.4, 1.85] };
-export const PUFF_LASTS = 0.25;
+export const PUFFS: Partial<Record<PumperAct, readonly number[]>> = { line: [0.15, 0.45], sweep: [0.15, 0.45, 0.75, 1.05] };
+export const PUFF_LASTS = 0.2;
+/**
+ * He drinks fuel when he is down to each of these shares of his health, and gets `heals` of his full health back, unless he dies first. `gulps` are the seconds of each.
+ * The first two make him angrier as well.
+ */
+export const PUMPER_DRINKS = { at: [0.7, 0.4, 0.1] as const, heals: 0.2, gulps: [0.3, 0.9, 1.5, 2.1] as const };
 
 export const PUMPER = {
   health: 5600,
@@ -27,11 +34,11 @@ export const PUMPER = {
   radius: 0.5,
   /** Ground covered in a full stride of both feet, at a walk and at a run. */
   stride: [1.5, 2.6] as const,
-  /** Shares of his health at which he gets angrier, and what each of them adds to his speed. */
-  angers: [0.66, 0.33] as const, rage: 0.12,
-  walk: 2.5, run: 5.2, turn: 6, gains: 14, brakes: 22,
+  /** What each step of his anger adds to his speed. */
+  rage: 0.12,
+  walk: 3.4, run: 6, turn: 6, gains: 14, brakes: 22,
   /** Seconds between two attacks, at least and at most. */
-  pause: [0.7, 1.3] as const,
+  pause: [0.2, 0.5] as const,
 };
 
 export const PUMPER_ATTACKS = {
@@ -39,14 +46,14 @@ export const PUMPER_ATTACKS = {
    * What fire does, `every` so many seconds for as long as somebody stands in it. Only heat, so it goes by resistance to fire, and it sets them alight.
    * Its front moves at `speed`. It is `narrow` metres to each side at the nozzle and gets wider up to `wide`.
    */
-  flame: { fire: 7, every: 0.2, speed: 38, narrow: 0.35, wide: 0.95, widens: 0.07 },
+  flame: { fire: 9, every: 0.2, speed: 38, narrow: 0.35, wide: 0.95, widens: 0.07 },
   /** How far he is off the player's line at most when he starts, and seconds after which he makes do. `row` is how many in a row: calm, angry and furious. */
-  line: { off: 0.4, patience: 2.4, row: [1, 1, 2] as const },
-  sweep: { first: 13, wait: [14, 19] as const },
+  line: { off: 0.4, patience: 1.5, row: [1, 2, 2] as const },
+  sweep: { first: 9, wait: [9, 12] as const },
   /** Gas cans. The first goes to the player, the others round them, `apart` from each other and from him. */
-  toss: { many: [2, 3, 4] as const, flight: 0.85, high: 2.6, from: 1.6, leaves: 0.6, round: [2.6, 5.5] as const, apart: 2.2, clear: 4.2, first: 8, wait: [13, 18] as const },
+  toss: { many: [2, 3, 4] as const, flight: 0.85, high: 2.6, from: 1.6, leaves: 0.6, round: [2.6, 5.5] as const, apart: 2.2, clear: 4.2, first: 4, wait: [7, 10] as const },
   /** Up close, at where the player stood when it began. */
-  burst: { near: 3.6, length: 4.4, fire: 9 },
+  burst: { near: 3.6, length: 4.4, fire: 11 },
 };
 
 /** What a gas can leaves burning: smaller than the fire of a drum, and sooner gone. */

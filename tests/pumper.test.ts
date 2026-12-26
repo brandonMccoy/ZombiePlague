@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bossName, hasBoss } from '../src/data/level';
 import { MERCY_GAP } from '../src/data/mercygap';
-import { CAN_FIRE, PUMPER, PUMPER_ACTS, PUMPER_DEATH, PUMPER_SCENE, type PumperAct } from '../src/data/pumper';
+import { CAN_FIRE, PUMPER_ACTS, PUMPER_DEATH, PUMPER_DRINKS, PUMPER_SCENE, type PumperAct } from '../src/data/pumper';
 import { PROPS } from '../src/data/props';
 import { ZOMBIES } from '../src/data/zombies';
 import { distanceTo } from '../src/sim/collision';
@@ -82,13 +82,14 @@ describe('the boss of the gas station', () => {
     expect(far).toBeGreaterThan(edge - 1.2);
   });
 
-  it('warns four times before a sweep from the middle of the top or the bottom, which spares the corners on his side and nothing on the other', () => {
+  it('warns four times before a sweep from the middle of the top or the bottom, which goes from the middle of one side to the middle of the other, and spares the corners on his side and nothing on the other', () => {
     for (const seed of [2, 9]) {
       const w = meet(seed, true);
       awaits(w, 'sweep');
       const p = w.pumper!, top = p.z < at.z + 7, near = top ? at.lot.z0 + 0.5 : at.lot.z1 - 0.5, far = top ? at.lot.z1 - 0.5 : at.lot.z0 + 0.5;
       expect(Math.abs(p.x - at.x)).toBeLessThan(0.5);
       expect(until(w, () => p.actPhase === 'hit', 4).filter((e) => e.type === 'pumperPuff')).toHaveLength(4);
+      const first = p.way;
       const burnt = new Set<number>(), spots = [-14, -10, -5, 0, 5, 10, 14], me = w.player;
       const saved = { x: me.x, z: me.z };
       until(w, () => p.actPhase !== 'hit', 4, () => {
@@ -96,6 +97,8 @@ describe('the boss of the gas station', () => {
         for (const s of [-1, 1]) { me.x = at.x + s * 14.4; me.z = near; expect(p.threatens(0.001), `corner ${s}`).toBe(false); }
         me.x = saved.x; me.z = saved.z;
       });
+      for (const way of [first, p.way]) expect(p.z + Math.cos(way) * Math.abs((15) / Math.sin(way))).toBeCloseTo(at.z + 7, 0);
+      expect(Math.sin(first) * Math.sin(p.way)).toBeLessThan(0);
       expect([...burnt].sort((a, b) => a - b)).toEqual(spots);
     }
   });
@@ -128,6 +131,33 @@ describe('the boss of the gas station', () => {
     until(w, () => p.act === 'burst', 10, stay);
     expect(p.act).toBe('burst');
     until(w, () => p.actPhase === 'recover', 3, () => expect(p.reach).toBeLessThan(5));
+  });
+
+  it('drinks fuel at 70, 40 and 10% health, stands still for it, gets 20% back, and can be hurt and killed meanwhile', () => {
+    const w = meet(4, true), p = w.pumper!, z = p.zombie, full = z.fullHealth;
+    for (const [i, share] of PUMPER_DRINKS.at.entries()) {
+      z.health = full * (share + 0.02);
+      until(w, () => false, 1.5);
+      expect(p.drinks).toBe(i);
+      z.health = full * share;
+      until(w, () => p.act === 'drink', 8);
+      const stood = { x: p.x, z: p.z }, was = p.share, seen = until(w, () => p.act !== 'drink', 6);
+      expect(p.share - was).toBeCloseTo(0.2, 2);
+      expect(Math.hypot(p.x - stood.x, p.z - stood.z)).toBeLessThan(1);
+      expect(seen.filter((e) => e.type === 'pumperGulp')).toHaveLength(4);
+      expect(p.anger).toBe(Math.min(2, i + 1));
+    }
+    z.health = full * 0.05;
+    until(w, () => p.act === 'drink', 3);
+    expect(p.act).not.toBe('drink');
+    const v = meet(5, true), q = v.pumper!;
+    q.zombie.health *= 0.6;
+    until(v, () => q.act === 'drink' && q.actPhase === 'hit', 6);
+    const before = q.zombie.health;
+    v['damageZombie'](q.zombie, 300, 0, 0, null);
+    expect(q.zombie.health).toBeCloseTo(before - 300, -1);
+    slay(v);
+    expect(q.alive).toBe(false);
   });
 
   it('bears fire well and cold badly', () => {
@@ -197,5 +227,5 @@ describe('the end of him', () => {
     }
   });
 
-  it('gives a lone attack of 2 seconds', () => { expect(PUMPER_ACTS.line.hit).toBe(2); expect(PUMPER.angers).toHaveLength(2); });
+  it('fires for 2 seconds and no longer', () => { expect(PUMPER_ACTS.line.hit).toBe(2); });
 });

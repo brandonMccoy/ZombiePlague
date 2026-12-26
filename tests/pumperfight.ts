@@ -11,7 +11,7 @@ import { FOUND } from './haulerfight';
 const STEP = 1 / 60;
 export const EMPTY_GAP = { ...MERCY_GAP, zombies: [], spawns: [] };
 
-export interface Bout { won: boolean; seconds: number; hurt: number; by: Record<string, number>; acts: Record<string, number>; /** Seconds the player wanted to move and did not get anywhere. */ stuck: number }
+export interface Bout { won: boolean; /** Percent of his health left, and drinks he had. */ left: number; drinks: number; seconds: number; hurt: number; by: Record<string, number>; acts: Record<string, number>; /** Seconds the player wanted to move and did not get anywhere. */ stuck: number }
 
 /** Plays the fight the way somebody might, like the one of haulerfight.ts. `wits` is how often they heed a warning. */
 export function bout(seed: number, weapon: WeaponId, wits: number, cards: readonly string[] = FOUND, keep = weapon === 'shotgun' ? 6 : 9): Bout {
@@ -62,5 +62,5 @@ export function bout(seed: number, weapon: WeaponId, wits: number, cards: readon
     }
     health = p.health;
   }
-  return { won: !!w.pumper && !w.pumper.alive, seconds: Math.round(w.time - met), hurt: Math.round(hurt), by, acts, stuck: Math.round(stuck * 10) / 10 };
+  return { won: !!w.pumper && !w.pumper.alive, seconds: Math.round(w.time - met), hurt: Math.round(hurt), by, acts, left: Math.round((w.pumper?.share ?? 1) * 100), drinks: w.pumper?.drinks ?? 0, stuck: Math.round(stuck * 10) / 10 };
 }

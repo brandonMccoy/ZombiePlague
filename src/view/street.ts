@@ -15,7 +15,7 @@ export type Impact = 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'br
   | 'boss-roar' | 'boss-rumble' | 'boss-growl' | 'boss-lunge' | 'boss-bite' | 'boss-step' | 'boss-slam' | 'boss-retch' | 'boss-spew' | 'boss-burst' | 'boss-dying' | 'boss-fall' | 'boss-car'
   | 'hauler-roar' | 'hauler-groan' | 'hauler-swing' | 'hauler-strain' | 'hauler-tear' | 'hauler-spasm' | 'hauler-burst' | 'hauler-step' | 'hauler-land' | 'hauler-limb' | 'hauler-dying' | 'hauler-heap'
   | 'attendant-hey' | 'attendant-bitten' | 'attendant-shove' | 'attendant-skull' | 'attendant-knees' | 'attendant-grow' | 'attendant-roar' | 'attendant-breath' | 'attendant-grunt' | 'attendant-swing' | 'attendant-lift' | 'attendant-car' | 'attendant-crush' | 'attendant-step' | 'attendant-fists' | 'attendant-land' | 'attendant-roll' | 'attendant-bounce' | 'attendant-climb' | 'attendant-dying' | 'attendant-fall' | 'attendant-torn'
-  | 'pumper-kick' | 'pumper-doors' | 'pumper-nozzle' | 'pumper-cap' | 'pumper-light' | 'pumper-scream' | 'pumper-roar' | 'pumper-laugh' | 'pumper-grunt' | 'pumper-breath' | 'pumper-puff' | 'pumper-line' | 'pumper-sweep' | 'pumper-burst' | 'pumper-shot' | 'pumper-toss' | 'pumper-can' | 'pumper-step' | 'pumper-dying' | 'pumper-pull' | 'pumper-snap' | 'pumper-lit' | 'pumper-pump' | 'pumper-burns' | 'pumper-falls' | 'pumper-out' | 'sewer-jump';
+  | 'pumper-kick' | 'pumper-doors' | 'pumper-nozzle' | 'pumper-cap' | 'pumper-light' | 'pumper-scream' | 'pumper-roar' | 'pumper-laugh' | 'pumper-grunt' | 'pumper-breath' | 'pumper-puff' | 'pumper-line' | 'pumper-sweep' | 'pumper-burst' | 'pumper-shot' | 'pumper-toss' | 'pumper-can' | 'pumper-step' | 'pumper-dying' | 'pumper-pull' | 'pumper-snap' | 'pumper-lit' | 'pumper-pump' | 'pumper-burns' | 'pumper-falls' | 'pumper-out' | 'pumper-drink' | 'pumper-gulp' | 'pumper-belch' | 'sewer-jump';
 const IMPACT_GAIN: Record<Impact, number> = {
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
@@ -25,7 +25,7 @@ const IMPACT_GAIN: Record<Impact, number> = {
   'boss-roar': 1.25, 'boss-rumble': 1.3, 'boss-growl': 0.75, 'boss-lunge': 0.85, 'boss-bite': 0.75, 'boss-step': 0.62, 'boss-slam': 0.95, 'boss-retch': 0.7, 'boss-spew': 0.7, 'boss-burst': 1, 'boss-dying': 1, 'boss-fall': 1.15, 'boss-car': 0.7,
   'hauler-roar': 1.15, 'hauler-groan': 0.8, 'hauler-swing': 0.8, 'hauler-strain': 0.7, 'hauler-tear': 0.75, 'hauler-spasm': 0.95, 'hauler-burst': 1.05, 'hauler-step': 0.5, 'hauler-land': 1.2, 'hauler-limb': 0.5, 'hauler-dying': 1.1, 'hauler-heap': 1,
   'attendant-hey': 0.55, 'attendant-bitten': 0.7, 'attendant-shove': 0.55, 'attendant-skull': 0.7, 'attendant-knees': 0.6, 'attendant-grow': 1, 'attendant-roar': 1.3, 'attendant-breath': 1.05, 'attendant-grunt': 0.7, 'attendant-swing': 0.95, 'attendant-lift': 0.9, 'attendant-car': 0.95, 'attendant-crush': 0.9, 'attendant-step': 0.62, 'attendant-fists': 1.1, 'attendant-land': 1.35, 'attendant-roll': 0.8, 'attendant-bounce': 1.1, 'attendant-climb': 0.3, 'attendant-dying': 1.2, 'attendant-fall': 1.15, 'attendant-torn': 1.15,
-  'pumper-kick': 0.7, 'pumper-doors': 0.95, 'pumper-nozzle': 0.55, 'pumper-cap': 0.4, 'pumper-light': 0.55, 'pumper-scream': 0.85, 'pumper-roar': 0.95, 'pumper-laugh': 0.6, 'pumper-grunt': 0.42, 'pumper-breath': 0.32, 'pumper-puff': 0.5, 'pumper-line': 0.9, 'pumper-sweep': 1, 'pumper-burst': 0.85, 'pumper-shot': 0.5, 'pumper-toss': 0.45, 'pumper-can': 0.45, 'pumper-step': 0.22, 'pumper-dying': 0.75, 'pumper-pull': 0.7, 'pumper-snap': 0.9, 'pumper-lit': 0.7, 'pumper-pump': 1.4, 'pumper-burns': 0.95, 'pumper-falls': 0.65, 'pumper-out': 0.45, 'sewer-jump': 0.6,
+  'pumper-kick': 0.7, 'pumper-doors': 0.95, 'pumper-nozzle': 0.55, 'pumper-cap': 0.4, 'pumper-light': 0.55, 'pumper-scream': 0.85, 'pumper-roar': 0.95, 'pumper-laugh': 0.6, 'pumper-grunt': 0.42, 'pumper-breath': 0.32, 'pumper-puff': 0.5, 'pumper-line': 0.9, 'pumper-sweep': 1, 'pumper-burst': 0.85, 'pumper-shot': 0.5, 'pumper-toss': 0.45, 'pumper-can': 0.45, 'pumper-step': 0.22, 'pumper-dying': 0.75, 'pumper-pull': 0.7, 'pumper-snap': 0.9, 'pumper-lit': 0.7, 'pumper-pump': 1.4, 'pumper-burns': 0.95, 'pumper-falls': 0.65, 'pumper-out': 0.45, 'pumper-drink': 0.6, 'pumper-gulp': 0.95, 'pumper-belch': 0.95, 'sewer-jump': 0.6,
 };
 
 /** Kind and file of every take, such as `roam` for roam3.ogg. */
@@ -298,10 +298,12 @@ export class Street {
         case 'attendantFell': this.impact('attendant-fall', e.x - ear.x, e.z - ear.z, 0); break;
         case 'attendantTears': this.impact('attendant-torn', e.x - ear.x, e.z - ear.z, 0); break;
         case 'pumperScene': this.impact(({ kick: 'pumper-kick', open: 'pumper-doors', nozzle: 'pumper-nozzle', flare: 'pumper-cap', light: 'pumper-light', scream: 'pumper-scream' } as const)[e.beat], e.x - ear.x, e.z - ear.z, 0); break;
-        case 'pumperRoar': if (e.why === 'anger') this.impact('pumper-roar', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'pumperRoar': if (e.why === 'anger') this.impact('pumper-roar', e.x - ear.x, e.z - ear.z, 0.75); break;
         case 'pumperStep': this.impact('pumper-step', e.x - ear.x, e.z - ear.z, 0, 1.05 - e.force * 0.1, 0.6 + e.force * 0.6); break;
         // He enjoys the big ones.
-        case 'pumperWindup': if (e.act === 'sweep' || (e.act === 'toss' && Math.random() < 0.6)) this.impact('pumper-laugh', e.x - ear.x, e.z - ear.z, 0.1); break;
+        case 'pumperWindup': if (e.act === 'drink') this.impact('pumper-drink', e.x - ear.x, e.z - ear.z, 0.1); else if (e.act === 'sweep' || (e.act === 'toss' && Math.random() < 0.6)) this.impact('pumper-laugh', e.x - ear.x, e.z - ear.z, 0.1); break;
+        case 'pumperGulp': this.impact('pumper-gulp', e.x - ear.x, e.z - ear.z, 0, 1.06 - e.n * 0.04); break;
+        case 'pumperHeals': this.impact('pumper-belch', e.x - ear.x, e.z - ear.z, 0.1); break;
         case 'pumperPuff': this.impact('pumper-puff', e.x - ear.x, e.z - ear.z, 0, 0.94 + e.n * 0.05); break;
         case 'pumperFire': this.impact(({ line: 'pumper-line', sweep: 'pumper-sweep', burst: 'pumper-burst', shot: 'pumper-shot' } as Partial<Record<typeof e.act, Impact>>)[e.act] ?? 'pumper-shot', e.x - ear.x, e.z - ear.z, 0); break;
         case 'pumperToss': this.impact('pumper-toss', e.x - ear.x, e.z - ear.z, 0); this.impact('whoosh', e.x - ear.x, e.z - ear.z, 0.05, 0.8, 0.6); break;

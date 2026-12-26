@@ -319,6 +319,9 @@ export type GameEvent =
   | { type: 'pumperWindup'; act: PumperAct; x: number; z: number }
   /** A small burst that does no harm and tells what is coming: number `n` of `of`. */
   | { type: 'pumperPuff'; n: number; of: number; x: number; z: number; heading: number }
+  /** He swallows fuel: gulp `n` of `of`. `pumperHeals` once he has had all of it. */
+  | { type: 'pumperGulp'; n: number; of: number; x: number; z: number }
+  | { type: 'pumperHeals'; x: number; z: number }
   /** Fire that does harm starts at the nozzle. For `shot` it is a dart at a gas can. */
   | { type: 'pumperFire'; act: PumperAct; seconds: number; x: number; z: number }
   /** A gas can leaves his hand, and lands. When it goes off, that is `detonated`. */
@@ -609,6 +612,8 @@ export class World {
   blowPump({ pump, hole }: Station): void {
     for (const o of this.objects) if (o.prop === 'gascan') o.fuse ??= 0.05 + this.rng() * 0.3;
     for (const c of this.colliders.filter((c) => c.x === pump.x && c.z === pump.z)) this.colliders.splice(this.colliders.indexOf(c), 1);
+    this.patches = this.patches.filter((o) => Math.hypot(o.x - hole.x, o.z - hole.z) > hole.rx + 2.4);
+    this.puddles = [];
     this.pickups = this.pickups.filter((o) => ((o.x - hole.x) / hole.rx) ** 2 + ((o.z - hole.z) / hole.rz) ** 2 > 1);
   }
 

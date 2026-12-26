@@ -25,7 +25,7 @@ import { Bolts, type Bolt } from './bolts';
 import { BOSS_VIEW, BossStage } from './bossstage';
 import { HAULER_ENTRANCE } from '../data/hauler';
 import { AttendantStage, PlainAttendant, type AttendantLook } from './attendantstage';
-import { PlainPumper, PumperStage, type PumperLook } from './pumperstage';
+import { PlainPumper, PumperStage, sunk, type PumperLook } from './pumperstage';
 import { HaulerStage, PlainHauler, type HaulerLook } from './haulerstage';
 import { Grip, seizeModel } from './seizure';
 import { burns, live, parts, patchRadius, type GameEvent, type Pickup, type StreetObject, type World, type Zombie } from '../sim/world';
@@ -244,13 +244,13 @@ export class SceneView {
     this.boss = new BossStage(this.scene, this.effects, this.fires);
     this.hauler = new HaulerStage(this.scene, this.effects, () => new (BODY && hasModels ? BODY : PlainHauler)());
     this.attendant = new AttendantStage(this.scene, this.effects, base, () => new (ATTENDANT_BODY && hasModels ? ATTENDANT_BODY : PlainAttendant)());
-    this.pumper = new PumperStage(this.scene, this.effects, floor, () => new (PUMPER_BODY && hasModels ? PUMPER_BODY : PlainPumper)());
+    this.pumper = new PumperStage(this.scene, this.effects, floor, () => new (PUMPER_BODY && hasModels ? PUMPER_BODY : PlainPumper)(), (over) => this.wrecks.hollow(over));
     prepareZombies(this.rng);
     this.resize();
     this.reset(world);
   }
 
-  private floor(x: number, z: number): number { return groundAt(this.world.level, x, z); }
+  private floor(x: number, z: number): number { return groundAt(this.world.level, x, z) + sunk(this.world, x, z); }
   /** Height of the storey a spot is on: 0 in the street, kerbs left out. */
   private base(x: number, z: number): number { return footingAt(this.world.level, x, z); }
 
@@ -921,7 +921,7 @@ export class SceneView {
 
   private updatePlayer(dt: number, showLaser: boolean): void {
     const p = this.world.player, m = this.player;
-    m.root.position.set(p.x, this.floor(p.x, p.z), p.z);
+    m.root.position.set(p.x, groundAt(this.world.level, p.x, p.z), p.z);
     if (!p.ailing.active.ice) this.rollOn(dt);
     m.root.rotation.y = this.bodyHeading();
     const speed = Math.hypot(p.vx, p.vz), top = this.world.progression.stats.moveSpeed, { barrels } = this.weapons[this.world.weapon.id];
@@ -1012,7 +1012,7 @@ export class SceneView {
       return;
     }
     m.hand.visible = true;
-    m.root.position.set(p.x, this.floor(p.x, p.z), p.z);
+    m.root.position.set(p.x, groundAt(this.world.level, p.x, p.z), p.z);
     m.root.rotation.set(0, this.bodyHeading(), 0);
     this.kick = Math.max(0, this.kick - dt * 9);
     const reload = p.reloading > 0 ? Math.sin(this.world.reloadProgress * Math.PI) : 0;

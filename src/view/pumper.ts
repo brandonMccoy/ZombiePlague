@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { Pumper, PUMPER_BONES, pumperReady, type PumperSkin } from '../assets/pumper';
 import { makeCan, makeNozzle } from '../assets/station';
-import { PUFFS, PUMPER, PUMPER_ACTS, PUMPER_DEATH as END, PUMPER_SCENE as SCENE } from '../data/pumper';
+import { PUFFS, PUMPER, PUMPER_ACTS, PUMPER_DEATH as END, PUMPER_DRINKS, PUMPER_SCENE as SCENE } from '../data/pumper';
 import { clamp, lerp, makeRng } from '../sim/math';
 import { legTo, pace } from './attendant';
 import { Flare } from './flare';
+import { Fuel } from './fuel';
 import { Hose, HOSE_SNAP } from './hose';
 import { armTo, chestOf, head, Jolt, spine } from './motion';
 import { PlainPumper, type PumperLook, type PumperPose } from './pumperstage';
@@ -63,6 +64,14 @@ const THROWN = shape({ hips: [0.90, 0.10, 0.20, -0.25, 0], back: [0.22, -0.40, 0
 const FOLLOW = shape({ hips: [0.87, 0.14, 0.34, -0.45, 0], back: [0.46, -0.55, 0.05], head: [-0.55, 0.65, 0, 0.3], right: [-0.36, 0.98, -0.02, -0.5, -0.5], left: [-0.10, 1.05, 0.56, 0, 0], feet: [0.20, 0.30, 0, -0.18, 0.22, 0] });
 const HIT = shape({ hips: [0.88, -0.14, -0.12, 0.3, 0], back: [-0.12, 0.3, 0.15], head: [0.25, 0.4, 0.3, 0.8], right: [-0.44, 1.12, 0.18, 0.4, -0.7], left: [0.55, 1.12, 0.05, 0.7, 1.2] });
 const STAGGER = shape({ hips: [0.86, 0.02, 0.34, 0.1, 0], back: [0.52, 0.15, 0.1], head: [-0.12, -0.1, 0.25, 0.7], right: [-0.34, 0.86, 0.30, -0.8, 0.3], left: [0.34, 0.98, 0.30, 0.2, 0.9] });
+
+/** He throws his head back and holds the nozzle over his open mouth. The flare stays far away from it. */
+const LIFT = shape({ hips: [0.84, -0.02, 0.18, -0.10, 0], back: [0.34, 0.05, 0], head: [-0.10, 0, 0, 0.6], right: [-0.22, 1.30, 0.42, 0.5, 0], left: [0.60, 1.20, 0.10, 0.9, 1.2], feet: [0.27, 0.10, 0, -0.27, -0.10, 0] });
+const DRINK = shape({ hips: [0.90, 0.16, -0.26, 0, 0], back: [-0.52, 0, 0], head: [-0.85, 0, 0, 1.2], right: [-0.20, 1.94, 0.00, -2.15, -1.1], left: [0.80, 1.42, -0.16, 0.6, 1.4], fists: [1.35, 1.35], feet: [0.30, 0.16, 0, -0.30, -0.02, 0] });
+/** One swallow goes through all of him. */
+const SWALLOW = shape({ hips: [0.80, 0.24, -0.34, 0, 0], back: [-0.66, 0, 0], head: [-0.72, 0, 0, 0.75], right: [-0.20, 1.80, -0.04, -2.25, -1.1], left: [0.88, 1.62, -0.10, 1.0, 1.4] }, DRINK);
+/** Fire comes up again. */
+const BELCH = shape({ hips: [0.82, -0.10, 0.40, 0, 0], back: [0.42, 0, 0], head: [-0.62, 0, 0, 1.2], right: [-0.52, 1.02, 0.06, -0.4, -0.8], left: [0.66, 1.30, -0.12, 0.8, 1.3], feet: [0.28, 0.24, 0, -0.28, -0.20, 0] });
 
 // The opening.
 const EMPTY = shape({ hips: [0.965, -0.02, 0.08, 0, 0], back: [0.30, 0, 0.05], head: [-0.25, 0, 0.30, 0.15], right: [-0.31, 0.86, 0.10, -1.0, 0], left: [0.31, 0.86, 0.10, -1.0, 0], fists: [0.6, 0.6], feet: [0.14, 0.02, 0, -0.14, -0.02, 0] });
@@ -124,9 +133,17 @@ function doing(b: PumperPose): [Shape, number] {
     if (phase === 'windup') return [along(t, [[0, STAND], [0.45, BITE], [0.6, BITE], [1, DIG]]), 22];
     return phase === 'hit' ? [along(t, [[0, DIG], [0.30, COCKED], [0.42, COCKED], [0.6, THROWN], [0.8, FOLLOW], [1, DIG]]), 45] : [along(t, [[0, FOLLOW], [0.5, BITE], [1, STAND]]), 16];
   }
+  if (act === 'drink') {
+    if (phase === 'windup') return [along(t, [[0, STAND], [0.4, LIFT], [1, DRINK]]), 24];
+    return phase === 'hit' ? [between(DRINK, SWALLOW, gulp(b)), 40] : [along(t, [[0, DRINK], [0.32, BELCH], [0.7, BELCH], [1, STAND]]), 22];
+  }
   if (act === 'reel') return b.speed > 0.5 ? [STAGGER, 12] : phase === 'windup' ? [HIT, 30] : [between(HIT, STAND, phase === 'hit' ? 0.4 : t), 9];
   return [STAND, 10];
 }
+
+/** 0 to 1: how far he is into a swallow. */
+const gulp = (b: PumperPose) => (b.act === 'drink' && b.phase === 'hit' ? Math.max(...PUMPER_DRINKS.gulps.map((at) => bump(b.t * PUMPER_ACTS.drink.hit, at + 0.05, 0.25))) : 0);
+const drinks = (b: PumperPose) => (b.act !== 'drink' || b.dead >= 0 ? 0 : b.phase === 'windup' ? over(b.t, 0.8, 1) : b.phase === 'hit' ? 1 : 1 - over(b.t, 0, 0.12));
 
 const SIDES = [['L', 1], ['R', -1]] as const;
 /** The middle of a fist seen from its wrist, with the hand hanging down: toward the palm, down, toward the thumb. */
@@ -142,6 +159,7 @@ class RealPumper implements PumperLook {
   private readonly nozzle = makeNozzle();
   private readonly torch = new Flare();
   private readonly line = new Hose();
+  private readonly fuel = new Fuel();
   private readonly now: Shape = shape({});
   private readonly rng = makeRng(911);
   private readonly grip = new Grip();
@@ -159,7 +177,7 @@ class RealPumper implements PumperLook {
   private readonly push = V();
 
   constructor() {
-    this.root.add(this.man.root, this.nozzle, this.torch.root, this.line.mesh);
+    this.root.add(this.man.root, this.nozzle, this.torch.root, this.line.mesh, this.fuel.root);
     this.nozzle.traverse((o) => { o.castShadow = true; });
   }
 
@@ -178,7 +196,7 @@ class RealPumper implements PumperLook {
 
     const scene = b.scene >= 0 && !dead, s = scene ? b.scene : Infinity, has = s >= SCENE.nozzle, lit = s >= SCENE.light && (!dead || d < END.out);
     // Embers in his scars flare up with every flame, and at the end they are all that lives in him.
-    const hot = dead ? (d < END.burns ? 0.7 : lerp(2.4, 0.16, over(d, END.out - 0.4, END.out + 5))) : 0.45 + 0.25 * b.anger + 0.9 * b.fire + 0.5 * Number(b.puff >= 0);
+    const hot = dead ? (d < END.burns ? 0.7 : lerp(2.4, 0.16, over(d, END.out - 0.4, END.out + 5))) : 0.45 + 0.25 * b.anger + 0.9 * b.fire + 0.5 * Number(b.puff >= 0) + drinks(b) * (0.9 + 1.7 * gulp(b));
     skin.embers.value += (hot - skin.embers.value) * ease(dead ? 12 : 7);
     skin.charred.value = dead ? over(d, END.burns, END.falls - 0.5) : 0;
     man.show(dead && d >= END.falls - 0.35 ? 'char' : 'body');
@@ -190,6 +208,9 @@ class RealPumper implements PumperLook {
     const spin = Math.abs(((b.heading - this.wasHeading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     this.wasHeading = b.heading;
     let yaw = b.heading, ahead = 0, aside = 0;
+    // He drinks with his front to the camera, so that everybody sees what he is up to.
+    const shows = b.act !== 'drink' || dead ? 0 : b.phase === 'windup' ? over(b.t, 0, 0.8) : b.phase === 'hit' ? 1 : 1 - over(b.t, 0.55, 1);
+    yaw -= shows * (((b.heading + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI);
     if (scene) ahead = 0.42 * over(s, 0.1, 0.6) * (1 - over(s, SCENE.open + 0.4, SCENE.open + 0.9));
     if (dead) {
       const [p1, p2, p3] = END.pulls, sees = over(d, p3 + 0.2, END.burns - 0.15), mad = over(d, END.burns, END.burns + 0.4) * (1 - over(d, END.knees - 0.5, END.knees));
@@ -221,6 +242,7 @@ class RealPumper implements PumperLook {
       line.update(dt, { from: V(b.pump.x, b.pump.y, b.pump.z), out, to: end, back, fresh: this.wasScene < SCENE.nozzle && scene || leaps, dead: d, wound: dead ? wound(d) : 0, body: man, taut: dead ? Math.max(...END.pulls.map((at) => bump(d, at + 0.04, 0.24))) : 0 });
     }
     torch.update(time);
+    this.fuel.update(dt, drinks(b), this.muzzle().at, this.mouth(), gulp(b));
     if (dead && d >= END.burns && this.wasDead < END.burns) for (const j of ['chest', 'head', 'handL'] as const) this.popped.push(man.bones[j].getWorldPosition(V()));
     this.wasScene = scene ? b.scene : -1; this.wasDead = d;
   }
@@ -251,6 +273,10 @@ class RealPumper implements PumperLook {
     const tic = dead ? 0 : Math.max(0, shake(time * 1.3, 52) - 0.55) * 1.6 * shake(time * 21, 53);
     head(p, nx + j(8) * 0.4 - gx * 0.4 + tremble(9) * 3, ny + 0.06 * shake(time * 0.8, 51) * (out ? 0 : 1) + j(9) * 0.5 + tic * 0.4, nz + j(10) * 0.3 + tic * 0.5 + gz * 0.3);
     bones.jaw.rotation.x = clamp(jaw + (out ? 0 : 0.10 * Math.abs(shake(time * 3.1, 54))) + fire * 0.10 * shake(time * 29, 55), 0, 1.2) * 0.55;
+
+    // What he swallows can be seen going down.
+    const neck = 1 + 0.35 * gulp(b);
+    bones.neck.scale.set(neck, 1, neck); bones.head.scale.set(1 / neck, 1, 1 / neck);
 
     const [lx, lz, lu, rx, rz, ru] = n.feet, knees = n.knees[0];
     for (const [side, m] of SIDES) {
@@ -316,6 +342,10 @@ class RealPumper implements PumperLook {
 
   private spot(j: 'head' | 'footL' | 'footR' | 'chest'): THREE.Vector3 { return this.man.bones[j].getWorldPosition(V()).sub(this.root.getWorldPosition(v2)); }
   crown(): THREE.Vector3 { return this.spot('head').add(v1.set(0, 0.28, 0)); }
+  /** Between his lips. */
+  mouth(): THREE.Vector3 { return V(0, -0.045, 0.10).applyQuaternion(this.man.way('head', Q())).add(this.spot('head')); }
+  /** Which way his body looks. While he drinks that is not `heading`. */
+  faces(): number { const way = V(0, 0, 1).applyQuaternion(this.man.root.quaternion); return Math.atan2(way.x, way.z); }
   foot(side: 'L' | 'R'): THREE.Vector3 { return this.spot(`foot${side}`).setY(0); }
   /** The mouth of the nozzle, and the way it points. */
   muzzle(): { at: THREE.Vector3; way: THREE.Vector3 } {
@@ -328,7 +358,7 @@ class RealPumper implements PumperLook {
   hose(k: number): THREE.Vector3 { return this.line.at(k, V()); }
   readonly snapAt = HOSE_SNAP;
 
-  dispose(): void { this.man.dispose(); this.line.dispose(); this.torch.dispose(); }
+  dispose(): void { this.man.dispose(); this.line.dispose(); this.fuel.dispose(); this.torch.dispose(); }
 }
 
 /** Whole turns he makes as the hose winds round him, and how far of that he is after `d` seconds. */

@@ -57,12 +57,12 @@ def hole():
     q.add(wet, face([(-L, B + W, F), (L, B + W, F), (L, B + W, U), (-L, B + W, U)], brick, 2.0, cell=.7), face([(L, B - W - .6, F), (-L, B - W - .6, F), (-L, B - W - .6, U), (L, B - W - .6, U)], brick, 2.0, cell=.7))
     q.add((.03, .03, .03), *[face([(s * L, B + s * W * 1.4, F - .5), (s * L, B - s * W * 1.4, F - .5), (s * L, B - s * W * 1.4, U), (s * L, B + s * W * 1.4, U)], stone) for s in (1, -1)])
     q.add((.95, .92, .82), face([(-L, B + R, F), (L, B + R, F), (L, B + W, F), (-L, B + W, F)], stone, cell=1.2), face([(-L, B - W - .6, F), (L, B - W - .6, F), (L, B - R, F), (-L, B - R, F)], stone, cell=1.2)); q.add((.5, .52, .42), face([(-L, B + R, F - .5), (L, B + R, F - .5), (L, B + R, F), (-L, B + R, F)], stone), face([(-L, B - R, F - .55), (L, B - R, F - .55), (L, B + R, F - .55), (-L, B + R, F - .55)], stone))
-    # Slabs of the street that slid in, hanging by their steel, and what fell to the bottom.
+    # Slabs of the street, all of them on the bottom: on the ledges, against the back wall and in the water. Nothing may hang over the hole.
     tar, iron = surface('worn_asphalt'), surface('rusty_metal_02', 256)
     def slab(x, y, z, w, d, rx, ry, rz, h=.2):
         c = [(-w / 2, -d / 2), (w * .4, -d / 2 * 1.1), (w / 2, d * .3), (-w * .1, d / 2), (-w / 2 * 1.1, d * .2)]; m = [face([(*p, h / 2) for p in c], tar, 2.4), face([(*p, -h / 2) for p in c[::-1]], stone, 2.4)] + [face([(*c[i], -h / 2), (*c[(i + 1) % 5], -h / 2), (*c[(i + 1) % 5], h / 2), (*c[i], h / 2)], stone) for i in range(5)]
         M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(rz), 4, 'Z') @ Matrix.Rotation(math.radians(ry), 4, 'Y') @ Matrix.Rotation(math.radians(rx), 4, 'X'); q.add((.62, .6, .57), *[moved(k, M) for k in m])
-    for s in ((-2.75, .5, -.55, 1.3, 1.1, 8, 48, 10), (2.65, .75, -.5, 1.2, 1.2, -14, -44, -20), (-.6, 1.75, -.5, 1.7, .9, -52, 6, 4), (-1.9, 3.3, -3.8, 1.3, 1.0, 14, 10, 40), (2.6, .7, -3.8, 1.3, 1.1, -10, 9, 110), (.9, 1.5, -4.1, 1.2, .8, 12, -24, 70)): slab(*s)
+    for s in ((-2.7, .4, -3.85, 1.3, 1.1, 6, 5, 10), (2.3, 3.5, -3.82, 1.2, 1.1, -8, 7, -20), (-.5, 3.72, -3.62, 1.5, .9, 58, 0, 4), (-1.9, 3.3, -3.8, 1.3, 1.0, 14, 10, 40), (2.6, .7, -3.8, 1.3, 1.1, -10, 9, 110), (.9, 1.5, -4.1, 1.2, .8, 12, -24, 70)): slab(*s)
     q.add((.55, .3, .18), *[rod([(*rim(t, 1.0), -.12), (*rim(t, .9), -.14 + rnd.uniform(-.05, .1)), (*rim(t, rnd.uniform(.72, .82)), -.3 - rnd.uniform(0, .5))], .013, iron, 5) for t in np.arange(.1, 6.2, .37)])
     # The pump's feed line, torn off, a drain that still drips, and the rungs that led down from the manhole.
     q.add((.5, .48, .44), rod([(-3.3, .3, -.75), (-2.5, .2, -.78), (-1.95, .15, -1.05)], .07, iron, 9), rod([(-3.3, -.2, -.85), (-2.6, -.2, -.88)], .05, iron, 8)); q.add((.6, .46, .4), rod([(2.0, 2.6, -1.05), (1.9, 1.75, -1.1)], .2, stone, 12)); q.add((.02, .02, .02), rod([(1.9, 1.76, -1.1), (1.9, 1.74, -1.1)], .165, stone, 12))
