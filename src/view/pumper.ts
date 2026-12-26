@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Pumper, PUMPER_BONES, pumperReady, type PumperSkin } from '../assets/pumper';
 import { makeCan, makeNozzle } from '../assets/station';
-import { PUFFS, PUMPER, PUMPER_ACTS, PUMPER_DEATH as END, PUMPER_DRINKS, PUMPER_SCENE as SCENE } from '../data/pumper';
+import { PUMPER, PUMPER_ACTS, PUMPER_DEATH as END, PUMPER_DRINKS, PUMPER_SCENE as SCENE } from '../data/pumper';
 import { clamp, lerp, makeRng } from '../sim/math';
 import { legTo, pace } from './attendant';
 import { Flare } from './flare';
@@ -57,6 +57,13 @@ const FIRE = shape({ hips: [0.86, -0.12, 0.02, -0.32, 0], back: [0.20, 0.22, 0],
 /** The short one: thrown at somebody close by, from low down. */
 const LUNGE = shape({ hips: [0.84, 0.10, 0.26, -0.38, 0], back: [0.32, 0.26, 0], head: [-0.42, 0.10, 0, 0.8], right: [-0.12, 1.12, 0.66, -0.05, 0], left: [0.52, 1.30, 0.0, 0.8, 1.2], feet: [0.20, 0.42, 0, -0.24, -0.26, 0] });
 const COIL = shape({ hips: [0.84, -0.14, 0.16, -0.45, 0], back: [0.38, -0.05, 0], head: [-0.42, 0.35, 0, 0.25], right: [-0.18, 1.12, 0.34, 0.0, 0], left: [0.02, 1.08, 0.46, 0.42, -1.05], feet: [0.18, 0.16, 0, -0.22, -0.26, 0] });
+/** Wound up low against the turn, and then all the way round on one leg, the fire at arm's length and the flare out behind him. */
+const WOUND = shape({ hips: [0.76, 0.0, 0.16, 0.75, 0], back: [0.42, 0.75, 0.05], head: [-0.42, -0.95, 0, 0.6], right: [0.16, 1.02, 0.34, -0.1, 0.9], left: [0.44, 0.92, -0.34, 0.2, 2.2], feet: [0.24, 0.16, 0, -0.26, -0.12, 0] });
+/** The same for a turn to his left. */
+const WOUND_LEFT = shape({ hips: [0.76, 0.0, 0.16, -0.65, 0], back: [0.42, -0.60, -0.05], head: [-0.42, 0.85, 0, 0.6], right: [-0.46, 1.00, 0.06, -0.1, -0.7], left: [0.08, 1.10, 0.50, 0.42, -0.9], feet: [0.26, -0.12, 0, -0.24, 0.16, 0] });
+const SPIN = shape({ hips: [0.90, 0.02, 0.10, -0.20, -0.16], back: [0.16, -0.10, -0.16], head: [-0.30, 0.20, 0.10, 1], right: [-0.22, 1.20, 0.60, -0.04, 0], left: [0.74, 1.50, -0.30, 0.5, 2.3], feet: [0.03, 0.02, 0, -0.42, -0.42, 0.34] });
+/** It leaves him giddy. */
+const GIDDY = shape({ hips: [0.84, 0.10, 0.20, -0.15, 0.16], back: [0.38, 0.20, 0.20], head: [0.05, 0.25, 0.35, 0.8], right: [-0.42, 0.98, 0.26, -0.6, -0.5], left: [0.62, 1.28, 0.10, 0.6, 1.2], feet: [0.30, 0.06, 0, -0.22, 0.20, 0] });
 /** Flare between his teeth, a can in his left hand. */
 const DIG = shape({ hips: [0.86, -0.06, 0.28, 0.25, 0.05], back: [0.46, 0.35, 0.1], head: [-0.40, -0.3, 0, 0.3], right: [-0.30, 1.0, 0.22, -0.5, -0.2], left: [0.36, 0.74, 0.02, 0, 0], feet: [0.22, -0.18, 0, -0.18, 0.18, 0] });
 const COCKED = shape({ hips: [0.88, -0.16, -0.04, 0.55, 0], back: [-0.10, 0.65, -0.12], head: [-0.14, -0.85, 0, 0.3], right: [-0.30, 1.22, 0.40, 0.1, 0.1], left: [0.66, 1.62, -0.66, 0, 0], feet: [0.22, -0.30, 0, -0.18, 0.24, 0] });
@@ -129,6 +136,11 @@ function doing(b: PumperPose): [Shape, number] {
     if (phase === 'hit') return [act === 'shot' ? along(t, [[0, LIGHT], [0.3, FIRE], [0.7, FIRE], [1, LIGHT]]) : along(t * PUMPER_ACTS[act].hit, [[0, between(LIT, OUT, 0.25)], [0.16, OUT]]), 24];
     return [along(t, [[0, OUT], [0.25, OUT], [1, STAND]]), 12];
   }
+  if (act === 'spin') {
+    const low = b.turns > 0 ? WOUND_LEFT : WOUND;
+    if (phase === 'windup') return [along(t, [[0, STAND], [0.45, LIGHT], [1, low]]), 28];
+    return phase === 'hit' ? [along(t, [[0, low], [0.14, SPIN], [0.92, SPIN], [1, GIDDY]]), 32] : [along(t, [[0, GIDDY], [0.6, GIDDY], [1, STAND]]), 14];
+  }
   if (act === 'toss') {
     if (phase === 'windup') return [along(t, [[0, STAND], [0.45, BITE], [0.6, BITE], [1, DIG]]), 22];
     return phase === 'hit' ? [along(t, [[0, DIG], [0.30, COCKED], [0.42, COCKED], [0.6, THROWN], [0.8, FOLLOW], [1, DIG]]), 45] : [along(t, [[0, FOLLOW], [0.5, BITE], [1, STAND]]), 16];
@@ -196,7 +208,7 @@ class RealPumper implements PumperLook {
 
     const scene = b.scene >= 0 && !dead, s = scene ? b.scene : Infinity, has = s >= SCENE.nozzle, lit = s >= SCENE.light && (!dead || d < END.out);
     // Embers in his scars flare up with every flame, and at the end they are all that lives in him.
-    const hot = dead ? (d < END.burns ? 0.7 : lerp(2.4, 0.16, over(d, END.out - 0.4, END.out + 5))) : 0.45 + 0.25 * b.anger + 0.9 * b.fire + 0.5 * Number(b.puff >= 0) + drinks(b) * (0.9 + 1.7 * gulp(b));
+    const hot = dead ? (d < END.burns ? 0.7 : lerp(2.4, 0.16, over(d, END.out - 0.4, END.out + 5))) : 0.45 + 0.25 * b.anger + 0.9 * b.fire + drinks(b) * (0.9 + 1.7 * gulp(b));
     skin.embers.value += (hot - skin.embers.value) * ease(dead ? 12 : 7);
     skin.charred.value = dead ? over(d, END.burns, END.falls - 0.5) : 0;
     man.show(dead && d >= END.falls - 0.35 ? 'char' : 'body');
@@ -252,14 +264,15 @@ class RealPumper implements PumperLook {
     const { man, now: n, jolt } = this, { bones, person: p } = man, dead = b.dead >= 0, out = dead && b.dead > END.falls;
     const fast = clamp((b.speed - PUMPER.walk) / (PUMPER.run - PUMPER.walk), 0, 1), walks = dead ? 0 : clamp(b.speed / (PUMPER.walk * 0.7), 0, 1);
     this.turning += (clamp(spin / 1.6, 0, 1) * (1 - walks) - this.turning) * (1 - Math.exp(-9 * dt));
-    if (out) this.turning = 0;
+    // On the turning leg there are no steps.
+    if (out || (b.act === 'spin' && b.phase !== 'recover')) this.turning = 0;
     this.shuffle += dt * 1.7 * this.turning;
     const gait = walks > 0.02 ? b.gait : this.shuffle, wave = gait * Math.PI * 2, reels = b.act === 'reel' && !dead ? 1 : 0;
     const ground = lerp(0.62, 0.40, fast), stride = lerp(PUMPER.stride[0], PUMPER.stride[1], fast) * ground * 0.5 * walks;
     const fit = seized * 0.9 + wild * 0.55, j = (i: number, rate = 17) => shake(time * rate, i) * fit * (0.4 + 0.6 * Math.abs(shake(time * 4.1, i + 60)));
-    const breath = out ? 0 : Math.sin(time * 2.3), fire = dead ? 0 : b.fire, puff = b.puff >= 0 ? Math.sin(Math.min(1, b.puff * 1.6) * Math.PI) : 0, rock = Math.sin(wave) * walks;
+    const breath = out ? 0 : Math.sin(time * 2.3), fire = dead ? 0 : b.fire, rock = Math.sin(wave) * walks;
     // Every flame pushes the nozzle back into him.
-    this.push.z += (-(fire * 0.05 + puff * 0.07) - this.push.z) * (1 - Math.exp(-30 * dt));
+    this.push.z += (-fire * 0.05 - this.push.z) * (1 - Math.exp(-30 * dt));
     const kick = this.push.z, tremble = (i: number) => fire * 0.008 * shake(time * 34, i);
 
     const [hy, hz, pitch, yaw, roll] = n.hips, bob = walks * (fast > 0.5 ? -0.045 : 0.018) * Math.cos(wave * 2);
@@ -290,10 +303,10 @@ class RealPumper implements PumperLook {
     const free = b.scene >= 0 && b.scene < SCENE.pump && !dead ? walks : 0;
     for (const [side, m] of SIDES) {
       const [x, y, z, up, turn] = m > 0 ? n.left : n.right, curl = n.fists[m > 0 ? 1 : 0], i = m > 0 ? 11 : 14, swing = Math.sin(wave) * -m;
-      const at = V(x + hx * 0.7 + j(i) * 0.10 + tremble(i), y - bob * 0.6 + breath * 0.006 + j(i + 1) * 0.12 + Math.abs(swing) * free * 0.10 + tremble(i + 1) + (m > 0 ? 0 : puff * 0.02), z + (m > 0 ? 0 : kick) + swing * (free * 0.34 + (walks - free) * 0.05) + j(i + 2) * 0.12);
+      const at = V(x + hx * 0.7 + j(i) * 0.10 + tremble(i), y - bob * 0.6 + breath * 0.006 + j(i + 1) * 0.12 + Math.abs(swing) * free * 0.10 + tremble(i + 1), z + (m > 0 ? 0 : kick) + swing * (free * 0.34 + (walks - free) * 0.05) + j(i + 2) * 0.12);
       const throws = b.act === 'toss' && !dead && m > 0 && b.phase !== 'recover' ? (b.phase === 'hit' ? 1 : over(b.t, 0.6, 0.9)) : 0;
       // What it holds points as told, and the hand follows from that.
-      const hand = turned(Q(), -up - (m > 0 ? 0 : puff * 0.12), turn).multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), -SLANT[side]));
+      const hand = turned(Q(), -up, turn).multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), -SLANT[side]));
       if (throws > 0) {
         // A thrown thing hangs from an arm that is flung out.
         const shoulder = bones[`arm${side}`].getWorldPosition(V()); man.root.worldToLocal(shoulder);
@@ -369,7 +382,7 @@ const SEEN = 2.5;
 const mad = (d: number) => over(d, END.burns, END.burns + 0.3) * (1 - over(d, END.knees - 0.4, END.knees));
 /** When a can leaves his hand, as a share of the throw. */
 const TOSSED = 0.6;
-void PUFFS; void PUMPER_BONES; void makeCan;
+void PUMPER_BONES; void makeCan;
 
 /** The attendant with his real body if its models are here, or boxes. */
 export const PumperBody = function (): PumperLook { return pumperReady() ? new RealPumper() : new PlainPumper(); } as unknown as new () => PumperLook;

@@ -1,5 +1,5 @@
 import { MERCY_GAP } from '../src/data/mercygap';
-import { CAN_FIRE } from '../src/data/pumper';
+import { CAN_FIRE, PUMPER_ATTACKS } from '../src/data/pumper';
 import { explosive } from '../src/data/props';
 import { UPGRADES } from '../src/data/upgrades';
 import type { WeaponId } from '../src/data/weapons';
@@ -20,7 +20,7 @@ export function bout(seed: number, weapon: WeaponId, wits: number, cards: readon
   for (const id of cards) w.progression.take(UPGRADES.find((u) => u.id === id)!);
   p.armor = w.progression.stats.maxArmor * 0.6; p.health = w.progression.stats.maxHealth;
   const by: Record<string, number> = {}, acts: Record<string, number> = {};
-  let hurt = 0, health = p.health, heeds = true, seen = false, dodge = false, met = 0, side = 1, stuck = 0;
+  let hurt = 0, health = p.health, heeds = true, seen = false, dodge = false, rolled = false, met = 0, side = 1, stuck = 0;
   for (let i = 0; i < 60 * 400 && (w.pumper?.alive ?? true) && !p.dead; i++) {
     const h = w.pumper, input = { ...NO_INPUT }, was = { x: p.x, z: p.z };
     if (h) {
@@ -34,7 +34,7 @@ export function bout(seed: number, weapon: WeaponId, wits: number, cards: readon
         if (x < lot.x0 + 0.8 || x > lot.x1 - 0.8 || z < lot.z0 + 0.8 || z > lot.z1 - 0.8) s -= 6;
         if (w.colliders.some((c) => Math.abs(c.x - x) < 8 && distanceTo(c, x, z) < 0.6)) s -= 5;
         // Out of the line, or into a corner on his side.
-        if (hot && h.act === 'line') { const along = lx * Math.sin(h.way) + lz * Math.cos(h.way), off = Math.abs(lx * Math.cos(h.way) - lz * Math.sin(h.way)); if (along > -1) s -= Math.max(0, 2.6 - off) * 4; }
+        if (hot && h.act === 'line') { const along = lx * Math.sin(h.way) + lz * Math.cos(h.way), off = Math.abs(lx * Math.cos(h.way) - lz * Math.sin(h.way)); if (along > -1) s -= Math.max(0, PUMPER_ATTACKS.line.narrow + along * PUMPER_ATTACKS.line.widens + 0.8 - off) * 4; }
         if (hot && h.act === 'sweep') { const top = h.z < EMPTY_GAP.station!.z + 7; s -= (top ? z - lot.z0 : lot.z1 - z) * 1.5; s += Math.min(8, Math.abs(lx)) * 0.8; }
         for (const c of h.flying) s -= Math.max(0, 3.6 - Math.hypot(c.to.x - x, c.to.z - z)) * 3;
         for (const o of w.objects) if (explosive(o.prop)) s -= Math.max(0, 3.6 - Math.hypot(o.x - x, o.z - z)) * 3;
@@ -44,8 +44,8 @@ export function bout(seed: number, weapon: WeaponId, wits: number, cards: readon
       input.aimX = -dx; input.aimZ = -dz; input.aimAssist = true;
       input.fire = h.phase === 'fight' && Math.abs(angleDelta(p.heading, headingOf(-dx, -dz))) < 0.15;
       const danger = h.threatens(0.2);
-      if (danger && !seen) dodge = luck() < wits;
-      seen = danger;
+      if (danger && (!seen || (rolled && !p.roll))) dodge = luck() < wits;
+      seen = danger; rolled = !!p.roll;
       if (h.phase === 'fight' && danger && dodge) { input.dodge = true; dodge = false; }
     }
     w.step(input, STEP);

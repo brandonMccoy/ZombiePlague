@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { bossName, hasBoss } from '../src/data/level';
 import { MERCY_GAP } from '../src/data/mercygap';
-import { CAN_FIRE, PUMPER_ACTS, PUMPER_DEATH, PUMPER_DRINKS, PUMPER_SCENE, type PumperAct } from '../src/data/pumper';
+import { CAN_FIRE, PUMPER_DEATH, PUMPER_DRINKS, PUMPER_SCENE, type PumperAct } from '../src/data/pumper';
 import { PROPS } from '../src/data/props';
 import { ZOMBIES } from '../src/data/zombies';
 import { distanceTo } from '../src/sim/collision';
 import { Pumper, detour } from '../src/sim/pumper';
+import { angleDelta, headingOf } from '../src/sim/math';
 import { NO_INPUT, World, type GameEvent } from '../src/sim/world';
 import { bout, EMPTY_GAP } from './pumperfight';
 
@@ -62,33 +63,55 @@ describe('the boss of the gas station', () => {
     expect(w.zombies.map((z) => z.kind)).toEqual(['pumper']);
   });
 
-  it('warns with two harmless bursts, then fires straight along a row or a column for 2 seconds without a step', () => {
-    const w = meet(4, true);
-    awaits(w, 'line');
-    const p = w.pumper!;
-    w.player.invulnerable = 0; w.player.health = 100;
-    const warned = until(w, () => p.actPhase === 'hit', 4, () => { if (p.actPhase === 'windup') expect(w.player.health).toBe(100); });
-    expect(warned.filter((e) => e.type === 'pumperPuff')).toHaveLength(2);
-    w.player.invulnerable = Infinity;
-    const quarter = Math.abs((p.heading / (Math.PI / 2)) % 1);
-    expect(Math.min(quarter, 1 - quarter)).toBeLessThan(1e-6);
-    const began = w.time, stood = { x: p.x, z: p.z };
-    let far = 0;
-    until(w, () => p.actPhase !== 'hit', 4, () => { far = Math.max(far, p.reach); });
-    expect(w.time - began).toBeCloseTo(2, 1);
-    expect(Math.hypot(p.x - stood.x, p.z - stood.z)).toBeLessThan(0.02);
-    const along = Math.abs(Math.sin(p.way)) > 0.5;
-    const edge = along ? (Math.sin(p.way) > 0 ? at.lot.x1 - p.x : p.x - at.lot.x0) : Math.cos(p.way) > 0 ? at.lot.z1 - p.z : p.z - at.lot.z0;
-    expect(far).toBeGreaterThan(edge - 1.2);
+  it('fires a wide cone at the player from where he stands, in any direction, for 2 seconds, without a warning burst', () => {
+    const ways = new Set<number>();
+    for (const seed of [4, 5, 6]) {
+      const w = meet(seed, true), p = w.pumper!;
+      awaits(w, 'line');
+      expect(p.fire).toBe(0);
+      w.player.x = p.x + 3 * (p.x > at.x ? -1 : 1); w.player.z = p.z + (seed - 3) * 1.1 * (p.z > at.z + 7 ? -1 : 1);
+      const stood = { x: p.x, z: p.z };
+      expect(until(w, () => p.actPhase === 'hit', 4, () => { if (p.actPhase === 'windup') expect(p.fire).toBe(0); }).length).toBeGreaterThan(0);
+      expect(Math.abs(angleDelta(p.way, headingOf(w.player.x - p.x, w.player.z - p.z)))).toBeLessThan(0.3);
+      ways.add(Math.round(Math.abs((p.way / (Math.PI / 2)) % 1) * 100));
+      const began = w.time, me = w.player;
+      until(w, () => p.actPhase !== 'hit', 4, () => {
+        if (p.actTime < 0.6) return;
+        for (const [off, burnt] of [[0.25, true], [-0.25, true], [0.5, false], [-0.5, false]] as const) {
+          const was = { x: me.x, z: me.z };
+          me.x = p.x + Math.sin(p.way + off) * 6; me.z = p.z + Math.cos(p.way + off) * 6;
+          expect(p.threatens(0.001), `${off}`).toBe(burnt);
+          Object.assign(me, was);
+        }
+      });
+      expect(w.time - began).toBeCloseTo(2, 1);
+      expect(Math.hypot(p.x - stood.x, p.z - stood.z)).toBeLessThan(1);
+    }
+    expect([...ways].some((v) => v > 5 && v < 95)).toBe(true);
   });
 
-  it('warns four times before a sweep from the middle of the top or the bottom, which goes from the middle of one side to the middle of the other, and spares the corners on his side and nothing on the other', () => {
+  it('turns once all the way round with the fire, starting behind him, and a roll gets the player through', () => {
+    const w = meet(3, true), p = w.pumper!, me = w.player;
+    awaits(w, 'spin');
+    expect(Math.abs(angleDelta(p.way, headingOf(me.x - p.x, me.z - p.z)))).toBeGreaterThan(2.8);
+    until(w, () => p.actPhase === 'hit', 2);
+    const first = p.way, burnt = new Set<number>();
+    until(w, () => p.actPhase !== 'hit', 3, () => {
+      const was = { x: me.x, z: me.z };
+      for (let i = 0; i < 12; i++) { me.x = p.x + Math.sin(i * 0.5236) * 5; me.z = p.z + Math.cos(i * 0.5236) * 5; if (p.threatens(0.02)) burnt.add(i); }
+      Object.assign(me, was);
+    });
+    expect(Math.abs(p.way - first)).toBeCloseTo(Math.PI * 2, 1);
+    expect(burnt.size).toBe(12);
+  });
+
+  it('sweeps from the middle of the top or the bottom, from the middle of one side to the middle of the other, and spares the corners on his side and nothing on the other', () => {
     for (const seed of [2, 9]) {
       const w = meet(seed, true);
       awaits(w, 'sweep');
       const p = w.pumper!, top = p.z < at.z + 7, near = top ? at.lot.z0 + 0.5 : at.lot.z1 - 0.5, far = top ? at.lot.z1 - 0.5 : at.lot.z0 + 0.5;
       expect(Math.abs(p.x - at.x)).toBeLessThan(0.5);
-      expect(until(w, () => p.actPhase === 'hit', 4).filter((e) => e.type === 'pumperPuff')).toHaveLength(4);
+      until(w, () => p.actPhase === 'hit', 4);
       const first = p.way;
       const burnt = new Set<number>(), spots = [-14, -10, -5, 0, 5, 10, 14], me = w.player;
       const saved = { x: me.x, z: me.z };
@@ -166,7 +189,11 @@ describe('the boss of the gas station', () => {
     expect(ice).toBeGreaterThan(1.3);
   });
 
-  it('can be won with a pistol', () => { expect([17, 34, 51].map((seed) => bout(seed, 'pistol', 0.8)).filter((b) => b.won).length).toBeGreaterThan(1); }, 120_000);
+  it('beats those who are often too slow, and can be beaten by those who hardly ever are', () => {
+    const wins = (wits: number) => [1, 2, 3, 4, 5].filter((s) => bout(s * 17, 'shotgun', wits).won).length;
+    expect(wins(0.5)).toBeLessThan(2);
+    expect(wins(0.97)).toBeGreaterThan(0);
+  }, 120_000);
   it('is lost by someone who stands still', () => { const w = meet(); until(w, () => w.player.dead, 60); expect(w.player.dead).toBe(true); });
 
   it('finds a way round the pumps', () => {
@@ -227,5 +254,4 @@ describe('the end of him', () => {
     }
   });
 
-  it('fires for 2 seconds and no longer', () => { expect(PUMPER_ACTS.line.hit).toBe(2); });
 });

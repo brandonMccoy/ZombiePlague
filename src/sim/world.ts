@@ -1,5 +1,5 @@
 import { ATTENDANT_SCENE, SWARM, type AttendantAct, type Roof } from '../data/attendant';
-import { ATTACKS, ENTRANCE } from '../data/boss';
+import { ATTACKS, BOSS, ENTRANCE } from '../data/boss';
 import { END } from '../data/bridge';
 import { HAULER_ATTACKS, HAULER_ENTRANCE, type HaulerAct, type Lot } from '../data/hauler';
 import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, shocking, type ExplosiveId, type Harm, type PropDef, type PropId, type Surface } from '../data/props';
@@ -145,6 +145,8 @@ const rayZombie = (z: Zombie, x: number, y: number, dx: number, dz: number, r: n
 const SEEN_SOUTH = 6.5;
 /** Metres of water an alligator keeps between its middle and the bank. */
 const AFLOAT = 0.6;
+/** Seconds from the end of a boss's scene to the cards of a level up. */
+const CARDS_WAIT = 0.8;
 const THORN_KNOCKBACK = 5;
 const BOWL_KNOCKBACK = 6;
 /** Metres past the middle of a ramp at which the player changes floors. */
@@ -317,8 +319,6 @@ export type GameEvent =
   | { type: 'pumperRoar'; why: 'enter' | 'anger'; x: number; z: number }
   | { type: 'pumperStep'; side: 'L' | 'R'; x: number; z: number; force: number }
   | { type: 'pumperWindup'; act: PumperAct; x: number; z: number }
-  /** A small burst that does no harm and tells what is coming: number `n` of `of`. */
-  | { type: 'pumperPuff'; n: number; of: number; x: number; z: number; heading: number }
   /** He swallows fuel: gulp `n` of `of`. `pumperHeals` once he has had all of it. */
   | { type: 'pumperGulp'; n: number; of: number; x: number; z: number }
   | { type: 'pumperHeals'; x: number; z: number }
@@ -688,6 +688,7 @@ export class World {
 
   /** Everything about the boss: when it comes, what it does, and the way out once it is dead. */
   private runBoss(dt: number): void {
+    this.calm = this.staged ? 0 : this.calm + dt;
     if (this.level.lot) { this.runLot(this.level.lot, dt); return; }
     if (this.level.roof) { this.runRoof(this.level.roof, dt); return; }
     if (this.level.station) { this.runStation(this.level.station, dt); return; }
@@ -884,6 +885,11 @@ export class World {
   }
 
   // ---- level up
+
+  /** Seconds since a boss came in, died or lost a head. The cards wait until all of it has been seen. */
+  private calm = Infinity;
+  private get staged(): boolean { return ['enter', 'dying'].includes(this.foe?.phase ?? ''); }
+  get cardsWait(): boolean { return this.staged || this.calm < CARDS_WAIT; }
 
   /** Deals the next cards when a level up is waiting. The caller stops stepping until one is chosen. */
   openOffer(): boolean {
@@ -1454,6 +1460,7 @@ export class World {
   }
 
   private behead(z: Zombie, xp: number, weapon: WeaponId | null): void {
+    this.calm = -BOSS.stunned;
     this.boss?.behead(z, xp);
     this.hauler?.fall(xp);
     this.attendant?.fall(xp);

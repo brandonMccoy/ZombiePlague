@@ -13,8 +13,8 @@ export interface PumperPose {
   x: number; z: number; heading: number; speed: number; gait: number;
   /** `reel` with speed is the way to where he dies. */
   act: PumperAct; phase: PumperPhase; t: number;
-  /** Small bursts given so far as a warning, and 0 to 1 through the one going on, or -1. */
-  puffs: number; puff: number;
+  /** Which way round he turns with the fire: 1 if his heading grows, -1 if it shrinks, 0 if he does not turn. */
+  turns: number;
   /** How much fire leaves the nozzle, 0 to 1. */
   fire: number;
   aim: { x: number; z: number };
@@ -62,6 +62,8 @@ const VIEW = { near: 24, far: 30, scene: 13.5, end: 20, wide: 9.5, deep: 4.6, /*
 const SLIDES = 1.1, BLOWS = 1.2;
 /** Seconds between two licks of the stream. */
 const LICK = 1 / 12;
+/** The same as he spins, in radians. */
+const SPIN_LICK = 0.08;
 
 /** A ring on the ground where a can comes down. */
 const RED = 0xff3a1c, GREEN = 0x7dff6a;
@@ -238,7 +240,7 @@ export class PumperStage {
     const { active } = h.zombie.ailing;
     body.root.visible = true;
     if (dt > 0) body.pose(dt, {
-      x: h.x, z: h.z, heading: h.heading, speed: h.speed, gait: h.gait, act: h.act, phase: h.actPhase, t: h.t, puffs: h.puffs, puff: h.puff, fire: h.fire, aim: h.aim,
+      x: h.x, z: h.z, heading: h.heading, speed: h.speed, gait: h.gait, act: h.act, phase: h.actPhase, t: h.t, turns: h.turning, fire: h.fire, aim: h.aim,
       throws: h.throws, cans: h.targets.length, anger: h.anger, dead: h.winds, scene: h.scene, frozen: !!active.ice, electric: !!active.electric, burning: !!active.fire, hurt: this.flash, health: h.share,
       pump: { x: at.x + SOCKET.x, y: SOCKET.y, z: at.z + SOCKET.z },
     }, time);
@@ -250,18 +252,29 @@ export class PumperStage {
     if (torch) { this.light.position.set(torch.x, torch.y + 0.5, torch.z + 0.3); this.light.intensity = 9 + Math.sin(time * 31) * 2 + Math.sin(time * 47) * 1.5; } else this.light.intensity = 0;
   }
 
-  /** What comes out of the nozzle: small warning bursts, or all of it. */
+  /** Which way the last lick of a spin went. */
+  private spun: number | null = null;
+
+  /** What comes out of the nozzle. */
   private fire(dt: number): void {
     const h = this.world.pumper!, { effects } = this;
+    if (h.act === 'spin' && h.flaming) {
+      // He turns so fast that there has to be a new lick for every few degrees, not for every so many moments.
+      const n = this.nozzle(), gone = this.spun === null ? 0 : h.way - this.spun, licks = this.spun === null ? 1 : Math.floor(Math.abs(gone) / SPIN_LICK);
+      for (let i = 1; i <= licks; i++) effects.stream(h.x + Math.sin(h.way - gone * (1 - i / licks)) * 0.9, n.y, h.z + Math.cos(h.way - gone * (1 - i / licks)) * 0.9, h.way - gone * (1 - i / licks), Math.max(1, h.reach), 0.45);
+      if (licks) this.spun = h.way;
+      return;
+    }
+    this.spun = null;
     this.lick += dt;
     if (this.lick < LICK) return;
     this.lick %= LICK;
     if (!h.alive) return;
     const n = this.nozzle(), way = h.phase === 'enter' ? h.heading : h.way;
-    if (h.puff >= 0) effects.jet(n.x, n.y, n.z, way, 1.7);
-    else if (h.fire > 0 && h.phase === 'enter') effects.jet(n.x, n.y, n.z, way, Math.max(1, h.reach));
+    if (h.fire > 0 && h.phase === 'enter') effects.jet(n.x, n.y, n.z, way, Math.max(1, h.reach));
     else if (h.flaming) {
       if (h.act === 'burst') { effects.jet(n.x, n.y, n.z, h.heading, h.reach); effects.jet(n.x, n.y, n.z, h.heading, h.reach * 0.8); }
+      else if (h.act === 'line') effects.cone(n.x, n.y, n.z, h.heading, Math.max(1, h.reach), PUMPER_ATTACKS.line.widens);
       else effects.stream(n.x, n.y, n.z, h.heading, Math.max(1, h.reach));
     } else if (h.act === 'drink') {
       const at = h.actPhase === 'recover' ? h.actTime - PUMPER_ACTS.drink.recover * 0.35 : -1, m = this.body?.mouth?.();

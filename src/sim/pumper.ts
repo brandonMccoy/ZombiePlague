@@ -1,6 +1,6 @@
 import type { Rect } from '../data/level';
 import { PLAYER } from '../data/player';
-import { PLUNGE, PUFFS, PUFF_LASTS, PUMPER, PUMPER_ACTS, PUMPER_ATTACKS, PUMPER_DEATH, PUMPER_DRINKS, PUMPER_SCENE, type PumperAct, type PumperPhase, type Station } from '../data/pumper';
+import { PLUNGE, PUMPER, PUMPER_ACTS, PUMPER_ATTACKS, PUMPER_DEATH, PUMPER_DRINKS, PUMPER_SCENE, type PumperAct, type PumperPhase, type Station } from '../data/pumper';
 import { overHole } from '../data/station';
 import { angleDelta, clamp, headingOf, lerp, turnToward } from './math';
 import type { World, Zombie } from './world';
@@ -17,7 +17,6 @@ const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 const ROUND = 0.65;
 /** Metres in front of him that the tip of the nozzle is, and from his middle to the edge of the lot. */
 const NOZZLE = 0.9, ROOM = 0.7;
-const STRAIGHT = Math.PI / 2;
 /** Where he looks as he fires for the first time, between the player in the west and the camera in the south. */
 const SHOWN = -0.95;
 
@@ -71,8 +70,8 @@ export class Pumper {
   open = false;
   readonly zombie: Zombie;
   private pause = 0.3;
-  private readonly waits: Record<'sweep' | 'toss', number>;
-  private want: { act: 'line' | 'sweep'; at: Spot; flat: boolean; since: number } | null = null;
+  private readonly waits: Record<'sweep' | 'spin' | 'toss', number>;
+  private want: { act: 'line' | 'sweep'; at: Spot; since: number } | null = null;
   private row = 0;
   /** Drinks he has had, and attacks since the last one. */
   drinks = 0;
@@ -80,7 +79,6 @@ export class Pumper {
   private bursts = 0;
   /** The way a sweep turns, and where it began. */
   private turns = 1; private begins = 0;
-  private puffed = 0;
   private burnIn = 0;
   private rolled = false;
   /** Where the cans of this throw go. */
@@ -92,7 +90,7 @@ export class Pumper {
   constructor(private readonly world: World, readonly station: Station) {
     [this.x, this.z] = station.route[0];
     this.aim = { x: this.x, z: this.z };
-    this.waits = { sweep: PUMPER_ATTACKS.sweep.first, toss: PUMPER_ATTACKS.toss.first };
+    this.waits = { sweep: PUMPER_ATTACKS.sweep.first, spin: PUMPER_ATTACKS.spin.first, toss: PUMPER_ATTACKS.toss.first };
     this.zombie = world.addZombie('pumper', this.x, this.z, 'chase');
     this.zombie.under = true;
     this.place();
@@ -110,17 +108,12 @@ export class Pumper {
   /** 0 to 1 through the part of what he does. For cans it runs once for each. */
   get t(): number { return this.act === 'move' || this.act === 'reel' ? 0 : clamp(this.actTime / PUMPER_ACTS[this.act][this.actPhase], 0, 1); }
   private get stuck(): boolean { return this.world.headPace(this.zombie) <= 0; }
-  /** Harmless bursts so far in this windup, and 0 to 1 through the one going on, or -1. */
-  get puffs(): number { return this.warns ? PUFFS[this.act]!.filter((at) => this.actTime >= at).length : 0; }
-  get puff(): number {
-    const at = this.warns && !this.stuck ? PUFFS[this.act]!.find((s) => this.actTime >= s && this.actTime < s + PUFF_LASTS) : undefined;
-    return at === undefined ? -1 : (this.actTime - at) / PUFF_LASTS;
-  }
-  private get warns(): boolean { return this.phase === 'fight' && this.actPhase === 'windup' && !!PUFFS[this.act]; }
-  /** From the first small burst until the fire itself. */
-  get warning(): boolean { return this.puffs > 0; }
+  /** Which way round he turns with the fire: 1 if his heading grows, -1 if it shrinks, 0 if he does not. */
+  get turning(): number { return this.act === 'sweep' || this.act === 'spin' ? Math.sign(this.turns) : 0; }
+  /** Fire is about to come. */
+  get warning(): boolean { return this.phase === 'fight' && this.actPhase === 'windup' && (this.act === 'line' || this.act === 'sweep' || this.act === 'spin'); }
   /** Fire that burns comes out of the nozzle. */
-  get flaming(): boolean { return this.alive && this.phase === 'fight' && this.actPhase === 'hit' && (this.act === 'line' || this.act === 'sweep' || this.act === 'burst') && !this.stuck; }
+  get flaming(): boolean { return this.alive && this.phase === 'fight' && this.actPhase === 'hit' && (this.act === 'line' || this.act === 'sweep' || this.act === 'spin' || this.act === 'burst') && !this.stuck; }
   /** How much fire leaves the nozzle, 0 to 1. */
   get fire(): number {
     const { fire, dies } = PUMPER_SCENE;
@@ -147,7 +140,7 @@ export class Pumper {
 
   /** Whether fire of this length and direction reaches somebody. */
   private burns({ x, z }: Spot, heading: number, length: number): boolean {
-    const { narrow, wide, widens } = PUMPER_ATTACKS.flame, n = { x: this.x + Math.sin(heading) * NOZZLE, z: this.z + Math.cos(heading) * NOZZLE }, dx = x - n.x, dz = z - n.z;
+    const { narrow, widens } = this.act === 'line' ? PUMPER_ATTACKS.line : PUMPER_ATTACKS.flame, wide = this.act === 'line' ? Infinity : PUMPER_ATTACKS.flame.wide, n = { x: this.x + Math.sin(heading) * NOZZLE, z: this.z + Math.cos(heading) * NOZZLE }, dx = x - n.x, dz = z - n.z;
     const along = dx * Math.sin(heading) + dz * Math.cos(heading), off = Math.abs(dx * Math.cos(heading) - dz * Math.sin(heading));
     // From right beside the nozzle on. Behind him nobody is burnt.
     return along > -0.6 && along < length + PLAYER.radius && off < Math.min(wide, narrow + Math.max(0, along) * widens) + PLAYER.radius * 0.7;
@@ -210,7 +203,7 @@ export class Pumper {
 
   private fight(dt: number): void {
     const fast = dt * (1 + PUMPER.rage * this.anger);
-    for (const id of ['sweep', 'toss'] as const) this.waits[id] -= fast;
+    for (const id of ['sweep', 'spin', 'toss'] as const) this.waits[id] -= fast;
     this.pause -= fast;
     // Fire that is out burns on to its end, but he breaks off a warning for a drink.
     if (this.thirsty && this.act !== 'drink' && (this.act === 'move' || this.actPhase !== 'hit')) {
@@ -234,22 +227,18 @@ export class Pumper {
     const { player: p } = this.world, { burst, line } = PUMPER_ATTACKS, d = apart(this, p);
     // Somebody who stays at his feet is burnt twice, and then he goes on with the rest.
     if (d < burst.near && this.pause <= 0.3 && this.bursts < 2) { this.bursts++; this.begin('burst', headingOf(p.x - this.x, p.z - this.z)); return; }
-    if (!this.want) {
-      if (this.pause <= 0 && this.waits.sweep <= 0 && !this.row) this.want = { act: 'sweep', at: this.perch(), flat: false, since: 0 };
-      else if (this.pause <= 0 && this.waits.toss <= 0 && !this.row) { this.toss(); return; }
-      else {
-        // Along the row or the column of the player, whichever is less of a walk, but not always.
-        const flat = (Math.abs(p.z - this.z) < Math.abs(p.x - this.x)) !== this.world.rng() < 0.25;
-        this.want = { act: 'line', at: { x: 0, z: 0 }, flat, since: 0 };
-      }
+    if (this.pause <= 0 && !this.row) {
+      if (this.waits.spin <= 0) { this.spin(); return; }
+      if (this.waits.sweep <= 0 && this.want?.act !== 'sweep') this.want = { act: 'sweep', at: this.perch(), since: 0 };
+      else if (this.waits.toss <= 0 && this.want?.act !== 'sweep') { this.toss(); return; }
     }
+    this.want ??= { act: 'line', at: { x: 0, z: 0 }, since: 0 };
     const { want } = this;
     want.since += dt;
-    if (want.act === 'line') want.at = into(inset(this.station.lot, ROOM), want.flat ? { x: this.x, z: p.z } : { x: p.x, z: this.z });
-    // Another attack is due by now.
-    if (want.act === 'line' && !this.row && this.pause <= 0 && (this.waits.sweep <= 0 || this.waits.toss <= 0)) { this.want = null; return; }
+    // Not right on top of them, and not at the other end of the lot.
+    if (want.act === 'line') { const far = line.keeps / Math.max(0.5, d); want.at = into(inset(this.station.lot, ROOM), { x: p.x + (this.x - p.x) * far, z: p.z + (this.z - p.z) * far }); }
     const left = this.goTo(dt, want.at, want.act === 'sweep' || apart(this, want.at) > 2.5 ? PUMPER.run : PUMPER.walk);
-    if (left < 0.6) this.heading = turnToward(this.heading, headingOf(p.x - this.x, p.z - this.z), PUMPER.turn * dt);
+    if (left < 0.6 || this.pause < 0.15) this.heading = turnToward(this.heading, headingOf(p.x - this.x, p.z - this.z), PUMPER.turn * 1.5 * dt);
     if (this.pause > 0) return;
     if (want.act === 'sweep') {
       if (left > 0.35 && want.since < 7) return;
@@ -260,12 +249,21 @@ export class Pumper {
       // The short way round is the one that goes past the front of him.
       if (Math.cos(this.begins + this.turns / 2) * (top ? 1 : -1) < 0) this.turns -= Math.sign(this.turns) * Math.PI * 2;
       this.begin('sweep', this.begins);
-    } else if (left < line.off || want.since > line.patience) {
-      const dx = p.x - this.x, dz = p.z - this.z;
-      this.row ||= line.row[this.anger];
-      this.begin('line', want.flat ? (dx > 0 ? STRAIGHT : -STRAIGHT) : dz > 0 ? 0 : Math.PI);
+      return;
     }
+    this.row ||= line.row[this.anger];
+    this.begin('line', headingOf(p.x - this.x, p.z - this.z));
   }
+
+  /** Away from the player first, then all the way round, either way. */
+  private spin(): void {
+    const { player: p, rng } = this.world;
+    this.begins = headingOf(this.x - p.x, this.z - p.z); this.turns = rng() < 0.5 ? Math.PI * 2 : -Math.PI * 2;
+    this.begin('spin', this.begins);
+  }
+
+  /** Where a turn with the fire has got to. */
+  private turned(t: number): number { return this.begins + this.turns * (this.act === 'spin' ? t : t * t * (3 - 2 * t) * 0.3 + t * 0.7); }
 
   /** Top or bottom, whichever is nearer. */
   private perch(): Spot { const { top, bottom } = this.station; return apart(this, top) < apart(this, bottom) ? top : bottom; }
@@ -274,7 +272,6 @@ export class Pumper {
     if (act !== 'drink') this.since++;
     this.act = act; this.want = null;
     this.next('windup');
-    this.puffed = 0;
     this.aim = { x: this.x + Math.sin(heading) * 8, z: this.z + Math.cos(heading) * 8 };
     this.way = heading;
     this.world.events.push({ type: 'pumperWindup', act, x: this.x, z: this.z });
@@ -289,10 +286,14 @@ export class Pumper {
     const act = this.act as Doing, { world } = this, { t, actPhase: part } = this, ends = this.actTime >= PUMPER_ACTS[act][part];
     // He stands in place for all of it.
     this.walk(dt, 0);
-    if (act === 'sweep' && part === 'hit') this.way = this.begins + this.turns * (t * t * (3 - 2 * t) * 0.3 + t * 0.7);
-    if (act !== 'toss' || part !== 'hit') this.heading = part === 'hit' && act === 'sweep' ? this.way : turnToward(this.heading, this.way, PUMPER.turn * 1.6 * dt);
+    const turns = (act === 'sweep' || act === 'spin') && part === 'hit';
+    if (turns) this.way = this.turned(t);
+    if (act === 'line' && !world.player.dead) {
+      const { tracks, locks, follows } = PUMPER_ATTACKS.line, p = world.player, rate = part === 'hit' ? follows[this.anger] : part === 'windup' && t < locks ? tracks : 0;
+      this.way = turnToward(this.way, headingOf(p.x - this.x, p.z - this.z), rate * dt);
+    }
+    if (act !== 'toss' || part !== 'hit') this.heading = turns ? this.way : turnToward(this.heading, this.way, PUMPER.turn * 1.6 * dt);
     this.aim = act === 'toss' || act === 'shot' ? this.aim : { x: this.x + Math.sin(this.way) * 8, z: this.z + Math.cos(this.way) * 8 };
-    while (this.puffed < this.puffs) { this.puffed++; world.events.push({ type: 'pumperPuff', n: this.puffed, of: PUFFS[act]!.length, ...this.nozzle, heading: this.way }); }
     if (this.flaming) this.scorch(dt);
     if (act === 'toss' && part === 'hit') this.hurl(dt, t);
     if (act === 'drink' && part === 'hit') this.swallow(dt);
@@ -317,7 +318,7 @@ export class Pumper {
   }
 
   private finish(act: Doing): void {
-    const { rng, player: p } = this.world, { sweep, toss } = PUMPER_ATTACKS;
+    const { rng, player: p } = this.world, { sweep, spin, toss } = PUMPER_ATTACKS;
     if (act === 'toss') {
       // Until the last of them lies still.
       if (this.flying.length) { this.actTime = 0; return; }
@@ -325,6 +326,7 @@ export class Pumper {
     }
     if (act === 'toss' || act === 'shot') this.waits.toss = lerp(...toss.wait, rng());
     if (act === 'sweep') this.waits.sweep = lerp(...sweep.wait, rng());
+    if (act === 'spin') this.waits.spin = lerp(...spin.wait, rng());
     if (act !== 'burst') this.bursts = 0;
     this.rest();
     if (act === 'line' && --this.row > 0) this.pause = 0.05;
@@ -441,13 +443,13 @@ export class Pumper {
     const p = this.world.player, own = within * this.world.headPace(this.zombie);
     if (!this.alive || this.phase !== 'fight' || own <= 0) return false;
     const { act } = this;
-    if (act !== 'line' && act !== 'sweep' && act !== 'burst') return false;
+    if (act !== 'line' && act !== 'sweep' && act !== 'spin' && act !== 'burst') return false;
     const long = act === 'burst' ? PUMPER_ATTACKS.burst.length : 40;
     if (this.actPhase === 'windup') return PUMPER_ACTS[act].windup - this.actTime < own && this.burns(p, this.way, long);
     if (this.actPhase !== 'hit') return false;
-    if (act !== 'sweep') return this.burns(p, this.way, long);
-    const t = clamp((this.actTime + own) / PUMPER_ACTS.sweep.hit, 0, 1), soon = this.begins + this.turns * (t * t * (3 - 2 * t) * 0.3 + t * 0.7);
-    return this.burns(p, this.way, long) || this.burns(p, soon, long) || this.burns(p, lerp(this.way, soon, 0.5), long);
+    if (act !== 'sweep' && act !== 'spin') return this.burns(p, this.way, long);
+    const t = clamp((this.actTime + own) / PUMPER_ACTS[act].hit, 0, 1), soon = this.turned(t);
+    return this.burns(p, this.way, long) || this.burns(p, soon, long) || [0.2, 0.4, 0.6, 0.8].some((k) => this.burns(p, lerp(this.way, soon, k), long));
   }
 
   // ---- his end

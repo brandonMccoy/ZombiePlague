@@ -521,20 +521,33 @@ export class Effects {
   }
 
   /** A twelfth of a second of burning fuel that shoots `length` metres, across a whole lot. */
-  stream(x: number, y: number, z: number, heading: number, length: number): void {
+  stream(x: number, y: number, z: number, heading: number, length: number, /** Less than 1 for fire that is gone sooner, because it turns. */ lasts = 1): void {
     this.stand(x, z);
     const s = this.sprites, fx = Math.sin(heading), fz = Math.cos(heading);
     s.add({ look: 'bits', cell: CELL.flash + Math.floor(Math.random() * 4), x: x + fx * 0.6, y, z: z + fz * 0.6, size: 1.4 + Math.random() * 0.4, life: 0.1, along: { x: fx, y: 0, z: fz }, wide: 0.35, color: 0xffa040, heat: 3.4, glows: true, hold: 0.4 });
     for (let d = Math.random() * 1.2; d < length - 0.4; d += 1.25) {
       const k = Math.min(1, 0.32 + d * 0.075), a = heading + r() * 0.05, dx = Math.sin(a), dz = Math.cos(a), film = Math.random() * 90, rise = 0.04 + Math.random() * 0.22, off = r() * 0.35 * k, v = Math.min(13, (length - d) * 3);
-      s.add({ look: 'fire', cell: film, last: film + 2.2, x: x + fx * d + fz * off, y: y + (Math.random() - 0.35) * 0.5 * k, z: z + fz * d - fx * off, vx: dx * v, vy: 0.5 + v * rise * 0.3, vz: dz * v, size: 1.5 + 1.1 * k, end: 2 + 1.9 * k, along: { x: dx, y: rise, z: dz }, wide: 0.42 + Math.random() * 0.26, life: 0.24 + Math.random() * 0.2, wait: Math.random() * 0.08, drag: 1.5, heat: 1.3, hold: 0.4 });
+      s.add({ look: 'fire', cell: film, last: film + 2.2, x: x + fx * d + fz * off, y: y + (Math.random() - 0.35) * 0.5 * k, z: z + fz * d - fx * off, vx: dx * v, vy: 0.5 + v * rise * 0.3, vz: dz * v, size: 1.5 + 1.1 * k, end: 2 + 1.9 * k, along: { x: dx, y: rise, z: dz }, wide: 0.42 + Math.random() * 0.26, life: (0.24 + Math.random() * 0.2) * lasts, wait: Math.random() * 0.08 * lasts, drag: 1.5, heat: 1.3, hold: 0.4 });
     }
-    for (let i = 0; i < 3; i++) { const d = length * (0.25 + Math.random() * 0.75); s.add({ look: 'puff', cell: 6, last: 34, x: x + fx * d, y: y + 0.8, z: z + fz * d, vx: fx * 2 + 0.3, vy: 1.5 + Math.random() * 0.8, vz: fz * 2, size: 0.8, end: 2.6, life: 1.5, wait: 0.2, turn: Math.random() * 6, spin: r() * 0.5, drag: 1, color: 0x24211f, alpha: 0.12, hold: 0 }); }
-    for (let i = 0; i < 4; i++) { const d = length * Math.random(); this.ember(x + fx * d, y, z + fz * d); }
-    if (Math.random() < 0.4) { const d = 1.5 + Math.random() * (length - 1.5); if (d > 1.5) this.scorch(x + fx * d, z + fz * d); }
+    for (let i = 0; i < 3 * lasts * lasts; i++) { const d = length * (0.25 + Math.random() * 0.75); s.add({ look: 'puff', cell: 6, last: 34, x: x + fx * d, y: y + 0.8, z: z + fz * d, vx: fx * 2 + 0.3, vy: 1.5 + Math.random() * 0.8, vz: fz * 2, size: 0.8, end: 2.6, life: 1.5, wait: 0.2, turn: Math.random() * 6, spin: r() * 0.5, drag: 1, color: 0x24211f, alpha: 0.12, hold: 0 }); }
+    for (let i = 0; i < 4 * lasts * lasts; i++) { const d = length * Math.random(); this.ember(x + fx * d, y, z + fz * d); }
+    if (Math.random() < 0.4 * lasts) { const d = 1.5 + Math.random() * (length - 1.5); if (d > 1.5) this.scorch(x + fx * d, z + fz * d); }
     const d = Math.min(length * 0.5, 7);
     this.fire.position.set(x + fx * d, 2 + this.base(x + fx * d, z + fz * d), z + fz * d);
     this.fire.intensity = Math.max(this.fire.intensity, 170 + Math.random() * 60);
+  }
+
+  /** A wide fan of fire, `widens` metres to each side for every metre it goes. */
+  cone(x: number, y: number, z: number, heading: number, length: number, widens: number): void {
+    this.stream(x, y, z, heading, length);
+    const s = this.sprites;
+    for (let d = 0.8 + Math.random(); d < length; d += 1.1 + d * 0.03) {
+      const half = d * widens, n = Math.max(1, Math.ceil(half * 1.5)), big = 1 + d * 0.045;
+      for (let i = 0; i < n; i++) {
+        const side = ((i + Math.random()) / n) * 2 - 1, a = heading + Math.atan(side * widens), dx = Math.sin(a), dz = Math.cos(a), film = Math.random() * 90, rise = 0.05 + Math.random() * 0.2, v = Math.min(12, (length - d) * 3), out = d / Math.cos(a - heading);
+        s.add({ look: 'fire', cell: film, last: film + 2.4, x: x + dx * out, y: y + (Math.random() - 0.4) * 0.5, z: z + dz * out, vx: dx * v, vy: 0.5 + v * rise * 0.3, vz: dz * v, size: 1.5 * big, end: 2.9 * big, along: { x: dx, y: rise, z: dz }, wide: 0.5 + Math.random() * 0.25, life: 0.24 + Math.random() * 0.18, wait: Math.random() * 0.08, drag: 1.5, heat: 1.15, hold: 0.4 });
+      }
+    }
   }
 
   /** A tongue of flame climbing from something that burns and moves at `vx`, `vz`, `tall` metres high. */

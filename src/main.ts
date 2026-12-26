@@ -371,7 +371,6 @@ function react(dt: number): void {
         if (e.beat === 'open') input.rumble(0.8, 260);
         break;
       case 'pumperRoar': if (e.why === 'enter') hud.toast(bossName(world.level)!); input.rumble(0.7, 500); break;
-      case 'pumperPuff': input.rumble(0.15, 80); break;
       case 'pumperFire': input.rumble(e.act === 'shot' ? 0.2 : 0.5, e.act === 'shot' ? 80 : e.seconds * 700); break;
       case 'pumperDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
       case 'pumperBeat':
@@ -430,8 +429,8 @@ function frame(now: number): void {
         if (deadFor > 1.3) die();
       } else {
         deadFor = 0;
-        // Cards wait until the boss of the lot or the roof has come in, or gone down.
-        const { phase } = world.hauler ?? world.attendant ?? world.pumper ?? { phase: null }, watching = phase === 'enter' || phase === 'dying' || (!!world.player.plunge && !world.beaten);
+        // Cards wait until a boss has come in, or lies still.
+        const watching = world.cardsWait || (!!world.player.plunge && !world.beaten);
         if (!watching && !offerCards() && world.beaten) win();
       }
     }
