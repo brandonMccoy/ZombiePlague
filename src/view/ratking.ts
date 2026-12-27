@@ -426,7 +426,7 @@ export class RatKingBody implements RatKingLook {
         if (wind) { a.set(x - hx * 1.2, y + 4.2 * size, z - hz * 1.2); b.set(x - hx * 0.4 + hx * p.t, y + (4.6 + Math.sin(t * 30) * 0.08) * size, z - hz * 0.4 + hz * p.t); rate = 120; damp = 15; thick = 1.2; }
         else if (p.tail) {
           const pull = p.tail.held ? 1 : 0, shot = p.tail.torn;
-          b.set(p.tail.x, p.tail.held ? 1.0 : 0.9, p.tail.z); a.copy(o.root).lerp(b, 0.55); a.y = lerp(1.5, 1.35, pull) + Math.sin(t * 26) * 0.12 * pull;
+          b.set(p.tail.x, (p.tail.held ? 1.0 : 0.9) + this.floor(p.tail.x, p.tail.z), p.tail.z); a.copy(o.root).lerp(b, 0.55); a.y = lerp(1.5, 1.35, pull) + Math.sin(t * 26) * 0.12 * pull;
           rate = 9000; damp = 150; waves = lerp(0.16, 0.06, pull) + Math.sin(t * 40) * 0.05 * shot; thick = lerp(2.0, 1.3, shot);
         }
       } else if (p.act === 'reach' && p.slams?.length && !(p.phase === 'recover')) {

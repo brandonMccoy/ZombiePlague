@@ -602,6 +602,7 @@ export class RatKing {
       const d = apart(b, p), step = Math.min(pulls * dt, Math.max(0, d - bites));
       b.heading = b.way = toward(b, p);
       p.x += ((b.x - p.x) / d) * step; p.z += ((b.z - p.z) / d) * step;
+      this.skirt(p, b, step);
       p.vx = p.vz = 0;
       tail.x = p.x; tail.z = p.z; tail.long = d;
       if (d - step > bites + 0.02 && !p.dead) return true;
@@ -627,6 +628,16 @@ export class RatKing {
     }
     if (tail.long >= Math.min(long, this.wall(b, b.way))) this.next(b, 'recover');
     return true;
+  }
+
+  /** Whoever is dragged against the hole goes round its edge, the shorter way. */
+  private skirt(p: Spot, b: Spot, step: number): void {
+    const { hole } = this.world;
+    if (!hole) return;
+    const x = p.x - hole.x, z = p.z - hole.z, d = Math.hypot(x, z) || 1, edge = hole.r + PLAYER.radius;
+    if (d >= edge) return;
+    const side = x * (b.z - hole.z) - z * (b.x - hole.x) >= 0 ? 1 : -1, a = Math.atan2(z, x) + (side * step) / edge;
+    p.x = hole.x + Math.cos(a) * edge; p.z = hole.z + Math.sin(a) * edge;
   }
 
   /** What can be shot of the tail that holds the player. */

@@ -120,6 +120,50 @@ describe('the boss of the sewers', () => {
     for (const s of splats) expect(Math.min(...to.map((t) => Math.hypot(t.x - s.x, t.z - s.z)))).toBeLessThan(0.01);
   });
 
+  describe('the hole where the grate was', () => {
+    const off = (w: World, o: { x: number; z: number } = w.player) => Math.hypot(o.x - at.x, o.z - at.z), edge = DEN.grate.r + 0.3;
+    it('can be walked over while the grate is whole, and never after', () => {
+      const whole = meet(0);
+      place(whole, -4, 0); let least = 9;
+      until(whole, () => false, 1.6, () => { least = Math.min(least, off(whole)); return { moveX: 1 }; });
+      expect(least).toBeLessThan(DEN.grate.r);
+      for (const anger of [1, 2]) {
+        const w = meet(anger);
+        for (let k = 0; k < 6; k++) {
+          const a = k * 1.05 + 0.1; place(w, Math.cos(a) * 4, Math.sin(a) * 4);
+          until(w, () => { if (!w.ratking!.holder) expect(off(w)).toBeGreaterThan(edge); return false; }, 1.5, () => ({ moveX: -Math.cos(a), moveZ: -Math.sin(a), dodge: k % 2 === 0 }));
+        }
+      }
+    });
+    it('throws the player and what lies there to its edge as it opens', () => {
+      const w = meet(0), lies = w.addPickup({ item: 'ammo' }, at.x + 0.5, at.z);
+      strike(w, 1e6);
+      until(w, () => !!w.hole, 12, () => { if (w.ratking!.anger === 0) { place(w, 1, 0.5); w.player.health = 100; } });
+      expect(w.hole).toBeTruthy(); expect(off(w)).toBeGreaterThan(edge);
+      const now = w.pickups.filter((o) => 'item' in o.kind && o.kind.item === 'ammo' && off(w, o) < 5);
+      expect(now.some((o) => o.id === lies.id)).toBe(false);
+      for (const o of [...now, w.addPickup({ item: 'ammo' }, at.x, at.z)]) expect(off(w, o)).toBeGreaterThan(DEN.grate.r);
+    });
+    it('drags a held player round it', () => {
+      const w = meet(1), r = w.ratking!, b = r.bodies[0];
+      place(w, -5, 0); w.player.invulnerable = 0;
+      Object.assign(b, { x: at.x + 6, z: at.z, act: 'grab', phase: 'hit', time: 0, tail: { x: w.player.x, z: w.player.z, long: 11, held: true } });
+      r.tailBody = w.addZombie('rattail', w.player.x, w.player.z);
+      until(w, () => { expect(off(w)).toBeGreaterThan(edge); return !r.holder; }, 12, () => { w.player.health = 100; });
+      expect(r.holder).toBeNull(); expect(w.player.x).toBeGreaterThan(at.x);
+    });
+    it('is gone round by loose rats, and the ladder can be reached from every side', () => {
+      const w = meet(1); w.zombies = w.zombies.filter((z) => z.kind !== 'rat');
+      place(w, -5, 0); const rat = w.addZombie('rat', at.x + 4, at.z);
+      until(w, () => { expect(off(w, rat)).toBeGreaterThan(DEN.grate.r); return Math.hypot(rat.x - w.player.x, rat.z - w.player.z) < 1.6; }, 8, () => { place(w, -5, 0); w.player.health = 100; });
+      expect(Math.hypot(rat.x - w.player.x, rat.z - w.player.z)).toBeLessThan(1.6);
+      const end = meet(2); slay(end); until(end, () => end.ratking!.open, 40);
+      expect(end.hole).toBeTruthy(); expect(Math.hypot(DEN.ladder.x, DEN.ladder.z)).toBeGreaterThan(DEN.grate.r + 1.5);
+      place(end, 0.3, 4); until(end, () => !!end.player.climb, 8, () => { const { x, z } = end.player; return Math.abs(x - at.x) < 3.4 && z > at.z - 1 ? { moveX: 1, moveZ: z < at.z + 2 ? -1 : 0 } : { moveX: Math.sign(at.x - x), moveZ: z > at.z - 4.6 ? -1 : 0 }; });
+      expect(end.player.climb).toBeTruthy();
+    });
+  });
+
   describe('the grab', () => {
     /** On its tail. */
     function held(): World {

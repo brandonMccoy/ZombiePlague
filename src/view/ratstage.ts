@@ -11,6 +11,8 @@ import { RATKING_SIZE, type MassPose, type RatKingLook, type RatKingPose } from 
 
 /** Metres the view is away: on the wet floor, as three, in deep water, in the opening and at its end, and how far the middle of the picture may be from the player. */
 const VIEW = { near: [23, 26, 28], far: [30, 31, 31], scene: 21, reared: 15.5, end: 18, ladder: 21, wide: 8.5, deep: 4.4, /** Seconds it stays on what is left, and then on the way out. */ lingers: 0.3, shows: 2 };
+/** Metres it sinks where it swims over the hole. */
+const DIP = 0.4;
 /** Seconds the gate takes to come down, the grate to come out and a slab to go to pieces. */
 const SHUTS = 0.7, TEARS = 0.6, BREAKS = 0.55;
 const RED = 0xff3a1c, SPLAT = 0x4a100c, FUR: readonly number[] = [0x2e1c14, 0x4a100c, 0x3a2a20];
@@ -44,6 +46,21 @@ function shore(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
+/** Water that turns over the hole and goes down into it: dark in the middle, with arms of foam. */
+function maelstrom(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d')!, dark = g.createRadialGradient(128, 128, 0, 128, 128, 126);
+  for (const [at, a] of [[0, 1], [0.55, 0.94], [0.82, 0.72], [0.95, 0.3], [1, 0]]) dark.addColorStop(at, `rgba(4,6,3,${a})`);
+  g.fillStyle = dark; g.fillRect(0, 0, 256, 256);
+  g.lineCap = 'round';
+  for (let arm = 0; arm < 9; arm++) for (let i = 0; i < 26; i++) {
+    const k = i / 26, r = 116 * (1 - k * 0.72), a = arm * 0.698 + k * 2.6, b = a + 0.12;
+    g.strokeStyle = `rgba(176,186,142,${0.5 * (1 - k) * (arm % 3 ? 0.55 : 1)})`; g.lineWidth = 5 * (1 - k) + 0.8;
+    g.beginPath(); g.moveTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); g.lineTo(128 + Math.cos(b) * (r - 3), 128 + Math.sin(b) * (r - 3)); g.stroke();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
 interface Wave { mesh: THREE.Mesh; age: number; life: number; from: number; to: number; strength: number }
 
 /** Draws the fight in the round chamber: the chamber, its gate and its water, the Rat King, what it throws, and the ladder out. */
@@ -57,6 +74,9 @@ export class RatStage {
   private readonly crest = new THREE.MeshBasicMaterial({ color: 0x8f9a72, transparent: true, depthWrite: false, map: null });
   private readonly shores: THREE.Mesh[] = [];
   private readonly foam = new THREE.MeshBasicMaterial({ color: 0x9aa384, transparent: true, depthWrite: false, opacity: 0 });
+  private readonly swirl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0 }));
+  /** How low it swims over the hole. */
+  private readonly dips = new Map<number, number>();
   private shutWay = 0;
   private torn = 0;
   private readonly broken: number[] = DEN.slabs.map(() => 0);
@@ -74,7 +94,7 @@ export class RatStage {
 
   constructor(scene: THREE.Scene, private readonly effects: Effects, private readonly make: () => RatKingLook) {
     scene.add(this.group);
-    this.crest.map = wave(); this.foam.map = shore();
+    this.crest.map = wave(); this.foam.map = shore(); this.swirl.material.map = maelstrom();
   }
 
   /** Height of whatever is underfoot, water or stone. */
@@ -100,6 +120,8 @@ export class RatStage {
     this.body.floor = (x, z) => denLift(this.world, x, z);
     this.body.on = (what, x, y, z, strength) => this.moment(what, x, y, z, strength);
     this.group.add(this.den.group, this.body.root);
+    this.swirl.position.set(at.x + DEN.grate.x, 0, at.z + DEN.grate.z); this.swirl.scale.setScalar(DEN.grate.r * 2.15); this.swirl.renderOrder = 1; this.swirl.visible = false;
+    this.group.add(this.swirl); this.dips.clear();
     for (const s of DEN.slabs) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(SLAB.wide + 1.2, SLAB.deep + 1.2).rotateX(-Math.PI / 2), this.foam);
       m.position.set(at.x + s.x, SLAB.top + 0.03, at.z + s.z); m.rotation.y = (s.turn * Math.PI) / 180; m.renderOrder = 2;
@@ -261,6 +283,13 @@ export class RatStage {
     // Whoever comes back to a fight that is under way finds it as it was.
     if (r.anger > 0 && !this.torn) this.torn = 1;
     den.tear(this.torn);
+    this.swirl.material.opacity = this.torn * clamp((r.water - 0.08) / 0.25, 0, 1);
+    this.swirl.visible = this.swirl.material.opacity > 0.01;
+    this.swirl.position.y = r.water + 0.02; this.swirl.rotation.y += dt * 1.5;
+    for (const b of r.bodies) {
+      const over = r.phase === 'fight' && !r.change && r.anger > 0 ? clamp((DEN.grate.r + 0.4 - Math.hypot(b.x - r.den.x, b.z - r.den.z)) / 1.4, 0, 1) : 0, was = this.dips.get(b.zombie.id) ?? 0;
+      this.dips.set(b.zombie.id, was + (over * DIP - was) * (1 - Math.exp(-6 * dt)));
+    }
     r.smashed.forEach((gone, i) => { if (gone && this.broken[i] < 1) { this.broken[i] = Math.min(1, this.broken[i] + dt / BREAKS); den.smash(i, this.broken[i]); } });
     den.ladder(r.ladder);
     const far = Math.max(...r.bodies.map((b) => Math.hypot(b.x - p.x, b.z - p.z)));
@@ -286,7 +315,7 @@ export class RatStage {
   }
 
   private mass(r: RatKing, b: RatBody): MassPose {
-    const { act, phase } = b, m: MassPose = { x: b.x, z: b.z, heading: b.heading, speed: b.speed, act, phase, t: RatKing.t(b), from: b.from, ground: denLift(this.world, b.x, b.z) };
+    const { act, phase } = b, m: MassPose = { x: b.x, z: b.z, heading: b.heading, speed: b.speed, act, phase, t: RatKing.t(b), from: b.from, ground: denLift(this.world, b.x, b.z) - (this.dips.get(b.zombie.id) ?? 0) };
     if (act === 'pipe' && phase === 'recover') { m.to = b.from; m.high = r.height(b); }
     // Most of the time it is over the ceiling, and only the last moment is the fall.
     if (act === 'drop' && phase === 'hit') m.t = clamp((b.time - (b.lasts - 0.45)) / 0.45, 0, 1);

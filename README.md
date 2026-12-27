@@ -241,6 +241,7 @@ The boss of the sewers, in a round chamber behind the last tunnel. He is hundred
 - `src/data/ratking.ts` holds his numbers and the seconds of his opening and his death. The music (`art/ratking_music.py`) is recorded to those seconds. `src/data/ratden.ts` holds the chamber's sizes.
 - `src/sim/ratking.ts` holds his rules. Whole on the wet floor; from 65% as three masses with one health in water to the knees, where loose rats fall off him; from 30% whole again in deep water, where he smashes the slabs one by one, but never the last.
 - Water only slows. A dodge at the edge of a slab becomes a leap to the next slab, as long as that one still stands (`leapFrom` in `src/sim/world.ts`). Electricity hurts everybody who stands in the water, the player too: from electric guns, or from the three power units on the wall, which mend after a while.
+- The grate he tears out at 65% leaves a hole (`hole` in `src/sim/world.ts`) that nobody can walk over any more, also after the fight. Only he swims over it.
 - `src/view/ratstage.ts` draws the fight: camera, water, rings, the ladder. `src/view/ratking.ts` draws his body (what it is asked to do is in `ratkinglook.ts`), `src/view/wading.ts` the player's leap, wading and climb.
 - His death saves the level as beaten. The ladder comes down after it, and climbing it leaves the level.
 - His body is 72 real rats, drawn in one go (`src/assets/ratking.ts`). Each holds on to a spot of the lump, or runs, falls or leaps on its own. Without the models stand-ins take their place.

@@ -10,7 +10,7 @@ import { floorOf, hasBoss, within, type LevelDef, type Rect } from '../data/leve
 import type { HeadAct, HeadId } from '../data/boss';
 import type { Carried } from '../data/save';
 import { elementalDamage, scaleElemental, type Affinity, type ElementId, type Elemental } from '../data/elements';
-import { DROPS, DROP_LIFETIME, ITEMS, type PickupKind } from '../data/pickups';
+import { DROPS, DROP_LIFETIME, ITEMS, type ItemId, type PickupKind } from '../data/pickups';
 import { DODGE, PLAYER } from '../data/player';
 import { GROUND_TICK, THROW, THROWABLES, THROWABLE_ORDER, type GroundDef, type ThrowableDef, type ThrowableId } from '../data/throwables';
 import { SPIN_DOWN, WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
@@ -494,10 +494,10 @@ export class World {
     if (carried) this.unpack(carried);
     else this.giveWeapon(PLAYER.startingWeapon);
     if ('waves' in level.goal) this.wave = { number: 0, coming: [], rest: WAVES.first, quiet: 0 };
-    // The waves bring out the guns one by one.
-    else for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
     for (const t of level.throwables) this.addPickup({ throwable: t.throwable }, t.x, t.z);
     for (const i of level.items) this.addPickup({ item: i.item }, i.x, i.z);
+    // Last, because what lies in place of an owned gun depends on the supplies around it. The waves bring out the guns one by one.
+    if (!this.wave) for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
     this.asleep = level.zombies;
     if (atBoss && hasBoss(level)) {
       if (level.boss) { this.player.x = level.boss.x + ENTRANCE.start; this.player.z = level.boss.z; this.player.heading = Math.PI / 2; }
@@ -663,6 +663,28 @@ export class World {
     if (o.t >= 1) this.beatLevel();
   }
 
+  /** Where the Rat King tore the grate out: a hole nobody walks over, but bullets fly over it. */
+  hole: CircleCollider | null = null;
+  /** A spot, or the nearest one beside the hole. */
+  private beside<T extends { x: number; z: number }>(o: T): T {
+    const { hole } = this, d = hole ? Math.hypot(o.x - hole.x, o.z - hole.z) : 0, least = hole ? hole.r + PLAYER.radius : 0;
+    return hole && d < least ? { ...o, x: hole.x + (d ? (o.x - hole.x) / d : 1) * least, z: hole.z + (d ? (o.z - hole.z) / d : 0) * least } : o;
+  }
+  /** Opens it, once the player is off it. */
+  private openHole(den: Den, dt: number): void {
+    const { player: p } = this, x = den.x + DEN.grate.x, z = den.z + DEN.grate.z, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), least = DEN.grate.r + PLAYER.radius;
+    if (d < least && !p.dead) {
+      const to = Math.min(least, d + 9 * dt);
+      p.x = x + (d ? dx / d : 1) * to; p.z = z + (d ? dz / d : 0) * to;
+      if (to < least) return;
+    }
+    this.hole = { kind: 'circle', x, z, r: DEN.grate.r, low: true, surface: 'metal' };
+    this.colliders.push(this.hole);
+    this.nav.shut(this.hole);
+    // What lay on it is thrown to its edge, as something new for the picture.
+    this.pickups = this.pickups.map((o) => { const to = this.beside(o); return to === o ? o : { ...to, id: this.nextId++ }; });
+  }
+
   /** The end of the sewers: its gate falls shut behind the player, and the rats come. */
   private runDen(den: Den, dt: number): void {
     const { player: p } = this, away = (o: { x: number; z: number }) => Math.hypot(o.x - den.x, o.z - den.z);
@@ -687,6 +709,7 @@ export class World {
     if (boss.time < 5) this.zombies = this.zombies.filter((z) => z === boss.main.zombie || Math.hypot(z.x - p.x, z.z - p.z) < 14 && boss.time < 2);
     this.bossCards.update(dt);
     boss.update(dt);
+    if (boss.anger > 0 && !this.hole) this.openHole(den, dt);
     this.runCurrent(dt);
     const d = away(p), most = DEN.radius - PLAYER.radius;
     if (d > most) { p.x = den.x + ((p.x - den.x) / d) * most; p.z = den.z + ((p.z - den.z) / d) * most; }
@@ -1074,9 +1097,23 @@ export class World {
   }
 
   addPickup(kind: PickupKind, x: number, z: number, life = Infinity): Pickup {
-    const pickup = { id: this.nextId++, kind, x, z, life };
+    const pickup = this.beside({ id: this.nextId++, kind: this.owns(kind) ? this.supplies(x, z) : kind, x, z, life });
     this.pickups.push(pickup);
     return pickup;
+  }
+
+  /** A gun the player already has is never offered. */
+  private owns(kind: PickupKind): boolean { return 'weapon' in kind && this.player.weapons.some((w) => w.id === kind.weapon); }
+
+  /** What lies in place of such a gun: the item that is farthest from the next one of its kind. */
+  private supplies(x: number, z: number): PickupKind {
+    const away = (item: ItemId) => Math.min(...this.pickups.map((o) => ('item' in o.kind && o.kind.item === item ? Math.hypot(o.x - x, o.z - z) : Infinity)));
+    return { item: (['ammo', 'medkit', 'armor'] as const).reduce((a, b) => (away(b) > away(a) ? b : a)) };
+  }
+
+  /** Guns that still lie around when the player gets the same one turn into supplies, as something new for the picture. */
+  private swapOwned(): void {
+    for (const [i, o] of this.pickups.entries()) if (this.owns(o.kind)) this.pickups[i] = { ...o, id: this.nextId++, kind: this.supplies(o.x, o.z) };
   }
 
   // ---- level up
@@ -1569,6 +1606,7 @@ export class World {
   }
 
   private collectPickups(): void {
+    this.swapOwned();
     const p = this.player, r = this.progression.stats.pickupRadius;
     this.pickups = this.pickups.filter((item) => {
       if (Math.hypot(item.x - p.x, item.z - p.z) > r) return true;
@@ -1577,6 +1615,7 @@ export class World {
       this.events.push({ type: 'pickup', kind: item.kind, label });
       return false;
     });
+    this.swapOwned();
   }
 
   /** Returns the message to show, or null when the player has no use for it yet. */
