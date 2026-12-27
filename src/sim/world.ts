@@ -1,4 +1,5 @@
 import { ATTENDANT_SCENE, SWARM, type AttendantAct, type Roof } from '../data/attendant';
+import { ANCHOR_SCENE, type AnchorAct, type Plaza, type Weather } from '../data/anchor';
 import { ATTACKS, BOSS, ENTRANCE } from '../data/boss';
 import { END } from '../data/bridge';
 import { HAULER_ATTACKS, HAULER_ENTRANCE, type HaulerAct, type Lot } from '../data/hauler';
@@ -16,11 +17,13 @@ import { GROUND_TICK, THROW, THROWABLES, THROWABLE_ORDER, type GroundDef, type T
 import { SPIN_DOWN, WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
 import { OFFER, type Upgrade } from '../data/upgrades';
 import { WAVES, planWave, waveCrowd, waveInterval, waveStrength } from '../data/waves';
+import { OPENING, skipTo } from '../data/midtown';
 import { creekAt } from '../data/woods';
-import { BROOD, DIRECTOR, KNOCKED_DOWN, PUDDLE, ZOMBIES, type Burst, type Charge, type Gut, type Lurk, type ZombieDef, type ZombieId } from '../data/zombies';
+import { BROOD, CART, COURIER, DIRECTOR, FALL, HUG, SHIELD, KNOCKED_DOWN, PUDDLE, ZOMBIES, type Burst, type Charge, type Gut, type Lurk, type ZombieDef, type ZombieId } from '../data/zombies';
 import { buildUp, healthy, inflict, pace, updateAilments, type Ailing } from './ailments';
 import { buildColliders, distanceTo, propCollider, rayCircle, rayShape, firstHit, raycast, resolveCircle, type BoxCollider, type CircleCollider, type Collider } from './collision';
 import { Attendant, parkRoof, type RoofCar } from './attendant';
+import { Anchor, standsOn } from './anchor';
 import { Boss } from './boss';
 import { Hauler } from './hauler';
 import { BossCards } from './bosscards';
@@ -94,6 +97,10 @@ export interface Player {
   plunge: { x: number; z: number; mx: number; mz: number; t: number } | null;
   /** Going up the ladder at `x`, `z`, and metres climbed. */
   climb: { x: number; z: number; up: number } | null;
+  /** Run down by a bike courier and on the ground, and how far through that it is, 0 to 1. */
+  felled: { t: number; heading: number } | null;
+  /** In the arms of a mascot, and for how many seconds. */
+  hugged: { id: number; t: number } | null;
   /** Last Stand works once per run. */
   lastStandUsed: boolean;
   /** Seconds until acid on the ground can hurt again. */
@@ -101,8 +108,8 @@ export interface Player {
   ailing: Ailing;
 }
 
-/** `thrown` is a crawler still in the air, `leap` a dog springing at the player, `charge` a deer running at them, `surface` an alligator coming up, `down` one knocked off its feet, `climb` one coming over the wall of the roof. */
-export type ZombieState = 'idle' | 'chase' | 'windup' | 'leap' | 'charge' | 'surface' | 'recover' | 'thrown' | 'down' | 'climb';
+/** `thrown` is a crawler still in the air, `leap` a dog springing at the player, `charge` a deer running at them, `surface` an alligator coming up, `down` one knocked off its feet, `climb` one coming over the wall of the roof, `hug` a mascot that holds the player, `crash` a courier flying off his bike, `stunned` one lying beside it. */
+export type ZombieState = 'idle' | 'chase' | 'windup' | 'leap' | 'charge' | 'surface' | 'recover' | 'thrown' | 'down' | 'climb' | 'hug' | 'crash' | 'stunned';
 
 export interface Zombie {
   id: number; kind: ZombieId;
@@ -130,6 +137,16 @@ export interface Zombie {
   gut?: { open: boolean; x: number; z: number };
   /** The nest it came out of. */
   nest?: number;
+  /** A courier on his bike. */
+  riding?: boolean;
+  /** Seconds in which the shield of a riot cop is out of the way. */
+  open?: number;
+  /** On its way down from a building: seconds since it jumped, how many it takes, and from how high. */
+  fall?: { t: number; seconds: number; high: number };
+  /** Broke its legs, and only drags itself along. */
+  crawls?: boolean;
+  /** What is left of the tank on a vendor's cart, 1 to 0. Gone without his cart. */
+  cart?: number;
   ailing: Ailing;
 }
 
@@ -137,7 +154,17 @@ export interface Zombie {
 interface Shot { weapon: WeaponId; damage: number; elemental: Elemental; pierce: number; knockback: number; range: number; ignites: boolean; chills: boolean; arcs: boolean; /** Who it has chilled. The pellets of a shotgun count as one. */ chilled: Set<Zombie>; /** What upgrades and crits multiply it by. */ power: number; flames: boolean }
 
 /** Whether anything can touch it. Not in the air, and not under water. */
-const reachable = (z: Zombie): boolean => z.health > 0 && z.state !== 'thrown' && !z.under && (z.climb ?? 1) >= SWARM.exposed;
+const reachable = (z: Zombie): boolean => z.health > 0 && z.state !== 'thrown' && !z.under && !z.fall && (z.climb ?? 1) >= SWARM.exposed;
+
+/** Whether his shield stops a bullet that flies along `heading`. */
+export const shielded = (z: Zombie, heading: number): boolean => z.kind === 'riot' && !(z.open! > 0) && !z.ailing.active.electric && !z.ailing.active.ice && Math.abs(angleDelta(z.heading + Math.PI, heading)) < rad(SHIELD.arc);
+
+/** The cart in front of a hot dog vendor, or null without one. */
+export function cartOf(z: Pick<Zombie, 'x' | 'z' | 'heading' | 'cart'>): BoxCollider | null {
+  if (z.cart === undefined) return null;
+  const sin = Math.sin(z.heading), cos = Math.cos(z.heading);
+  return { kind: 'box', x: z.x + sin * CART.ahead, z: z.z + cos * CART.ahead, hx: CART.hx, hz: CART.hz, cos, sin, low: true, surface: 'metal' };
+}
 
 /** The middle of each circle a body is made of, the front one first. Most have only one. */
 export function parts(z: Pick<Zombie, 'x' | 'z' | 'heading' | 'kind'>): { x: number; z: number }[] {
@@ -269,6 +296,19 @@ export type GameEvent =
   | { type: 'lastStand' }
   | { type: 'wave'; wave: number }
   | { type: 'waveCleared'; wave: number }
+  // ---- the dead of the city center
+  /** A courier rings before he rides somebody down. He falls off, skids on ice until he does, or tips over stiff with current. */
+  | { type: 'bell'; id: number; x: number; z: number }
+  | { type: 'bikeCrash' | 'bikeTips'; id: number; x: number; z: number; heading: number }
+  | { type: 'bikeSkid'; id: number; x: number; z: number }
+  | { type: 'playerFelled'; heading: number }
+  /** A bullet stopped by a riot cop's shield. */
+  | { type: 'shieldHit'; id: number; x: number; y: number; z: number; heading: number }
+  | { type: 'hugs'; id: number; x: number; z: number }
+  | { type: 'jumperFalls'; id: number; x: number; z: number }
+  | { type: 'jumperLands'; id: number; x: number; z: number; crawls: boolean }
+  | { type: 'cartHit'; id: number; x: number; z: number }
+  | { type: 'cartBlows'; id: number; x: number; z: number; radius: number }
   // ---- the boss of the bridge, see boss.ts
   | { type: 'bossRoar'; why: 'enter' | 'charge' | 'headless'; x: number; z: number }
   /** A front foot came down. `force` runs from 0 to 1. */
@@ -349,6 +389,31 @@ export type GameEvent =
   /** What happens as he dies. `pull` comes three times, the last one with `snap`, and `falls` twice: to his knees and over. */
   | { type: 'pumperBeat'; beat: 'pull' | 'snap' | 'lit' | 'pump' | 'burns' | 'falls' | 'out'; x: number; z: number }
   | { type: 'playerJumps'; x: number; z: number }
+  // ---- the boss of the city center, see anchor.ts
+  /** The way into the plaza shuts, and its back gate has opened. */
+  | { type: 'plazaShuts' } | { type: 'plazaOpens' }
+  | { type: 'anchorScene'; beat: 'stops' | 'looks' | 'stands' | 'leaps' | 'glass' | 'lands' | 'cables' | 'jaw' | 'scream' | 'whole'; x: number; z: number }
+  | { type: 'anchorStep'; side: 'L' | 'R'; x: number; z: number; force: number }
+  /** He begins something, and its windup is over. */
+  | { type: 'anchorWindup'; act: AnchorAct; x: number; z: number }
+  | { type: 'anchorHits'; act: AnchorAct; x: number; z: number }
+  /** His microphone, or he himself, comes down on the ground. */
+  | { type: 'anchorSlams'; act: AnchorAct; radius: number; x: number; z: number }
+  | { type: 'deskLands'; x: number; z: number } | { type: 'deskBreaks'; x: number; z: number }
+  | { type: 'vanHits'; x: number; z: number } | { type: 'vanStops'; x: number; z: number }
+  /** The weather report shows its squares, and they are hit. `round` 1 is the second strike of lightning. */
+  | { type: 'weatherWarns'; kind: Weather; round: number; x: number; z: number }
+  | { type: 'weatherHits'; kind: Weather; spots: { x: number; z: number }[]; x: number; z: number }
+  | { type: 'gearBreaks'; gear: 'camera' | 'light' | 'tower'; i: number; x: number; z: number }
+  | { type: 'cameraOn'; x: number; z: number }
+  | { type: 'towerLands'; i: number; /** It came down on him. */ hit: boolean; way: number; x: number; z: number }
+  /** A commercial break. `cut` if the player shot out all the lights. */
+  | { type: 'adStarts'; x: number; z: number } | { type: 'adEnds'; cut: boolean; x: number; z: number }
+  | { type: 'lightsOut'; x: number; z: number }
+  | { type: 'wireShocks'; who: 'player' | 'boss'; x: number; z: number }
+  | { type: 'anchorDied'; x: number; z: number; xp: number }
+  /** Moments of his death, see ANCHOR_DEATH. */
+  | { type: 'anchorBeat'; beat: 'stands' | 'tie' | 'speaks' | 'bursts' | 'card' | 'falls' | 'down' | 'gate'; x: number; z: number }
   // ---- the boss of the sewers, see ratking.ts
   | { type: 'denShuts' }
   /** What happens in the opening, see RAT_SCENE. */
@@ -444,6 +509,8 @@ export class World {
   pumper: Pumper | null = null;
   /** The boss of the sewers, once the first rat is about to come. */
   ratking: RatKing | null = null;
+  /** The boss of the city center, once he is about to look up from his desk. */
+  anchor: Anchor | null = null;
   /** The stairs down are open. */
   private stairs = false;
   /** The gates of the lot it is fought in, as far as they are shut. */
@@ -467,6 +534,10 @@ export class World {
 
   /** Whether the player has got to where the boss waits. */
   reachedBoss = false;
+  /** Seconds since the opening began, see OPENING. Null once it is over, or where there is none. Nothing else moves meanwhile. */
+  opening: number | null = null;
+  /** Those still up on their buildings. */
+  private aloft: NonNullable<LevelDef['jumpers']> = [];
 
   /** `carried` is what the player brings from the level before. `atBoss` starts right before the boss instead of at the beginning. */
   constructor(readonly level: LevelDef, seed = 1, carried: Carried | null = null, atBoss = false) {
@@ -477,6 +548,7 @@ export class World {
     if (level.lot) this.gates.exit = this.shut(level.lot.exit);
     if (level.roof) { this.roofCars = parkRoof(this, level.roof); for (const c of this.roofCars) this.colliders.push(c.shape); }
     if (level.station) standsIn(this, level.station);
+    if (level.plaza) { standsOn(this, level.plaza); this.gates.exit = this.shutAcross(level.plaza.exit); }
     // Whoever never gets up is something to walk round, dead or alive. Bullets go over it and hit the body.
     for (const o of level.zombies) if ((ZOMBIES[o.zombie] as ZombieDef).gut) this.colliders.push({ kind: 'circle', x: o.x, z: o.z, r: ZOMBIES[o.zombie].radius, low: true, surface: 'flesh' });
     this.nav = new NavGrid(level.bounds, this.colliders, undefined, level.storeys?.ramps);
@@ -484,7 +556,7 @@ export class World {
       x: level.start.x, z: level.start.z, heading: rad(level.start.facing), vx: 0, vz: 0,
       health: this.progression.stats.maxHealth, armor: 0,
       weapons: [], current: 0, cooldown: 0, reloading: 0, reloadTotal: 1, wantsShot: false, triggerHeld: false, spin: 0,
-      throwables: { frag: 0, molotov: 0, ice: 0 }, throwable: 'frag', aiming: null, throwWait: 0, throwHeld: false, invulnerable: 0, roll: null, rollWait: 0, rollAsked: 0, dead: false, plunge: null, climb: null, lastStandUsed: false, acid: 0, ailing: healthy(),
+      throwables: { frag: 0, molotov: 0, ice: 0 }, throwable: 'frag', aiming: null, throwWait: 0, throwHeld: false, invulnerable: 0, roll: null, rollWait: 0, rollAsked: 0, dead: false, plunge: null, climb: null, felled: null, hugged: null, lastStandUsed: false, acid: 0, ailing: healthy(),
     };
     for (const o of level.props) {
       const { harm }: PropDef = PROPS[o.prop];
@@ -499,18 +571,21 @@ export class World {
     // Last, because what lies in place of an owned gun depends on the supplies around it. The waves bring out the guns one by one.
     if (!this.wave) for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
     this.asleep = level.zombies;
+    if (level.opening && !atBoss) this.opening = 0;
+    this.aloft = atBoss ? [] : level.jumpers ?? [];
     if (atBoss && hasBoss(level)) {
       if (level.boss) { this.player.x = level.boss.x + ENTRANCE.start; this.player.z = level.boss.z; this.player.heading = Math.PI / 2; }
       if (level.lot) { this.player.x = level.lot.start.x; this.player.z = level.lot.start.z; this.player.heading = -Math.PI / 2; }
       if (level.roof) { this.player.x = level.roof.start.x; this.player.z = level.roof.start.z; this.player.heading = Math.PI / 2; }
       if (level.station) { this.player.x = level.station.start.x; this.player.z = level.station.start.z; this.player.heading = Math.PI / 2; }
       if (level.den) { this.player.x = level.den.start.x; this.player.z = level.den.start.z; this.player.heading = Math.PI / 2; }
+      if (level.plaza) { this.player.x = level.plaza.start.x; this.player.z = level.plaza.start.z; this.player.heading = Math.PI; }
       this.reachedBoss = true;
       this.asleep = [];
     }
     this.rouse();
     if (level.boss) this.span = new Span(this, level.boss.x, level.boss.z);
-    if ('reach' in level.goal) { const r = level.goal.reach; this.wayOut = this.nav.distancesTo((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); }
+    if ('reach' in level.goal) { const r = level.plaza?.lot ?? level.goal.reach; /* The park lies behind a gate that is still shut. */ this.wayOut = this.nav.distancesTo((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); }
   }
 
   /** Brings out the placed zombies near the player, and puts away those left standing far behind. */
@@ -534,6 +609,7 @@ export class World {
   get toGoal(): number | null {
     if (this.pumper && this.level.station) return this.pumper.alive ? 0 : Math.max(0, Pumper.rim(this.level.station, this.player));
     if (this.ratking) return this.ratking.open ? Math.hypot(this.player.x - this.ratking.den.x - DEN.ladder.x, this.player.z - this.ratking.den.z - DEN.ladder.z) : 0;
+    if (this.anchor) { const { leave: r } = this.anchor.plaza, p = this.player; return this.anchor.alive ? 0 : Math.hypot(Math.max(0, p.x - r.x1, r.x0 - p.x), Math.max(0, p.z - r.z1, r.z0 - p.z)); }
     const { span, hauler, attendant, player: p } = this, leave = hauler && !hauler.alive ? hauler.lot.leave : attendant && !attendant.alive ? attendant.roof.leave : null;
     if (leave) { return Math.hypot(Math.max(0, p.x - leave.x1, leave.x0 - p.x), Math.max(0, p.z - leave.z1, leave.z0 - p.z)); }
     if (span?.end != null) return Math.max(0, span.end + END.leave - p.x);
@@ -547,7 +623,8 @@ export class World {
   get cornered(): boolean { return this.onSpan || this.sealed >= 0; }
   /** Whichever boss there is. */
   private get foe(): { phase: string; deadFor: number; health: number } | null {
-    const { boss, hauler, attendant, pumper, ratking } = this;
+    const { boss, hauler, attendant, pumper, ratking, anchor } = this;
+    if (anchor) return { phase: anchor.phase, deadFor: anchor.deadFor, health: anchor.zombie.fullHealth };
     if (ratking) return { phase: ratking.phase, deadFor: ratking.deadFor, health: ratking.main.zombie.fullHealth };
     if (pumper) return { phase: pumper.phase, deadFor: pumper.deadFor, health: pumper.zombie.fullHealth };
     if (attendant) return { phase: attendant.phase, deadFor: attendant.deadFor, health: attendant.zombie.fullHealth };
@@ -559,6 +636,54 @@ export class World {
     this.colliders.push(gate);
     return gate;
   }
+
+  /** The same from side to side. */
+  private shutAcross({ z, x0, x1 }: Plaza['way']): BoxCollider { return this.setCollider({ kind: 'box', x: (x0 + x1) / 2, z, hx: (x1 - x0) / 2, hz: 0.12, cos: 1, sin: 0, low: true, surface: 'metal' }); }
+  setCollider(c: BoxCollider): BoxCollider;
+  setCollider(c: CircleCollider): CircleCollider;
+  setCollider(c: BoxCollider | CircleCollider): BoxCollider | CircleCollider { this.colliders.push(c); return c; }
+  dropCollider(c: Collider): void { const at = this.colliders.indexOf(c); if (at >= 0) this.colliders.splice(at, 1); }
+  /** Whatever is set down in exactly this place. */
+  removePost({ x, z }: { x: number; z: number }): void { for (const c of this.colliders.filter((o) => o.x === x && o.z === z)) this.dropCollider(c); }
+  removeZombie(z: Zombie): void { this.zombies = this.zombies.filter((o) => o !== z); }
+  /** Something of his own that hurts a boss. */
+  harmBoss(z: Zombie, damage: number, elemental: Elemental): void { this.damageZombie(z, damage, z.heading, 0, null, elemental); }
+
+  /** The plaza of the network: its way in shuts behind the player, and the anchor looks up from his desk. */
+  private runPlaza(at: Plaza, dt: number): void {
+    const { player: p } = this, { lot, exit } = at;
+    if (this.sealed < 0) {
+      if (p.dead || !within(lot, p.x, p.z) || p.z > at.way.z - 1.9) return;
+      this.sealed = 0;
+      this.gates.way = this.shutAcross(at.way);
+      this.asleep = [];
+      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
+      this.events.push({ type: 'plazaShuts' });
+      return;
+    }
+    if (!this.anchor) {
+      // Those who got in as well are dealt with first. The others stay behind the gate.
+      if (!this.zombies.some((z) => within(lot, z.x, z.z))) this.sealed += dt;
+      if (!p.dead && this.sealed > ANCHOR_SCENE.waits) {
+        this.anchor = new Anchor(this, at);
+        this.puddles = []; this.patches = []; this.thrown = [];
+        this.events.push({ type: 'checkpoint', again: true });
+      }
+    }
+    const boss = this.anchor;
+    if (boss) {
+      if (boss.time < 5) this.zombies = this.zombies.filter((z) => (ZOMBIES[z.kind] as ZombieDef).boss || Math.hypot(z.x - p.x, z.z - p.z) < 14 && boss.time < 2);
+      this.bossCards.update(dt);
+      boss.update(dt);
+    }
+    // No blow is hard enough to put somebody through the gate or into the studio.
+    const out = !this.gates.exit && p.x > exit.x0 && p.x < exit.x1;
+    if (!out || p.z > lot.z0) { p.x = clamp(p.x, lot.x0 + 0.45, lot.x1 - 0.45); p.z = Math.min(p.z, lot.z1 - 0.45); if (!out) p.z = Math.max(p.z, lot.z0 + 0.45); }
+    if (!boss || boss.alive || p.dead) return;
+    p.invulnerable = Infinity;
+    if (within(at.leave, p.x, p.z)) this.beatLevel();
+  }
+  openPlaza(): void { if (this.gates.exit) this.dropCollider(this.gates.exit); this.gates.exit = null; this.events.push({ type: 'plazaOpens' }); }
 
   /** The lot at the end of a level: it shuts behind the player, and its boss drops in. */
   private runLot(lot: Lot, dt: number): void {
@@ -902,6 +1027,7 @@ export class World {
     if (this.level.roof) { this.runRoof(this.level.roof, dt); return; }
     if (this.level.station) { this.runStation(this.level.station, dt); return; }
     if (this.level.den) { this.runDen(this.level.den, dt); return; }
+    if (this.level.plaza) { this.runPlaza(this.level.plaza, dt); return; }
     const { span, player: p } = this;
     if (!span) return;
     if (this.onSpan && !this.boss) {
@@ -1024,7 +1150,14 @@ export class World {
 
   /** Advances the game. Keep dt at or below about 1/30 s. */
   step(input: PlayerInput, dt: number): void {
+    if (this.opening !== null) {
+      this.opening += dt;
+      if (input.dodge) this.opening = skipTo(this.opening);
+      if (this.opening >= OPENING.ends) this.opening = null;
+      return;
+    }
     this.time += dt;
+    input = this.held(input, dt);
     if (this.attendant?.holds) {
       if (input.dodge) this.attendant.skip();
       input = NO_INPUT;
@@ -1044,6 +1177,10 @@ export class World {
       if (input.dodge) this.ratking.skip();
       input = NO_INPUT;
     }
+    if (this.anchor?.holds) {
+      if (input.dodge) this.anchor.skip();
+      input = NO_INPUT;
+    }
     // On its tail the player can still aim and shoot, and nothing else.
     if (this.ratking?.holder) input = { ...input, moveX: 0, moveZ: 0, dodge: false, aimThrow: false };
     if (this.player.climb) { this.climb(this.player.climb, dt); input = NO_INPUT; }
@@ -1061,12 +1198,12 @@ export class World {
       if (rolling) p.triggerHeld = input.fire;
       this.collectPickups();
       this.checkGoal();
-      if (!this.cornered) this.rouse();
+      if (!this.cornered) { this.rouse(); this.jump(); }
       // Nobody else joins the fight with a boss.
       if (this.wave) this.runWaves(this.wave, dt); else if (!this.cornered) this.runDirector(dt);
     }
     // The lot's boss finds his own way, and nobody else is left to need one.
-    if (!this.hauler && !this.pumper) this.nav.setTarget(this.player.x, this.player.z, this.sight);
+    if (!this.hauler && !this.pumper && !this.anchor) this.nav.setTarget(this.player.x, this.player.z, this.sight);
     this.updateZombies(dt);
     this.runBoss(dt);
     this.updatePuddles(dt);
@@ -1092,6 +1229,8 @@ export class World {
       slowed: 0, under: !!(ZOMBIES[kind] as ZombieDef).lurks && this.wet(x, z) > AFLOAT, wait: 0, charging: false, ailing: healthy(),
     };
     if ((ZOMBIES[kind] as ZombieDef).gut) zombie.gut = { open: false, x, z };
+    if (kind === 'courier') zombie.riding = true;
+    if (kind === 'vendor') zombie.cart = 1;
     this.zombies.push(zombie);
     return zombie;
   }
@@ -1170,6 +1309,7 @@ export class World {
     // Up to the waist in water nobody rolls anywhere.
     if (!to && this.depthAt(p.x, p.z) > FLOOD.deep) return;
     p.rollAsked = 0;
+    this.letGo();
     if (to) {
       const far = Math.hypot(to.x - p.x, to.z - p.z) || 1;
       p.roll = { x: (to.x - p.x) / far, z: (to.z - p.z) / far, done: 0, hit: [], leap: { x0: p.x, z0: p.z, x1: to.x, z1: to.z, seconds: LEAP.seconds * Math.max(1, far / 7) } };
@@ -1179,7 +1319,7 @@ export class World {
       this.events.push({ type: 'dodge', heading: headingOf(x, z) });
     }
     const slow = this.progression.effect('slowOnDodge');
-    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window) || this.attendant?.threatens(slow.window) || this.pumper?.threatens(slow.window) || this.ratking?.threatens(slow.window))) {
+    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window) || this.attendant?.threatens(slow.window) || this.pumper?.threatens(slow.window) || this.ratking?.threatens(slow.window) || this.anchor?.threatens(slow.window))) {
       this.bulletTime = slow.seconds;
       this.events.push({ type: 'bulletTime', seconds: slow.seconds });
     }
@@ -1189,7 +1329,8 @@ export class World {
   private aboutToHit(z: Zombie, within: number): boolean {
     const p = this.player, def: ZombieDef = ZOMBIES[z.kind], own = within * this.paceOf(z), gap = this.gapTo(z), [front] = parts(z);
     if (own <= 0 || z.under || def.boss) return false;
-    const run = z.state === 'leap' ? def.leaps?.speed : z.state === 'charge' ? def.charges?.speed : undefined;
+    if (z.state === 'windup' && z.riding) return false; // He only rings his bell.
+    const run = z.state === 'leap' ? def.leaps?.speed : z.state === 'charge' ? def.charges?.speed ?? (z.riding ? COURIER.speed : CART.ram) : undefined;
     if (run) return rayCircle(front.x, front.z, Math.sin(z.heading), Math.cos(z.heading), p.x, p.z, def.radius + PLAYER.radius + 0.12) <= run * Math.min(own, z.timer);
     if (z.state !== 'windup' || def.leaps || z.charging || z.timer > own) return false;
     if (def.gut) return !!z.gut?.open && Math.hypot(p.x - z.gut.x, p.z - z.gut.z) < def.gut.radius + PLAYER.radius;
@@ -1208,7 +1349,7 @@ export class World {
       this.damageZombie(z, ball.damage, headingOf(dx, dz), BOWL_KNOCKBACK, null);
       this.events.push({ type: 'bowled', id: z.id, x: z.x, z: z.z });
       // Nothing stops a body that is about to burst.
-      if (z.health > 0 && !def.gut && !def.swarms && !(def.bursts && z.state === 'windup')) { z.state = 'down'; z.timer = KNOCKED_DOWN; }
+      if (z.riding) { if (z.health > 0) this.unseat(z); } else if (z.health > 0 && !def.gut && !def.swarms && !(def.bursts && z.state === 'windup')) { z.state = 'down'; z.timer = KNOCKED_DOWN; }
     }
   }
 
@@ -1328,6 +1469,9 @@ export class World {
       const r = ZOMBIES[o.kind].radius, near = nearest(o, at);
       this.blasting = true;
       if (this.inBlast(at, near, radius + r)) this.damageZombie(o, damage * force(near, r) * power, headingOf(o.x - x, o.z - z), def.knockback * force(near, r), null, scaleElemental(elemental, power), power, def.buildup);
+      const cart = o.health > 0 && cartOf(o), far = cart ? distanceTo(cart, x, z) : Infinity;
+      if (far < radius) this.hurtCart(o, (damage * (1 - (1 - THROW.edge) * clamp(far / radius, 0, 1)) + elementalDamage(elemental)) * power);
+      if (o.kind === 'riot' && damage > 0 && this.inBlast(at, near, radius + r)) o.open = SHIELD.blasted;
     }
     this.blasting = false;
     if (damage > 0) for (const o of this.objects.filter((o) => nesting(o.prop))) { const far = distanceTo(o.shape, x, z); if (far < radius) this.harmObject(o, {}, 0, damage * power * (1 - (1 - THROW.edge) * clamp(far / radius, 0, 1))); }
@@ -1461,13 +1605,26 @@ export class World {
 
   private shootRay(heading: number, shot: Shot) {
     const p = this.player, xp = this.progression, dx = Math.sin(heading), dz = Math.cos(heading), { pierce } = shot;
-    const { distance: wall, surface } = firstHit(this.colliders, p.x, p.z, dx, dz, shot.range);
-    const hits = this.zombies
+    let { distance: wall, surface } = firstHit(this.colliders, p.x, p.z, dx, dz, shot.range);
+    let hits = this.zombies
       .filter(reachable)
       .map((z) => ({ z, t: rayZombie(z, p.x, p.z, dx, dz, ZOMBIES[z.kind].radius + 0.08) }))
       .filter((h) => h.t < wall)
       .sort((a, b) => a.t - b.t)
       .slice(0, pierce + 1);
+    // Nothing gets through a shield, or a cart. Fire goes round the one, and under the other.
+    let gear: { z: Zombie; t: number; cart: boolean } | null = null;
+    for (const z of this.zombies) {
+      const cart = !shot.flames && z.health > 0 && cartOf(z), t = cart ? rayShape(cart, p.x, p.z, dx, dz) : !shot.flames && reachable(z) && shielded(z, heading) ? rayZombie(z, p.x, p.z, dx, dz, ZOMBIES[z.kind].radius + 0.08) : Infinity;
+      if (t < Math.min(wall, gear?.t ?? Infinity)) gear = { z, t, cart: !!cart };
+    }
+    if (gear) hits = hits.filter((h) => h.t < gear!.t && (gear!.cart || h.z !== gear!.z));
+    if (gear && hits.length <= pierce) {
+      wall = gear.t; surface = 'metal';
+      const x = p.x + dx * wall, z = p.z + dz * wall;
+      if (gear.cart) { this.hurtCart(gear.z, shot.damage + elementalDamage(shot.elemental)); this.events.push({ type: 'cartHit', id: gear.z.id, x, z }); }
+      else { this.events.push({ type: 'shieldHit', id: gear.z.id, x, y: 1.25, z, heading }); gear.z.kx += dx * shot.knockback * 0.15; gear.z.kz += dz * shot.knockback * 0.15; if (gear.z.state === 'idle') this.alert(gear.z); }
+    }
     const hunter = xp.effect('damageVsZombie'), slow = xp.effect('slowOnHit'), burn = xp.effect('burnOnHit'), chill = xp.effect('chillOnHit');
     const ramp = xp.effect('pierceRamp', shot.weapon)?.bonus ?? 0;
     hits.forEach(({ z }, passed) => {
@@ -1574,7 +1731,7 @@ export class World {
     } else if (p.health <= 0) {
       p.dead = true;
       p.ailing = healthy();
-      p.aiming = p.roll = null;
+      p.aiming = p.roll = p.felled = p.hugged = null;
       p.spin = 0;
       p.vx = p.vz = 0;
       this.events.push({ type: 'playerDied' });
@@ -1678,14 +1835,17 @@ export class World {
     const def: ZombieDef = ZOMBIES[z.kind];
     // What a boss runs over on its way in does not wear it down before the fight.
     if (def.boss && this.blasting && !this.source && this.foe?.phase !== 'fight') return;
+    if (def.soaks && weapon && !(WEAPONS[weapon] as WeaponDef).flames) physical *= def.soaks;
     let damage = physical + elementalDamage(elemental, def.affinity);
     if (def.boss) {
       damage *= this.bossCards.power({ id: z.id, health: z.health, full: z.fullHealth }, weapon ? 'gun' : power > 0 && this.source ? this.source : 'other');
       buildup *= this.bossCards.buildup();
-      if (z.kind !== 'rattail') this.spoils(Math.min(damage, z.health));
+      if (this.anchor && z === this.anchor.zombie) damage *= this.anchor.takes;
+      if (z.kind !== 'rattail' && z.kind !== 'newsgear') this.spoils(Math.min(damage, z.health));
     }
     z.health -= damage;
     this.ratking?.hurt(z, damage);
+    this.anchor?.guard(z);
     if (this.ratking && elemental.electric && power > 0 && !this.conducting && this.depthAt(z.x, z.z) > 0.05) this.conduct(z, elemental.electric * CURRENT.spreads, elemental.electric * CURRENT.spreads * 0.5, z);
     z.kx += Math.sin(heading) * knockback * def.pushability;
     z.kz += Math.cos(heading) * knockback * def.pushability;
@@ -1693,11 +1853,13 @@ export class World {
     this.events.push({ type: 'zombieHit', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, damage, bullet: weapon !== null && !(WEAPONS[weapon] as WeaponDef).flames });
     if (z.health > 0) {
       if (power > 0) for (const id of buildUp(z.ailing, scaleElemental(elemental, buildup), def.affinity, def.tolerance, power)) this.afflicted(z, id);
+      if (z.riding && z.health <= z.fullHealth * COURIER.falls) this.unseat(z);
       return;
     }
 
     this.zombies = this.zombies.filter((o) => o !== z);
     if (z.kind === 'rattail') { this.ratking?.cut(); return; }
+    if (z.kind === 'newsgear') { this.anchor?.wreck(z); return; }
     this.kills++;
     if (this.wave) this.wave.quiet = 0;
     if (def.boss) { this.behead(z, Math.round(def.xp * this.progression.stats.xpGain), weapon); return; }
@@ -1714,6 +1876,7 @@ export class World {
       }
     }
     if (def.bursts) this.burst(z, def.bursts);
+    if (z.cart !== undefined) this.leaveCart(z);
     // Walk a copy, because a frozen neighbour that dies of this shatters too.
     if (ice) for (const o of [...this.zombies]) {
       if (this.inBlast(z, o, ice.radius + ZOMBIES[o.kind].radius)) this.damageZombie(o, ice.damage, headingOf(o.x - z.x, o.z - z.z), 3, null, { ice: ice.ice });
@@ -1727,6 +1890,7 @@ export class World {
     this.hauler?.fall(xp);
     this.attendant?.fall(xp);
     this.pumper?.fall(xp);
+    this.anchor?.fall(xp);
     if (this.ratking) { this.ratking.fall(xp); this.dropAll(z.x, z.z); }
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
     this.afterKill(z, weapon);
@@ -1810,11 +1974,12 @@ export class World {
 
   private afflicted(z: Zombie, id: ElementId): void {
     this.events.push({ type: 'afflicted', element: id, who: 'zombie', id: z.id, x: z.x, z: z.z });
+    if (z.riding && (id === 'ice' || id === 'electric')) { this.unseat(z, id); return; }
     if (id !== 'electric') return;
     // The current breaks off a blow, and stops a leap or a charge where it is. A body about to burst still will.
     const def: ZombieDef = ZOMBIES[z.kind];
     if (z.state === 'leap' || z.state === 'charge') { z.state = 'recover'; z.timer = def.recover; }
-    else if (z.state === 'windup' && !def.bursts) z.state = 'chase';
+    else if ((z.state === 'windup' && !def.bursts) || z.state === 'hug') z.state = 'chase';
   }
 
   /** Brings on an ailment at once, without any buildup. */
@@ -1966,6 +2131,10 @@ export class World {
         if (z.timer <= 0) { z.state = 'chase'; z.kx = z.kz = 0; }
         continue;
       }
+      if (z.fall) { this.plummet(z, z.fall, dt); continue; }
+      if (z.open) z.open = Math.max(0, z.open - own);
+      if (z.cart !== undefined && z.cart <= 0) this.blowCart(z);
+      if (z.health <= 0) continue;
       if (z.state === 'climb') {
         z.climb = Math.min(1, (z.climb ?? 0) + own / SWARM.climb[z.kind as keyof typeof SWARM.climb]);
         z.kx = z.kz = 0;
@@ -1977,7 +2146,20 @@ export class World {
       } else if (def.gut && z.gut) {
         this.lash(z, def, def.gut, z.gut, d, gap);
       } else if (z.state === 'down') {
-        if (z.timer <= 0) z.state = 'chase';
+        if (z.timer <= 0) { z.state = 'chase'; if (z.kind === 'jumper' && !z.crawls) z.kind = 'walker'; }
+      } else if (z.state === 'crash') {
+        // Slower and slower, until he lies still.
+        const slide = ((2 * COURIER.slides) / COURIER.crash) * clamp(z.timer / COURIER.crash, 0, 1) * own;
+        z.x += Math.sin(z.heading) * slide; z.z += Math.cos(z.heading) * slide;
+        if (z.timer <= 0) { z.state = 'stunned'; z.timer = COURIER.stunned; }
+      } else if (z.state === 'stunned') {
+        if (z.timer <= 0) { z.state = 'chase'; z.riding = false; }
+      } else if (z.state === 'hug') {
+        this.hug(z, def, own);
+      } else if (z.riding && z.state !== 'idle' && !p.dead) {
+        this.ride(z, def, dx, dz, d, own);
+      } else if (z.kind === 'vendor' && z.state === 'charge') {
+        this.ram(z, def, own);
       } else if (def.bursts && z.state === 'windup') {
         // Past the point of no return, wherever the player goes.
         if (z.timer <= 0) { this.burst(z, def.bursts); continue; }
@@ -2004,7 +2186,14 @@ export class World {
         if (d > 0.25) this.chase(z, def, dx, dz, d, own);
         if (gap < -0.15 && z.wait <= 0 && !p.roll) { z.wait = def.swarms.every; this.damagePlayer(def.damage * this.strength.damage, def.elemental, true); }
       } else if (z.state === 'chase') {
-        if (def.charges && this.mayCharge(z, def.charges, dx, dz, gap)) {
+        const off = Math.abs(angleDelta(z.heading, headingOf(dx, dz)));
+        if (z.cart !== undefined && d < CART.ahead + CART.hz + CART.ram * CART.seconds && off < 0.4 && this.inBlast(z, p, Infinity, this.colliders)) {
+          z.state = 'windup'; z.timer = def.windup;
+          this.events.push({ type: 'zombieSwing', id: z.id });
+        } else if (def.turn && gap < def.reach && off > 0.8) {
+          // Behind him, or beside him: he has to turn first.
+          z.heading = turnToward(z.heading, headingOf(dx, dz), def.turn * own);
+        } else if (def.charges && this.mayCharge(z, def.charges, dx, dz, gap)) {
           z.state = 'windup';
           z.charging = true;
           z.timer = def.charges.windup;
@@ -2018,7 +2207,7 @@ export class World {
           z.timer = def.windup;
           this.events.push({ type: 'zombieSwing', id: z.id });
         } else {
-          this.chase(z, def, dx, dz, d, own, def.charges && gap < def.charges.to ? def.charges.stalk : def.speed);
+          this.chase(z, def, dx, dz, d, own, def.charges && gap < def.charges.to ? def.charges.stalk : z.kind === 'mascot' && z.ailing.active.fire ? def.speed * HUG.burning : def.speed);
         }
       } else if (def.charges && z.state === 'windup' && z.charging) {
         z.heading = turnToward(z.heading, headingOf(dx, dz), 4 * own);
@@ -2038,9 +2227,13 @@ export class World {
       } else if (z.timer <= 0) {
         if (z.state === 'windup') {
           // Stepping back during the windup dodges the hit.
-          if (gap < def.reach + 0.25) this.strikePlayer(z);
+          const near = gap < def.reach + 0.25;
           z.state = 'recover';
           z.timer = def.recover;
+          if (z.cart !== undefined) { z.state = 'charge'; z.timer = CART.seconds; }
+          else if (z.kind === 'mascot') { if (near) this.grab(z); }
+          else if (near) this.strikePlayer(z);
+          if (z.kind === 'riot' && (!near || p.roll)) z.open = SHIELD.missed;
         } else {
           z.state = 'chase';
         }
@@ -2057,12 +2250,181 @@ export class World {
       // They will not follow onto the bridge. Something worse is out there.
       if (span && this.onSpan && z.x > span.x - 1.5 && z.x < span.x + 0.3) z.x = span.x - 1.5;
       // A long body is pushed about by its ends as well, all in one piece.
+      const cart = cartOf(z);
+      if (cart) { const { x, z: y } = cart; resolveCircle(this.colliders, cart, CART.hx); z.x += cart.x - x; z.z += cart.z - y; }
       for (const o of parts(z)) {
         const { x, z: y } = o;
         resolveCircle(this.colliders, o, ZOMBIES[z.kind].radius);
         if (o !== z) { z.x += o.x - x; z.z += o.z - y; }
       }
     }
+  }
+
+  // ---- the dead of the city center
+
+  /** What the player can still do on the ground, or in the arms of a mascot. */
+  private held(input: PlayerInput, dt: number): PlayerInput {
+    const p = this.player;
+    if (p.felled) {
+      p.felled.t += dt / COURIER.felled;
+      if (p.felled.t >= 1) p.felled = null; else return NO_INPUT;
+    }
+    if (p.hugged) {
+      const { id } = p.hugged;
+      p.hugged.t += dt;
+      if (!this.zombies.some((z) => z.id === id && z.state === 'hug')) p.hugged = null; else return { ...input, moveX: input.dodge ? input.moveX : 0, moveZ: input.dodge ? input.moveZ : 0, aimThrow: false };
+    }
+    return input;
+  }
+
+  /** Whoever the player comes near enough to jumps off his building. */
+  private jump(): void {
+    const p = this.player, now = this.aloft.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.near);
+    if (!now.length || this.zombies.length >= DIRECTOR.maxAlive) return;
+    this.aloft = this.aloft.filter((o) => !now.includes(o));
+    for (const { x, z } of now) {
+      const o = this.addZombie('jumper', x, z);
+      o.fall = { t: 0, seconds: FALL.seconds, high: FALL.high };
+      this.events.push({ type: 'jumperFalls', id: o.id, x, z });
+    }
+  }
+
+  private plummet(z: Zombie, fall: NonNullable<Zombie['fall']>, dt: number): void {
+    const p = this.player;
+    z.kx = z.kz = 0;
+    if ((fall.t += dt) < fall.seconds) return;
+    delete z.fall;
+    const roll = this.rng();
+    z.crawls = roll < FALL.dies + FALL.crawls;
+    z.state = 'down'; z.timer = FALL.down;
+    this.events.push({ type: 'jumperLands', id: z.id, x: z.x, z: z.z, crawls: z.crawls });
+    if (Math.hypot(p.x - z.x, p.z - z.z) < FALL.radius + PLAYER.radius) this.damagePlayer(FALL.damage * this.strength.damage);
+    if (roll < FALL.dies) this.damageZombie(z, 1e6, z.heading, 0, null, {}, 0);
+  }
+
+  /** A courier: round the player at a distance, a ring of his bell, and straight at them. */
+  private ride(z: Zombie, def: ZombieDef, dx: number, dz: number, d: number, dt: number): void {
+    const p = this.player, to = headingOf(dx, dz), clear = this.inBlast(z, p, Infinity, this.colliders) && this.nav.clearPath(z.x, z.z, p.x, p.z);
+    const room = (heading: number) => this.colliders.reduce((least, c) => Math.min(least, rayShape(c, z.x, z.z, Math.sin(heading), Math.cos(heading))), Infinity);
+    const go = (speed: number) => { z.x += Math.sin(z.heading) * speed * dt; z.z += Math.cos(z.heading) * speed * dt; };
+    if (z.state === 'charge') {
+      const sin = Math.sin(z.heading), cos = Math.cos(z.heading);
+      if (dx * sin + dz * cos > 0) z.heading = turnToward(z.heading, to, COURIER.ridingTurn * dt);
+      if (room(z.heading) < def.radius + COURIER.speed * dt) { this.unseat(z); return; }
+      go(COURIER.speed);
+      const hits = !p.roll && !p.felled && this.gapTo(z) < 0.15 && p.invulnerable <= 0;
+      if (hits) this.fell(z);
+      if (!hits && z.timer > 0) return;
+      z.state = 'chase'; z.wait = COURIER.wait;
+      return;
+    }
+    if (z.state === 'windup') {
+      z.heading = turnToward(z.heading, to, 1.8 * dt);
+      if (room(z.heading) > 1.5) go(COURIER.cruise * 0.8);
+      if (z.timer > 0) return;
+      z.state = 'charge';
+      z.timer = (d + COURIER.past) / COURIER.speed;
+      return;
+    }
+    z.state = 'chase';
+    if (z.wait <= 0 && clear && d > COURIER.from * 0.5 && d < COURIER.to && Math.abs(angleDelta(z.heading, to)) < 0.4) {
+      z.state = 'windup'; z.timer = COURIER.bell;
+      this.events.push({ type: 'bell', id: z.id, x: z.x, z: z.z });
+      return;
+    }
+    if (z.wait <= 0 && d < COURIER.from * 0.5) z.wait = COURIER.wait * 0.7;
+    // Past the player he rides on, until there is room to turn round.
+    let way = z.wait > 0 && d < COURIER.from + 3 ? z.heading : to;
+    // Not through their body, though.
+    if (d < 1.3) way = to + 2;
+    const ahead = room(z.heading), tight = ahead < 3.2;
+    if (!clear || (tight && way === z.heading)) { const step = this.nav.nextStep(z.x, z.z); if (step) way = headingOf(step.x - z.x, step.z - z.z); }
+    const off = Math.abs(angleDelta(z.heading, way));
+    z.heading = turnToward(z.heading, way, COURIER.turn * (tight || off > 1.2 ? 2.2 : 1) * dt);
+    go(COURIER.cruise * z.pace * (off > 1.2 ? 0.35 : tight ? 0.5 : 1));
+  }
+
+  /** Off his bike: shot, or into something. On ice it slides away under him, and stiff with current he tips over with it. */
+  private unseat(z: Zombie, by?: 'ice' | 'electric'): void {
+    if (z.state === 'crash' || z.state === 'stunned') return;
+    const { id, x, z: y, heading } = z;
+    z.kx = z.kz = 0;
+    if (by === 'electric') { z.state = 'stunned'; z.timer = COURIER.stunned; this.events.push({ type: 'bikeTips', id, x, z: y, heading }); return; }
+    if (by === 'ice') this.events.push({ type: 'bikeSkid', id, x, z: y });
+    z.state = 'crash'; z.timer = COURIER.crash;
+    this.events.push({ type: 'bikeCrash', id, x, z: y, heading });
+  }
+
+  /** The player goes down under a bike. */
+  private fell(z: Zombie): void {
+    const p = this.player;
+    this.letGo();
+    this.strikePlayer(z, COURIER.damage);
+    if (p.dead) return;
+    p.vx = Math.sin(z.heading) * COURIER.throws; p.vz = Math.cos(z.heading) * COURIER.throws;
+    p.felled = { t: 0, heading: z.heading };
+    p.invulnerable = Math.max(p.invulnerable, COURIER.felled + COURIER.safe);
+    p.aiming = null; p.reloading = p.spin = 0;
+    this.events.push({ type: 'playerFelled', heading: z.heading });
+  }
+
+  private grab(z: Zombie): void {
+    const p = this.player;
+    if (p.dead || p.roll || p.hugged || p.felled || p.invulnerable > 0) return;
+    z.state = 'hug'; z.timer = HUG.seconds; z.wait = 0;
+    p.hugged = { id: z.id, t: 0 };
+    p.vx = p.vz = 0; p.aiming = null;
+    this.events.push({ type: 'hugs', id: z.id, x: z.x, z: z.z });
+  }
+
+  private hug(z: Zombie, def: ZombieDef, dt: number): void {
+    const p = this.player;
+    if (p.hugged?.id === z.id && z.timer > 0 && !p.dead) {
+      z.heading = turnToward(z.heading, headingOf(p.x - z.x, p.z - z.z), 5 * dt);
+      if (z.wait <= 0) { z.wait = HUG.every; this.damagePlayer(HUG.damage * this.strength.damage, {}, true); }
+      return;
+    }
+    if (p.hugged?.id === z.id) p.hugged = null;
+    z.state = 'recover'; z.timer = def.recover;
+  }
+
+  /** A roll gets the player out of anybody's arms. */
+  private letGo(): void { this.player.hugged = null; }
+
+  /** The vendor shoves his cart at the player. */
+  private ram(z: Zombie, def: ZombieDef, dt: number): void {
+    const p = this.player, sin = Math.sin(z.heading), cos = Math.cos(z.heading), cart = cartOf(z);
+    if (!cart || z.timer <= 0) { z.state = 'recover'; z.timer = def.recover; return; }
+    if (!this.colliders.some((c) => distanceTo(c, cart.x + sin * CART.hz, cart.z + cos * CART.hz) < 0.1)) { z.x += sin * CART.ram * dt; z.z += cos * CART.ram * dt; }
+    if (p.dead || p.roll || p.invulnerable > 0 || distanceTo(cart, p.x, p.z) > PLAYER.radius + 0.15) return;
+    this.strikePlayer(z);
+    p.vx = sin * CART.knock; p.vz = cos * CART.knock;
+    z.state = 'recover'; z.timer = def.recover;
+  }
+
+  private hurtCart(z: Zombie, damage: number): void {
+    if (z.cart === undefined || z.cart <= 0) return;
+    z.cart = Math.max(0, z.cart - damage / CART.health);
+    if (z.state === 'idle') this.alert(z);
+  }
+
+  /** The tank goes up, and most vendors with it. */
+  private blowCart(z: Zombie): void {
+    const { x, z: y } = cartOf(z)!;
+    delete z.cart;
+    if (z.state === 'charge' || z.state === 'windup') { z.state = 'recover'; z.timer = 0.5; }
+    this.events.push({ type: 'cartBlows', id: z.id, x, z: y, radius: CART.blast.radius });
+    this.blast(x, y, CART.blast, 1);
+  }
+
+  /** Shot from behind his cart he leaves its tank standing there, as good as any other. */
+  private leaveCart(z: Zombie): void {
+    const at = { x: z.x + Math.sin(z.heading) * CART.ahead, z: z.z + Math.cos(z.heading) * CART.ahead }, { harm } = PROPS.propane;
+    const shape: CircleCollider = { kind: 'circle', x: at.x, z: at.z, r: PROPS.propane.size[0] / 2, low: false, surface: 'metal' };
+    this.colliders.push(shape);
+    const tank: StreetObject = { id: this.nextId++, prop: 'propane', ...at, shape, harm, health: harm.health, ailing: healthy(), loose: true };
+    if (z.cart! <= 0) tank.fuse = 0;
+    this.objects.push(tank);
   }
 
   /** One that never gets up: its belly splits as the player comes close, and from then on its tentacles strike where they stand. */
@@ -2151,7 +2513,12 @@ export class World {
       const step = this.nav.nextStep(z.x, z.z);
       if (step) { tx = step.x - z.x; tz = step.z - z.z; }
     }
-    z.heading = turnToward(z.heading, headingOf(tx, tz), 7 * dt);
+    let to = headingOf(tx, tz);
+    // On fire he runs wherever his legs take him.
+    if (z.kind === 'mascot' && z.ailing.active.fire) to += Math.sin(this.time * 5 + z.id) * 1.1;
+    const off = Math.abs(angleDelta(z.heading, to));
+    z.heading = turnToward(z.heading, to, (def.turn ?? 7) * dt);
+    if (def.turn && off > 0.7) top *= 0.35;
     const slow = z.slowed > 0 ? this.progression.effect('slowOnHit')?.slow ?? 0 : 0;
     const speed = top * z.pace * (1 - slow);
     z.x += Math.sin(z.heading) * speed * dt;
@@ -2164,12 +2531,12 @@ export class World {
     for (let i = 0; i < list.length; i++) {
       const a = list[i], { radius: ra, long: la = 0, boss, gut, swarms }: ZombieDef = ZOMBIES[a.kind];
       // Nobody bumps into what lies under water.
-      if (a.under || boss || gut || a.state === 'climb') continue;
+      if (a.under || boss || gut || a.fall || a.state === 'climb') continue;
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j], { radius: rb, long: lb = 0, boss: huge, gut: sits, swarms: low }: ZombieDef = ZOMBIES[b.kind], min = ra + rb;
         let dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
         // Cockroaches run between everybody's feet, but not all on one heap.
-        if (b.under || huge || sits || !!low !== !!swarms || b.state === 'climb' || d2 >= (min + la + lb) ** 2) continue;
+        if (b.under || b.fall || huge || sits || !!low !== !!swarms || b.state === 'climb' || d2 >= (min + la + lb) ** 2) continue;
         // Long bodies meet where they are closest.
         if (la || lb) for (const s of parts(a)) for (const t of parts(b)) {
           const x = t.x - s.x, z = t.z - s.z, near = x * x + z * z;
@@ -2185,9 +2552,14 @@ export class World {
       if (la) for (const s of parts(a)) if (Math.hypot(s.x - p.x, s.z - p.z) < Math.hypot(dx, dz)) { dx = s.x - p.x; dz = s.z - p.z; }
       const d = Math.hypot(dx, dz), min = ra + PLAYER.radius;
       // A roll goes right through them. Whoever the player ends up inside of is shouldered aside, not moved in a blink.
-      if (!p.dead && !p.roll && d < min && d > 1e-4) {
+      if (!p.dead && !p.roll && !(p.felled && a.riding) && d < min && d > 1e-4) {
         const to = Math.min(min, d + SHOULDER * dt);
         a.x += (dx / d) * (to - d); a.z += (dz / d) * (to - d);
+      }
+      const cart = !p.dead && !p.roll && cartOf(a);
+      if (cart) {
+        const cx = cart.x - p.x, cz = cart.z - p.z, gap = Math.hypot(cx, cz), room = CART.radius + PLAYER.radius;
+        if (gap < room && gap > 1e-4) { const to = Math.min(room, gap + SHOULDER * dt) - gap; a.x += (cx / gap) * to; a.z += (cz / gap) * to; }
       }
     }
   }
@@ -2283,7 +2655,7 @@ export class World {
 
   private pickKind(): ZombieId {
     const minutes = (this.time + (this.level.headStart ?? 0)) / 60;
-    const options = (Object.keys(DIRECTOR.weights) as ZombieId[]).filter((id) => !this.level.without?.includes(id))
+    const options = (Object.keys(DIRECTOR.weights) as ZombieId[]).filter((id) => { const { most = Infinity }: ZombieDef = ZOMBIES[id]; return !this.level.without?.includes(id) && this.zombies.filter((z) => z.kind === id).length < most; })
       .map((id) => ({ id, w: (this.level.sends?.[id] ?? 0) + DIRECTOR.weights[id].base + DIRECTOR.weights[id].perMinute * minutes }));
     let roll = this.rng() * options.reduce((sum, o) => sum + o.w, 0);
     for (const o of options) if ((roll -= o.w) < 0) return o.id;

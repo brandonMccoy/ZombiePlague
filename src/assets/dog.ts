@@ -109,6 +109,60 @@ export class Dog {
   dispose(): void { this.material.dispose(); this.mesh.skeleton.dispose(); }
 }
 
+// ---- the police dogs of the city center
+
+let vest: { geometry: THREE.BufferGeometry; material: THREE.Material } | null = null;
+/** A vest cut to the dog: rings round its trunk, as wide as the trunk is there and a finger's breadth more. */
+function makeVest(): NonNullable<typeof vest> {
+  const rings = 13, round = 28, from = -0.2, to = 0.235, mid = 0.585, p = bodies[0].getAttribute('position'), found: number[][] = Array.from({ length: rings * round }, () => []);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i) - mid, z = p.getZ(i), ring = Math.round(((z - from) / (to - from)) * (rings - 1)), a = Math.atan2(x, y);
+    // Legs do not count, only the trunk they hang from.
+    if (ring < 0 || ring >= rings || y < -0.19 || (y < -0.1 && Math.abs(x) > 0.075)) continue;
+    found[ring * round + ((Math.round((a / Math.PI / 2) * round) + round) % round)].push(Math.hypot(x, y));
+  }
+  let wide = found.map((l) => (l.length ? l.sort((a, b) => a - b)[Math.floor(l.length * 0.85)] : 0));
+  const near = (v: number[], ring: number, k: number) => v[clampRing(ring) * round + ((k + round) % round)], clampRing = (n: number) => Math.min(rings - 1, Math.max(0, n));
+  for (let n = 0; n < 4; n++) wide = wide.map((w, i) => {
+    const ring = Math.floor(i / round), k = i % round, all = [near(wide, ring, k - 1), near(wide, ring, k + 1), near(wide, ring - 1, k), near(wide, ring + 1, k), w, w].filter((v) => v > 0);
+    return all.length ? all.reduce((a, b) => a + b, 0) / all.length : 0.14;
+  });
+  const at: number[] = [], uv: number[] = [], joints: number[] = [], weights: number[] = [], index: number[] = [], bone = (b: DogBone) => DOG_BONES.indexOf(b);
+  for (let i = 0; i < rings; i++) for (let k = 0; k <= round; k++) {
+    const a = (k / round) * Math.PI * 2, edge = i === 0 || i === rings - 1, w = wide[i * round + (k % round)] + (edge ? 0.004 : 0.016), under = Math.max(0, -Math.cos(a) - 0.5), z = from + ((to - from) * i) / (rings - 1);
+    at.push(Math.sin(a) * w, mid + Math.cos(a) * w, z + under * (i < rings / 2 ? 0.16 : 0)); uv.push(k / round, i / (rings - 1));
+    const chest = THREE.MathUtils.smoothstep(z, -0.14, 0.02), hips = 1 - THREE.MathUtils.smoothstep(z, -0.27, -0.13);
+    joints.push(bone('spine'), bone('chest'), bone('hips'), 0); weights.push((1 - chest) * (1 - hips), chest, (1 - chest) * hips, 0);
+    if (i && k) { const q = i * (round + 1) + k; index.push(q - round - 2, q - 1, q - round - 1, q - round - 1, q - 1, q); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joints, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+  g.setIndex(index); g.computeVertexNormals();
+  const c = document.createElement('canvas'), d = c.getContext('2d')!; c.width = 1024; c.height = 512;
+  d.fillStyle = '#16181c'; d.fillRect(0, 0, 1024, 512);
+  for (let y = 0; y < 512; y += 4) { d.fillStyle = y % 8 ? 'rgba(255,255,255,.03)' : 'rgba(0,0,0,.25)'; d.fillRect(0, y, 1024, 2); }
+  d.fillStyle = '#2b2e33'; for (const y of [26, 456]) d.fillRect(0, y, 1024, 30); for (const x of [0, 482, 994]) d.fillRect(x, 0, 60, 512);
+  // Once on each side, to be read from there.
+  for (const [x, turn] of [[256, -Math.PI / 2], [768, Math.PI / 2]] as const) {
+    d.save(); d.translate(x, 256); d.rotate(turn); d.scale(-1, 1); d.fillStyle = '#0d0e10'; d.fillRect(-196, -96, 392, 192);
+    d.fillStyle = '#c4c2b6'; d.textAlign = 'center'; d.textBaseline = 'middle'; d.font = '900 84px Arial'; d.fillText('POLICE', 0, -40, 360); d.fillText('K9', 0, 46, 360); d.restore();
+  }
+  let seed = 7; const any = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 46; i++) { d.fillStyle = i % 3 ? `rgba(58,8,6,${0.25 + any() * 0.5})` : `rgba(70,58,40,${0.1 + any() * 0.25})`; d.beginPath(); d.ellipse(any() * 1024, any() * 512, 8 + any() * 60, 5 + any() * 26, any() * 6, 0, 7); d.fill(); }
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  return { geometry: g, material: new THREE.MeshStandardMaterial({ map, roughness: 0.82, side: THREE.DoubleSide }) };
+}
+/** Makes it one of the police's. */
+export function dressDog(dog: Dog): void {
+  vest ??= makeVest();
+  const m = new THREE.SkinnedMesh(vest.geometry, vest.material);
+  m.castShadow = m.receiveShadow = true; m.boundingSphere = dog.mesh.boundingSphere;
+  dog.root.add(m); m.bind(dog.mesh.skeleton, new THREE.Matrix4());
+  // Shepherds, dark along the back.
+  dog.material.color.setRGB(0.36, 0.27, 0.19);
+}
+
 /** The skin of a beast made in code: hair and hide, bumps with roughness in the blue channel, and bullet wounds. */
 export function hide(coat: THREE.Texture | null, relief: THREE.Texture | null, wounds: THREE.Vector4[]): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({

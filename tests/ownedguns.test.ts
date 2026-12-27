@@ -30,7 +30,7 @@ describe.each(LEVELS.map((l) => [l.name, l.def] as const))('guns the player has,
 
   it('turns the gun that lies there into supplies once the player gets the same one elsewhere', () => {
     for (const o of spots) {
-      const w = new World(level), before = w.pickups.length, ids = new Set(w.pickups.map((p) => p.id));
+      const w = new World({ ...level, opening: undefined }), before = w.pickups.length, ids = new Set(w.pickups.map((p) => p.id));
       w.addPickup({ weapon: o.weapon }, w.player.x, w.player.z);
       w.step(NO_INPUT, 1 / 60);
       expect(w.player.weapons.map((g) => g.id)).toContain(o.weapon);

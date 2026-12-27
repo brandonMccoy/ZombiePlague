@@ -46,6 +46,12 @@ const LAYOUTS: Partial<Record<PropId, ((g: THREE.Group, make: Make, rng: Rng) =>
       set(g, make('sedan'), 1.5, 0.1, { ry: -80, rz: 12, y: 0.95 });
     },
   ],
+  // Everybody wanted to be first through the light.
+  taxijam: [(g, make) => {
+    set(g, make('taxi'), -3.3, 1.35, { ry: 16 }); set(g, make('taxi'), 1.5, 1.5, { ry: -9 }); set(g, make('taxi'), -1.2, -0.55, { ry: 172 }); set(g, make('sedan'), 3.2, -0.6, { ry: 24 });
+    set(g, make('taxi'), -3.6, -1.7, { ry: -6 }); set(g, make('burntcar'), 1.2, -1.8, { ry: 5 });
+    set(g, make('taxi'), 0.6, 0.3, { ry: 74, rz: 13, y: 0.86 }); set(g, make('taxi'), 4.0, 1.3, { ry: 98 });
+  }],
   // On its side with its roof toward the camera.
   buswreck: [(g, make) => { for (const part of [make('bus'), underneath()]) set(g, part, 0, -1.5, { rx: 90, y: 1.33 }); }],
 };

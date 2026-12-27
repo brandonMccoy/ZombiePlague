@@ -206,6 +206,37 @@ export const PROPS = {
   // Where the level starts and ends: under the hole at the gas station, and a great outlet to the east.
   sewerhole: { size: [5, 5], solid: false },
   sewerout: { size: [12, 2], solid: false },
+  // For the city center, see src/assets/city.ts.
+  openmanhole: { size: [2, 1.4], solid: false },
+  busstop: { size: [4, 1.6], surface: 'metal' },
+  newsstand: { size: [3, 2], surface: 'metal' },
+  newsbox: { size: [1.7, 0.6], low: true },
+  trashcan: { size: [0.7, 0.7], round: true, low: true },
+  planter: { size: [2, 1], low: true },
+  subway: { size: [5, 2.6], surface: 'metal' },
+  adkiosk: { size: [1.3, 0.5], surface: 'metal' },
+  steampipe: { size: [0.9, 0.9], round: true, surface: 'metal' },
+  trafficlight: { size: [0.36, 0.36], round: true, surface: 'pole' },
+  cafeset: { size: [1.8, 1.6], low: true },
+  luggage: { size: [1.6, 1.2], solid: false },
+  shoppingbags: { size: [1, 0.8], solid: false },
+  scaffold: { size: [6, 2], surface: 'pole' },
+  hoarding: { size: [6, 0.3], surface: 'wood' },
+  mixer: { size: [8, 2.6], surface: 'car' },
+  ibeams: { size: [5, 1.4], low: true },
+  portaloo: { size: [1.2, 1.2], surface: 'metal' },
+  bricks: { size: [1.6, 1.2], low: true },
+  cone: { size: [0.5, 0.5], solid: false },
+  riotvan: { size: [6, 2.4], surface: 'car', beacon: true },
+  floodlight: { size: [1.2, 1.2], surface: 'pole' },
+  quarantine: { size: [5, 4], surface: 'wood' },
+  crowdfence: { size: [2.4, 0.5], low: true },
+  ticketbooth: { size: [2.4, 2], surface: 'metal' },
+  newsvan: { harm: CAR, size: [6, 2.4], surface: 'car' },
+  // These shut a street.
+  taxijam: { size: [10, 5], surface: 'car' },
+  scaffoldfall: { size: [10, 5], surface: 'metal' },
+  screenfall: { size: [10, 4], surface: 'metal' },
 } satisfies Record<string, PropDef>;
 
 export type PropId = keyof typeof PROPS;

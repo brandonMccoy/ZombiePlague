@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadAds } from './ads';
+import { loadNews } from './broadcast';
 import { ROOM, loadScans, loadSurfaces, SCAN } from './surface';
 
 /**
@@ -7,7 +9,7 @@ import { ROOM, loadScans, loadSurfaces, SCAN } from './surface';
  * then `hasModels` is false and every model is built in code instead.
  * Vite packs the files into the page as text, because a page opened from disk may not fetch files.
  */
-const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/town.glb', './models/sewer.glb', './models/towncars.glb', './models/pumps.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge,town,sewer}/*.webp'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/town.glb', './models/sewer.glb', './models/midtown.glb', './models/towncars.glb', './models/cityvans.glb', './models/pumps.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge,town,sewer,midtown}/*.webp', './models/citygear.glb'], { query: '?inline', import: 'default', eager: true });
 const file = (name: string) => files[`./models/${name}`] as string | undefined;
 export const hasModels = !!(file('city.glb') && file('surface/00-plain.webp'));
 
@@ -28,7 +30,7 @@ export async function loadModels(): Promise<void> {
   if (!hasModels || models.size) return;
   const [{ scene }] = await Promise.all([new GLTFLoader().parseAsync(bytes('city.glb').buffer, ''), loadSurfaces((name) => bytes(`surface/${name}.webp`))]);
   // Newer guns have files of their own, see art/minigun.py and art/flamethrower.py. So do the throwables, see art/throwables.py.
-  const guns = await Promise.all(['minigun.glb', 'flamethrower.glb', 'throwables.glb', 'towncars.glb', 'pumps.glb'].filter(file).map(async (name) => (await new GLTFLoader().parseAsync(bytes(name).buffer, '')).scene.children));
+  const guns = await Promise.all(['minigun.glb', 'flamethrower.glb', 'throwables.glb', 'towncars.glb', 'cityvans.glb', 'pumps.glb', 'citygear.glb'].filter(file).map(async (name) => (await new GLTFLoader().parseAsync(bytes(name).buffer, '')).scene.children));
   for (const node of [...scene.children, ...guns.flat()]) {
     // Three.js strips dots from node names, and keeps the original here.
     const name = (node.userData.name as string | undefined) ?? node.name, [owner, joint] = name.split('.joint.');
@@ -47,10 +49,10 @@ export async function loadModels(): Promise<void> {
     openUp(name, parts);
     models.set(name, parts);
   }
-  await loadScanned();
+  await Promise.all([loadScanned(), loadAds(), loadNews()]);
 }
 
-const SETS = ['scans', 'explosives', 'blockers', 'forest', 'bridge', 'town', 'sewer'], starts = new Map<string, number>();
+const SETS = ['scans', 'explosives', 'blockers', 'forest', 'bridge', 'town', 'sewer', 'midtown'], starts = new Map<string, number>();
 /** Which of the scanned pictures is the first of a set. */
 export const firstSheet = (set: string): number => starts.get(set) ?? 0;
 

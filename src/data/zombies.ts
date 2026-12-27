@@ -1,11 +1,12 @@
 import { ATTENDANT } from './attendant';
 import type { Affinity, Elemental } from './elements';
 import { HAULER } from './hauler';
+import { ANCHOR, TOWER } from './anchor';
 import { PUMPER } from './pumper';
 import { RATKING, RAT_ATTACKS } from './ratking';
 import { XP } from './upgrades';
 
-export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'glutton' | 'rat' | 'roaches' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ratking' | 'ratmass' | 'rattail';
+export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'glutton' | 'rat' | 'roaches' | 'courier' | 'riot' | 'mascot' | 'jumper' | 'vendor' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ratking' | 'ratmass' | 'rattail' | 'anchor' | 'newsgear';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -103,6 +104,12 @@ export interface ZombieDef {
   boss?: true;
   /** How many the director sends at a time. */
   pack?: number;
+  /** The director sends none while this many are about. */
+  most?: number;
+  /** Radians a second it turns on foot, if not as fast as everybody else. */
+  turn?: number;
+  /** Share of the damage of a bullet that gets through to it. */
+  soaks?: number;
   /** Cards against this kind work on it as well. */
   like?: ZombieId;
   /** Never leaves an item, or a swarm would shower the player with them. */
@@ -124,6 +131,37 @@ export const BROOD = {
   /** Metres they are thrown, at least and at most. */
   near: 1.1,
   far: 2.6,
+} as const;
+
+/** A dead bike courier, for as long as he is on his bike. Off it he is a runner. Seconds, metres, and radians a second. */
+export const COURIER = {
+  /** On his way to the player, and while he rides them down. */
+  cruise: 6.2, speed: 9.4, turn: 2.6, ridingTurn: 0.55,
+  /** Metres from which he starts a run, and seconds he rings his bell before it. */
+  from: 7, to: 24, bell: 0.75,
+  /** Metres he rides on past the player before he turns. */
+  past: 9, damage: 20, wait: 2.6,
+  /** Share of his health at which he falls off. */
+  falls: 0.5,
+  crash: 0.9, slides: 3.5, stunned: 1.6,
+  /** Seconds the player lies on the ground, and is left alone after that. */
+  felled: 0.9, safe: 0.5, throws: 7,
+} as const;
+
+/** A riot cop. His shield stops every bullet that comes from within `arc` degrees of where he looks. */
+export const SHIELD = { arc: 65, /** Seconds it is out of the way after a blow that missed, and after a blast. */ missed: 1, blasted: 2.5 } as const;
+
+/** Somebody in a mascot's costume holds on to the player. A roll gets them out of it. */
+export const HUG = { seconds: 1.6, every: 0.4, damage: 6, /** How much faster he runs while the costume burns. */ burning: 2.3 } as const;
+
+/** Somebody falls off a building. The shadow shows where for as long as it takes. */
+export const FALL = { seconds: 1, high: 14, radius: 0.9, damage: 18, down: 1.2, /** Shares of them that are dead on the ground, and that only crawl. */ dies: 0.3, crawls: 0.3, crawl: 1.3 } as const;
+
+/** The cart a hot dog vendor pushes, its middle `ahead` metres in front of him. Its tank blows up. */
+export const CART = {
+  ahead: 1.15, hx: 0.55, hz: 0.95, radius: 0.75, health: 70,
+  ram: 7, seconds: 0.43, knock: 9,
+  blast: { damage: 150, radius: 4.4, knockback: 13, own: 0.26, elemental: { fire: 12 } },
 } as const;
 
 export const ZOMBIES = {
@@ -208,6 +246,35 @@ export const ZOMBIES = {
     swarms: { every: 0.4 },
     affinity: { fire: 2, ice: 1.25, acid: 0.5 },
   },
+  /** Rides the player down on his bike, see COURIER. What stands here is what he is like without it. */
+  courier: {
+    name: 'Bike Courier', health: 60, tolerance: 14, speed: 4.3, radius: 0.4, damage: 8, reach: 0.5,
+    windup: 0.28, recover: 0.6, xp: XP.perZombie.courier, pushability: 0.8, senseRadius: 34, most: 2,
+    affinity: { ice: 1.5, electric: 1.5 }, like: 'runner',
+  },
+  /** Behind his shield, see SHIELD. He turns slowly enough to be walked round. */
+  riot: {
+    name: 'Riot Cop', health: 110, tolerance: 40, speed: 1.65, radius: 0.5, damage: 16, reach: 0.75,
+    windup: 0.7, recover: 0.9, xp: XP.perZombie.riot, pushability: 0.3, senseRadius: 14, turn: 1.5,
+    affinity: { fire: 0.75, electric: 1.75 },
+  },
+  /** Hugs, see HUG. All that plush stops most of a bullet, and burns like straw. */
+  mascot: {
+    name: 'Mascot', health: 230, tolerance: 14, speed: 1.7, radius: 0.75, damage: 0, reach: 0.7,
+    windup: 0.6, recover: 1.3, xp: XP.perZombie.mascot, pushability: 0.25, senseRadius: 13, soaks: 0.55,
+    affinity: { fire: 3, ice: 0.6 },
+  },
+  /** Falls off a building, see FALL. Whoever gets up again is a walker. */
+  jumper: {
+    name: 'Jumper', health: 40, tolerance: 15, speed: 1.3, radius: 0.4, damage: 9, reach: 0.4,
+    windup: 0.45, recover: 0.8, xp: XP.perZombie.jumper, pushability: 1, senseRadius: 14, like: 'walker',
+  },
+  /** Pushes his cart, see CART, and is a walker without it. */
+  vendor: {
+    name: 'Hot Dog Vendor', health: 95, tolerance: 28, speed: 1.9, radius: 0.55, damage: 20, reach: 0.55,
+    windup: 0.6, recover: 1.1, xp: XP.perZombie.vendor, pushability: 0.4, senseRadius: 14, turn: 2.2,
+    affinity: { fire: 1.25 },
+  },
   /** One of the three heads of the alligator on the bridge. What it does, and how hard it hits, is in boss.ts. */
   colossus: {
     name: 'Colossus', health: 3000, tolerance: 110, speed: 0, radius: 1.25, long: 1.9, damage: 0, reach: 0,
@@ -248,6 +315,17 @@ export const ZOMBIES = {
   rattail: {
     name: 'Tail', health: RAT_ATTACKS.grab.health, tolerance: 1e6, speed: 0, radius: RAT_ATTACKS.grab.wide, damage: 0, reach: 0,
     windup: 1, recover: 1, xp: 0, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true, like: 'rat',
+  },
+  /** The man who reads the news. What he does, and how hard he hits, is in anchor.ts. */
+  anchor: {
+    name: 'The Anchor', health: ANCHOR.health, tolerance: 135, speed: 0, radius: ANCHOR.radius, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 1000, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
+    affinity: { electric: 1.4, acid: 0.8 },
+  },
+  /** Light towers, the camera and the lights over his mirror. Shot to pieces they do what anchor.ts says, and he himself loses nothing. */
+  newsgear: {
+    name: 'Equipment', health: TOWER.health, tolerance: 1e6, speed: 0, radius: 0.55, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 0, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
   },
 } satisfies Record<ZombieId, ZombieDef>;
 
@@ -290,10 +368,12 @@ export const DIRECTOR = {
     glutton: { base: 0, perMinute: 0 },
     rat: { base: 0, perMinute: 0 },
     roaches: { base: 0, perMinute: 0 },
+    courier: { base: 0, perMinute: 0 }, riot: { base: 0, perMinute: 0 }, mascot: { base: 0, perMinute: 0 }, jumper: { base: 0, perMinute: 0 }, vendor: { base: 0, perMinute: 0 },
     colossus: { base: 0, perMinute: 0 },
     hauler: { base: 0, perMinute: 0 },
     attendant: { base: 0, perMinute: 0 },
     pumper: { base: 0, perMinute: 0 },
     ratking: { base: 0, perMinute: 0 }, ratmass: { base: 0, perMinute: 0 }, rattail: { base: 0, perMinute: 0 },
+    anchor: { base: 0, perMinute: 0 }, newsgear: { base: 0, perMinute: 0 },
   } satisfies Record<ZombieId, { base: number; perMinute: number }>,
 };

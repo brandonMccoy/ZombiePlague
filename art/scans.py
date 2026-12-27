@@ -236,7 +236,9 @@ def join(name, placed):
         # Corners that are the same in every way become one.
         full = np.concatenate([v[use].round(4), nrm[use].round(2), uv[use].round(5), col[use], lay[use][:, None]], 1)
         _, first, inv = np.unique(full, axis=0, return_index=True, return_inverse=True)
-        me = bpy.data.meshes.new(name + suffix); me.from_pydata(v[use][first].tolist(), [], inv.reshape(-1, 3).tolist())
+        # A triangle that has shrunk to a line crashes Blender.
+        inv = inv.reshape(-1, 3); inv = inv[(inv[:, 0] != inv[:, 1]) & (inv[:, 1] != inv[:, 2]) & (inv[:, 2] != inv[:, 0])]; nrm = np.nan_to_num(nrm)
+        me = bpy.data.meshes.new(name + suffix); me.from_pydata(v[use][first].tolist(), [], inv.tolist())
         li = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', li)
         layer = me.uv_layers.new(name='UVMap'); layer.data.foreach_set('uv', uv[use][first][li].astype(np.float32).ravel())
         extra = me.uv_layers.new(name='Layer'); extra.data.foreach_set('uv', np.stack([lay[use][first][li], np.zeros(len(li))], 1).astype(np.float32).ravel())

@@ -1,4 +1,5 @@
 import { BOSS } from '../data/boss';
+import type { AnchorAct } from '../data/anchor';
 import type { RatAct } from '../data/ratking';
 import type { Surface } from '../data/props';
 import { WHIRL } from '../data/ratwhirl';
@@ -10,9 +11,11 @@ import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
 
 /** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/pumper_sounds.py, art/sewer_creature_sounds.py, art/ratking_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking,anchor,city}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
 
-export type Impact = 'ratking-patter' | 'ratking-knot' | 'ratking-scream' | 'ratking-breath' | 'ratking-hurt' | 'ratking-snarl' | 'ratking-roll' | 'ratking-wall' | 'ratking-whip' | 'ratking-pour' | 'ratking-walls' | 'ratking-drips' | 'ratking-bursts' | 'ratking-climb' | 'ratking-rubble' | 'ratking-lands' | 'ratking-rip' | 'ratking-throw' | 'ratking-splat' | 'ratking-tail' | 'ratking-reel' | 'ratking-snap' | 'ratking-bite' | 'ratking-grate' | 'ratking-flood' | 'ratking-drain' | 'ratking-split' | 'ratking-stream' | 'ratking-joins' | 'ratking-swim' | 'ratking-splash' | 'ratking-slab' | 'ratking-slam' | 'ratking-breach' | 'ratking-current' | 'ratking-whirl' | 'ratking-grips' | 'ratking-pulled' | 'ratking-swirl' | 'ratking-sinks' | 'ratking-gone' | 'ratking-ladder' | 'player-leap' | 'player-lands' | 'player-wade' | 'player-climb'
+export type Impact = 'city-bell' | 'city-bike-crash' | 'city-skid' | 'city-shield' | 'city-hug' | 'city-falls' | 'city-lands' | 'city-jet' | 'city-cart' | 'city-ram' | 'city-blast'
+  | 'anchor-steps' | 'anchor-glass' | 'anchor-land' | 'anchor-cables' | 'anchor-jaw' | 'anchor-scream' | 'anchor-hurt' | 'anchor-breath' | 'anchor-whirl' | 'anchor-swish' | 'anchor-slam' | 'anchor-sonic' | 'anchor-hook' | 'anchor-drag' | 'anchor-van-hit' | 'anchor-desk-throw' | 'anchor-desk-land' | 'anchor-desk-smash' | 'anchor-tower-creak' | 'anchor-tower-fall' | 'anchor-light-pop' | 'anchor-camera-pop' | 'anchor-camera-on' | 'anchor-jingle' | 'anchor-forecast' | 'anchor-thunder' | 'anchor-hail' | 'anchor-heat' | 'anchor-wire' | 'anchor-shock' | 'anchor-power-down' | 'anchor-mumble' | 'anchor-stops' | 'anchor-tie' | 'anchor-signoff' | 'anchor-burst' | 'anchor-fall' | 'anchor-gate' | 'anchor-laugh'
+  | 'ratking-patter' | 'ratking-knot' | 'ratking-scream' | 'ratking-breath' | 'ratking-hurt' | 'ratking-snarl' | 'ratking-roll' | 'ratking-wall' | 'ratking-whip' | 'ratking-pour' | 'ratking-walls' | 'ratking-drips' | 'ratking-bursts' | 'ratking-climb' | 'ratking-rubble' | 'ratking-lands' | 'ratking-rip' | 'ratking-throw' | 'ratking-splat' | 'ratking-tail' | 'ratking-reel' | 'ratking-snap' | 'ratking-bite' | 'ratking-grate' | 'ratking-flood' | 'ratking-drain' | 'ratking-split' | 'ratking-stream' | 'ratking-joins' | 'ratking-swim' | 'ratking-splash' | 'ratking-slab' | 'ratking-slam' | 'ratking-breach' | 'ratking-current' | 'ratking-whirl' | 'ratking-grips' | 'ratking-pulled' | 'ratking-swirl' | 'ratking-sinks' | 'ratking-gone' | 'ratking-ladder' | 'player-leap' | 'player-lands' | 'player-wade' | 'player-climb'
   | 'glutton-split' | 'glutton-lash' | 'glutton-writhe' | 'roach-crunch' | 'roach-pour' | 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
   | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute' | 'snap' | 'hoofs' | 'splash' | 'wade' | 'gator-hiss' | 'deer-snort'
   | 'boss-roar' | 'boss-rumble' | 'boss-growl' | 'boss-lunge' | 'boss-bite' | 'boss-step' | 'boss-slam' | 'boss-retch' | 'boss-spew' | 'boss-burst' | 'boss-dying' | 'boss-fall' | 'boss-car'
@@ -20,6 +23,8 @@ export type Impact = 'ratking-patter' | 'ratking-knot' | 'ratking-scream' | 'rat
   | 'attendant-hey' | 'attendant-bitten' | 'attendant-shove' | 'attendant-skull' | 'attendant-knees' | 'attendant-grow' | 'attendant-roar' | 'attendant-breath' | 'attendant-grunt' | 'attendant-swing' | 'attendant-lift' | 'attendant-car' | 'attendant-crush' | 'attendant-step' | 'attendant-fists' | 'attendant-land' | 'attendant-roll' | 'attendant-bounce' | 'attendant-climb' | 'attendant-dying' | 'attendant-fall' | 'attendant-torn'
   | 'pumper-kick' | 'pumper-doors' | 'pumper-nozzle' | 'pumper-cap' | 'pumper-light' | 'pumper-scream' | 'pumper-roar' | 'pumper-laugh' | 'pumper-grunt' | 'pumper-breath' | 'pumper-line' | 'pumper-sweep' | 'pumper-burst' | 'pumper-shot' | 'pumper-toss' | 'pumper-can' | 'pumper-step' | 'pumper-dying' | 'pumper-pull' | 'pumper-snap' | 'pumper-lit' | 'pumper-pump' | 'pumper-burns' | 'pumper-falls' | 'pumper-out' | 'pumper-spin' | 'pumper-drink' | 'pumper-gulp' | 'pumper-belch' | 'sewer-jump';
 const IMPACT_GAIN: Record<Impact, number> = {
+  'city-bell': 0.34, 'city-bike-crash': 0.8, 'city-skid': 0.5, 'city-shield': 0.42, 'city-hug': 0.7, 'city-falls': 0.6, 'city-lands': 0.85, 'city-jet': 0.55, 'city-cart': 0.3, 'city-ram': 0.7, 'city-blast': 1.1,
+  'anchor-steps': 0.4, 'anchor-glass': 1.1, 'anchor-land': 0.9, 'anchor-cables': 0.8, 'anchor-jaw': 0.9, 'anchor-scream': 1.2, 'anchor-hurt': 0.42, 'anchor-breath': 0.32, 'anchor-whirl': 0.8, 'anchor-swish': 0.7, 'anchor-slam': 1, 'anchor-sonic': 1.15, 'anchor-hook': 0.7, 'anchor-drag': 0.9, 'anchor-van-hit': 1.1, 'anchor-desk-throw': 0.8, 'anchor-desk-land': 1, 'anchor-desk-smash': 1, 'anchor-tower-creak': 0.9, 'anchor-tower-fall': 1.25, 'anchor-light-pop': 0.7, 'anchor-camera-pop': 0.7, 'anchor-camera-on': 0.5, 'anchor-jingle': 0.6, 'anchor-forecast': 0.6, 'anchor-thunder': 1.2, 'anchor-hail': 0.7, 'anchor-heat': 0.7, 'anchor-wire': 0.45, 'anchor-shock': 0.9, 'anchor-power-down': 1, 'anchor-mumble': 0.4, 'anchor-stops': 0.5, 'anchor-tie': 0.4, 'anchor-signoff': 0.9, 'anchor-burst': 1.1, 'anchor-fall': 0.8, 'anchor-gate': 0.8, 'anchor-laugh': 0.6,
   'ratking-patter': 0.6, 'ratking-knot': 0.8, 'ratking-scream': 1.3, 'ratking-breath': 1, 'ratking-hurt': 0.42, 'ratking-snarl': 0.8, 'ratking-roll': 1, 'ratking-wall': 1.15, 'ratking-whip': 0.95, 'ratking-pour': 0.75, 'ratking-walls': 0.7, 'ratking-drips': 0.5, 'ratking-bursts': 1.15, 'ratking-climb': 0.7, 'ratking-rubble': 0.4, 'ratking-lands': 1.3, 'ratking-rip': 0.75, 'ratking-throw': 0.6, 'ratking-splat': 0.6, 'ratking-tail': 0.7, 'ratking-reel': 0.7, 'ratking-snap': 0.95, 'ratking-bite': 0.85, 'ratking-grate': 1.05, 'ratking-flood': 1.05, 'ratking-drain': 0.8, 'ratking-split': 1.05, 'ratking-stream': 0.85, 'ratking-joins': 0.95, 'ratking-swim': 0.6, 'ratking-splash': 0.8, 'ratking-slab': 1.25, 'ratking-slam': 0.95, 'ratking-breach': 1.2, 'ratking-current': 0.55, 'ratking-whirl': 1, 'ratking-grips': 0.85, 'ratking-pulled': 1.15, 'ratking-swirl': 0.85, 'ratking-sinks': 1.2, 'ratking-gone': 1.3, 'ratking-ladder': 0.8, 'player-leap': 0.26, 'player-lands': 0.36, 'player-wade': 0.24, 'player-climb': 0.5,
   'glutton-split': 0.95, 'glutton-lash': 0.6, 'glutton-writhe': 0.24, 'roach-crunch': 0.22, 'roach-pour': 0.42,
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
@@ -108,13 +113,23 @@ const ROACH_VOICES: Record<Voice, string> = {
 const RATKING_VOICES: Record<Voice, string> = {
   roam: 'ratking-hurt', chase: 'ratking-hurt', alert: 'ratking-snarl', pain: 'ratking-hurt', attack: 'ratking-snarl', die: 'ratking-snarl',
 };
-const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES, attendant: ATTENDANT_VOICES, pumper: PUMPER_VOICES, ghoul: GHOUL_VOICES, glutton: GLUTTON_VOICES, rat: RAT_VOICES, roaches: ROACH_VOICES, ratking: RATKING_VOICES, ratmass: RATKING_VOICES, rattail: RATKING_VOICES };
+const ANCHOR_VOICES: Record<Voice, string> = {
+  roam: 'anchor-hurt', chase: 'anchor-hurt', alert: 'anchor-laugh', pain: 'anchor-hurt', attack: 'anchor-hurt', die: 'anchor-hurt',
+};
+/** Whoever is in there, foam and fur lie over their voice. */
+const MASCOT_VOICES: Record<Voice, string> = {
+  roam: 'city-mascot-breath', chase: 'city-mascot-breath', alert: 'city-mascot-scream', pain: 'city-mascot-pain', attack: 'city-mascot-scream', die: 'city-mascot-scream',
+};
+const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES, attendant: ATTENDANT_VOICES, pumper: PUMPER_VOICES, ghoul: GHOUL_VOICES, glutton: GLUTTON_VOICES, rat: RAT_VOICES, roaches: ROACH_VOICES, anchor: ANCHOR_VOICES, mascot: MASCOT_VOICES, ratking: RATKING_VOICES, ratmass: RATKING_VOICES, rattail: RATKING_VOICES };
 /** How much louder than a zombie's its throats are. Cries of pain come with nearly every shot, so they stay lower. */
 const HUGE: Partial<Record<Voice, number>> = { roam: 2.6, chase: 2.6, alert: 2.6, pain: 1.5 };
 /** Seconds the boss draws breath between two long growls: the least, and up to how much more. */
 const BREATH = { least: 0.9, more: 2.4 };
 /** Seconds after which a sound that goes on is played again over its own end. */
-const LOOPS: Partial<Record<Impact, number>> = { 'ratking-roll': 1.35, 'ratking-walls': 1.5, 'ratking-swim': 2.2, 'ratking-reel': 1.9, 'ratking-whirl': 2.3, 'ratking-swirl': 2.1 };
+const LOOPS: Partial<Record<Impact, number>> = { 'city-jet': 1.2, 'city-cart': 1.2, 'anchor-whirl': 0.72, 'anchor-drag': 1, 'anchor-hail': 1.4, 'anchor-heat': 1.4, 'anchor-wire': 1.1, 'anchor-mumble': 3, 'ratking-roll': 1.35, 'ratking-walls': 1.5, 'ratking-swim': 2.2, 'ratking-reel': 1.9, 'ratking-whirl': 2.3, 'ratking-swirl': 2.1 };
+/** What the anchor lets out as he winds up, and as it lands. */
+const ANCHOR_WINDUPS: Partial<Record<AnchorAct, Impact>> = { slam: 'anchor-swish', scream: 'anchor-jaw', desk: 'anchor-hook', smash: 'anchor-swish', forecast: 'anchor-forecast', van: 'anchor-hook', break: 'anchor-laugh', leap: 'anchor-cables', drop: 'anchor-swish', dark: 'anchor-scream' };
+const ANCHOR_HITS: Partial<Record<AnchorAct, Impact>> = { scream: 'anchor-sonic', desk: 'anchor-desk-throw', break: 'anchor-land' };
 /** What the Rat King lets out as it winds up. */
 const RAT_WINDUPS: Partial<Record<RatAct, Impact>> = { roll: 'ratking-snarl', whip: 'ratking-snarl', bite: 'ratking-snarl', pipe: 'ratking-pour', drop: 'ratking-climb', toss: 'ratking-rip', grab: 'ratking-snarl', tear: 'ratking-snarl', stream: 'ratking-knot', smash: 'ratking-splash', reach: 'ratking-snarl' };
 const RAT_HITS: Partial<Record<RatAct, Impact>> = { whip: 'ratking-whip', bite: 'ratking-bite', stream: 'ratking-stream', breach: 'ratking-breach' };
@@ -385,6 +400,41 @@ export class Street {
         case 'playerLeaps': this.impact('player-leap', 0, 0, 0); this.impact('player-lands', 0, 0, ear.roll?.leap?.seconds ?? 0.5); break;
         case 'playerClimbs': this.impact('player-climb', 0, 0, 0); break;
         case 'pumperBeat': this.impact(`pumper-${e.beat}`, e.x - ear.x, e.z - ear.z, 0); break;
+        case 'anchorScene': {
+          const kind = ({ stops: 'anchor-stops', leaps: 'anchor-swish', glass: 'anchor-glass', lands: 'anchor-land', cables: 'anchor-cables', jaw: 'anchor-jaw', scream: 'anchor-scream' } as Partial<Record<typeof e.beat, Impact>>)[e.beat];
+          if (kind) this.impact(kind, e.x - ear.x, e.z - ear.z, 0);
+          break;
+        }
+        case 'bell': this.impact('city-bell', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'bikeCrash': case 'bikeTips': this.impact('city-bike-crash', e.x - ear.x, e.z - ear.z, e.type === 'bikeTips' ? 0.3 : 0); break;
+        case 'bikeSkid': this.impact('city-skid', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'playerFelled': this.impact('city-ram', 0, 0, 0); this.impact('fall', 0, 0, 0.32); break;
+        case 'shieldHit': this.impact('city-shield', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'hugs': this.impact('city-hug', 0, 0, 0); break;
+        case 'jumperFalls': this.impact('city-falls', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'jumperLands': this.impact('city-lands', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'cartHit': this.impact('metal', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'cartBlows': this.impact('city-blast', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'plazaShuts': case 'plazaOpens': this.impact('anchor-gate', 0, 0, 0); break;
+        case 'anchorStep': this.impact('anchor-steps', e.x - ear.x, e.z - ear.z, 0, 1.05 - e.force * 0.1, 0.5 + e.force * 0.6); break;
+        case 'anchorWindup': { const kind = ANCHOR_WINDUPS[e.act]; if (kind) this.impact(kind, e.x - ear.x, e.z - ear.z, 0); break; }
+        case 'anchorHits': { const kind = ANCHOR_HITS[e.act]; if (kind) this.impact(kind, e.x - ear.x, e.z - ear.z, 0); break; }
+        case 'anchorSlams': this.impact(e.act === 'drop' ? 'anchor-land' : 'anchor-slam', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'deskLands': this.impact('anchor-desk-land', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'deskBreaks': this.impact('anchor-desk-smash', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'vanHits': case 'vanStops': this.impact('anchor-van-hit', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'weatherHits': if (e.kind === 'lightning') for (const s of e.spots.slice(0, 3)) this.impact('anchor-thunder', s.x - ear.x, s.z - ear.z, Math.random() * 0.1); break;
+        case 'gearBreaks': this.impact(e.gear === 'tower' ? 'anchor-tower-creak' : e.gear === 'camera' ? 'anchor-camera-pop' : 'anchor-light-pop', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'cameraOn': this.impact('anchor-camera-on', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'towerLands': this.impact('anchor-tower-fall', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'adStarts': this.impact('anchor-jingle', 0, 0, 0); break;
+        case 'lightsOut': this.impact('anchor-power-down', 0, 0, 0); break;
+        case 'wireShocks': this.impact('anchor-shock', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'anchorBeat': {
+          const kind = ({ tie: 'anchor-tie', speaks: 'anchor-signoff', bursts: 'anchor-burst', falls: 'anchor-swish', down: 'anchor-fall' } as Partial<Record<typeof e.beat, Impact>>)[e.beat];
+          if (kind) this.impact(kind, e.x - ear.x, e.z - ear.z, 0);
+          break;
+        }
         case 'playerJumps': this.impact('sewer-jump', 0, 0, 0); break;
         case 'bowled': this.impact('flesh', e.x - ear.x, e.z - ear.z, 0, 0.75); this.impact('fall', e.x - ear.x, e.z - ear.z, FALL, 1.05); break;
         case 'shove': this.impact('shove', 0, 0, 0); break;
@@ -416,7 +466,7 @@ export class Street {
       if (near) this.impact('wade', near.x - ear.x, near.z - ear.z, 0);
     }
     this.crumbs -= dt;
-    this.ratKing(world, dt);
+    this.goOn(world, dt);
     const pace = dt > 0 ? Math.hypot(ear.x - this.last.x, ear.z - this.last.z) / dt : 0;
     this.last = { x: ear.x, z: ear.z };
     if ((this.stride -= dt) <= 0 && pace > WADES.least && !ear.roll && !ear.climb) {
@@ -428,7 +478,7 @@ export class Street {
   }
 
   /** What goes on for as long as it does: rolling, rattling through the walls, swimming, dragging the player in. */
-  private ratKing(world: World, dt: number): void {
+  private goOn(world: World, dt: number): void {
     const king = world.ratking, going = new Set<string>();
     const keep = (key: string, kind: Impact, at: { x: number; z: number }, louder = 1, speed = 1) => {
       going.add(key);
@@ -449,6 +499,24 @@ export class Street {
       });
       if (king.holder) keep('reel', 'ratking-reel', king.holder);
     }
+    // The two carts nearest to the player rattle along, and gas roars out of the tanks that were hit.
+    const carts = world.zombies.filter((z) => z.cart !== undefined && z.health > 0).map((z) => ({ z, far: Math.hypot(z.x - this.ear.x, z.z - this.ear.z) })).filter((c) => c.far < 22).sort((a, b) => a.far - b.far).slice(0, 2);
+    for (const { z } of carts) {
+      if (z.cart! < 1) keep(`jet${z.id}`, 'city-jet', z, 0.6 + (1 - z.cart!) * 0.5, 0.95 + (1 - z.cart!) * 0.25);
+      if (z.state === 'charge' || z.state === 'chase') keep(`cart${z.id}`, 'city-cart', z, z.state === 'charge' ? 1.8 : 1, z.state === 'charge' ? 1.25 : 1);
+    }
+    const { anchor } = world;
+    if (anchor?.alive) {
+      const w = anchor.weather;
+      if (anchor.scene >= 0 && anchor.scene < 2) keep('mumble', 'anchor-mumble', anchor);
+      if (anchor.act === 'swing' && anchor.actPhase !== 'recover') keep('whirl', 'anchor-whirl', anchor, anchor.actPhase === 'hit' ? 1 : 0.6, anchor.actPhase === 'hit' ? 1.1 : 0.85);
+      for (const [i, v] of anchor.vans.entries()) if (v.slid >= 0) keep(`van${i}`, 'anchor-drag', v);
+      if (w && w.kind !== 'lightning' && (anchor.strikes ?? 1) <= 0) {
+        const near = w.squares.flatMap((on, i) => (on ? [anchor.square(i)] : [])).sort((a, b) => Math.hypot(a.x - this.ear.x, a.z - this.ear.z) - Math.hypot(b.x - this.ear.x, b.z - this.ear.z))[0];
+        if (near) keep('weather', w.kind === 'hail' ? 'anchor-hail' : 'anchor-heat', near);
+      }
+      if (anchor.dark >= 1) for (const [i, wire] of anchor.wires.entries()) if (wire.live === 2) keep(`wire${i}`, 'anchor-wire', wire.tip);
+    }
     // The whirlpool that takes it, and it, on its way round.
     if (king?.phase === 'dying' && king.spin > 0.05) {
       keep('whirl', 'ratking-whirl', king.den, 0.35 + king.spin * 0.65, 0.85 + king.spin * 0.25);
@@ -463,12 +531,13 @@ export class Street {
 
   /** It growls all the while it lives, one breath after another. */
   private growl(world: World, dt: number): void {
-    const { boss, hauler, attendant, pumper, ratking } = world, rats = ratking?.phase === 'fight' ? [...ratking.bodies].sort((a, b) => Math.hypot(a.x - this.ear.x, a.z - this.ear.z) - Math.hypot(b.x - this.ear.x, b.z - this.ear.z))[0] : undefined;
+    const { boss, hauler, attendant, pumper, ratking, anchor } = world, rats = ratking?.phase === 'fight' ? [...ratking.bodies].sort((a, b) => Math.hypot(a.x - this.ear.x, a.z - this.ear.z) - Math.hypot(b.x - this.ear.x, b.z - this.ear.z))[0] : undefined;
     const big = boss?.alive.length ? { x: boss.x + BOSS.chest, z: boss.z, kind: 'boss-rumble', lost: boss.heads.length - boss.alive.length } as const
       : hauler?.phase === 'fight' ? { x: hauler.x, z: hauler.z, kind: 'hauler-groan', lost: hauler.anger } as const
         : attendant?.alive && attendant.phase === 'fight' ? { x: attendant.x, z: attendant.z, kind: 'attendant-breath', lost: attendant.anger } as const
           : pumper?.alive && pumper.phase === 'fight' ? { x: pumper.x, z: pumper.z, kind: 'pumper-breath', lost: pumper.anger } as const
-            : ratking && rats ? { x: rats.x, z: rats.z, kind: 'ratking-breath', lost: ratking.anger } as const : null;
+            : ratking && rats ? { x: rats.x, z: rats.z, kind: 'ratking-breath', lost: ratking.anger } as const
+              : anchor?.alive && anchor.phase === 'fight' ? { x: anchor.x, z: anchor.z, kind: 'anchor-breath', lost: anchor.anger } as const : null;
     if (!big) {
       if (this.rumble) { const { gain, source } = this.rumble, now = this.ctx.currentTime; gain.gain.setTargetAtTime(0, now, 0.08); source.stop(now + 0.5); this.rumble = null; }
       this.breath = 0;

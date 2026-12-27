@@ -139,7 +139,7 @@ export function mergeModels(models: THREE.Object3D[]): THREE.Group {
   for (const [material, list] of parts) {
     const mesh = new THREE.Mesh(mergeGeometries(list), material);
     mesh.castShadow = mesh.receiveShadow = material !== glow;
-    if (material === veil) mesh.castShadow = false; // It would be as solid as a wall.
+    if (material === veil || (material.transparent && material.depthWrite === false)) mesh.castShadow = false; // It would be as solid as a wall.
     group.add(mesh);
   }
   return group;

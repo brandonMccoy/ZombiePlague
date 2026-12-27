@@ -7,7 +7,7 @@ import { stack } from './surface';
  * Real human bodies in real clothes, made by art/people.py. Like the other models they are not in the repository, and
  * without them the older figures stand in.
  */
-const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/people/*.webp'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/soldiers.glb', './models/people/*.webp'], { query: '?inline', import: 'default', eager: true });
 export const hasPeople = './models/people.glb' in files;
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
@@ -32,6 +32,7 @@ export interface Shape {
   fix: Record<Joint, THREE.Quaternion>;
   unfix: Record<Joint, THREE.Quaternion>;
   layer: number;
+  sheets: Sheets;
 }
 const shapes = new Map<string, Shape>();
 /** Smooth random lumps, one to a texel, so the skin needs one lookup where it would mix eight random numbers. */
@@ -45,7 +46,9 @@ function lumps(size = 32): THREE.Data3DTexture {
   t.needsUpdate = true;
   return t;
 }
-const sheets = { noise3: { value: lumps() }, faces: { value: null as THREE.DataArrayTexture | null }, bumps: { value: null as THREE.DataArrayTexture | null } };
+const noise3 = { value: lumps() };
+/** The pictures of everyone in one file. They reach the graphics card once one of them is seen, so levels without them pay nothing. */
+interface Sheets { faces: { value: THREE.DataArrayTexture | null }; bumps: { value: THREE.DataArrayTexture | null } }
 
 const bytes = (path: string): Uint8Array<ArrayBuffer> => {
   const text = atob(files[path].slice(files[path].indexOf(',') + 1)), out = new Uint8Array(text.length);
@@ -55,11 +58,17 @@ const bytes = (path: string): Uint8Array<ArrayBuffer> => {
 
 export async function loadPeople(): Promise<void> {
   if (!hasPeople || shapes.size) return;
-  // Those who worked in the sewers come in a file of their own, made by art/crew.py.
-  const scenes = await Promise.all(['./models/people.glb', './models/crew.glb'].filter((f) => f in files).map(async (f) => (await new GLTFLoader().parseAsync(bytes(f).buffer, '')).scene));
-  const names: string[] = [], rough = new Map<string, THREE.BufferGeometry>();
-  for (const scene of scenes) scene.updateMatrixWorld(true);
-  for (const scene of scenes) scene.traverse((o) => {
+  // Those who worked in the sewers, the dead of the city center, and the crew of the helicopter come in files of their own, made by art/crew.py, art/citizens.py and art/soldiers.py.
+  // Soldiers are seen from very near, so their pictures are finer.
+  const scenes = await Promise.all(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/soldiers.glb'].filter((f) => f in files).map(async (f) => ({ scene: (await new GLTFLoader().parseAsync(bytes(f).buffer, '')).scene, size: f.includes('soldiers') ? 2048 : 1024 })));
+  await Promise.all(scenes.map(({ scene, size }) => enter(scene, size)));
+}
+
+/** Takes in everyone of one file. */
+async function enter(scene: THREE.Object3D, size: number): Promise<void> {
+  const names: string[] = [], rough = new Map<string, THREE.BufferGeometry>(), sheets: Sheets = { faces: { value: null }, bumps: { value: null } };
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
     const at: Shape['at'] = {}, bones = o.skeleton.bones;
     const real = (b: THREE.Object3D) => ((b.userData.name as string | undefined) ?? b.name).replace(/_\d+$/, '').replace(/^tip(?=[a-z])/, 'tip.');
@@ -76,11 +85,11 @@ export async function loadPeople(): Promise<void> {
     const full = (o.userData.name as string | undefined) ?? o.name;
     if (full.endsWith('.low')) { rough.set(full.slice(0, -4), g); return; }
     const name = full.replace(/[._]\d+$/, '');
-    shapes.set(name, { geometry: g, at, fix, unfix, layer: names.push(name) - 1 });
+    shapes.set(name, { geometry: g, at, fix, unfix, layer: names.push(name) - 1, sheets });
   });
   for (const [name, low] of rough) shapes.get(name)!.geometry = withShadow(shapes.get(name)!.geometry, low);
   [sheets.faces.value, sheets.bumps.value] = await Promise.all([
-    stack(names.map((n) => bytes(`./models/people/${n}.webp`)), 1024, THREE.SRGBColorSpace), stack(names.map((n) => bytes(`./models/people/${n}-r.webp`)), 1024, THREE.NoColorSpace),
+    stack(names.map((n) => bytes(`./models/people/${n}.webp`)), size, THREE.SRGBColorSpace), stack(names.map((n) => bytes(`./models/people/${n}-r.webp`)), size, THREE.NoColorSpace),
   ]);
 }
 
@@ -156,7 +165,8 @@ function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], 
   // Clothes come in few colours, so each wearer gets a slightly different one.
   const dye = new THREE.Color().setHSL(chance(1), 0.35 * chance(2), 0.5).multiplyScalar(2);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, sheets, {
+    Object.assign(s.uniforms, shape.sheets, {
+      noise3,
       look: { value: shape.layer }, rot: { value: rot }, seed: { value: chance(3) * 40 }, dye: { value: dye }, wounds: { value: wounds },
       mouth: { value: at.head.clone().add(new THREE.Vector3(0, 0.035, 0.1)) }, hand: { value: at.gripL }, mess: { value: rot * (0.35 + chance(4) * 0.65) },
       swell: swell ?? { value: 0 }, belly: { value: new THREE.Vector4(0, at.chest.y * 0.5 + at.hips.y * 0.5, at.hips.z + 0.36, swell ? 1 : 0) },

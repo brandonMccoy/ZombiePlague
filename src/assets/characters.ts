@@ -1,5 +1,5 @@
 import { Beast } from './beast';
-import { Dog } from './dog';
+import { Dog, dressDog } from './dog';
 import * as THREE from 'three';
 import type { LevelDef } from '../data/level';
 import type { WeaponId } from '../data/weapons';
@@ -126,6 +126,12 @@ export function prepareZombies(rng: Rng): void {
 
 const LAMP = new THREE.SphereGeometry(0.02, 8, 6), LIT = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.2, 2.8) });
 
+/** What the dead of a place wear there. Whoever falls out of a building was at work in it. */
+function localsOf(kind: ZombieId, crew: LevelDef['crew']): string[] {
+  if (kind === 'jumper') return ['ciwalker4', 'ciwalker5', 'ciwalker6'].filter((n) => looksOf('ciwalker').includes(n));
+  return looksOf(`${crew === 'sewer' ? 'se' : 'ci'}${kind}`).filter(() => crew || !['walker', 'runner', 'brute'].includes(kind));
+}
+
 /** A copy that shares geometry with its look but has its own material, for the hit flash. */
 export function makeZombie(kind: ZombieId, rng: Rng, crew?: LevelDef['crew']): ZombieModel {
   if (kind === 'gator' || kind === 'deer' || kind === 'rat') {
@@ -134,6 +140,7 @@ export function makeZombie(kind: ZombieId, rng: Rng, crew?: LevelDef['crew']): Z
   }
   if (kind === 'dog') {
     const dog = new Dog(rng), none = new THREE.Object3D();
+    if (crew === 'city') dressDog(dog);
     return { root: dog.root, material: dog.material, dog, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
   if (kind === 'glutton') {
@@ -146,7 +153,7 @@ export function makeZombie(kind: ZombieId, rng: Rng, crew?: LevelDef['crew']): Z
     return { root: ghoul.root, material: ghoul.material, ghoul, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
   prepareZombies(rng);
-  const dressed = crew && hasPeople ? looksOf(`se${kind}`) : [], people = dressed.length ? dressed : hasPeople ? looksOf(kind) : [];
+  const dressed = hasPeople ? localsOf(kind, crew) : [], people = dressed.length ? dressed : hasPeople ? looksOf(kind) : [];
   if (people.length) {
     const person = new Person(people[Math.floor(rng() * people.length)], 0.8 + rng() * 0.2, 1 + Math.floor(rng() * 5000)), none = new THREE.Object3D();
     const lamp = person.at['tip.lamp'];

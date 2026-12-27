@@ -1,5 +1,7 @@
 import type { Facing, TownId } from './town';
+import type { Plaza } from './anchor';
 import type { Roof } from './attendant';
+import type { CityId } from './city';
 import type { Lot } from './hauler';
 import type { ItemId } from './pickups';
 import type { Station } from './pumper';
@@ -15,7 +17,7 @@ import type { ZombieId } from './zombies';
  * All positions are in metres, rotations in degrees.
  */
 export interface Rect { x0: number; z0: number; x1: number; z1: number }
-export interface BuildingDef extends Rect { h: number; color: number; sign?: string; trim?: number; /** One of the town's, see town() in town.ts, which fills in all three. */ look?: TownId; facing?: Facing; paint?: number }
+export interface BuildingDef extends Rect { h: number; color: number; sign?: string; trim?: number; /** One of the town's, see town() in town.ts, which fills in all three. */ look?: TownId | CityId; facing?: Facing; paint?: number }
 /** `highway`: three lanes one way, 16.8 m wide, like the bridge. `country`: cracked and patched, with a gravel shoulder and no kerb. Left out, it is a street of the city. */
 export interface Road extends Rect { kind?: 'highway' | 'country' }
 export interface PropPlacement { prop: PropId; x: number; z: number; rot?: number }
@@ -83,6 +85,14 @@ export interface LevelDef {
   station?: Station;
   /** Hundreds of rats tie themselves together in this round chamber at the end. Their death beats the level, and a ladder comes down. */
   den?: Den;
+  /** The plaza of a news network, where its anchor waits at the end. His death beats the level, and opens the back gate. */
+  plaza?: Plaza;
+  /** Starts with the player climbing out of a manhole and a look up at the news, see OPENING in midtown.ts. */
+  opening?: true;
+  /** Where somebody falls off a building as the player comes within `near` metres of the spot. */
+  jumpers?: { x: number; z: number; near: number }[];
+  /** Where the camera stands back farther than usual, so that what comes from far off is seen in time. Metres. */
+  wide?: (Rect & { distance: number })[];
   /** Metres at which the placed zombies appear, for levels too long to have them all about at once. Left out, they are there from the start. */
   wake?: number;
   /** The street sends as many zombies as it would after this many seconds. For later levels. */
@@ -107,7 +117,7 @@ export interface LevelDef {
   woods?: Woods;
   sewer?: Sewer;
   /** What the walkers and runners did for a living, where it shows. */
-  crew?: 'sewer';
+  crew?: 'sewer' | 'city';
   props: PropPlacement[];
   weapons: { weapon: WeaponId; x: number; z: number }[];
   throwables: { throwable: ThrowableId; x: number; z: number }[];
@@ -296,6 +306,6 @@ export const LEVEL: LevelDef = {
 };
 
 /** The name of the boss at the end of a level, if it has one. */
-export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name ?? level.roof?.name ?? level.station?.name ?? level.den?.name;
+export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name ?? level.roof?.name ?? level.station?.name ?? level.den?.name ?? level.plaza?.name;
 /** Whether a boss waits at the end of a level. */
 export const hasBoss = (level: LevelDef): boolean => bossName(level) !== undefined;

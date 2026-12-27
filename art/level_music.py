@@ -6,7 +6,7 @@
 The first level and the waves have the piece in music.py. Each level here has three layers as that one does, calm, tension and fight,
 96 seconds long and on one beat and one set of chords:
 garage is concrete, strip lights and machines, forest is low strings, wood and fire, town is a banjo, a fiddle and the organ of an empty church,
-and sewer is slime, pipes and small feet, with three beats inside every beat.
+sewer is slime, pipes and small feet, with three beats inside every beat, and city is a big band and a muted trumpet, swung.
 Nothing here may knock or ring like a cowbell, which Brandon does not like.
 """
 import sys
@@ -410,9 +410,142 @@ def sewer_fight():
     return drums.hall(1.2, .3, 80, 4500).x + wet.hall(1.5, .3, 150, 5000).x + axes.hall(.8, .17).x + bows.hall(1.6, .35).x + brass.hall(2.6, .4, 50, 3500).x
 
 
+# ---- the city center: C minor, 160 beats a minute and swung, 64 bars in four verses
+CITY = Song(160, 'Cm Cm Fm Cm Ab Gb Fm G  Cm Eb Ab Fm Cm Gb Db G  Fm Fm Cm Cm Ab Ab D G  Cm Cm Fm Cm Ab Gb G Cm', 8)
+LATE = CITY.beat * 2 / 3  # Where the second half of a swung beat falls.
+
+
+def upright(note, d=.6):
+    """A double bass, and the finger that pulls it."""
+    t = T(d); f = hz(note) * (1 + .02 * np.exp(-t * 30)); w = 2 * np.pi * np.cumsum(f) / SR
+    x = sum(np.sin(k * w + 6 * m.rng.random()) * g * np.exp(-t * r) for k, g, r in ((1, 1, 2.6), (2, .75, 3.6), (3, .4, 5), (4, .24, 7), (5, .14, 9)))
+    return np.tanh((x * .7 + band(noise(d), 200, 1500) * np.exp(-t * 90) * .5) * 1.2) * np.minimum(1, t / .006) * np.minimum(1, (d - t) * 14)
+
+
+def walk(c, following):
+    """Eight steps of a bass that never stops, and always arrives by the next door along."""
+    low = c[0] + ('1' if NOTE[c[0]] >= NOTE['E'] else '2'); third = (NOTE[c[1]] - NOTE[c[0]]) % 12; to = following + ('1' if NOTE[following] >= NOTE['E'] else '2')
+    return [h.up(low, k) for k in m.rng.permutation([(0, third, 7, 10, 12, 10, 7), (0, 2, third, 5, 7, 10, 7), (0, 7, 12, 10, 7, 5, third)])[0]] + [h.up(to, 1 if m.rng.random() < .6 else -1)]
+
+
+def harmon(path, d, breath=.12):
+    """A trumpet with a tin mute, three streets away. `path` is seconds and notes."""
+    t = T(d); at, to = zip(*[(s, np.log2(hz(n))) for s, n in path])
+    f = 2 ** (np.interp(t, at, to) + .006 * np.sin(2 * np.pi * 5.2 * t) * np.clip((t - .35) / .5, 0, 1)) * (1 - .025 * np.exp(-t * 18)); w = np.cumsum(f) / SR
+    x = 2 * ((w + m.rng.random()) % 1) - 1
+    return (band(x, 200, 900) * .35 + band(x, 1100, 2800) * 1.2 + band(noise(d), 1500, 5000) * breath) * swell(t, .05, .2) * (.7 + .3 * np.exp(-t))
+
+
+def brushes(d, hard=1.):
+    """Wire on a skin, round and round."""
+    t = T(d); return band(noise(d), 1800, 8500) * np.sin(np.pi * t / d) ** 2 * .35 * hard
+
+
+def ride(d=.5):
+    t = T(d); return band(noise(d), 4800, 11000) * (np.exp(-t * 60) + .22 * np.exp(-t * 8)) * np.minimum(1, (d - t) * 20)
+
+
+def shout(c, d, fall=0., bright=1.):
+    """The whole band stands up. `fall` is how many half steps they slide off the end of it."""
+    x = 0
+    for n, p in ((c[0] + '4', -.5), (c[1] + '4', .4), (h.up(c[0] + '4', 10), -.2), (c[2] + '4', .6), (h.up(c[0] + '4', 15), 0)):
+        t = T(d); f = hz(n) * (1 - .04 * np.exp(-t * 28)) * 2 ** (-fall / 12 * np.clip((t - d * .45) / (d * .55), 0, 1) ** 1.5); w = np.cumsum(f) / SR
+        y = sum(2 * ((w * k + m.rng.random()) % 1) - 1 for k in (1, 1.004, .997)) * .4; y = np.tanh(band(y, 180, 1500) + band(y, 900, 5000) * bright * (.5 + .5 * np.exp(-t * 6))) * np.minimum(1, t / .012) * np.clip((d - t) / (.03 + .5 * d * (fall > 0)), 0, 1)
+        x = x + np.array([y * (1 - p) / 2, y * (1 + p) / 2])
+    return x
+
+
+def siren(d, slow=5.):
+    """Nobody has turned it off."""
+    t = T(d); f = 620 + 260 * np.sin(2 * np.pi * t / slow - 1.5); w = np.cumsum(f) / SR
+    return band(sum(np.sin(2 * np.pi * w * k) / k for k in (1, 2, 3)), 300, 1500) * swell(t, d * .4, d * .4)
+
+
+def neon(n, broken=.12):
+    """A big sign, and the tube in it that wants to go out."""
+    t = np.arange(n) / SR; steps = int(n / SR * 10); on = np.where(m.rng.random(steps) < broken, .1, 1); on[-1] = on[0]
+    return band(np.sign(np.sin(2 * np.pi * 120 * t)), 700, 5000) * np.interp(t, np.linspace(0, n / SR, steps), on) * (.8 + .2 * np.sin(2 * np.pi * swings(.31) * t))
+
+
+def city_calm():
+    low, sign, horn, keys, skin = (Track(N) for _ in range(5)); t = np.arange(N) / SR; B, Q = CITY.bar, CITY.beat
+    low.add(band(m.rng.standard_normal(N), 40, 260) * (.6 + .4 * np.sin(2 * np.pi * swings(.052) * t)), 0, .1); low.add(neon(N), 0, .035, -.5); low.add(neon(N, .3), 0, .02, .7)
+    chords_ = [tones(k) for k in CITY.chords]
+    for i, s, c, verse, at in CITY:
+        steps = walk(c, chords_[(i + 1) % 32][0])
+        for k in range(0, 8, 2): low.add(upright(steps[k], 1), s + k * Q + m.rng.normal(0, .008), .62 if k % 4 == 0 else .48)  # Half as fast: it is late, and it has nowhere to be.
+        if at % 4 == 3: low.add(upright(steps[7], .6), s + 7 * Q, .4)
+        for n, (note, g) in enumerate(((c[0] + '3', .5), (c[1] + '3', .6), (h.up(c[0] + '3', 10), .5), (h.up(c[0] + '3', 14), .4))): keys.add(strings(note, CITY.hold + 1.6, 90, 620, 1.3, 1.5, 4, .004), s - .7, .16 * g, (-.6, .5, -.2, .7)[n])
+        for k in range(4): skin.add(brushes(2 * Q * .95, 1 if k % 2 else .7), s + 2 * k * Q, .34, .3 if k % 2 else -.1); skin.add(tick(5200, 70), s + (2 * k + 1) * Q, .1, .3)
+        # Somebody at a piano in an empty bar.
+        if i % 2 or at == 4:
+            for n, half in enumerate((3 if (NOTE[c[1]] - NOTE[c[0]]) % 12 == 3 else 4, 10, 14, 19)[:3 + i % 2]): keys.add(piano(h.up(c[0] + '3', half), 3, 1.2), s + (3 + (i % 3) * 2) * Q + LATE + n * .012, .15, .35)
+    # The trumpet's tune: bar, beat, then beats and notes, and how many beats it is held.
+    for bar, beat, path, held in ((2, 0, [(0, 'G4'), (.67, 'G4'), (.8, 'C5'), (2, 'C5'), (2.2, 'Eb5'), (5, 'Eb5'), (5.3, 'D5'), (6.4, 'D5'), (6.6, 'C5')], 10), (6, 1, [(0, 'Bb4'), (2, 'Bb4'), (2.2, 'Gb4'), (4, 'G4')], 7), (10, 0, [(0, 'C5'), (1.6, 'Eb5'), (3, 'Eb5'), (3.3, 'Gb5'), (4, 'F5'), (6, 'F5'), (6.4, 'C5')], 9), (14, 0, [(0, 'B4'), (4, 'B4'), (4.4, 'G4')], 7),
+                                  (18, 0, [(0, 'G5'), (3, 'G5'), (3.3, 'F5'), (4.6, 'Eb5'), (6, 'Eb5'), (6.3, 'Bb4')], 9), (24, 1, [(0, 'Eb5'), (1, 'Eb5'), (1.2, 'Bb4'), (3, 'Bb4'), (3.6, 'C5')], 7), (28, 0, [(0, 'F5'), (3.4, 'F5'), (4, 'D5'), (6, 'B4')], 8), (34, 0, [(0, 'Ab4'), (1.67, 'C5'), (3, 'C5'), (3.3, 'F5'), (6, 'F5'), (6.6, 'Eb5')], 9), (40, 0, [(0, 'C5'), (2, 'Eb5'), (4, 'G5'), (7, 'G5'), (7.6, 'Gb5')], 9), (44, 1, [(0, 'Gb5'), (2, 'Gb5'), (2.4, 'D5'), (5, 'B4')], 7),
+                                  (50, 0, [(0, 'G4'), (.8, 'C5'), (2, 'C5'), (2.2, 'Eb5'), (5, 'Eb5'), (5.3, 'D5')], 8), (57, 0, [(0, 'Eb5'), (2, 'Eb5'), (2.3, 'Db5'), (4, 'Bb4')], 6), (60, 0, [(0, 'D5'), (3, 'D5'), (3.4, 'B4'), (4.4, 'C5')], 9)):
+        horn.add(harmon([(a * Q, n) for a, n in path], held * Q), bar * B + beat * Q, .3, -.3)
+    for s, p, d in ((11, .85, 14), (43, -.85, 17), (74, .6, 13)): horn.add(siren(d), s, .035, p)
+    return low.x + horn.hall(5, .7, 200, 3800).x + keys.hall(3.4, .45).x + skin.hall(1.4, .25, 300, 8000).x
+
+
+def city_tension():
+    low, drums, brass, air = (Track(N) for _ in range(4)); Q = CITY.beat; chords_ = [tones(k) for k in CITY.chords]; cym = [ride() for _ in range(5)]
+    skins = {f: [drum(f, .5, .8, 9, .5, 1800) for _ in range(3)] for f in (74, 92, 116)}
+    for i, s, c, verse, at in CITY:
+        steps = walk(c, chords_[(i + 1) % 32][0])
+        for k in range(8):
+            here = s + k * Q + m.rng.normal(0, .004); low.add(upright(steps[k], .5), here, .85 if k % 2 == 0 else .72); low.add(take(bass, steps[k], .3, 300 + 45 * at), here, .24)
+            if k % 4 == 3 and m.rng.random() < .5: low.add(upright(steps[k], .3), here + LATE, .4)
+            drums.add(pick(cym), here, .34 if k % 2 else .26, .45)
+            if k % 2: drums.add(pick(cym), here + LATE, .2, .45); drums.add(h.clap() * np.exp(-T(.35) * 20), here, .26, -.35)  # Fingers, from every doorway.
+        # Somebody has found the drums. Soft yet, on the low skins.
+        for q, f in ((0, 74), (1 + 2 / 3, 74), (2, 92), (3 + 2 / 3, 74), (4, 74), (5, 92), (5 + 2 / 3, 116), (7, 92)) if verse % 2 else ((0, 74), (1 + 2 / 3, 74), (3, 92), (4, 74), (5 + 2 / 3, 92), (6 + 2 / 3, 74)): drums.add(pick(skins[f]), s + q * Q, .42, (.4 if f > 80 else -.2))
+        # Muted brass, always just after you expected it.
+        for q in ((1 + 2 / 3,), (3 + 2 / 3, 5), (1 + 2 / 3, 2 + 2 / 3), (0, 3 + 2 / 3))[(i + verse) % 4]:
+            for n, p in ((h.up(c[0] + '4', 10), -.6), (c[1] + '4', .5), (h.up(c[0] + '4', 14), 0)): brass.add(harmon([(0, n), (.2, n)], .2, .3), s + q * Q, .3, p)
+        t = T(CITY.hold + .6); note = c[2] + '4'
+        for k, p in ((0, -.7), (1, .7)): air.add(strings(h.up(note, k), CITY.hold + .6, 300, 1900, 2.2, .5, 4) * (.5 + .5 * np.sin(2 * np.pi * 9 * t)), s - .1, .1 + .015 * at, p)
+        if at == 7: air.add(harmon([(0, 'G4'), (CITY.hold, 'G5')], CITY.hold, .4) * (T(CITY.hold) / CITY.hold) ** 2, s, .34)
+    return low.x + drums.hall(1.1, .25, 90, 8000).x + brass.hall(1.8, .35).x + air.hall(2.8, .45).x
+
+
+def city_fight():
+    """A big band that will not lie down."""
+    drums, axes, low, brass, reeds = (Track(N) for _ in range(5)); Q = CITY.beat; chords_ = [tones(k) for k in CITY.chords]; cym = [ride(.6) for _ in range(5)]
+    kick, snare = [drum(54, .36, 1.6, 11, .9, 3200) for _ in range(3)], [np.tanh(band(noise(.38), 230, 7000) * np.exp(-T(.38) * 15) * 1.5 + drum(172, .38, .5, 17, .7)) for _ in range(4)]
+    tom = {f: [drum(f, .6, .8, 8) for _ in range(3)] for f in (70, 88, 110)}
+    # Swung eighths: the floor tom never stops, and the accents jump about on top of it.
+    ACCENTS = ((0, 3, 6, 8, 11, 14), (0, 3, 5, 8, 10, 13, 15), (0, 6, 8, 14), (0, 3, 6, 9, 11, 12, 14))
+    RIFF = [(0, 0, 1), (1, 3, 1), (2, 5, 1), (3, 6, 1.4), (5, 5, 1), (6, 3, 1), (7, 0, 1.6), (9, -2, 1), (10, 0, 2), (13, 3, 1), (14, 6, .8), (15, 5, 1)]  # Swung eighth, half steps, length.
+    when = lambda e: (e // 2) * Q + (LATE if e % 2 else 0)
+    for i, s, c, verse, at in CITY:
+        root = low_root(c); steps = walk(c, chords_[(i + 1) % 32][0]); stops = verse == 2 and at < 4; fill = at in (3, 7)
+        for k in range(8): low.add(take(bass, steps[k], .34, 900), s + k * Q, .5)
+        for e in range(16):
+            here, hard = s + when(e) + m.rng.normal(0, .003), .86 + .14 * m.rng.random()
+            if fill and e >= 8: drums.add(pick(tom[(110, 88, 70)[(e - 8) // 3]]), here, (.46 + .05 * (e - 8)) * hard, .6 - .17 * (e - 8)); drums.add(pick(snare), here, .1 + .03 * (e - 8))
+            else:
+                if e % 2 == 0: drums.add(pick(kick), here, (.78 if e % 4 == 0 else .55) * hard)
+                drums.add(pick(tom[110 if e in ACCENTS[verse] and e % 4 else 88 if e in ACCENTS[verse] else 70]), here, (.52 if e in ACCENTS[verse] else .24) * hard, (.45 if e in ACCENTS[verse] else -.3))
+                if e % 4 == 2: drums.add(pick(snare), here, .5 * hard)
+            if e % 2 == 0 or e % 4 == 3: drums.add(pick(cym), here, .3 if e % 4 == 2 else .2, .5)
+            if stops:
+                if e in (0, 3): axes.add(guitar(root, .5 if e else .2, 3), here, .42)
+            elif e not in (3, 11) or verse == 3: axes.add(take(guitar, root, round(Q * .5 if e % 2 else LATE * .9, 4), 5 if e in ACCENTS[verse] else 14), here, .42 if e in ACCENTS[verse] else .3)
+        for e, half, held in RIFF:
+            if not stops and not (fill and e > 8): reeds.add(take(b.horns, h.up(c[0] + ('3' if NOTE[c[0]] < 7 else '2'), half), round(held * Q * .55, 4), 1.6), s + when(e), .3, -.4)
+        # They shout, and he who holds it longest falls off.
+        for e, d, fall in (((3, .2, 0), (6, .9, 7)), ((0, .18, 0), (3, .18, 0), (5, 1.1, 0)), ((3, .2, 0), (5, .2, 0), (7, .2, 0), (10, .9, 9)), ((14, .5, 0),))[(i + verse) % 4]: brass.add(shout(c, d, fall), s + when(e), .36)
+        if stops: brass.add(harmon([(0, 'C5'), (.3, 'Eb5'), (.8, 'Gb5'), (1.4, 'F5'), (1.9, 'C5')] if at % 2 else [(0, 'G5'), (.5, 'G5'), (.7, 'Bb5'), (1.6, 'Bb5'), (2.1, 'G5')], 2.4, .3), s + .5, .42, .2)
+        if at % 4 == 0: brass.add(braam(c[0] + '1', 3.5), s, .36); drums.add(drum(38, 1.5, 2.2, 2.8, 1.3, 1200), s, .55)
+    return drums.hall(1, .28, 80, 7000).x + axes.hall(.7, .15).x + low.x + brass.hall(1.7, .32).x + reeds.hall(1.4, .28).x
+
+
 PARTS = {'garage-calm': garage_calm, 'garage-tension': garage_tension, 'garage-fight': garage_fight, 'forest-calm': forest_calm, 'forest-tension': forest_tension, 'forest-fight': forest_fight,
          'town-calm': town_calm, 'town-tension': town_tension, 'town-fight': town_fight,
-         'sewer-calm': sewer_calm, 'sewer-tension': sewer_tension, 'sewer-fight': sewer_fight}
+         'sewer-calm': sewer_calm, 'sewer-tension': sewer_tension, 'sewer-fight': sewer_fight,
+         'city-calm': city_calm, 'city-tension': city_tension, 'city-fight': city_fight}
 
 
 def compose(name, folder):

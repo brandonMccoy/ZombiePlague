@@ -104,7 +104,8 @@ describe('electrocution', () => {
     expect([z.x, z.heading]).toEqual([x, heading]);
     // More current meanwhile does not hold it any longer.
     w['damageZombie'](z, 0, 0, 0, null, { electric: 1000 });
-    run(w, {}, 0.6);
+    // A courier has tipped over with his bike, and has to get up first.
+    run(w, {}, kind === 'courier' ? 3.5 : 0.6);
     expect(z.x).toBeLessThan(x);
   });
 

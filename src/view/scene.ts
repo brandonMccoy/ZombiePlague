@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AXIS, makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
 import { groundAt, groundTime, KERB, makeGround } from '../assets/ground';
+import { setNews, skyline, updateCity } from '../assets/city';
+import { OPENING } from '../data/midtown';
 import { makeHills } from '../assets/hills';
 import { townLight, wires } from '../assets/town';
 import { glow, makePaint, mergeModels, spill, textPlane, type Paint } from '../assets/kit';
@@ -30,6 +32,8 @@ import { AttendantStage, PlainAttendant, type AttendantLook } from './attendants
 import { PlainPumper, PumperStage, sunk, type PumperLook } from './pumperstage';
 import { denLift, PlainRatKing, RatStage } from './ratstage';
 import type { RatKingLook } from './ratkinglook';
+import type { AnchorLook } from './anchorlook';
+import { AnchorStage, PlainAnchor, plainPlaza, type PlazaModel } from './anchorstage';
 import { DEN_LIGHTS } from '../assets/ratden';
 import { HaulerStage, PlainHauler, type HaulerLook } from './haulerstage';
 import { Grip, seizeModel } from './seizure';
@@ -45,6 +49,9 @@ import { GLUTTON_HEIGHT, GluttonBody } from './glutton';
 import { DOG_HEIGHT, DogBody, type BeastBody } from './hound';
 import { GATOR_HEIGHT, GatorBody } from './reptile';
 import { DEER_HEIGHT, DeerBody } from './stag';
+import { climbOut, parkShare, watchNews } from './opening';
+import { makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield } from '../assets/citygear';
+import { Citizen, felled, GAIT, hugged, isCitizen, Litter } from './citizens';
 import { climbLadder, held, leapOver, wade } from './wading';
 import { wakes } from './water';
 import { CREEK } from '../data/woods';
@@ -66,6 +73,8 @@ const BODY = Object.values(import.meta.glob<new () => HaulerLook>('./hauler.ts',
 const ATTENDANT_BODY = Object.values(import.meta.glob<new () => AttendantLook>('./attendant.ts', { eager: true, import: 'AttendantBody' }))[0];
 /** The boss of the gas station, and how the player jumps into the hole he leaves: `k` from 0 to 1, from its edge to its middle. */
 const PUMPER_BODY = Object.values(import.meta.glob<new () => PumperLook>('./pumper.ts', { eager: true, import: 'PumperBody' }))[0];
+const ANCHOR_BODY = Object.values(import.meta.glob<new () => AnchorLook>('./anchor.ts', { eager: true, import: 'AnchorBody' }))[0];
+const makePlaza = Object.values(import.meta.glob<() => PlazaModel>('../assets/plaza.ts', { eager: true, import: 'makePlaza' }))[0];
 const RATKING_BODY = Object.values(import.meta.glob<new () => RatKingLook>('./ratking.ts', { eager: true, import: 'RatKingBody' }))[0];
 type Jump = (root: THREE.Object3D, person: Person, k: number, edge: Spot, middle: Spot) => void;
 const jumpInto = Object.values(import.meta.glob<Jump>('./jumping.ts', { eager: true, import: 'jumpInto' }))[0];
@@ -78,6 +87,8 @@ const WALL = { high: 1.02, deep: 1.2 };
 /** Metres and degrees for the picture behind the main menu. */
 const PORTRAIT = { distance: 5.2, height: 1.35, eye: 1.25, aside: 1.15, side: 32, sway: 7 };
 export const CAMERA = { pitch: 54, fov: 34, distance: 22, lookAhead: 2.4 };
+/** How far the camera looks down on the path into the park, in degrees. */
+const PARK_PITCH = 9;
 const GUN_HEIGHT = 1.28;
 /** Seconds the arm takes to swing through a throw and come down again. */
 const SWING = 0.4;
@@ -117,7 +128,7 @@ interface Spot { x: number; z: number }
 const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35, rat: 0.7, roaches: 0.5 };
 /** How high each low kind is hit. */
 const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT, ghoul: GHOUL_HEIGHT, glutton: GLUTTON_HEIGHT, rat: RAT_HEIGHT, roaches: 0.08 };
-interface ZombieView { model: ZombieModel; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
+interface ZombieView { model: ZombieModel; /** What the dead of the city center do besides, and what they carry. */ city?: Citizen; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
 interface Corpse { model: ZombieModel; hound?: BeastBody; fall?: Ragdoll; bled?: boolean; crawler: boolean; age: number; vx: number; vz: number; spin: number }
 
 /** Seconds it takes to hit the ground, and to get up again at the end. */
@@ -149,7 +160,7 @@ export class SceneView {
   private readonly fires: { x: number; y: number; z: number; size?: number; /** Its flames are part of the forest. */ drawn?: true }[] = [];
   private readonly fireLights: THREE.PointLight[] = [];
   /** Where each street lamp hangs, and which of them are failing. */
-  private readonly lamps: (Spot & { y: number; failing: boolean; /** On a pillar in the garage: whiter, and nearer the ground. */ cold?: true; color?: number; power?: number })[] = [];
+  private readonly lamps: (Spot & { y: number; failing: boolean; /** On a pillar in the garage: whiter, and nearer the ground. */ cold?: true; color?: number; power?: number; /** Shines there, this far and wide. */ to?: Spot; far?: number; wide?: number; out?: () => boolean })[] = [];
   private readonly lampLights: THREE.SpotLight[] = [];
   private readonly patrolCars: Spot[] = [];
   /** Torchlight thrown back off the ground, so the player never vanishes into the dark. */
@@ -165,6 +176,7 @@ export class SceneView {
   private readonly zombies = new Map<number, ZombieView>();
   private readonly pickups = new Map<number, THREE.Group>();
   private corpses: Corpse[] = [];
+  private readonly litter = new Litter(this.dynamic, (x, z) => this.floor(x, z));
   private readonly scenery: THREE.Group[] = [];
   /** Scenery colours from before anything was charred, for the next run. */
   private readonly unburnt = new Map<THREE.BufferAttribute, ArrayLike<number>>();
@@ -187,6 +199,7 @@ export class SceneView {
   private readonly attendant: AttendantStage;
   private readonly pumper: PumperStage;
   private readonly ratking: RatStage;
+  private readonly anchor: AnchorStage;
   /** Bolts that jumped to a body a moment ago, and the last discharge of units that blew up. */
   private leaps: { from: THREE.Vector3; victim: number; x: number; z: number; age: number }[] = [];
   private discharges: { x: number; z: number; radius: number; age: number }[] = [];
@@ -264,6 +277,7 @@ export class SceneView {
     this.attendant = new AttendantStage(this.scene, this.effects, base, () => new (ATTENDANT_BODY && hasModels ? ATTENDANT_BODY : PlainAttendant)());
     this.pumper = new PumperStage(this.scene, this.effects, floor, () => new (PUMPER_BODY && hasModels ? PUMPER_BODY : PlainPumper)(), (over) => this.wrecks.hollow(over));
     this.ratking = new RatStage(this.scene, this.effects, () => new (RATKING_BODY && hasModels ? RATKING_BODY : PlainRatKing)());
+    this.anchor = new AnchorStage(this.scene, this.effects, floor, () => new (ANCHOR_BODY && hasModels ? ANCHOR_BODY : PlainAnchor)(), makePlaza ?? plainPlaza);
     prepareZombies(this.rng);
     this.resize();
     this.reset(world);
@@ -314,6 +328,7 @@ export class SceneView {
       const { den } = level;
       if (den) this.lamps.push(...DEN_LIGHTS.map((l) => ({ ...l, x: l.x + den.x, z: l.z + den.z })));
     } else this.scene.add(makeGround(level, rng), ...makeHills(level, rng, KERB));
+    if (level.crew === 'city') this.scene.add(skyline());
     if (storeys) {
       this.scene.add(...makeGarage(level, rng));
       for (const l of storeys.lights) { const turn = rad(l.turn); this.lamps.push({ x: l.x + Math.sin(turn) * 0.7, y: this.base(l.x, l.z) + 2.7, z: l.z + Math.cos(turn) * 0.7, failing: !!l.failing, cold: true }); }
@@ -406,8 +421,12 @@ export class SceneView {
     const crawler = makeZombie('crawler', this.rng);
     const gator = makeZombie('gator', this.rng), deer = makeZombie('deer', this.rng); // Their pictures go to the graphics card as well.
     const rare = [matron.root, dog.root, crawler.root, gator.root, deer.root];
-    if (this.world?.level.crew) rare.push(...(['ghoul', 'glutton', 'rat'] as const).map((k) => makeZombie(k, this.rng).root));
-    rare.forEach((o, i) => o.position.set(this.focus.x + i * 2 - 2, this.focus.y, this.focus.z));
+    if (this.world?.level.crew === 'sewer') rare.push(...(['ghoul', 'glutton', 'rat'] as const).map((k) => makeZombie(k, this.rng).root));
+    if (this.world?.level.crew === 'city') {
+      rare.push(...(['courier', 'riot', 'mascot', 'vendor'] as const).map((k) => makeZombie(k, this.rng).root), makeZombie('dog', this.rng, 'city').root);
+      rare.push(...[makeBike(), makeBentBike(), makeShield(), makeCart(true), makeBurntCart(), makeBag(1), makeBriefcase()].map((o) => ('group' in o ? o.group : o)));
+    }
+    rare.forEach((o, i) => o.position.set(this.focus.x + (i % 6) * 2 - 4, this.focus.y, this.focus.z - Math.floor(i / 6) * 1.5));
     this.scene.add(...rare);
     this.renderer.setRenderTarget(this.post.target);
     this.renderer.compile(this.scene, this.camera);
@@ -438,6 +457,7 @@ export class SceneView {
     this.world = world;
     if (moved) { this.clearStreet(); this.buildStreet(); }
     this.dynamic.clear();
+    this.litter.clear();
     this.zombies.clear();
     this.pickups.clear();
     this.corpses = [];
@@ -460,6 +480,8 @@ export class SceneView {
     this.attendant.reset(world);
     this.pumper.reset(world);
     this.ratking.reset(world);
+    this.anchor.reset(world);
+    for (const t of this.anchor.towers()) this.lamps.push({ ...t, failing: false });
     this.readyBoss();
     this.lean = 0;
     this.shade = this.indoors();
@@ -468,7 +490,7 @@ export class SceneView {
 
   /** Draws the boss once while the level loads, or the game would stop for a moment as it comes. */
   private readyBoss(): void {
-    const rare = [...this.boss.rare(), ...this.hauler.rare(), ...this.attendant.rare(), ...this.pumper.rare(), ...this.ratking.rare()];
+    const rare = [...this.boss.rare(), ...this.hauler.rare(), ...this.attendant.rare(), ...this.pumper.rare(), ...this.ratking.rare(), ...this.anchor.rare()];
     if (!rare.length) return;
     const seen = rare.map((o) => { const all: THREE.Object3D[] = []; o.traverse((c) => { if (c.frustumCulled) { c.frustumCulled = false; all.push(c); } }); return all; }).flat();
     this.renderer.setRenderTarget(this.post.target);
@@ -508,6 +530,9 @@ export class SceneView {
     const { x: hx, z: hz } = this.under(2.2), head = this.world.boss?.alive.find((h) => Math.hypot(h.zombie.x - hx, h.zombie.z - hz) < 1.9);
     if (head) return { x: hx - this.world.player.x, z: hz - this.world.player.z };
     const { hauler, attendant, pumper, ratking } = this.world;
+    // So are the lights and the camera he works with.
+    const { anchor } = this.world, set = anchor?.alive && [anchor.zombie, ...anchor.gear.flatMap((g) => g.body ?? [])].find((b) => !b.under && Math.hypot(b.x - hx, b.z - hz) < 1.3);
+    if (set) return { x: set.x - this.world.player.x, z: set.z - this.world.player.z };
     const rats = ratking?.alive && ratking.bodies.find((b) => !b.zombie.under && Math.hypot(b.x - hx, b.z - hz) < (b.form === 'whole' ? 1.6 : 1.1));
     if (rats) return { x: rats.x - this.world.player.x, z: rats.z - this.world.player.z };
     if (pumper?.alive && Math.hypot(pumper.x - hx, pumper.z - hz) < 1.4) return { x: pumper.x - this.world.player.x, z: pumper.z - this.world.player.z };
@@ -560,7 +585,7 @@ export class SceneView {
   handle(events: GameEvent[]): void {
     const { player } = this.world;
     for (const e of events) {
-      this.boss.handle(e); this.hauler.handle(e); this.attendant.handle(e); this.pumper.handle(e); this.ratking.handle(e);
+      this.boss.handle(e); this.hauler.handle(e); this.attendant.handle(e); this.pumper.handle(e); this.ratking.handle(e); this.anchor.handle(e);
       switch (e.type) {
         case 'floor': this.changeFloors(e.from, e.dx); break;
         case 'shot': {
@@ -586,7 +611,7 @@ export class SceneView {
         case 'zombieHit': {
           const view = this.zombies.get(e.id);
           // Those are drawn in ratstage.ts.
-          if (e.kind === 'ratking' || e.kind === 'ratmass' || e.kind === 'rattail') break;
+          if (e.kind === 'ratking' || e.kind === 'ratmass' || e.kind === 'rattail' || e.kind === 'anchor' || e.kind === 'newsgear') break;
           // Flames lick at a body many times a second, without a jolt or a splash of blood.
           if (!e.bullet && e.damage < 12) break;
           if (e.kind === 'roaches') {
@@ -632,6 +657,7 @@ export class SceneView {
           if (view) {
             this.zombies.delete(e.id);
             view.model.material.emissive.setScalar(0);
+            view.city?.die(e);
             const v = view.hound?.carried ?? 0, way = view.model.root.rotation.y;
             this.corpses.push({ model: view.model, hound: view.hound, fall: view.model.person && this.collapse(view.model.person, e.heading, e.push, 1.25), crawler, age: 0, vx: Math.sin(e.heading) * e.push * 0.7 + Math.sin(way) * v, vz: Math.cos(e.heading) * e.push * 0.7 + Math.cos(way) * v, spin: (this.rng() - 0.5) * 2 });
           }
@@ -715,6 +741,19 @@ export class SceneView {
           this.effects.arc(e.tx, 1.1, e.tz, 0.7, 5);
           break;
         }
+        case 'bikeCrash': this.effects.dust(e.x, e.z, 1.2); this.effects.scrape(e.x, 0.3, e.z, 0, 14); this.shake = Math.max(this.shake, 0.14); break;
+        case 'bikeTips': this.effects.arc(e.x, 0.8, e.z, 1.1, 14); break;
+        case 'bikeSkid': this.effects.scrape(e.x, 0.1, e.z, 0, 10); break;
+        case 'playerFelled': this.effects.dust(player.x, player.z, 1.4); this.shake = Math.max(this.shake, 0.55); break;
+        case 'shieldHit': this.effects.impact(e.x, e.y, e.z, -Math.sin(e.heading), -Math.cos(e.heading), 'metal', false); break;
+        case 'cartHit': this.effects.impact(e.x, 0.8, e.z, 0, 0, 'metal', false); break;
+        case 'hugs': this.shake = Math.max(this.shake, 0.25); break;
+        case 'jumperLands':
+          this.effects.dust(e.x, e.z, 1.7); this.effects.pool(e.x, e.z, 0.9); this.effects.splash(e.x, 0.15, e.z, 0, Math.PI, 22, 3.2); this.effects.meatFrom(e.x, 0.3, e.z, 0, Math.PI, 5, 3);
+          this.shake = Math.max(this.shake, 0.32); break;
+        case 'cartBlows':
+          this.effects.blast(e.x, e.z, e.radius * 0.66); this.effects.ring(e.x, e.z, e.radius, 0xffb070); this.effects.splashFire(e.x, e.z, e.radius * 0.6);
+          this.shake = Math.max(this.shake, clamp(1 - Math.hypot(e.x - player.x, e.z - player.z) / 26, 0, 1)); break;
         case 'bowled': this.effects.dust(e.x, e.z, 1.2); this.shake = Math.max(this.shake, 0.16); break;
         case 'bulletTime': this.effects.ring(player.x, player.z, 6, 0x9cc4ff); break;
         case 'shove': this.effects.ring(e.x, e.z, e.radius, 0x8cc4ff); break;
@@ -786,6 +825,7 @@ export class SceneView {
     this.attendant.update(dt, this.time);
     this.pumper.update(dt, this.time);
     this.ratking.update(dt, this.time);
+    this.anchor.update(dt, this.time);
     this.drawBolts(dt);
     this.updatePickups();
     this.effects.update(dt, this.camera);
@@ -804,6 +844,7 @@ export class SceneView {
       }
     }
     this.updateCamera(dt);
+    if (this.world.level.crew === 'city') this.runCity();
     this.fadeBuildings(dt);
     groundTime.value = this.time % 1000;
     if (this.world.level.woods || this.world.level.wild) stirWoods(this.time, this.world.player.x, this.world.player.z);
@@ -814,6 +855,7 @@ export class SceneView {
     const join = this.ramp && this.joins(this.ramp);
     if (join) this.renderBeyond(this.ramp!, join);
     this.post.render(this.scene, this.camera, this.time, join);
+    this.anchor.film(this.renderer, this.camera);
     this.drawBars();
   }
 
@@ -825,6 +867,7 @@ export class SceneView {
       if (z.kind === 'hauler') { if (!z.under) { const c = this.hauler.brow(); this.bars.add(c.x, c.y, c.z, 190, z.health / z.fullHealth, z.ailing, true); } continue; }
       if (z.kind === 'attendant') { if (this.world.attendant!.phase === 'fight') { const c = this.attendant.brow(); this.bars.add(c.x, c.y, c.z, 190, z.health / z.fullHealth, z.ailing, true); } continue; }
       if (z.kind === 'pumper') { if (this.world.pumper!.phase === 'fight') { const c = this.pumper.brow(); this.bars.add(c.x, c.y, c.z, 150, z.health / z.fullHealth, z.ailing, true); } continue; }
+      if (z.kind === 'anchor' || z.kind === 'newsgear') { const c = this.world.anchor?.phase === 'fight' && !z.under && (z.kind === 'anchor' || z.health < z.fullHealth) && this.anchor.brow(z.id); if (c) this.bars.add(c.x, c.y, c.z, z.kind === 'anchor' ? 170 : 70, z.health / z.fullHealth, z.ailing, z.kind === 'anchor'); continue; }
       if (z.kind === 'ratking' || z.kind === 'ratmass' || z.kind === 'rattail') { if (this.world.ratking?.phase === 'fight' && !z.under) { const c = this.ratking.brow(z.id); this.bars.add(c.x, c.y, c.z, z.kind === 'ratking' ? 190 : z.kind === 'ratmass' ? 120 : 90, z.health / z.fullHealth, z.ailing, true); } continue; }
       if ((z.climb ?? 1) < 0.6) continue;
       // Under water and in the air there is nothing to hit yet, and a bar would give a lurker away.
@@ -912,7 +955,9 @@ export class SceneView {
   private lightStreet(dt: number): void {
     const { x, z } = this.focus, away = (f: Spot) => Math.hypot(f.x - x, f.z - z);
     if (this.world.level.woods) this.lightWoods(away);
-    const lamps = [...this.lamps].sort((a, b) => away(a) - away(b));
+    const lamps = this.lamps.filter((l) => !l.out?.()).sort((a, b) => away(a) - away(b));
+    // On the network's plaza one of them is the camera's, and in the dark the others flash with the live wires.
+    const shown = this.anchor.lights(), dark = this.anchor.dark;
     // In the parking lot the farthest of them goes out, and comes back as a break in the clouds over the boss, who would be lost in the dark.
     const h = this.world.hauler ?? this.world.attendant ?? this.world.pumper ?? this.world.ratking, seen = !!h && (h !== this.world.hauler || h.phase !== 'enter' || h.time > HAULER_ENTRANCE.shadow), up = h ? this.base(h.x, h.z) : 0;
     this.sought = clamp(this.sought + (seen ? dt : -dt) / 0.8, 0, 1);
@@ -926,14 +971,24 @@ export class SceneView {
         light.intensity = 150 * (dim * 2 - 1);
         return;
       }
+      const s = i === LAMP_LIGHTS - 1 ? shown[0] : dark > 0.95 ? shown[i + 1] : undefined;
+      if (s) {
+        light.position.set(s.x, s.y, s.z);
+        light.target.position.set(s.to.x, 0, s.to.z);
+        light.distance = 18; light.angle = s.angle;
+        light.color.setHex(s.color);
+        light.intensity = s.power;
+        return;
+      }
       const l = lamps[i];
       if (!l) return;
       const t = this.time * 9 + l.x, stutter = l.failing && Math.sin(t) + Math.sin(t * 2.7) + Math.sin(t * 0.31) > 1.1 ? 0.12 : 1;
       light.position.set(l.x, l.y, l.z);
-      light.distance = 12; light.angle = 1.05;
-      light.target.position.set(l.x, this.base(l.x, l.z), l.z);
+      light.distance = l.far ?? 12; light.angle = l.wide ?? 1.05;
+      const on = l.to ?? l;
+      light.target.position.set(on.x, this.base(on.x, on.z), on.z);
       light.color.setHex(l.color ?? (l.cold ? 0xcfe0c4 : 0xffb066));
-      light.intensity = (l.power ?? (l.cold ? 44 : 62)) * stutter * clamp((32 - away(l)) / 8, 0, 1) * (1 - dim * 2 > 0 ? 1 - dim * 2 : 0);
+      light.intensity = (l.power ?? (l.cold ? 44 : 62)) * stutter * clamp((32 - away(l)) / 8, 0, 1) * (1 - dim * 2 > 0 ? 1 - dim * 2 : 0) * (1 - dark);
     });
     const car = [...this.patrolCars].sort((a, b) => away(a) - away(b))[0];
     if (car) {
@@ -957,7 +1012,7 @@ export class SceneView {
     });
   }
 
-  private get moonlight(): number { const { woods, sewer } = this.world.level; return woods ? WOODS_MOON : sewer ? SEWER_MOON : MOON; }
+  private get moonlight(): number { const { woods, sewer } = this.world.level; return woods ? WOODS_MOON : sewer ? SEWER_MOON : MOON * (1 - 0.8 * this.anchor.dark); }
 
   private lightFires(): void {
     const { x, z } = this.focus, away = (f: Spot) => Math.hypot(f.x - x, f.z - z);
@@ -1097,10 +1152,13 @@ export class SceneView {
     const { ratking } = this.world, holder = ratking?.holder, deep = this.world.depthAt(p.x, p.z);
     if (p.climb) { m.hand.visible = false; m.root.position.y -= p.climb.up; climbLadder(m.root, hero.person, p.climb.up); }
     else if (p.roll?.leap) leapOver(m.root, hero.person, p.roll.done);
+    else if (p.felled) felled(m.root, hero.person, p.felled.t, p.felled.heading);
+    else if (p.hugged) { const by = this.world.zombies.find((z) => z.id === p.hugged!.id); if (by) hugged(m.root, hero.person, p.hugged.t, Math.atan2(by.x - p.x, by.z - p.z)); }
     else if (holder) held(m.root, hero.person, Math.atan2(holder.x - p.x, holder.z - p.z), ratking!.torn, this.time);
     else if (deep > 0.1 && !p.roll) wade(m.root, hero.person, dt, deep, Math.hypot(p.vx, p.vz), angleDelta(m.root.rotation.y, Math.atan2(p.vx, p.vz)));
     hero.seize(dt, !!p.ailing.active.electric, this.time, m.hand);
     if (p.ailing.active.electric) this.shake = Math.max(this.shake, 0.1);
+    if (this.world.opening !== null && climbOut(m.root, hero.person, this.world.opening)) m.hand.visible = false;
     if (p.plunge) { if (jumpInto) jumpInto(m.root, hero.person, p.plunge.t, p.plunge, { x: p.plunge.mx, z: p.plunge.mz }); else this.plunge(p.plunge); }
     if (p.aiming) {
       const held = this.throwing.held[p.throwable];
@@ -1109,6 +1167,14 @@ export class SceneView {
       held.rotation.set(-0.3, p.heading, 0);
       if (p.throwable === 'molotov' && held.visible && this.rng() < dt * 40) this.effects.tongue(held.position.x, held.position.y + 0.22 - this.base(held.position.x, held.position.z), held.position.z, 0.32, p.vx, p.vz);
     }
+  }
+
+  private citizen(root: THREE.Object3D, person: Person, z: Zombie): Citizen {
+    return new Citizen(root, person, z, {
+      litter: this.litter, floor: (x, y) => this.floor(x, y), gap: (x, y) => Math.hypot(this.world.player.x - x, this.world.player.z - y),
+      jet: (x, y, at, heading, share) => { if (this.near({ x, z: at }, 20, 16) && this.rng() < 0.35 + share * 0.4) this.effects.jet(x, y, at, heading, 0.5 + share * 0.9); },
+      scrape: (x, at) => { if (this.rng() < 0.3) this.effects.scrape(x, 0.08, at, 0, 3); },
+    });
   }
 
   private beast({ dog, gator, deer, rat, ghoul, glutton }: ZombieModel, z: Zombie): BeastBody | undefined {
@@ -1140,16 +1206,18 @@ export class SceneView {
       if (z.kind === 'hauler') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 0.9, 3.8, 1.5, dt * 2.5); continue; }
       if (z.kind === 'attendant') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 1.4, 4, 1.9, dt * 2.5); continue; }
       if (z.kind === 'pumper') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 0.4, 1.7, 1, dt); continue; }
-      if (z.kind === 'rattail') continue;
+      if (z.kind === 'anchor') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 0.4, 2, 1, dt); continue; }
+      if (z.kind === 'rattail' || z.kind === 'newsgear') continue;
       if (z.kind === 'ratking' || z.kind === 'ratmass') { const whole = z.kind === 'ratking'; if (!z.under) this.showAilments(z.ailing, z.x, z.z, whole ? 1.2 : 0.8, whole ? 3.2 : 1.8, whole ? 1.7 : 1.1, dt * (whole ? 2.5 : 1.5)); continue; }
       if (z.kind === 'roaches') { this.showAilments(z.ailing, z.x, z.z, 0.7, 0.15, 0.5, dt); swarms = true; continue; }
       alive.add(z.id);
       let view = this.zombies.get(z.id);
       if (!view) {
         const model = makeZombie(z.kind, this.rng, this.world.level.crew);
-        view = { model, late: 0, moved: 0, hound: this.beast(model, z), body: model.person && new ZombieBody(model.person, z.kind, z.id, ZOMBIES[z.kind].speed), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
+        view = { model, late: 0, moved: 0, hound: this.beast(model, z), body: model.person && new ZombieBody(model.person, GAIT[z.kind] ?? z.kind, z.id, ZOMBIES[z.kind].speed), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
         this.zombies.set(z.id, view);
         this.dynamic.add(view.model.root);
+        if (model.person && isCitizen(z, this.world.level.crew)) view.city = this.citizen(model.root, model.person, z);
       }
       this.poseZombie(z, view, dt);
       if (z.climb !== undefined) {
@@ -1223,7 +1291,7 @@ export class SceneView {
     for (const { nest, gone } of this.nests.values()) if (gone && gone < 6) nest.burst(gone / 0.8);
     for (const n of this.nests.values()) { if (n.gone) n.gone += dt; if (n.gone < 1.2 && this.near({ x: n.nest.group.position.x, z: n.nest.group.position.z }, 24, 18)) n.nest.idle(this.time); }
     // What a boss left behind goes with its piece of the bridge.
-    if (this.world.span || this.world.hauler || this.world.attendant || this.world.pumper) for (const [id, model] of this.barrels) if (!this.world.objects.some((o) => o.id === id)) { this.dynamic.remove(model); this.barrels.delete(id); }
+    if (this.world.span || this.world.hauler || this.world.attendant || this.world.pumper || this.world.anchor) for (const [id, model] of this.barrels) if (!this.world.objects.some((o) => o.id === id)) { this.dynamic.remove(model); this.barrels.delete(id); }
     for (const o of this.world.objects) {
       if (explosive(o.prop) && !this.barrels.has(o.id)) {
         const model = o.prop === 'powerunit' ? makePowerUnit() : makeExplosive(o.prop as ExplosiveId);
@@ -1299,10 +1367,11 @@ export class SceneView {
     const p = world.player;
     if (p.ailing.active.electric && !p.dead) this.shootThrough(this.hero ? { person: this.hero.person } : { model: this.player }, 0, dt);
     for (const z of world.zombies) if ((ZOMBIES[z.kind] as ZombieDef).boss && z.ailing.active.electric) {
-      const ways = z.kind === 'ratking' || z.kind === 'ratmass' || z.kind === 'rattail' ? this.ratking.wires(z.id) : z.kind === 'pumper' ? this.pumper.wires() : z.kind === 'attendant' ? this.attendant.wires() : z.kind === 'hauler' ? this.hauler.wires() : this.boss.wires(z), turn = Math.floor(time * 9);
+      const ways = z.kind === 'ratking' || z.kind === 'ratmass' || z.kind === 'rattail' ? this.ratking.wires(z.id) : z.kind === 'anchor' ? this.anchor.currents() : z.kind === 'newsgear' ? [] : z.kind === 'pumper' ? this.pumper.wires() : z.kind === 'attendant' ? this.attendant.wires() : z.kind === 'hauler' ? this.hauler.wires() : this.boss.wires(z), turn = Math.floor(time * 9);
       for (let i = 0; i < 3; i++) if (ways.length) bolts.through(ways[(turn + i) % ways.length], { width: 0.42, jag: 0.22, bend: 0.06, over: 0.7, seed: z.id + i * 9, forks: 3, power: i ? 0.9 : 1.5 });
     }
     for (const z of world.zombies) { const view = this.zombies.get(z.id); if (view && z.ailing.active.electric && near(z)) this.shootThrough(view.model.person ? { person: view.model.person } : { model: view.model, hound: view.hound }, z.id, dt); }
+    for (const s of this.anchor.shocks(time)) bolts.through(s.way, { width: s.width, jag: 0.14, seed: s.seed, forks: 2, power: s.power });
     const shocks = this.ratking.shocks();
     if (shocks) shocks.ways.forEach((way, i) => bolts.through(way, { width: 0.36, jag: 0.06, seed: i * 7 + Math.floor(time * 18), forks: 0, power: shocks.power }));
     bolts.end();
@@ -1355,15 +1424,15 @@ export class SceneView {
     const { model: m } = view, def: ZombieDef = ZOMBIES[z.kind], t = this.time + z.id;
     m.root.position.set(z.x, Math.max(this.floor(z.x, z.z), z.kind === 'rat' && this.world.ratking ? this.world.ratking.level(Math.hypot(z.x - this.world.ratking.den.x, z.z - this.world.ratking.den.z)) - 0.14 : -Infinity), z.z); // Rats swim.
     m.root.rotation.set(0, z.heading, 0, 'YXZ');
-    const flat = z.state === 'down' ? floored(z) : 0;
+    const flat = z.state === 'down' && !view.city?.lies(z) ? floored(z) : 0;
     if (flat && !view.hound && z.kind !== 'crawler') layDown(m.root, flat, z.heading);
     // A frozen body holds the pose it was caught in.
-    if (z.ailing.active.ice) { view.lastX = z.x; view.lastZ = z.z; return; }
+    if (z.ailing.active.ice) { view.lastX = z.x; view.lastZ = z.z; view.city?.hold(); return; }
     const moved = Math.min(0.2, Math.hypot(z.x - view.lastX, z.z - view.lastZ));
     if (view.body) { 
       view.lastX = z.x; view.lastZ = z.z; view.late += dt; view.moved += moved;
       // Out of sight they only need to be posed now and then.
-      if (this.near(z, 20, 16) || view.late > 0.12) { view.body.pose(view.late, z, def, view.moved, this.time, flat); view.late = view.moved = 0; }
+      if (this.near(z, 20, 16) || view.late > 0.12) { view.body.pose(view.late, z, def, view.moved, this.time, flat); if (!flat) view.city?.pose(view.late, z, def, view.moved, this.time); view.late = view.moved = 0; } else if (!flat) view.city?.hold();
       if (def.bursts) {
         const k = z.state === 'windup' ? 1 - clamp(z.timer / def.windup, 0, 1) : 0;
         m.person!.swell.value = k * k * (0.9 + 0.1 * Math.sin(k * k * 46)) + (k ? 0 : 0.06 + 0.06 * Math.sin(t * 2.2));
@@ -1486,6 +1555,7 @@ export class SceneView {
   }
 
   private updateCorpses(dt: number): void {
+    this.litter.update(dt);
     this.corpses = this.corpses.filter((c) => {
       c.age += dt;
       const lasts = c.hound?.stays ? Infinity : c.crawler ? CRAWLER_CORPSE_SECONDS : CORPSE_SECONDS;
@@ -1599,11 +1669,26 @@ export class SceneView {
 
   private pullBack(): number { return clamp(1.6 / this.camera.aspect, 1, 1.5); }
 
+  /** Metres the camera stands back more than usual on this street. */
+  private back = 0;
+  private stepBack(dt: number): number {
+    const { player: p, level } = this.world, wide = level.wide?.find((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1);
+    this.back += ((wide ? wide.distance - CAMERA.distance : 0) - this.back) * (1 - Math.exp(-1.2 * dt));
+    return this.back;
+  }
+
+  /** The news is on until it breaks off in the opening, and never comes back. */
+  private runCity(): void {
+    const { opening } = this.world;
+    if (opening !== null && opening < OPENING.cut) setNews('broadcast', opening); else setNews('difficulties', opening !== null ? opening - OPENING.cut : this.time);
+    updateCity(this.time, this.camera);
+  }
+
   private updateCamera(dt: number): void {
     if (this.portrait) { this.posePortrait(); return; }
     const p = this.world.player, ahead = p.dead ? 0 : CAMERA.lookAhead, ease = 1 - Math.exp(-5 * dt);
     // Leaning toward the marker keeps far throws on the screen.
-    const fight = this.world.level.den ? this.ratking : this.world.level.station ? this.pumper : this.world.level.roof ? this.attendant : this.world.level.lot ? this.hauler : this.boss, to = fight.focus(p.x + (p.aiming ? p.aiming.x * LEAN : Math.sin(p.heading) * ahead), p.z + (p.aiming ? p.aiming.z * LEAN : Math.cos(p.heading) * ahead));
+    const fight = this.world.level.plaza ? this.anchor : this.world.level.den ? this.ratking : this.world.level.station ? this.pumper : this.world.level.roof ? this.attendant : this.world.level.lot ? this.hauler : this.boss, to = fight.focus(p.x + (p.aiming ? p.aiming.x * LEAN : Math.sin(p.heading) * ahead), p.z + (p.aiming ? p.aiming.z * LEAN : Math.cos(p.heading) * ahead));
     this.focus.x += (to.x - this.focus.x) * ease;
     this.focus.z += (to.z - this.focus.z) * ease;
     if (!p.roll?.leap && !p.climb) this.focus.y += (this.base(p.x, p.z) - this.focus.y) * (1 - Math.exp(-9 * dt));
@@ -1613,10 +1698,14 @@ export class SceneView {
     const jolt = this.shake ** 1.5 * 1.6;
     const jx = Math.sin(this.time * 71) * jolt, jy = Math.sin(this.time * 93 + 1) * jolt + fight.sink();
     // Narrow windows pull back, so the sides of the street stay in view.
-    const dist = this.ratking.distance(this.pumper.distance(this.attendant.distance(this.hauler.distance(lerp(CAMERA.distance, BOSS_VIEW.distance, this.boss.held ** 2 * (3 - 2 * this.boss.held)))))) * this.pullBack();
-    const pitch = rad(CAMERA.pitch);
+    const dist = this.anchor.distance(this.ratking.distance(this.pumper.distance(this.attendant.distance(this.hauler.distance(lerp(CAMERA.distance, BOSS_VIEW.distance, this.boss.held ** 2 * (3 - 2 * this.boss.held))))))) * this.pullBack() + this.stepBack(dt);
+    // Into the park the way leads toward the lights on the horizon.
+    const park = parkShare(this.world), pitch = rad(lerp(CAMERA.pitch, PARK_PITCH, park));
     this.camera.position.set(this.focus.x + jx, this.focus.y + Math.sin(pitch) * dist + jy, this.focus.z + Math.cos(pitch) * dist);
     this.camera.lookAt(this.focus.x + jx, this.focus.y + 1, this.focus.z);
+    // The towers stand far beyond what can be seen in play.
+    const lens = watchNews(this.camera, this.world, CAMERA.fov), far = this.world.opening !== null || park > 0 ? 600 : 120;
+    if (lens !== this.camera.fov || far !== this.camera.far) { this.camera.fov = lens; this.camera.far = far; this.camera.updateProjectionMatrix(); }
     this.moon.position.set(this.focus.x - 14, this.focus.y + 30, this.focus.z + 15);
     this.moon.target.position.set(this.focus.x, this.focus.y, this.focus.z);
   }

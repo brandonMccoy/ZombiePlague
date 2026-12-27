@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LEVELS, WAVES_ENTRY } from '../src/data/levels';
 import { ZOMBIES } from '../src/data/zombies';
 import type { World, Zombie } from '../src/sim/world';
-import { attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, pumperLayers, type PumperCue, ratKingLayers, type RatKingCue, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide } from '../src/view/music';
+import { anchorLayers, type AnchorCue, attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, newsAt, pumperLayers, type PumperCue, ratKingLayers, type RatKingCue, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide } from '../src/view/music';
 
 const street = (...zombies: Partial<Zombie>[]) => threat({ player: { x: 0, z: 0 }, zombies: zombies.map((z) => ({ kind: 'walker', state: 'chase', x: 4, z: 0, ...z })) } as unknown as World);
 const after = (tide: Tide, seconds: number, danger: number) => { let out = tide.step(0, danger); for (let i = 0; i < seconds * 60; i++) out = tide.step(1 / 60, danger); return out; };
@@ -186,4 +186,25 @@ describe('rat king', () => {
     expect(Object.values(ratKingLayers(cue({ phase: 'dying', winds: 0 })))).toEqual([0, 0, 0, 0, 0]);
     expect(ratKingLayers(cue({ anger: 2, hidden: true }), true)).toEqual(only('court'));
   });
+});
+
+describe('news anchor', () => {
+  const cue = (more: Partial<AnchorCue> = {}): AnchorCue => ({ phase: 'fight', time: 60, anger: 0, onAir: false, commercial: -1, perched: false, deadFor: -1, ...more });
+  const only = (name: string) => ({ bulletin: 0, headlines: 0, weather: 0, static: 0, live: 0, advert: 0, perch: 0, [name]: 1 });
+  it('goes from the stories to the weather to a broken tape', () => {
+    const [stories, weather, broken] = [0, 1, 2].map((anger) => anchorLayers(cue({ anger })));
+    expect([stories.weather, stories.static]).toEqual([0, 0]);
+    expect([weather.weather, weather.static]).toEqual([1, 0]);
+    expect([broken.weather, broken.static]).toEqual([0, 1]);
+  });
+  it('has an audience only while he is on the air', () => { expect(anchorLayers(cue()).live).toBe(0); for (const anger of [0, 1, 2]) expect(anchorLayers(cue({ anger, onAir: true })).live).toBe(1); });
+  it('plays the commercial alone from its first second, and nothing but dread while he hides', () => {
+    expect(anchorLayers(cue({ commercial: 0, onAir: true, anger: 1 }))).toEqual(only('advert'));
+    expect(anchorLayers(cue({ perched: true, anger: 2 }))).toEqual(only('perch'));
+  });
+  it('leaves his death to the end, and steps back when the player dies', () => {
+    expect(Object.values(anchorLayers(cue({ phase: 'dying', commercial: 3 }))).every((v) => v === 0)).toBe(true);
+    expect(anchorLayers(cue({ anger: 2, commercial: 3 }), true)).toEqual(only('bulletin'));
+  });
+  it('gives the big screen its sound only while the news and the card are on it', () => expect([0, 4.1, 4.2, 9.1, 9.2, 10.3, 10.4].map(newsAt)).toEqual([null, null, 'anchor-sting', 'anchor-sting', 'anchor-card', 'anchor-card', null]));
 });

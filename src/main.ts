@@ -59,8 +59,9 @@ await flowTo(0.42, 400);
 /** Loaded this way so the game also runs without him. */
 const loadAttendant = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/attendant.ts', { eager: true, import: 'loadAttendant' }))[0];
 const loadRatKing = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/ratking.ts', { eager: true, import: 'loadRatKing' }))[0];
+const loadAnchor = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/anchor.ts', { eager: true, import: 'loadAnchor' }))[0];
 const loadPumper = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/pumper.ts', { eager: true, import: 'loadPumper' }))[0];
-await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadGhoul(), loadGlutton(), loadBoss(), loadHauler(), loadAttendant?.(), loadPumper?.(), loadRatKing?.()]);
+await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadGhoul(), loadGlutton(), loadBoss(), loadHauler(), loadAttendant?.(), loadPumper?.(), loadRatKing?.(), loadAnchor?.()]);
 await flowTo(0.58, 1700);
 const view = new SceneView(canvas, world);
 await view.warmUp(async (share) => {
@@ -143,7 +144,8 @@ function play(next: Session): void {
   stage(new World(session.level.def, Date.now(), session.carried, session.atBoss));
   go('playing');
   const { goal } = world.level;
-  if ('name' in goal && !session.atBoss) hud.toast(`Reach ${goal.name}`);
+  if (world.opening !== null) hud.toast('Dodge to skip');
+  else if ('name' in goal && !session.atBoss) hud.toast(`Reach ${goal.name}`);
 }
 
 /** Another street takes a second or two to build, and the page stands still meanwhile. So it says so first. */
@@ -342,6 +344,11 @@ function react(dt: number): void {
       case 'explosion': input.rumble(0.7, 160); break;
       case 'thrown': input.rumble(0.25, 60); break;
       case 'dodge': input.rumble(0.3, 110); break;
+      case 'playerFelled': input.rumble(1, 420); break;
+      case 'hugs': hud.toast('Dodge to break free'); input.rumble(0.7, 300); break;
+      case 'shieldHit': input.rumble(0.12, 40); break;
+      case 'jumperLands': { const near = 1 - Math.hypot(e.x - world.player.x, e.z - world.player.z) / 9; if (near > 0) input.rumble(near * 0.6, 160); break; }
+      case 'cartBlows': input.rumble(0.8, 240); break;
       case 'bowled': input.rumble(0.7, 130); break;
       case 'bulletTime': sound.bulletTime(); input.rumble(0.5, 220); break;
       case 'swapThrowable': sound.swapThrowable(); break;
@@ -410,6 +417,23 @@ function react(dt: number): void {
       case 'currentRuns': input.rumble(0.35, 90); break;
       case 'ratDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
       case 'ladderDown': hud.toast('The way out is open'); input.rumble(0.4, 160); break;
+      case 'plazaShuts': input.rumble(0.5, 220); break;
+      case 'anchorScene':
+        if (e.beat === 'stops') hud.toast('Dodge to skip');
+        if (e.beat === 'glass') input.rumble(0.8, 260);
+        if (e.beat === 'lands') input.rumble(0.9, 300);
+        if (e.beat === 'scream') { hud.toast(bossName(world.level)!); input.rumble(0.8, 600); }
+        break;
+      case 'anchorSlams': case 'deskLands': input.rumble(0.7, 200); break;
+      case 'deskBreaks': input.rumble(0.4, 160); break;
+      case 'vanHits': input.rumble(1, 320); break;
+      case 'weatherHits': input.rumble(e.kind === 'lightning' ? 0.9 : 0.3, 300); break;
+      case 'towerLands': input.rumble(1, 500); break;
+      case 'lightsOut': input.rumble(0.8, 400); break;
+      case 'wireShocks': input.rumble(e.who === 'player' ? 1 : 0.3, 400); break;
+      case 'anchorDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
+      case 'anchorBeat': if (e.beat === 'bursts') input.rumble(1, 420); break;
+      case 'plazaOpens': hud.toast('The way out is open'); break;
       case 'roofOpens': hud.toast('The stairs are open'); break;
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
@@ -450,11 +474,14 @@ function frame(now: number): void {
     else if (controls.map && !world.player.dead) { map.open(); go('map'); }
     else {
       const steps = Math.max(1, Math.ceil(dt * 60));
+      const opening = world.opening !== null;
       for (let i = 0; i < steps; i++) {
         world.step(player, dt / steps);
         // Button taps count once, not once per step.
         player.reload = false; player.cycleWeapon = 0; player.selectWeapon = null; player.cycleThrowable = player.dodge = false;
       }
+      if (opening && world.opening === null && 'name' in world.level.goal) hud.toast(`Reach ${world.level.goal.name}`);
+      document.body.classList.toggle('watching', world.opening !== null);
       react(dt);
       found.light(world.player.x, world.player.z);
       sound.reload(world.weapon.id, world.reloadProgress);
@@ -533,4 +560,4 @@ go('start');
 requestAnimationFrame(frame);
 
 // Handle for browser tests and for poking at the game from the console.
-Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, levels: LEVELS, waves: () => play(waveGame()), play: (level = LEVELS[0]) => play({ ...newGame(), level }) } });
+Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, levels: LEVELS, waves: () => play(waveGame()), begin: (level = LEVELS[0], beaten: string[] = []) => begin({ ...newGame(), level, beaten }), play: (level = LEVELS[0]) => play({ ...newGame(), level }) } });

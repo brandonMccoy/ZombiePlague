@@ -1,4 +1,5 @@
 import { shutIn, type LevelDef, type Rect } from '../data/level';
+import { MARQUEE } from '../data/marquee';
 import { insideWoods } from '../data/woods';
 import { PROPS, type PropDef, type Surface } from '../data/props';
 import { DEN } from '../data/ratden';
@@ -30,7 +31,9 @@ export function propCollider(p: LevelDef['props'][number]): BoxCollider | Circle
 
 export function buildColliders(level: LevelDef): Collider[] {
   const out: Collider[] = [];
-  for (const b of level.buildings) {
+  // Under the marquee of a theater anybody can walk.
+  for (const o of level.buildings) {
+    const b = o.look === 'theater' ? { ...o, z1: o.z1 - MARQUEE } : o;
     out.push(box((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2));
   }
   for (const w of level.wild ?? []) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, false, 'wood'));

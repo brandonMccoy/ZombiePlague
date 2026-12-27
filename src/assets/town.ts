@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cityLight, cityProp, citySigns } from './city';
 import type { BuildingDef, LevelDef } from '../data/level';
 import { PROPS, type PropId } from '../data/props';
 import { rad, type Rng } from '../sim/math';
@@ -156,10 +157,13 @@ const SIGNS: Partial<Record<string, (put: Put) => void>> = {
 /** One of the town's buildings, standing in the middle of its footprint. Null for those of the city. */
 export function townBuilding(def: BuildingDef, material: Paint): THREE.Group | null {
   if (!def.look) return null;
+  // Its front is part of the plaza, 0.3 m deep and with glass in it.
+  if (def.look === 'studio' && hasModels) return new Kit().box(def.x1 - def.x0, 11.8, def.z1 - def.z0 - 1.3, 0, 5.9, -0.65, 0x14161c).build(material);
   const group = new THREE.Group(), names = variants(def.look), turn = rad(def.facing ?? 0), wide = def.x1 - def.x0, deep = def.z1 - def.z0, across = Math.abs(Math.sin(turn)) > 0.5, [w, d] = across ? [deep, wide] : [wide, deep];
   if (hasModels && names.length) {
     const name = names[(def.paint ?? 0) % names.length];
     for (const mesh of new Kit().model(name, 0, 0, 0, { ry: turn }).build(material).children.slice()) group.add(mesh);
+    for (const sign of citySigns(def, name)) group.add(sign);
     SIGNS[name]?.((o, x, y, z, more = 0, tilt = 0) => {
       const at = new THREE.Group(); at.add(o); o.position.set(x, y, z); if (more) o.rotation.y = rad(more); if (tilt) o.rotation.x = tilt;
       at.rotation.y = turn; group.add(at);
@@ -183,9 +187,9 @@ const SHINES: Partial<Record<string, [color: number, power: number, x: number]>>
 export interface TownLight { x: number; y: number; z: number; failing: boolean; color: number; power: number }
 /** The porch light, television or neon sign of a building, as a spot that shines down in front of it. */
 export function townLight(def: BuildingDef): TownLight | null {
-  const names = def.look ? variants(def.look) : [], name = names[(def.paint ?? 0) % names.length], shine = name && SHINES[name];
+  const names = def.look ? variants(def.look) : [], name = names[(def.paint ?? 0) % names.length], own = name ? cityLight(def) : null, shine = own ? [own.color, own.power, 0] as const : name && SHINES[name];
   if (!shine) return null;
-  const turn = rad(def.facing ?? 0), c = Math.cos(turn), s = Math.sin(turn), deep = Math.abs(s) > 0.5 ? def.x1 - def.x0 : def.z1 - def.z0, [color, power, x] = shine, z = deep / 2 + 0.5;
+  const turn = rad(def.facing ?? 0), c = Math.cos(turn), s = Math.sin(turn), deep = Math.abs(s) > 0.5 ? def.x1 - def.x0 : def.z1 - def.z0, [color, power, x] = shine, z = deep / 2 + (own?.out ?? 0.5);
   return { x: (def.x0 + def.x1) / 2 + x * c + z * s, y: 3.6, z: (def.z0 + def.z1) / 2 - x * s + z * c, failing: color === 0x7aa8ff || name === 'gunstore1', color, power };
 }
 
@@ -193,6 +197,8 @@ export function townLight(def: BuildingDef): TownLight | null {
 export function townProp(id: PropId, rng: Rng): THREE.Group | null {
   if (!hasModels) return PLAIN[id] ? plainProp(id) : null;
   if (!hasModel(`${id}1`)) return null;
+  const urban = cityProp(id, rng);
+  if (urban) return urban;
   const on = (...signs: [THREE.Object3D, number, number, number, number?][]) => {
     const g = new Kit().model(`${id}1`).build();
     for (const [o, x, y, z, turn] of signs) { o.position.set(x, y, z); if (turn) o.rotation.y = rad(turn); g.add(o); }
@@ -232,6 +238,8 @@ const PLAIN: Partial<Record<PropId, [h: number, color: number]>> = {
   pickup: [1.6, 0x8a3a2c], blockcar: [1.4, 0x7c6a50], camper: [2.5, 0xcfc6a8], utilitypole: [7.5, 0x5a4a3a], mailbox: [1.35, 0x7f858a], couch: [0.8, 0x8a7050], whitegoods: [0.95, 0xd0cdc0], lpgtank: [1.2, 0xd8d8d0], icebox: [1.9, 0xd0d8dc], swingset: [2.1, 0x8a5038],
   guardrail: [0.8, 0x9a978c], chainlink: [1.45, 0x7a766c], picketfence: [0.95, 0xd8d2c0], woodfence: [1.8, 0x7a6a56], shoppingcart: [1, 0x9a978c], dish: [1.1, 0xb8b8b0], yardjunk: [0.6, 0x6a5c4a], roadsign: [2.8, 0x1d5a3a], townsign: [2.6, 0xd8ccaa], billboard: [5.2, 0xc9b98e],
   polesignclub: [6.2, 0x7a2a6a], polesignburgers: [6.6, 0xe8b830], polesigngas: [7, 0xa82418], rails: [0.15, 0x6a4a3a], crossbuck: [3.3, 0xe0dccc], hopper: [3.4, 0x6a4434], semi: [3.9, 0xb8b4a6], coaltruck: [2.4, 0x6a5a3c], polesdown: [0.9, 0x5a4a3a],
+  openmanhole: [0.04, 0x2a2c30], busstop: [2.6, 0x3a4450], newsstand: [2.7, 0x2c5a3c], newsbox: [1.1, 0xb03020], trashcan: [0.95, 0x24302a], planter: [0.7, 0x6a6660], subway: [1.2, 0x2a5a3a], adkiosk: [2.7, 0x24262a], steampipe: [2.3, 0xe07828], trafficlight: [5.4, 0x2a2c2e], cafeset: [0.86, 0x8a5a34], luggage: [0.5, 0x5a3040], shoppingbags: [0.35, 0xc8b088],
+  scaffold: [4, 0x8a8a84], hoarding: [2.4, 0x3a5a48], mixer: [3.6, 0xb87818], ibeams: [0.7, 0x8a3a24], portaloo: [2.3, 0x2a6a8a], bricks: [0.8, 0x9a4a34], cone: [0.7, 0xe06018], riotvan: [2.6, 0x18202c], floodlight: [4.2, 0xc8a020], quarantine: [2.6, 0xd8d8cc], crowdfence: [1.1, 0x9a9ea2], ticketbooth: [2.7, 0x7a0f16], newsvan: [2.6, 0xd8dce4], scaffoldfall: [2, 0x8a8a84], screenfall: [2.8, 0x15161a],
 };
 function plainProp(id: PropId): THREE.Group {
   const [h, color] = PLAIN[id]!, [w, d] = PROPS[id].size, sign = /sign|billboard/.test(id);

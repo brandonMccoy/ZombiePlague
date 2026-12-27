@@ -41,6 +41,12 @@ body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-event
 #throwables b { margin-left: 5px; font-size: 24px; }
 #toast { top: 22%; width: 100%; text-align: center; font-size: 34px; color: var(--amber); opacity: 0; transition: opacity .2s; }
 #toast.on { opacity: 1; }
+#ticker { position: fixed; left: 0; right: 0; bottom: 0; height: 24px; display: flex; background: rgba(12, 14, 22, .88); border-top: 2px solid #b3121a; font: bold 16px/22px "Arial Narrow", Arial, sans-serif; letter-spacing: .04em; color: #ffd23c; pointer-events: none; text-shadow: none; }
+#ticker[hidden] { display: none; }
+#ticker b { padding: 0 12px; background: #b3121a; color: #fff; }
+#ticker div { position: relative; flex: 1; overflow: hidden; }
+#ticker-text { position: absolute; white-space: nowrap; will-change: transform; }
+#ticker.urgent { background: rgba(150, 14, 20, .92); color: #fff; }
 #pointer { position: fixed; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; pointer-events: none; font-size: 18px; color: #ffd48a; text-shadow: 0 0 2px #000, 0 1px 5px #000; }
 #pointer path { fill: var(--amber); stroke: #000; stroke-width: 1.5; }
 #crosshair { position: fixed; left: -13px; top: -13px; width: 26px; height: 26px; border: 2px solid var(--bone); border-radius: 50%; pointer-events: none; }
@@ -208,3 +214,5 @@ body[data-screen="settings"] #menu-settings { display: flex; }
 .setting.on .option.on { background: var(--amber); }
 .setting.on.action .option { color: var(--bone); }
 #settings-hint { width: min(720px, 100%); min-height: 2.5em; padding: 0 14px; font-size: 18px; color: #d8ccb6; text-align: center; }
+/* While the camera looks up at the news, nothing else is on the screen. */
+body.watching #hud > :not(#toast) { visibility: hidden; }
