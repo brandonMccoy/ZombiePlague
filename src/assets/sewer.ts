@@ -112,6 +112,44 @@ function sewage(): THREE.Material {
   return m;
 }
 
+/**
+ * Filth over the paving and up the foot of the walls: slime, puddles, stains, and grease that runs to the water.
+ * `lie` holds how near a wall is (0 to 1), metres to the water, how far up a wall it is, and which way it runs down (1 along x).
+ */
+function muck(): THREE.Material {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lie; varying vec4 vLie; varying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.0)).xz; vLie = lie;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec4 vLie; varying vec2 vAt; float wetness = 0.0, thick = 0.0;
+      float spot(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(spot(i), spot(i + vec2(1.0, 0.0)), f.x), mix(spot(i + vec2(0.0, 1.0)), spot(i + 1.0), f.x), f.y); }
+      float rough3(vec2 p) { return soft(p) * 0.55 + soft(p * 2.3 + 7.0) * 0.3 + soft(p * 5.1 + 3.0) * 0.15; }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float wall = vLie.x, up = vLie.z; vec2 p = vAt + vec2(up * 0.7, up * 0.9);
+        // Some stretches are far worse than others.
+        float bad = smoothstep(0.32, 0.68, soft(vAt * 0.13 + 4.0)), n = rough3(p * 1.3), fine = rough3(p * 7.0);
+        float slime = smoothstep(0.6, 0.7, n + 0.2 * (fine - 0.5) + bad * 0.1 + wall * 0.17 - up * 0.2);
+        float puddle = up > 0.01 ? 0.0 : smoothstep(0.6, 0.64, rough3(vAt * 0.62 + 31.0) + bad * 0.08 + 0.05 * (fine - 0.5)) * (1.0 - slime);
+        // Grease: long tongues from the wall to the water, or down the wall.
+        vec2 run = up > 0.01 ? vec2((vAt.x + vAt.y) * 3.4, up * 0.7) : mix(vec2(vAt.x * 2.4, vAt.y * 0.28), vec2(vAt.y * 2.4, vAt.x * 0.28), vLie.w);
+        float grease = smoothstep(0.58, 0.7, rough3(run + 0.25 * vec2(fine)) + bad * 0.1 - up * 0.08) * (1.0 - puddle);
+        float stain = smoothstep(0.38, 0.72, rough3(p * 0.8 + 17.0) + bad * 0.16) * 0.62;
+        float specks = smoothstep(0.72, 0.8, rough3(p * 9.0 + 5.0)) * smoothstep(0.4, 0.62, rough3(p * 0.9 + 50.0));
+        vec3 c = vec3(0.012, 0.01, 0.006); float a = stain;
+        c = mix(c, vec3(0.045, 0.028, 0.01), grease); a = max(a, grease * 0.8);
+        c = mix(c, vec3(0.02, 0.023, 0.012), puddle); a = max(a, puddle * 0.86);
+        c = mix(c, mix(vec3(0.026, 0.024, 0.008), mix(vec3(0.078, 0.064, 0.02), vec3(0.06, 0.07, 0.016), soft(p * 0.5 + 9.0)), fine), slime); a = max(a, slime * 0.9);
+        c = mix(c, vec3(0.03, 0.02, 0.01), specks * 0.8); a = max(a, specks * 0.85);
+        diffuseColor.rgb = c; diffuseColor.a = a * smoothstep(1.35, 0.6, up + 0.5 * fine) * (up > 0.0 ? smoothstep(0.02, 0.3, up) : 1.0);
+        wetness = max(puddle, max(slime * 0.8, grease * 0.7)); thick = max(slime, grease * 0.6);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.85, up > 0.0 ? 0.75 : mix(0.27, 0.4, puddle), wetness);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { float e = 0.04; vec2 q = p * 5.0; float h = rough3(q); normal = normalize(normal - (viewMatrix * vec4(vec3(rough3(q + vec2(e, 0.0)) - h, 0.0, rough3(q + vec2(0.0, e)) - h) / e * (up > 0.0 ? 0.0 : 0.26) * thick, 0.0)).xyz); }`);
+  };
+  return m;
+}
+
 /** Light that comes down through a street grate: a shaft in the damp air, and bars on the floor. */
 function daylight(wide: number, color: number, power: number, bars: boolean): THREE.Group {
   const g = new THREE.Group(), shaft = new THREE.Mesh(new THREE.CylinderGeometry(wide * 0.36, wide * 0.56, 5.4, 28, 1, true), new THREE.ShaderMaterial({
@@ -171,6 +209,32 @@ export function makeSewer(level: LevelDef, rng: Rng): THREE.Object3D[] {
     return sheet.mesh(paint);
   }));
 
+  // ---- filth on it
+  const filthy = muck(), slicks = new Blocks<THREE.BufferGeometry>();
+  const smear = (x: number, z: number, corners: readonly (readonly [number, number, number])[], normal: readonly [number, number, number], lie: (x: number, y: number, z: number) => readonly number[]) => {
+    const g = new THREE.BufferGeometry(), at: number[] = [], how: number[] = [], n: number[] = [];
+    for (const i of [0, 1, 2, 0, 2, 3]) { at.push(...corners[i]); how.push(...lie(...corners[i])); n.push(...normal); }
+    for (const [name, list, size] of [['position', at, 3], ['normal', n, 3], ['lie', how, 4]] as const) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(list), size));
+    slicks.add(x, z, g);
+  };
+  /** 1 where the nearest water lies to the east or west. */
+  const toward = (x: number, z: number) => { for (let d = 1; d < 7; d++) { if (wet.has(x, z + d) || wet.has(x, z - d)) return 0; if (wet.has(x + d, z) || wet.has(x - d, z)) return 1; } return 0; };
+  floor.each((x, z) => {
+    if (!floor.has(x, z) || wet.has(x, z)) return;
+    const way = toward(x, z);
+    smear(x, z, [[x, 0.012, z], [x, 0.012, z + 1], [x + 1, 0.012, z + 1], [x + 1, 0.012, z]], [0, 1, 0], (a, _, b) => [1 - open(a, b), 0, 0, way]);
+  });
+  // Ooze that climbs the foot of every wall, except the near ones, which are only seen from behind.
+  for (const s of sewerWalls(sewer)) {
+    if (s.turn === 180) continue;
+    const nx = Math.sin(rad(s.turn)), nz = Math.cos(rad(s.turn)), curve = [[0.5, 0.014], [0.36, 0.12], [0.33, 0.5], [0.31, 1.4]];
+    for (let a = -s.long / 2; a < s.long / 2; a += 1) for (let i = 0; i < 3; i++) {
+      const b = Math.min(a + 1, s.long / 2), spot = (along: number, [off, y]: number[]): [number, number, number] => [s.x + nx * off + nz * along, y, s.z + nz * off - nx * along];
+      smear(Math.floor(s.x + nz * a), Math.floor(s.z - nx * a), [spot(a, curve[i + 1]), spot(a, curve[i]), spot(b, curve[i]), spot(b, curve[i + 1])], i ? [nx, 0.2, nz] : [nx * 0.5, 0.85, nz * 0.5], (_x, y) => [1, 0, y, 0]);
+    }
+  }
+  out.push(...slicks.map((list) => { const m = new THREE.Mesh(mergeGeometries(list), filthy); m.receiveShadow = true; m.renderOrder = 0.5; return m; }));
+
   // ---- water
   if (sewer.channels.length) {
     const water = sewage(), pools = new Blocks<THREE.BufferGeometry>();
@@ -210,6 +274,14 @@ export function makeSewer(level: LevelDef, rng: Rng): THREE.Object3D[] {
     const [i, j] = near[0], sx = i < 0 ? -1 : 1, sz = j < 0 ? -1 : 1;
     // With floor to its north it would hide who stands there.
     put('sewerpost1', x + sx * 0.27, 0, z + sz * 0.27, 0, { sy: sz > 0 ? 0.14 : 1 });
+  });
+  // Small heaps of filth nobody would trip over, most of them along the walls.
+  if (has) floor.each((x, z) => {
+    if (!floor.has(x, z) || wet.has(x, z) || height(x + 0.5, z + 0.5) < 0) return;
+    const bad = waves(x * 0.21 + 3, z * 0.21), by = open(x + 0.5, z + 0.5) < 0.8;
+    if (rng() > (by ? 0.13 : 0.03) * (1 + bad) || level.props.some((p) => Math.hypot(p.x - x - 0.5, p.z - z - 0.5) < 2.2)) return;
+    const size = 0.3 + rng() * 0.3, what = rng();
+    put(what < 0.6 ? `sewertrash${any(2)}` : what < 0.8 ? `deadrats${any(2)}` : `sewerbones${any(2)}`, x + 0.5, 0, z + 0.5, rng() * 360, what < 0.6 ? { sx: size, sy: size * 0.8, sz: size } : { sx: 0.9, sy: 0.9, sz: 0.9 });
   });
   // Stones along the water.
   if (has) floor.each((x, z) => {

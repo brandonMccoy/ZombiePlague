@@ -81,7 +81,7 @@ def walls():
 def flotsam(q, spots, z=lambda x, y: 0.0):
     """Whatever goes down a drain and stays there."""
     kinds = [('trashbag', None, .62, (.55, .55, .5)), ('plastic_bottle_gallon', None, 1.0, (.75, .7, .5)), ('can_rusted', None, 1.3, (.8, .7, .6)), ('cardboard_box_01', None, .7, (.5, .42, .32)), ('old_tyre', None, .9, (.6, .6, .5)), ('plastic_jerrycan', None, .9, (.7, .66, .5)), ('rubber_boots', None, 1.0, (.6, .6, .45))]
-    for i, (x, y) in enumerate(spots): n, only, s, c = kinds[(i * 3 + rnd.randrange(2)) % len(kinds)]; q.put(small(n, 260, only), x, y, z(x, y) - .05, rnd.uniform(0, 360), s * rnd.uniform(.85, 1.15), c, (rnd.uniform(-50, 50), rnd.uniform(-40, 40)))
+    for i, (x, y) in enumerate(spots): n, only, s, c = kinds[(i * 3 + rnd.randrange(2)) % len(kinds)]; q.put(small(n, 260, only), x, y, z(x, y) - (.16 if n == 'rubber_boots' else .05), rnd.uniform(0, 360), s * rnd.uniform(.85, 1.15), c, (rnd.uniform(-50, 50), rnd.uniform(-40, 40)))
 
 
 def rags(q, spots, tint=(.62, .58, .46)):
@@ -197,7 +197,7 @@ def nests():
             for _ in range(7): p, _d = spot(math.radians(a + rnd.uniform(-9, 9)), k + rnd.uniform(-.06, .06)); q.add((.5, .24, .1), moved(lathe([(-.05, .001), (-.04, .022), (.04, .022), (.05, .001)], surface('fabric_leather_02', 256), 7), turn(p.x, p.y, p.z, rnd.uniform(0, 180), rnd.uniform(-60, 60), rnd.uniform(0, 360))))
         # Threads of dried spit between the lumps, and rubbish worked into it.
         web = [(math.radians(rnd.uniform(-190, 10)), rnd.uniform(0, .8)) for _ in range(0 if flat else 26)]; q.add((.72, .6, .36), *[rod([spot(a, k)[0] * 1.02, (spot(a, k)[0] + spot(a + .5, k * .8 + .1)[0]) * .54, spot(a + .5, k * .8 + .1)[0] * 1.02], rnd.uniform(.006, .016), skin, 4) for a, k in web]) if web else None
-        place = [(math.cos(a) * r, math.sin(a) * r) for a, r in [(rnd.uniform(0, 6.28), rnd.uniform(.2, 1.15 if flat else .85)) for _ in range(9)]]; flotsam(q, place[:8 if not flat else 5], top); heap(q, [(x * .9, y * .9, top(x * .9, y * .9) + .01) for x, y in place[:6]]); q.add((.55, .45, .32), *[beam((x, y, top(x, y) - .2), (x * 1.5, y * 1.5, top(x, y) + (.45 if not flat else .1)), .1, .025, surface('weathered_planks')) for x, y in place[5:]])
+        place = [(math.cos(a) * r, math.sin(a) * r) for a, r in [(rnd.uniform(0, 6.28), rnd.uniform(.2, 1.15 if flat else .85)) for _ in range(9)]]; flotsam(q, [(x * (1 if flat else .6), y * (1 if flat else .6)) for x, y in place[:8 if not flat else 5]], top); heap(q, [(x * .9, y * .9, top(x * .9, y * .9) + .01) for x, y in place[:6]]); q.add((.55, .45, .32), *[beam((x, y, top(x, y) - .2), (x * 1.5, y * 1.5, top(x, y) + (.45 if not flat else .1)), .1, .025, surface('weathered_planks')) for x, y in place[5:]])
         q.done()
 
 
