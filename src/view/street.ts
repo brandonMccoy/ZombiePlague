@@ -1,4 +1,5 @@
 import { BOSS } from '../data/boss';
+import type { RatAct } from '../data/ratking';
 import type { Surface } from '../data/props';
 import { ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
 import { burns, live, type GameEvent, type World } from '../sim/world';
@@ -7,16 +8,18 @@ import { Horde, PITCH, VOICES, type Voice } from './horde';
 import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
 
-/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/pumper_sounds.py, art/sewer_creature_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
+/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/pumper_sounds.py, art/sewer_creature_sounds.py, art/ratking_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
+const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
 
-export type Impact = 'glutton-split' | 'glutton-lash' | 'glutton-writhe' | 'roach-crunch' | 'roach-pour' | 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
+export type Impact = 'ratking-patter' | 'ratking-knot' | 'ratking-scream' | 'ratking-breath' | 'ratking-hurt' | 'ratking-snarl' | 'ratking-roll' | 'ratking-wall' | 'ratking-whip' | 'ratking-pour' | 'ratking-walls' | 'ratking-drips' | 'ratking-bursts' | 'ratking-climb' | 'ratking-rubble' | 'ratking-lands' | 'ratking-rip' | 'ratking-throw' | 'ratking-splat' | 'ratking-tail' | 'ratking-reel' | 'ratking-snap' | 'ratking-bite' | 'ratking-grate' | 'ratking-flood' | 'ratking-drain' | 'ratking-split' | 'ratking-stream' | 'ratking-joins' | 'ratking-swim' | 'ratking-splash' | 'ratking-slab' | 'ratking-slam' | 'ratking-breach' | 'ratking-current' | 'ratking-undone' | 'ratking-fights' | 'ratking-crawls' | 'ratking-last' | 'ratking-ladder' | 'player-leap' | 'player-lands' | 'player-wade' | 'player-climb'
+  | 'glutton-split' | 'glutton-lash' | 'glutton-writhe' | 'roach-crunch' | 'roach-pour' | 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
   | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute' | 'snap' | 'hoofs' | 'splash' | 'wade' | 'gator-hiss' | 'deer-snort'
   | 'boss-roar' | 'boss-rumble' | 'boss-growl' | 'boss-lunge' | 'boss-bite' | 'boss-step' | 'boss-slam' | 'boss-retch' | 'boss-spew' | 'boss-burst' | 'boss-dying' | 'boss-fall' | 'boss-car'
   | 'hauler-roar' | 'hauler-groan' | 'hauler-swing' | 'hauler-strain' | 'hauler-tear' | 'hauler-spasm' | 'hauler-burst' | 'hauler-step' | 'hauler-land' | 'hauler-limb' | 'hauler-dying' | 'hauler-heap'
   | 'attendant-hey' | 'attendant-bitten' | 'attendant-shove' | 'attendant-skull' | 'attendant-knees' | 'attendant-grow' | 'attendant-roar' | 'attendant-breath' | 'attendant-grunt' | 'attendant-swing' | 'attendant-lift' | 'attendant-car' | 'attendant-crush' | 'attendant-step' | 'attendant-fists' | 'attendant-land' | 'attendant-roll' | 'attendant-bounce' | 'attendant-climb' | 'attendant-dying' | 'attendant-fall' | 'attendant-torn'
   | 'pumper-kick' | 'pumper-doors' | 'pumper-nozzle' | 'pumper-cap' | 'pumper-light' | 'pumper-scream' | 'pumper-roar' | 'pumper-laugh' | 'pumper-grunt' | 'pumper-breath' | 'pumper-line' | 'pumper-sweep' | 'pumper-burst' | 'pumper-shot' | 'pumper-toss' | 'pumper-can' | 'pumper-step' | 'pumper-dying' | 'pumper-pull' | 'pumper-snap' | 'pumper-lit' | 'pumper-pump' | 'pumper-burns' | 'pumper-falls' | 'pumper-out' | 'pumper-spin' | 'pumper-drink' | 'pumper-gulp' | 'pumper-belch' | 'sewer-jump';
 const IMPACT_GAIN: Record<Impact, number> = {
+  'ratking-patter': 0.6, 'ratking-knot': 0.8, 'ratking-scream': 1.3, 'ratking-breath': 1, 'ratking-hurt': 0.42, 'ratking-snarl': 0.8, 'ratking-roll': 1, 'ratking-wall': 1.15, 'ratking-whip': 0.95, 'ratking-pour': 0.75, 'ratking-walls': 0.7, 'ratking-drips': 0.5, 'ratking-bursts': 1.15, 'ratking-climb': 0.7, 'ratking-rubble': 0.4, 'ratking-lands': 1.3, 'ratking-rip': 0.75, 'ratking-throw': 0.6, 'ratking-splat': 0.6, 'ratking-tail': 0.7, 'ratking-reel': 0.7, 'ratking-snap': 0.95, 'ratking-bite': 0.85, 'ratking-grate': 1.05, 'ratking-flood': 1.05, 'ratking-drain': 0.8, 'ratking-split': 1.05, 'ratking-stream': 0.85, 'ratking-joins': 0.95, 'ratking-swim': 0.6, 'ratking-splash': 0.8, 'ratking-slab': 1.25, 'ratking-slam': 0.95, 'ratking-breach': 1.2, 'ratking-current': 0.55, 'ratking-undone': 1.2, 'ratking-fights': 0.8, 'ratking-crawls': 0.7, 'ratking-last': 0.7, 'ratking-ladder': 0.8, 'player-leap': 0.26, 'player-lands': 0.36, 'player-wade': 0.24, 'player-climb': 0.5,
   'glutton-split': 0.95, 'glutton-lash': 0.6, 'glutton-writhe': 0.24, 'roach-crunch': 0.22, 'roach-pour': 0.42,
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
@@ -99,11 +102,23 @@ const RAT_VOICES: Record<Voice, string> = {
 const ROACH_VOICES: Record<Voice, string> = {
   roam: 'roach-chitter', chase: 'roach-chitter', alert: 'roach-hiss', pain: 'roach-crunch', attack: 'roach-hiss', die: 'roach-die',
 };
-const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES, attendant: ATTENDANT_VOICES, pumper: PUMPER_VOICES, ghoul: GHOUL_VOICES, glutton: GLUTTON_VOICES, rat: RAT_VOICES, roaches: ROACH_VOICES };
+
+/** It squeals at every bullet. What else it cries belongs to what it does. */
+const RATKING_VOICES: Record<Voice, string> = {
+  roam: 'ratking-hurt', chase: 'ratking-hurt', alert: 'ratking-snarl', pain: 'ratking-hurt', attack: 'ratking-snarl', die: 'ratking-snarl',
+};
+const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES, attendant: ATTENDANT_VOICES, pumper: PUMPER_VOICES, ghoul: GHOUL_VOICES, glutton: GLUTTON_VOICES, rat: RAT_VOICES, roaches: ROACH_VOICES, ratking: RATKING_VOICES, ratmass: RATKING_VOICES, rattail: RATKING_VOICES };
 /** How much louder than a zombie's its throats are. Cries of pain come with nearly every shot, so they stay lower. */
 const HUGE: Partial<Record<Voice, number>> = { roam: 2.6, chase: 2.6, alert: 2.6, pain: 1.5 };
 /** Seconds the boss draws breath between two long growls: the least, and up to how much more. */
 const BREATH = { least: 0.9, more: 2.4 };
+/** Seconds after which a sound that goes on is played again over its own end. */
+const LOOPS: Partial<Record<Impact, number>> = { 'ratking-roll': 1.35, 'ratking-walls': 1.5, 'ratking-swim': 2.2, 'ratking-reel': 1.9 };
+/** What the Rat King lets out as it winds up. */
+const RAT_WINDUPS: Partial<Record<RatAct, Impact>> = { roll: 'ratking-snarl', whip: 'ratking-snarl', bite: 'ratking-snarl', pipe: 'ratking-pour', drop: 'ratking-climb', toss: 'ratking-rip', grab: 'ratking-snarl', tear: 'ratking-snarl', stream: 'ratking-knot', smash: 'ratking-splash', reach: 'ratking-snarl' };
+const RAT_HITS: Partial<Record<RatAct, Impact>> = { whip: 'ratking-whip', bite: 'ratking-bite', stream: 'ratking-stream', breach: 'ratking-breach' };
+/** Seconds between two strides of a wading player, and the least metres a second for it to be heard. */
+const WADES = { every: 0.42, least: 0.6 };
 /** Seconds between two strides of a charging deer. */
 const STRIDE = 0.3;
 
@@ -137,6 +152,12 @@ export class Street {
   /** The parking attendant has called out to the player. */
   private called = false;
   private breath = 0;
+  /** Sounds that go on for as long as the Rat King does something, and the seconds until each must be played again. */
+  private readonly loops = new Map<string, { playing: Playing | null; left: number }>();
+  /** Seconds until crumbs of the ceiling are heard again, and until the next stride through water. */
+  private crumbs = 0;
+  private stride = 0;
+  private last = { x: 0, z: 0 };
 
   constructor(private readonly ctx: AudioContext, private readonly out: AudioNode, private readonly takes: ReadonlyMap<string, AudioBuffer[]>, private readonly output: () => Output) {}
 
@@ -333,6 +354,35 @@ export class Street {
         case 'pumperToss': this.impact('pumper-toss', e.x - ear.x, e.z - ear.z, 0); this.impact('whoosh', e.x - ear.x, e.z - ear.z, 0.05, 0.8, 0.6); break;
         case 'canLands': this.impact('pumper-can', e.x - ear.x, e.z - ear.z, 0); break;
         case 'pumperDied': this.impact('pumper-dying', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'ratScene': {
+          const kind = ({ first: 'rat-squeak', few: 'ratking-patter', flood: 'ratking-stream', pile: 'ratking-pour', knot: 'ratking-knot', rears: 'ratking-snarl' } as Partial<Record<typeof e.beat, Impact | 'rat-squeak'>>)[e.beat];
+          if (kind === 'rat-squeak') this.play(kind, 0.4, 1, e.x - ear.x, e.z - ear.z, 0); else if (kind) this.impact(kind, e.x - ear.x, e.z - ear.z, 0);
+          break;
+        }
+        case 'ratRoar': this.impact('ratking-scream', e.x - ear.x, e.z - ear.z, 0); if (e.why === 'split') this.impact('ratking-split', e.x - ear.x, e.z - ear.z, 0); break;
+        // A mass is a third of it, and sounds smaller.
+        case 'ratWindup': { const kind = RAT_WINDUPS[e.act]; if (kind) this.impact(kind, e.x - ear.x, e.z - ear.z, 0, e.form === 'mass' ? 1.18 : 1, e.form === 'mass' ? 0.75 : 1); break; }
+        case 'ratHit': { const kind = RAT_HITS[e.act]; if (kind) this.impact(kind, e.x - ear.x, e.z - ear.z, 0, e.form === 'mass' ? 1.18 : 1, e.form === 'mass' ? 0.75 : 1); break; }
+        case 'ratWall': this.impact('ratking-wall', e.x - ear.x, e.z - ear.z, 0, e.form === 'mass' ? 1.2 : 1, e.form === 'mass' ? 0.75 : 1); break;
+        case 'ratDrips': this.impact('ratking-drips', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'ratBursts': this.impact('ratking-bursts', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'ratRubble': if (this.crumbs <= 0) { this.crumbs = 0.45; this.impact('ratking-rubble', e.x - ear.x, e.z - ear.z, 0); } break;
+        case 'ratLands': this.impact('ratking-lands', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'ratTossed': this.impact('ratking-throw', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'ratSplat': this.impact('ratking-splat', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'ratTail': if (e.beat !== 'holds') this.impact(({ out: 'ratking-tail', cut: 'ratking-snap', bite: 'ratking-bite' } as const)[e.beat], e.x - ear.x, e.z - ear.z, 0); break;
+        case 'ratTears': this.impact('ratking-grate', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'floodRises': this.impact('ratking-flood', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'ratJoins': this.impact('ratking-joins', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'ratSplashes': this.impact('ratking-splash', e.x - ear.x, e.z - ear.z, 0, 1.1 - e.force * 0.12, 0.5 + e.force * 0.5); break;
+        case 'slabBreaks': this.impact('ratking-slab', e.x - ear.x, e.z - ear.z, 0, e.whole ? 1.15 : 1, e.whole ? 0.7 : 1); break;
+        case 'ratSlams': this.impact('ratking-slam', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'currentRuns': this.impact('ratking-current', e.x - ear.x, e.z - ear.z, 0); this.impact('zap', e.x - ear.x, e.z - ear.z, 0, 0.8); break;
+        case 'ratDied': this.impact('ratking-snarl', e.x - ear.x, e.z - ear.z, 0, 0.85, 1.3); break;
+        case 'ratBeat': this.impact(({ undone: 'ratking-undone', fights: 'ratking-fights', drains: 'ratking-drain', crawls: 'ratking-crawls', dies: 'ratking-last' } as const)[e.beat], e.x - ear.x, e.z - ear.z, 0); break;
+        case 'ladderDrops': this.impact('ratking-ladder', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'playerLeaps': this.impact('player-leap', 0, 0, 0); this.impact('player-lands', 0, 0, ear.roll?.leap?.seconds ?? 0.5); break;
+        case 'playerClimbs': this.impact('player-climb', 0, 0, 0); break;
         case 'pumperBeat': this.impact(`pumper-${e.beat}`, e.x - ear.x, e.z - ear.z, 0); break;
         case 'playerJumps': this.impact('sewer-jump', 0, 0, 0); break;
         case 'bowled': this.impact('flesh', e.x - ear.x, e.z - ear.z, 0, 0.75); this.impact('fall', e.x - ear.x, e.z - ear.z, FALL, 1.05); break;
@@ -364,16 +414,55 @@ export class Street {
       const near = world.zombies.find((o) => (o.kind === 'gator' || o.kind === 'deer') && !o.under && o.state !== 'idle' && Math.hypot(o.x - ear.x, o.z - ear.z) < 14 && world.wet(o.x, o.z) > 0.3);
       if (near) this.impact('wade', near.x - ear.x, near.z - ear.z, 0);
     }
+    this.crumbs -= dt;
+    this.ratKing(world, dt);
+    const pace = dt > 0 ? Math.hypot(ear.x - this.last.x, ear.z - this.last.z) / dt : 0;
+    this.last = { x: ear.x, z: ear.z };
+    if ((this.stride -= dt) <= 0 && pace > WADES.least && !ear.roll && !ear.climb) {
+      const depth = world.depthAt(ear.x, ear.z);
+      if (depth > 0.2) { this.stride = WADES.every * (1 + depth * 0.5); this.impact('player-wade', 0, 0, 0, 1.1 - depth * 0.3, 0.6 + depth); }
+    }
     const cry = this.horde.step(dt, world.zombies, ear), z = cry && find(cry.id);
     if (cry && z) this.voice(z.id, z.kind, cry.voice, z.x - ear.x, z.z - ear.z);
   }
 
+  /** What goes on for as long as it does: rolling, rattling through the walls, swimming, dragging the player in. */
+  private ratKing(world: World, dt: number): void {
+    const king = world.ratking, going = new Set<string>();
+    const keep = (key: string, kind: Impact, at: { x: number; z: number }, louder = 1, speed = 1) => {
+      going.add(key);
+      const loop = this.loops.get(key) ?? { playing: null, left: 0 };
+      this.loops.set(key, loop);
+      if (loop.playing) loop.playing.at = { x: at.x, z: at.z };
+      if ((loop.left -= dt) > 0) return;
+      loop.playing = this.play(kind, IMPACT_GAIN[kind] * louder, speed, at.x - this.ear.x, at.z - this.ear.z, 0);
+      loop.left = LOOPS[kind] ?? 1;
+    };
+    if (king?.phase === 'fight') {
+      king.bodies.forEach((b, i) => {
+        const small = b.form === 'mass';
+        if (b.act === 'roll' && b.phase === 'hit') keep(`roll${i}`, 'ratking-roll', b, small ? 0.7 : 1, small ? 1.2 : 1);
+        // Inside the wall, and over the ceiling.
+        if ((b.act === 'pipe' || b.act === 'drop') && b.phase === 'hit') keep(`walls${i}`, 'ratking-walls', b);
+        if (b.act === 'dive') keep(`swim${i}`, 'ratking-swim', b);
+      });
+      if (king.holder) keep('reel', 'ratking-reel', king.holder);
+    }
+    for (const [key, { playing }] of this.loops) {
+      if (going.has(key)) continue;
+      if (playing) { const now = this.ctx.currentTime; playing.gain.gain.setTargetAtTime(0, now, 0.07); playing.source.stop(now + 0.4); }
+      this.loops.delete(key);
+    }
+  }
+
   /** It growls all the while it lives, one breath after another. */
   private growl(world: World, dt: number): void {
-    const { boss, hauler, attendant, pumper } = world, big = boss?.alive.length ? { x: boss.x + BOSS.chest, z: boss.z, kind: 'boss-rumble', lost: boss.heads.length - boss.alive.length } as const
+    const { boss, hauler, attendant, pumper, ratking } = world, rats = ratking?.phase === 'fight' ? [...ratking.bodies].sort((a, b) => Math.hypot(a.x - this.ear.x, a.z - this.ear.z) - Math.hypot(b.x - this.ear.x, b.z - this.ear.z))[0] : undefined;
+    const big = boss?.alive.length ? { x: boss.x + BOSS.chest, z: boss.z, kind: 'boss-rumble', lost: boss.heads.length - boss.alive.length } as const
       : hauler?.phase === 'fight' ? { x: hauler.x, z: hauler.z, kind: 'hauler-groan', lost: hauler.anger } as const
         : attendant?.alive && attendant.phase === 'fight' ? { x: attendant.x, z: attendant.z, kind: 'attendant-breath', lost: attendant.anger } as const
-          : pumper?.alive && pumper.phase === 'fight' ? { x: pumper.x, z: pumper.z, kind: 'pumper-breath', lost: pumper.anger } as const : null;
+          : pumper?.alive && pumper.phase === 'fight' ? { x: pumper.x, z: pumper.z, kind: 'pumper-breath', lost: pumper.anger } as const
+            : ratking && rats ? { x: rats.x, z: rats.z, kind: 'ratking-breath', lost: ratking.anger } as const : null;
     if (!big) {
       if (this.rumble) { const { gain, source } = this.rumble, now = this.ctx.currentTime; gain.gain.setTargetAtTime(0, now, 0.08); source.stop(now + 0.5); this.rumble = null; }
       this.breath = 0;
@@ -401,6 +490,8 @@ export class Street {
   clear(): void {
     if (this.rumble) { this.rumble.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02); this.rumble.source.stop(this.ctx.currentTime + 0.12); this.rumble = null; }
     this.breath = 0;
+    for (const { playing } of this.loops.values()) if (playing) { playing.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02); playing.source.stop(this.ctx.currentTime + 0.12); }
+    this.loops.clear();
     for (const id of [...this.voices.keys()]) this.hush(id);
     this.horde.clear();
   }

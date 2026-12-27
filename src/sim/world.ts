@@ -4,6 +4,8 @@ import { END } from '../data/bridge';
 import { HAULER_ATTACKS, HAULER_ENTRANCE, type HaulerAct, type Lot } from '../data/hauler';
 import { CHAIN, HEAT, OBJECT_AILMENTS_LAST, PROPS, explosive, nesting, shocking, type ExplosiveId, type Harm, type Nests, type PropDef, type PropId, type Surface } from '../data/props';
 import { PLUNGE, PUMPER_SCENE, type PumperAct, type Station } from '../data/pumper';
+import { DEN, denHeight, SLAB } from '../data/ratden';
+import { CLIMB, CURRENT, FLOOD, LEAP, RAT_SCENE, type Den, type RatAct, type RatForm } from '../data/ratking';
 import { floorOf, hasBoss, within, type LevelDef, type Rect } from '../data/level';
 import type { HeadAct, HeadId } from '../data/boss';
 import type { Carried } from '../data/save';
@@ -27,6 +29,7 @@ import { NavGrid } from './navgrid';
 import { makeOffer } from './offers';
 import { Progression } from './progression';
 import { Pumper, standsIn } from './pumper';
+import { RatKing } from './ratking';
 import { Span } from './span';
 
 /** What the player wants this step, whatever device it came from. */
@@ -82,13 +85,15 @@ export interface Player {
   throwHeld: boolean;
   invulnerable: number;
   /** The dodge roll going on: its direction, and how far through it is, 0 to 1. */
-  roll: { x: number; z: number; done: number; /** The zombies it has bowled over. */ hit: number[] } | null;
+  roll: { x: number; z: number; done: number; /** The zombies it has bowled over. */ hit: number[]; /** A leap from slab to slab instead, and how many seconds it takes. */ leap?: { x0: number; z0: number; x1: number; z1: number; seconds: number } } | null;
   /** Seconds until the next roll, and seconds left in which an early press still counts. */
   rollWait: number;
   rollAsked: number;
   dead: boolean;
   /** Jumping into a hole: from its edge at `x`, `z` to its middle, and how far through the jump it is, 0 to 1. */
   plunge: { x: number; z: number; mx: number; mz: number; t: number } | null;
+  /** Going up the ladder at `x`, `z`, and metres climbed. */
+  climb: { x: number; z: number; up: number } | null;
   /** Last Stand works once per run. */
   lastStandUsed: boolean;
   /** Seconds until acid on the ground can hurt again. */
@@ -161,7 +166,7 @@ const CHANGE = 0.8;
 const SHOULDER = 14;
 
 /** Something in the street that the elements can harm. */
-export interface StreetObject { id: number; prop: PropId; x: number; z: number; shape: BoxCollider | CircleCollider; harm: Harm; /** Ruined at 0. It still stands, but nothing harms it any more. */ health: number; ailing: Ailing; /** Seconds until it explodes, once something has set it off. */ fuse?: number; /** Seconds until a broken power unit strikes again, or a nest sends somebody. */ charge?: number; /** Stands on the bridge of a boss, which breaks it by touching it. */ loose?: true }
+export interface StreetObject { id: number; prop: PropId; x: number; z: number; shape: BoxCollider | CircleCollider; harm: Harm; /** Ruined at 0. It still stands, but nothing harms it any more. */ health: number; ailing: Ailing; /** Seconds until it explodes, once something has set it off. */ fuse?: number; /** Seconds until a broken power unit strikes again, or a nest sends somebody. */ charge?: number; /** Stands on the bridge of a boss, which breaks it by touching it. */ loose?: true; /** Feeds the water of the round chamber, and mends in so many seconds. */ wired?: true; mends?: number }
 
 /** Whether it is a power unit that has broken open and strikes whoever comes close. */
 export const live = (o: StreetObject): boolean => { const s = shocking(o.prop); return !!s && o.health > 0 && o.health <= o.harm.health * s.below; };
@@ -343,7 +348,46 @@ export type GameEvent =
   | { type: 'pumperDied'; x: number; z: number; xp: number }
   /** What happens as he dies. `pull` comes three times, the last one with `snap`, and `falls` twice: to his knees and over. */
   | { type: 'pumperBeat'; beat: 'pull' | 'snap' | 'lit' | 'pump' | 'burns' | 'falls' | 'out'; x: number; z: number }
-  | { type: 'playerJumps'; x: number; z: number };
+  | { type: 'playerJumps'; x: number; z: number }
+  // ---- the boss of the sewers, see ratking.ts
+  | { type: 'denShuts' }
+  /** What happens in the opening, see RAT_SCENE. */
+  | { type: 'ratScene'; beat: 'first' | 'few' | 'flood' | 'pile' | 'knot' | 'rears' | 'scream' | 'whole'; x: number; z: number }
+  | { type: 'ratRoar'; why: 'enter' | 'split' | 'knot' | 'die'; x: number; z: number }
+  | { type: 'ratWindup'; act: RatAct; form: RatForm; x: number; z: number }
+  /** The first moment of a blow. */
+  | { type: 'ratHit'; act: RatAct; form: RatForm; x: number; z: number }
+  /** A roll ends at the wall. */
+  | { type: 'ratWall'; form: RatForm; x: number; z: number }
+  | { type: 'ratStunned'; x: number; z: number; seconds: number }
+  /** Filth runs out of the pipe it is about to come out of, and out it comes. */
+  | { type: 'ratDrips'; x: number; z: number; seconds: number }
+  | { type: 'ratBursts'; x: number; z: number }
+  /** A piece of the ceiling comes down under where it crawls. */
+  | { type: 'ratRubble'; x: number; z: number }
+  | { type: 'ratLands'; x: number; z: number; radius: number }
+  /** It threw rats, and one of them bursts. */
+  | { type: 'ratTossed'; x: number; z: number }
+  | { type: 'ratSplat'; x: number; z: number; radius: number }
+  | { type: 'ratTail'; beat: 'out' | 'holds' | 'cut' | 'bite'; x: number; z: number }
+  /** The grate is torn out, the water rises or falls to `to`, and the three grow together. */
+  | { type: 'ratTears'; x: number; z: number }
+  | { type: 'floodRises' | 'floodFalls'; to: number; x: number; z: number }
+  | { type: 'ratJoins'; x: number; z: number }
+  /** It dives or comes up. */
+  | { type: 'ratSplashes'; x: number; z: number; force: number }
+  /** It comes down on a slab, which holds if it is the last one. */
+  | { type: 'slabBreaks'; slab: number; whole: boolean; x: number; z: number }
+  /** One of its tails beats down. */
+  | { type: 'ratSlams'; x: number; z: number; radius: number }
+  /** Current runs through all of the water, from this spot. */
+  | { type: 'currentRuns'; x: number; z: number }
+  /** The level counts as beaten from here on. */
+  | { type: 'ratDied'; x: number; z: number; xp: number }
+  | { type: 'ratBeat'; beat: 'undone' | 'fights' | 'drains' | 'crawls' | 'dies'; x: number; z: number }
+  | { type: 'ladderDrops' | 'ladderDown'; x: number; z: number }
+  | { type: 'playerLeaps'; x: number; z: number; x1: number; z1: number }
+  | { type: 'playerClimbs'; x: number; z: number };
 
 /** Where the endless mode stands. */
 export interface WaveState {
@@ -398,6 +442,8 @@ export class World {
   roofCars: RoofCar[] = [];
   /** The boss of the gas station, once he is about to come out of its store. */
   pumper: Pumper | null = null;
+  /** The boss of the sewers, once the first rat is about to come. */
+  ratking: RatKing | null = null;
   /** The stairs down are open. */
   private stairs = false;
   /** The gates of the lot it is fought in, as far as they are shut. */
@@ -438,12 +484,13 @@ export class World {
       x: level.start.x, z: level.start.z, heading: rad(level.start.facing), vx: 0, vz: 0,
       health: this.progression.stats.maxHealth, armor: 0,
       weapons: [], current: 0, cooldown: 0, reloading: 0, reloadTotal: 1, wantsShot: false, triggerHeld: false, spin: 0,
-      throwables: { frag: 0, molotov: 0, ice: 0 }, throwable: 'frag', aiming: null, throwWait: 0, throwHeld: false, invulnerable: 0, roll: null, rollWait: 0, rollAsked: 0, dead: false, plunge: null, lastStandUsed: false, acid: 0, ailing: healthy(),
+      throwables: { frag: 0, molotov: 0, ice: 0 }, throwable: 'frag', aiming: null, throwWait: 0, throwHeld: false, invulnerable: 0, roll: null, rollWait: 0, rollAsked: 0, dead: false, plunge: null, climb: null, lastStandUsed: false, acid: 0, ailing: healthy(),
     };
     for (const o of level.props) {
       const { harm }: PropDef = PROPS[o.prop];
       if (harm) this.objects.push({ id: this.nextId++, prop: o.prop, x: o.x, z: o.z, shape: ((explosive(o.prop) || nesting(o.prop)) && this.colliders.find((c): c is BoxCollider | CircleCollider => c.kind !== 'woods' && c.x === o.x && c.z === o.z)) || propCollider(o), harm, health: harm.health, ailing: healthy() });
     }
+    if (level.den) for (const o of this.objects) if (shocking(o.prop) && Math.hypot(o.x - level.den.x, o.z - level.den.z) < DEN.radius) o.wired = true;
     if (carried) this.unpack(carried);
     else this.giveWeapon(PLAYER.startingWeapon);
     if ('waves' in level.goal) this.wave = { number: 0, coming: [], rest: WAVES.first, quiet: 0 };
@@ -457,6 +504,7 @@ export class World {
       if (level.lot) { this.player.x = level.lot.start.x; this.player.z = level.lot.start.z; this.player.heading = -Math.PI / 2; }
       if (level.roof) { this.player.x = level.roof.start.x; this.player.z = level.roof.start.z; this.player.heading = Math.PI / 2; }
       if (level.station) { this.player.x = level.station.start.x; this.player.z = level.station.start.z; this.player.heading = Math.PI / 2; }
+      if (level.den) { this.player.x = level.den.start.x; this.player.z = level.den.start.z; this.player.heading = Math.PI / 2; }
       this.reachedBoss = true;
       this.asleep = [];
     }
@@ -485,6 +533,7 @@ export class World {
   /** Metres left to walk to the place that beats the level, or null when it is beaten some other way. */
   get toGoal(): number | null {
     if (this.pumper && this.level.station) return this.pumper.alive ? 0 : Math.max(0, Pumper.rim(this.level.station, this.player));
+    if (this.ratking) return this.ratking.open ? Math.hypot(this.player.x - this.ratking.den.x - DEN.ladder.x, this.player.z - this.ratking.den.z - DEN.ladder.z) : 0;
     const { span, hauler, attendant, player: p } = this, leave = hauler && !hauler.alive ? hauler.lot.leave : attendant && !attendant.alive ? attendant.roof.leave : null;
     if (leave) { return Math.hypot(Math.max(0, p.x - leave.x1, leave.x0 - p.x), Math.max(0, p.z - leave.z1, leave.z0 - p.z)); }
     if (span?.end != null) return Math.max(0, span.end + END.leave - p.x);
@@ -498,7 +547,8 @@ export class World {
   get cornered(): boolean { return this.onSpan || this.sealed >= 0; }
   /** Whichever boss there is. */
   private get foe(): { phase: string; deadFor: number; health: number } | null {
-    const { boss, hauler, attendant, pumper } = this;
+    const { boss, hauler, attendant, pumper, ratking } = this;
+    if (ratking) return { phase: ratking.phase, deadFor: ratking.deadFor, health: ratking.main.zombie.fullHealth };
     if (pumper) return { phase: pumper.phase, deadFor: pumper.deadFor, health: pumper.zombie.fullHealth };
     if (attendant) return { phase: attendant.phase, deadFor: attendant.deadFor, health: attendant.zombie.fullHealth };
     return boss ? { phase: boss.phase, deadFor: boss.deadFor, health: boss.heads.reduce((sum, h) => sum + h.zombie.fullHealth, 0) } : hauler && { phase: hauler.phase, deadFor: hauler.deadFor, health: hauler.zombie.fullHealth };
@@ -613,6 +663,128 @@ export class World {
     if (o.t >= 1) this.beatLevel();
   }
 
+  /** The end of the sewers: its gate falls shut behind the player, and the rats come. */
+  private runDen(den: Den, dt: number): void {
+    const { player: p } = this, away = (o: { x: number; z: number }) => Math.hypot(o.x - den.x, o.z - den.z);
+    if (this.sealed < 0) {
+      if (p.dead || p.x < den.way.x + 1.9 || away(p) > DEN.radius) return;
+      this.sealed = 0;
+      this.gates.way = this.shut(den.way);
+      this.asleep = [];
+      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
+      this.events.push({ type: 'denShuts' });
+      return;
+    }
+    if (!this.ratking) {
+      // Those who got in as well are dealt with first. The others stay behind the gate.
+      if (!this.zombies.some((z) => away(z) < DEN.radius)) this.sealed += dt;
+      if (p.dead || this.sealed <= RAT_SCENE.waits) return;
+      this.ratking = new RatKing(this, den);
+      this.puddles = []; this.patches = []; this.thrown = [];
+      this.events.push({ type: 'checkpoint', again: true });
+    }
+    const boss = this.ratking;
+    if (boss.time < 5) this.zombies = this.zombies.filter((z) => z === boss.main.zombie || Math.hypot(z.x - p.x, z.z - p.z) < 14 && boss.time < 2);
+    this.bossCards.update(dt);
+    boss.update(dt);
+    this.runCurrent(dt);
+    const d = away(p), most = DEN.radius - PLAYER.radius;
+    if (d > most) { p.x = den.x + ((p.x - den.x) / d) * most; p.z = den.z + ((p.z - den.z) / d) * most; }
+    if (boss.alive || p.dead) return;
+    p.invulnerable = Infinity;
+    const x = den.x + DEN.ladder.x, z = den.z + DEN.ladder.z;
+    if (!boss.open || p.climb || p.roll || Math.hypot(p.x - x, p.z - z) > CLIMB.near) return;
+    p.climb = { x, z, up: 0 };
+    p.aiming = null; p.reloading = p.spin = 0;
+    this.events.push({ type: 'playerClimbs', x, z });
+  }
+
+  /** Up the ladder, until there is nothing left of the player to see. */
+  private climb(o: NonNullable<Player['climb']>, dt: number): void {
+    const p = this.player, near = 1 - Math.exp(-9 * dt);
+    p.x += (o.x - p.x) * near; p.z += (o.z + 0.35 - p.z) * near;
+    p.vx = p.vz = 0;
+    p.heading = turnToward(p.heading, Math.PI, 9 * dt);
+    if (Math.abs(angleDelta(p.heading, Math.PI)) > 0.3) return;
+    o.up = Math.min(CLIMB.high, o.up + (CLIMB.high / CLIMB.seconds) * dt);
+    if (o.up >= CLIMB.high) this.beatLevel();
+  }
+
+  // ---- the water in the round chamber
+
+  /** Metres of water over whatever a spot is made of: floor, steps, slab or rubble. */
+  depthAt(x: number, z: number): number {
+    const { ratking } = this;
+    if (!ratking) return 0;
+    const dx = x - ratking.den.x, dz = z - ratking.den.z;
+    return Math.hypot(dx, dz) > DEN.radius + 0.5 ? 0 : Math.max(0, ratking.water - denHeight(dx, dz, ratking.smashed));
+  }
+  /** Share of the player's speed that the water leaves. */
+  private get wade(): number {
+    const d = this.depthAt(this.player.x, this.player.z), { knee, waist } = DEN.water, { slows, least } = FLOOD;
+    if (d <= least) return 1;
+    return d < knee ? 1 + (slows.knee - 1) * clamp((d - least) / (knee - least - 0.05), 0, 1) : slows.knee + (slows.waist - slows.knee) * clamp((d - knee) / (waist - knee), 0, 1);
+  }
+
+  /** Where a leap that way would land: on the nearest slab in reach that still stands. Null if there is none, or the player is not on one. */
+  leapFrom(x: number, z: number): { x: number; z: number } | null {
+    const { ratking, player: p } = this;
+    if (!ratking || ratking.water < LEAP.water) return null;
+    const { den, smashed } = ratking, here = { x: p.x - den.x, z: p.z - den.z };
+    if (denHeight(here.x, here.z, smashed) < SLAB.top - 0.3) return null;
+    const from = DEN.slabs.reduce((best, s, i) => (Math.hypot(s.x - here.x, s.z - here.z) < Math.hypot(DEN.slabs[best].x - here.x, DEN.slabs[best].z - here.z) ? i : best), 0);
+    let best: { x: number; z: number } | null = null, bestOff = LEAP.wide;
+    DEN.slabs.forEach((s, i) => {
+      if (i === from || smashed[i]) return;
+      // The spot on it nearest to the player, a little way in from its edge.
+      const a = (s.angle * Math.PI) / 180, dx = here.x - s.x, dz = here.z - s.z, w = SLAB.wide / 2 - LEAP.inside, d = SLAB.deep / 2 - LEAP.inside;
+      const along = clamp(dx * Math.sin(a) + dz * Math.cos(a), -w, w), out = clamp(dx * Math.cos(a) - dz * Math.sin(a), -d, d);
+      const to = { x: s.x + along * Math.sin(a) + out * Math.cos(a), z: s.z + along * Math.cos(a) - out * Math.sin(a) };
+      const off = Math.abs(angleDelta(headingOf(x, z), headingOf(to.x - here.x, to.z - here.z)));
+      if (Math.hypot(to.x - here.x, to.z - here.z) <= LEAP.far && off < bestOff) { bestOff = off; best = { x: den.x + to.x, z: den.z + to.z }; }
+    });
+    return best;
+  }
+
+  /** Pulses still to come from a broken power unit, and seconds until the next. */
+  private pulses: { x: number; z: number; left: number; wait: number }[] = [];
+  private conducting = false;
+  /** Electricity gets to everybody who stands in the water, whoever it was meant for. */
+  private conduct(from: { x: number; z: number }, boss: number, player: number, but: Zombie | null = null): void {
+    const { ratking, player: p } = this;
+    if (!ratking || ratking.water < FLOOD.least || this.conducting) return;
+    this.conducting = true;
+    this.events.push({ type: 'currentRuns', x: from.x, z: from.z });
+    // Under the surface it is still in the water.
+    for (const z of [...this.zombies]) {
+      if (z === but || z.kind === 'rattail' || z.health <= 0) continue;
+      const b = ratking.bodies.find((o) => o.zombie === z);
+      if (b ? ratking.height(b) > 0.4 || ((b.act === 'pipe' || b.act === 'drop') && b.phase === 'hit') : this.depthAt(z.x, z.z) < 0.05) continue;
+      const { under } = z;
+      z.under = false;
+      this.damageZombie(z, 0, z.heading, 0, null, { electric: boss });
+      z.under = under;
+    }
+    if (!p.dead && !p.roll && this.depthAt(p.x, p.z) > FLOOD.least) this.damagePlayer(0, { electric: player }, true);
+    this.conducting = false;
+  }
+  private runCurrent(dt: number): void {
+    for (const o of this.pulses) if ((o.wait -= dt) <= 0) { o.wait += CURRENT.every; o.left--; this.conduct(o, CURRENT.boss, CURRENT.player); }
+    this.pulses = this.pulses.filter((o) => o.left > 0);
+    for (const o of this.objects) if (o.wired && live(o) && this.ratking!.water > FLOOD.least && (o.mends = (o.mends ?? CURRENT.mends) - dt) <= 0) { o.health = o.harm.health; o.mends = undefined; }
+  }
+  /** The power units of the chamber are as good as new. */
+  mendUnits(): void { for (const o of this.objects) if (o.wired) { o.health = o.harm.health; o.mends = undefined; } }
+
+  /** A rat falls off the boss. */
+  shed(x: number, z: number, radius: number): void {
+    const a = this.rng() * Math.PI * 2, speed = (BROOD.near + this.rng() * (BROOD.far - BROOD.near)) / BROOD.flight, o = this.addZombie('rat', x + Math.sin(a) * radius, z + Math.cos(a) * radius, 'thrown');
+    o.heading = a; o.timer = BROOD.flight;
+    o.kx = Math.sin(a) * speed; o.kz = Math.cos(a) * speed;
+  }
+  /** The water gets too deep for the loose ones. */
+  drown(): void { for (const o of [...this.zombies]) if (o.kind === 'rat') { if (o.state === 'thrown') o.state = 'chase'; this.damageZombie(o, 1e6, o.heading, 0, null, {}, 0); } }
+
   /** A gas can comes to rest. Returns its id. */
   dropCan(x: number, z: number): number {
     const shape = propCollider({ prop: 'gascan', x, z }), id = this.nextId++;
@@ -706,6 +878,7 @@ export class World {
     if (this.level.lot) { this.runLot(this.level.lot, dt); return; }
     if (this.level.roof) { this.runRoof(this.level.roof, dt); return; }
     if (this.level.station) { this.runStation(this.level.station, dt); return; }
+    if (this.level.den) { this.runDen(this.level.den, dt); return; }
     const { span, player: p } = this;
     if (!span) return;
     if (this.onSpan && !this.boss) {
@@ -844,10 +1017,17 @@ export class World {
       input = { ...NO_INPUT, moveX: to?.x ?? 0, moveZ: to?.z ?? 0, aimX: x - this.player.x, aimZ: z - this.player.z };
     }
     if (this.player.plunge) { this.plunge(this.player.plunge, dt); input = NO_INPUT; }
+    if (this.ratking?.holds) {
+      if (input.dodge) this.ratking.skip();
+      input = NO_INPUT;
+    }
+    // On its tail the player can still aim and shoot, and nothing else.
+    if (this.ratking?.holder) input = { ...input, moveX: 0, moveZ: 0, dodge: false, aimThrow: false };
+    if (this.player.climb) { this.climb(this.player.climb, dt); input = NO_INPUT; }
     if (!this.player.dead) {
       this.ailPlayer(dt);
     }
-    if (!this.player.dead && !this.player.plunge) {
+    if (!this.player.dead && !this.player.plunge && !this.player.climb) {
       this.startRoll(input, dt);
       const p = this.player, rolling = !!p.roll;
       this.aimThrowable(rolling ? { ...input, aimThrow: false } : input, dt);
@@ -949,11 +1129,20 @@ export class World {
     p.rollAsked = input.dodge ? DODGE.early : Math.max(0, p.rollAsked - dt);
     if (p.roll || p.rollAsked <= 0 || p.rollWait > 0 || pace(p.ailing) === 0) return;
     const len = Math.hypot(input.moveX, input.moveZ);
-    p.roll = len > 0.01 ? { x: input.moveX / len, z: input.moveZ / len, done: 0, hit: [] } : { x: -Math.sin(p.heading), z: -Math.cos(p.heading), done: 0, hit: [] };
+    const x = len > 0.01 ? input.moveX / len : -Math.sin(p.heading), z = len > 0.01 ? input.moveZ / len : -Math.cos(p.heading), to = this.leapFrom(x, z);
+    // Up to the waist in water nobody rolls anywhere.
+    if (!to && this.depthAt(p.x, p.z) > FLOOD.deep) return;
     p.rollAsked = 0;
-    this.events.push({ type: 'dodge', heading: headingOf(p.roll.x, p.roll.z) });
+    if (to) {
+      const far = Math.hypot(to.x - p.x, to.z - p.z) || 1;
+      p.roll = { x: (to.x - p.x) / far, z: (to.z - p.z) / far, done: 0, hit: [], leap: { x0: p.x, z0: p.z, x1: to.x, z1: to.z, seconds: LEAP.seconds * Math.max(1, far / 7) } };
+      this.events.push({ type: 'playerLeaps', x: p.x, z: p.z, x1: to.x, z1: to.z });
+    } else {
+      p.roll = { x, z, done: 0, hit: [] };
+      this.events.push({ type: 'dodge', heading: headingOf(x, z) });
+    }
     const slow = this.progression.effect('slowOnDodge');
-    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window) || this.attendant?.threatens(slow.window) || this.pumper?.threatens(slow.window))) {
+    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window) || this.attendant?.threatens(slow.window) || this.pumper?.threatens(slow.window) || this.ratking?.threatens(slow.window))) {
       this.bulletTime = slow.seconds;
       this.events.push({ type: 'bulletTime', seconds: slow.seconds });
     }
@@ -988,6 +1177,7 @@ export class World {
 
   /** Moves the player along the roll. It starts fast and ends at about a run. */
   private rollOn(roll: NonNullable<Player['roll']>, dt: number): void {
+    if (roll.leap) { this.leapOn(roll, roll.leap, dt); return; }
     const p = this.player, { distance, seconds, start, end } = DODGE, far = (t: number) => distance * (start * t - ((start - end) / 2) * t * t);
     const was = roll.done, now = (roll.done = Math.min(1, was + dt / seconds)), step = far(now) - far(was), speed = (distance / seconds) * (start - (start - end) * now);
     p.x += roll.x * step; p.z += roll.z * step;
@@ -997,9 +1187,19 @@ export class World {
     p.rollWait = DODGE.wait * this.progression.stats.rollWait;
   }
 
+  private leapOn(roll: NonNullable<Player['roll']>, { x0, z0, x1, z1, seconds }: NonNullable<NonNullable<Player['roll']>['leap']>, dt: number): void {
+    const p = this.player, t = (roll.done = Math.min(1, roll.done + dt / seconds));
+    p.x = x0 + (x1 - x0) * t; p.z = z0 + (z1 - z0) * t;
+    p.vx = ((x1 - x0) / seconds) * 0.5; p.vz = ((z1 - z0) / seconds) * 0.5;
+    if (t < 1) return;
+    p.vx = p.vz = 0;
+    p.roll = null;
+    p.rollWait = DODGE.wait * this.progression.stats.rollWait;
+  }
+
   private movePlayer(input: PlayerInput, dt: number): void {
     const p = this.player, { spinMove = 1 }: WeaponDef = WEAPONS[this.weapon.id];
-    const speed = this.progression.stats.moveSpeed * (1 - (1 - spinMove) * p.spin) * pace(p.ailing);
+    const speed = this.progression.stats.moveSpeed * (1 - (1 - spinMove) * p.spin) * pace(p.ailing) * this.wade;
     if (p.roll) this.rollOn(p.roll, dt);
     else {
       const len = Math.hypot(input.moveX, input.moveZ), scale = len > 1 ? 1 / len : 1;
@@ -1443,9 +1643,11 @@ export class World {
     if (def.boss) {
       damage *= this.bossCards.power({ id: z.id, health: z.health, full: z.fullHealth }, weapon ? 'gun' : power > 0 && this.source ? this.source : 'other');
       buildup *= this.bossCards.buildup();
-      this.spoils(Math.min(damage, z.health));
+      if (z.kind !== 'rattail') this.spoils(Math.min(damage, z.health));
     }
     z.health -= damage;
+    this.ratking?.hurt(z, damage);
+    if (this.ratking && elemental.electric && power > 0 && !this.conducting && this.depthAt(z.x, z.z) > 0.05) this.conduct(z, elemental.electric * CURRENT.spreads, elemental.electric * CURRENT.spreads * 0.5, z);
     z.kx += Math.sin(heading) * knockback * def.pushability;
     z.kz += Math.cos(heading) * knockback * def.pushability;
     if (z.state === 'idle') this.alert(z);
@@ -1456,6 +1658,7 @@ export class World {
     }
 
     this.zombies = this.zombies.filter((o) => o !== z);
+    if (z.kind === 'rattail') { this.ratking?.cut(); return; }
     this.kills++;
     if (this.wave) this.wave.quiet = 0;
     if (def.boss) { this.behead(z, Math.round(def.xp * this.progression.stats.xpGain), weapon); return; }
@@ -1485,6 +1688,7 @@ export class World {
     this.hauler?.fall(xp);
     this.attendant?.fall(xp);
     this.pumper?.fall(xp);
+    if (this.ratking) { this.ratking.fall(xp); this.dropAll(z.x, z.z); }
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
     this.afterKill(z, weapon);
   }
@@ -1619,6 +1823,8 @@ export class World {
     if (o.health <= 0) return;
     const was = live(o);
     o.health -= physical + elementalDamage(elemental, o.harm.affinity);
+    // Those of the chamber mend by themselves, so they never blow up.
+    if (o.wired) { o.health = Math.max(1, o.health); if (!was && live(o)) this.pulses.push({ x: o.x, z: o.z, left: CURRENT.pulses, wait: 0.1 }); }
     if (!was && live(o)) this.events.push({ type: 'shorted', id: o.id, x: o.x, z: o.z });
     if (o.health <= 0 && explosive(o.prop)) {
       o.fuse ??= 0;

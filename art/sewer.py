@@ -201,7 +201,61 @@ def nests():
         q.done()
 
 
-JOBS = dict(walls=walls, gate=gate, fatberg=fatberg, pipefall=pipefall, machines=machines, litter=litter, fittings=fittings, nests=nests, cavein=lambda: rubble('sewercave1', 12, 3, 2.6, 9))
+# ---- the Rat King's chamber, see src/data/ratden.ts for its sizes
+
+def den():
+    old, stone, iron, thick, mud, moss = surface('mixed_brick_wall'), surface('concrete_layers_02'), surface('rusty_metal_02', 256), surface('rusty_metal_03'), surface('brown_mud_02'), surface('concrete_moss')
+    R, DEEP, NEAR = 1.6, 5.0, 1.0
+    def tube(q, angles, length=DEEP):
+        """The inside of a pipe that goes back from the wall, darker the deeper it is."""
+        ys = [-.35, 0, .5, 1.1, 1.8, 2.6, 3.6, length]; v = [V((math.cos(t) * R, y, R + math.sin(t) * R)) for y in ys for t in angles]; n = len(angles)
+        q.add(lambda x, y, z: tuple(c * max(.015, 1 - max(0, y) / length * 1.15) * (.5 + .5 * min(1, z / 1.6)) for c in (.5, .43, .34)), mesh(v, [(i * n + k, i * n + k + 1, (i + 1) * n + k + 1, (i + 1) * n + k) for i in range(len(ys) - 1) for k in range(n - 1)], old, 2.0))
+    def collar(q, angles):
+        ring = lambda r, y: [V((math.cos(t) * r, y, R + math.sin(t) * r)) for t in angles]; n = len(angles); v = ring(R, -.35) + ring(R + .3, -.35) + ring(R + .3, .05)
+        q.add(grim((.62, .4, .26), 4, 2.2), mesh(v, [f for i in range(2) for k in range(n - 1) for f in ((i * n + k, i * n + k + 1, (i + 1) * n + k + 1, (i + 1) * n + k), (i * n + k, i * n + k + 1, (i + 1) * n + k + 1, (i + 1) * n + k)[::-1])], thick, 2.0))
+    def spew(q):
+        """What has run out of it for a hundred years."""
+        rows = [(.3, .8, .2), (-.3, 1.1, .12), (-.8, 1.3, .07), (-1.3, 1.25, .045), (-1.8, 1.0, .025), (-2.2, .6, -.008)]; v = [V((x * w + .12 * n1(x, y, 3), y, h * (1 - .7 * abs(x)) + .012)) for y, w, h in rows for x in (-1, -.5, 0, .5, 1)]
+        q.add(plain((.3, .27, .12), .6, 3), mesh(v, [(i * 5 + k, i * 5 + k + 1, (i + 1) * 5 + k + 1, (i + 1) * 5 + k)[::-1] for i in range(len(rows) - 1) for k in range(4)], mud, 1.5))
+    q = Place('denpipe1'); rnd.seed(720); K = 48; ts = [math.tau * k / K for k in range(K + 1)]; W = 2.4; rows = (0, .35, .7, 1); v = []
+    for t in ts:
+        c, s = math.cos(t), math.sin(t); far = max(R + .03, min(W / abs(c) if abs(c) > 1e-6 else 99, ((HIGH - R) if s > 0 else R) / abs(s) if abs(s) > 1e-6 else 99)); v += [V((c * r, 0, R + s * r)) for r in (R + (far - R) * k for k in rows)]
+    n = len(rows); q.add(grim((.66, .56, .46), 1, 2), mesh(v, [(k * n + i, k * n + i + 1, (k + 1) * n + i + 1, (k + 1) * n + i) for k in range(K) for i in range(n - 1)], old, 2.0))
+    q.add((.05, .045, .04), face([(-W, 0, HIGH), (W, 0, HIGH), (W, .5, HIGH), (-W, .5, HIGH)], stone)); tube(q, ts); collar(q, ts)
+    q.add((0, 0, 0), mesh([V((math.cos(t) * R, DEEP, R + math.sin(t) * R)) for t in ts[:-1]], [tuple(range(K))], stone, 4.0)); [drips(q, x, x + .02, -.36, R + math.sqrt(R * R - x * x) + .04, 1, most=1.2) for x in np.linspace(-1.2, 1.2, 15)]; spew(q); q.done()
+    # The same, between the camera and the floor: cut off low, so that one looks into it.
+    q = Place('denpipelow1'); rnd.seed(721); reach = math.asin((R - NEAR) / R); low = [-math.pi + reach + (math.pi - 2 * reach) * k / 20 for k in range(21)]; tube(q, low); collar(q, low)
+    for s in (-1, 1): inner = math.cos(reach) * R; q.add((.24, .2, .16), *block(*sorted((s * inner, s * W)), 0, .5, 0, NEAR - .04, old, 2.0))
+    q.add((.05, .045, .04), *[mesh([V((math.cos(t) * R, DEEP, R + math.sin(t) * R)) for t in low], [tuple(range(21))], stone, 4.0)]); spew(q); q.done()
+
+    # Three worn steps on every side. The heights are those of denHeight in src/data/ratden.ts.
+    q = Place('denslab1'); rnd.seed(722); w, d = 1.8, 1.5
+    for i in range(3):
+        o, z = .7 * (3 - i) / 3, .25 * (i + 1); q.add(grim((.62, .55, .45), 2 + i, 1.1), *block(-w - o, w + o, -d - o, d + o, z - .25, z, stone if i % 2 else old, 2.0))
+    q.add(grim((.66, .6, .46), 6, 1.6), *block(-w, w, -d, d, .75, 1.0, stone, 2.0))
+    q.add((.5, .32, .2), *[rod([(x + .13 * math.cos(t), y + .13 * math.sin(t), 1.02) for t in np.arange(0, 6.4, .52)], .018, iron, 5) for x, y in ((-1.4, -1.1), (1.4, -1.1), (-1.4, 1.1), (1.4, 1.1))]); drips(q, -1.7, 1.7, -d - .01, .98, 14, most=.22); q.done()
+    q = Place('denslab2'); rnd.seed(723); ex, ey = w + .7, d + .7; flat = lambda x, y: .4 * min(1, max(0, min(ex - abs(x), ey - abs(y))) / 1.1); nx, ny = 26, 23
+    m = mesh([V((x, y, flat(x, y) - .05 + .05 * n1(x, y, 5, 1.7))) for y in np.linspace(-ey, ey, ny) for x in np.linspace(-ex, ex, nx)], [(j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i) for j in range(ny - 1) for i in range(nx - 1)], surface('concrete_floor_worn_001'), 2.0); q.add(plain((.5, .45, .37), .5), m)
+    for x, y, a, b, c, l, k in ((-.95, .4, 4, -3, 20, 1.6, 1.2), (.9, .55, -3, 4, 70, 1.4, 1.2), (.45, -.75, 4, 3, 140, 1.3, 1.0), (-.8, -.8, -3, -4, 200, 1.1, .9)): q.add(grim((.7, .66, .56), x, 1), *[moved(f, turn(x, y, flat(x, y) - .06, a, b, c)) for f in block(-l / 2, l / 2, -k / 2, k / 2, -.1, .08, stone, 2.0, under=True)])
+    q.add(plain((.5, .4, .32), .5, 3), *[moved(lump(r, r * .8, r * .5, rnd.choice((stone, old))), turn(x, y, flat(x, y) - r * .08, 0, 0, rnd.uniform(0, 360))) for x, y, r in [(rnd.uniform(-2.3, 2.3), rnd.uniform(-2, 2), rnd.uniform(.1, .28)) for _ in range(60)]]); q.done()
+
+    G = 2.6
+    def shaft(q): q.add(lambda x, y, z: tuple(c * max(0, 1 + z / 2.4) for c in (.3, .25, .19)), mesh([V((math.cos(t) * G, math.sin(t) * G, z)) for z in (0, -.6, -1.3, -2.6) for t in ts], [(i * (K + 1) + k, i * (K + 1) + k + 1, (i + 1) * (K + 1) + k + 1, (i + 1) * (K + 1) + k) for i in range(3) for k in range(K)], old, 2.0)); q.add((0, 0, 0), mesh([V((math.cos(t) * G, math.sin(t) * G, -2.6)) for t in ts[:-1]], [tuple(range(K))], stone, 6.0))
+    def rim(q): q.add(plain((.55, .4, .28), .5, 3), mesh([V((math.cos(t) * r, math.sin(t) * r, z)) for r, z in ((G - .16, .0), (G - .16, .05), (G + .16, .05), (G + .2, .0)) for t in ts], [(i * (K + 1) + k, (i + 1) * (K + 1) + k, (i + 1) * (K + 1) + k + 1, i * (K + 1) + k + 1) for i in range(3) for k in range(K)], thick, 2.0))
+    q = Place('dengrate1'); rnd.seed(724); shaft(q); rim(q); half = lambda p: math.sqrt(max(0, (G - .1) ** 2 - p * p))
+    q.add(plain((.5, .35, .24), .6, 3), *[beam((x, -half(x), .01), (x, half(x), .01), .06, .1, iron) for x in np.arange(-2.4, 2.45, .24)], *[beam((-half(y), y, -.01), (half(y), y, -.01), .12, .09, thick) for y in (-1.7, -.85, 0, .85, 1.7)]); rags(q, [(rnd.uniform(-2, 2), rnd.uniform(-1.4, 1.4), .06, .3) for _ in range(12)]); q.done()
+    q = Place('dengrate2'); rnd.seed(725); shaft(q); rim(q); bars = []
+    for i in range(44):  # Bent up and out, as if something large had come through.
+        t = math.tau * i / 44 + rnd.uniform(-.05, .05); l, up = rnd.uniform(.4, 1.25), rnd.uniform(.15, .8); c, s = math.cos(t), math.sin(t); r = G - .1; bars.append(rod([(c * r, s * r, .0), (c * (r - l * .5), s * (r - l * .5), .06 + up * .25), (c * (r - l * .62) - s * rnd.uniform(-.15, .15), s * (r - l * .62) + c * rnd.uniform(-.15, .15), .1 + up)], .04, iron, 5))
+    q.add(plain((.5, .33, .22), .6, 3), *bars, *[beam((-2.2, y, -.2 - .05 * i), (2.1, y + rnd.uniform(-.5, .5), -.12 - .05 * i), .06, .1, iron) for i, y in enumerate((-1.5, -.8, .1, .7, 1.4))], beam((-2.5, .55, 0), (-1.2, .75, -.7), .12, .09, thick), beam((2.45, -.6, 0), (1.3, -.5, .5), .12, .09, thick)); q.add(plain((.34, .27, .17), .6, 2), mesh([V((math.cos(t) * r, math.sin(t) * r, -.14 + .07 * n1(math.cos(t) * r, math.sin(t) * r, 8, 1.4))) for r in (.01, .8, 1.6, 2.2, G) for t in ts[:-1]], [(i * K + k, (i + 1) * K + k, (i + 1) * K + (k + 1) % K, i * K + (k + 1) % K) for i in range(4) for k in range(K)], mud, 2.0)); q.done()
+
+    q = Place('dengate1'); rnd.seed(726); q.add(grim((.5, .36, .26), 3, 2), *block(-4.05, 4.05, -.09, .09, 0, 4.3, thick, 2.0, under=True))
+    q.add(plain((.42, .3, .22), .5, 3), *[beam((-4, y, z), (4, y, z), .16, .14, iron) for y in (-.15, .15) for z in (.12, 1.4, 2.8, 4.2)], *[beam((x, y, 0), (x, y, 4.3), .16, .14, iron) for y in (-.14, .14) for x in (-3.9, -1.95, 0, 1.95, 3.9)], *[rod([(x, y, z), (x, y * 1.25, z)], .05, iron, 6) for y in (-.21, .21) for x in np.arange(-3.6, 3.7, .6) for z in (.12, 1.4, 2.8)]); drips(q, -3.9, 3.9, -.24, 2.7, 22, most=.9); q.done()
+    q = Place('denladder1'); tall = 13.0; dim = lambda x, y, z: tuple(c * max(0, min(1, (tall - 3 - z) / 6)) for c in (.95, .72, .45))
+    q.add(dim, *[rod([(x, 0, z), (x, 0, z + 1.0)], .035, iron, 7) for x in (-.3, .3) for z in np.arange(0, tall, 1.0)], *[rod([(-.3, 0, z), (.3, 0, z)], .024, iron, 6) for z in np.arange(.3, tall, .3)]); q.done()
+
+
+JOBS = dict(walls=walls, gate=gate, fatberg=fatberg, pipefall=pipefall, machines=machines, litter=litter, fittings=fittings, nests=nests, den=den, cavein=lambda: rubble('sewercave1', 12, 3, 2.6, 9))
 if __name__ == '__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, job in JOBS.items(): job(); print('SEWER', name, flush=True)

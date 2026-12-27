@@ -59,14 +59,14 @@ class Blocks<T> {
 }
 
 /** Where a scanned floor lies in its picture, and which picture that is. */
-function square(name: string): { layer: number; u: number; v: number; du: number; dv: number } | null {
+export function square(name: string): { layer: number; u: number; v: number; du: number; dv: number } | null {
   if (!hasModel(name)) return null;
   const g = getModel(name)[0].geometry, uv = g.getAttribute('uv'), us = Array.from({ length: uv.count }, (_, i) => uv.getX(i)), vs = Array.from({ length: uv.count }, (_, i) => uv.getY(i)), u = Math.min(...us), v = Math.min(...vs);
   return { layer: g.getAttribute('layer').getX(0), u, v, du: Math.max(...us) - u, dv: Math.max(...vs) - v };
 }
 
 /** Sheets of ground, a corner at a time. */
-class Sheet {
+export class Sheet {
   readonly at: number[] = []; readonly uv: number[] = []; readonly rgb: number[] = []; readonly layer: number[] = [];
   quad(corners: readonly (readonly [number, number, number])[], uv: readonly (readonly [number, number])[], color: (x: number, z: number) => readonly [number, number, number], layer: number): void {
     // North west, south west, south east, north east.
@@ -82,7 +82,7 @@ class Sheet {
 }
 
 /** Sewage: brown and green, with scum that drifts, froth and slow bubbles. `way` is where it flows. */
-function sewage(): THREE.Material {
+export function sewage(): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ color: 0x2a2c14, roughness: 0.16, metalness: 0.1, transparent: true, opacity: 0.93 });
   m.onBeforeCompile = (s) => {
     s.uniforms.now = groundTime;
@@ -97,7 +97,7 @@ function sewage(): THREE.Material {
         // The same drift everywhere, or the scum of two channels would not meet where they cross.
         vec2 flow = vAt - vec2(0.07, 0.04) * now; float scum = scumAt(flow * 0.9) + 0.16 * (rough3(flow * 6.0) - 0.5), skin = smoothstep(0.44, 0.6, scum), edge = smoothstep(0.47, 0.52, scum) * smoothstep(0.6, 0.54, scum);
         // Froth is made of round bubbles of many sizes.
-        float foam = 0.0; for (int i = 0; i < 2; i++) { vec2 q = flow * (i == 0 ? 17.0 : 31.0), c = floor(q); float nearest = 9.0; for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) { vec2 n = c + vec2(float(a), float(b)); nearest = min(nearest, length(q - n - vec2(spot(n), spot(n + 5.3))) / (0.35 + 0.5 * spot(n + 2.1))); } foam += smoothstep(0.75, 0.95, nearest) * smoothstep(1.25, 1.0, nearest) * 0.5 + smoothstep(1.0, 0.0, nearest) * 0.18; }
+        float foam = 0.0; if (edge > 0.01) for (int i = 0; i < 2; i++) { vec2 q = flow * (i == 0 ? 17.0 : 31.0), c = floor(q); float nearest = 9.0; for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) { vec2 n = c + vec2(float(a), float(b)); nearest = min(nearest, length(q - n - vec2(spot(n), spot(n + 5.3))) / (0.35 + 0.5 * spot(n + 2.1))); } foam += smoothstep(0.75, 0.95, nearest) * smoothstep(1.25, 1.0, nearest) * 0.5 + smoothstep(1.0, 0.0, nearest) * 0.18; }
         float froth = foam * edge * smoothstep(0.35, 0.7, soft(flow * 1.7 + 3.0));
         diffuseColor.rgb = mix(diffuseColor.rgb * (0.4 + 0.7 * soft(vAt * 0.4)), mix(vec3(0.05, 0.047, 0.017), vec3(0.085, 0.062, 0.026), rough3(flow * 3.0)), skin * 0.9);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.22, 0.13), froth);
@@ -116,7 +116,7 @@ function sewage(): THREE.Material {
  * Filth over the paving and up the foot of the walls: slime, puddles, stains, and grease that runs to the water.
  * `lie` holds how near a wall is (0 to 1), metres to the water, how far up a wall it is, and which way it runs down (1 along x).
  */
-function muck(): THREE.Material {
+export function muck(): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lie; varying vec4 vLie; varying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.0)).xz; vLie = lie;');
@@ -151,7 +151,7 @@ function muck(): THREE.Material {
 }
 
 /** Light that comes down through a street grate: a shaft in the damp air, and bars on the floor. */
-function daylight(wide: number, color: number, power: number, bars: boolean): THREE.Group {
+export function daylight(wide: number, color: number, power: number, bars: boolean): THREE.Group {
   const g = new THREE.Group(), shaft = new THREE.Mesh(new THREE.CylinderGeometry(wide * 0.36, wide * 0.56, 5.4, 28, 1, true), new THREE.ShaderMaterial({
     uniforms: { tint: { value: new THREE.Color(color).multiplyScalar(power) }, now: groundTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: 'varying float up; varying vec3 vN, vV; varying vec2 a; void main() { up = uv.y; a = position.xz; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
@@ -183,6 +183,9 @@ export function sewerLights(level: LevelDef): { x: number; y: number; z: number;
 export function makeSewer(level: LevelDef, rng: Rng): THREE.Object3D[] {
   const sewer = level.sewer!, floor = new Squares(sewer.tunnels, 14), wet = new Squares(sewer.channels, 1, sewer.tunnels), out: THREE.Object3D[] = [], any = (n: number) => 1 + Math.floor(rng() * n), has = hasModel('sewerwall1');
   const height = (x: number, z: number) => sewerHeight(sewer, x, z);
+  /** The chamber of the boss is drawn by ratden.ts, with the earth round it and the wall the last tunnel ends at. */
+  const den = level.den, chamber = (x: number, z: number) => den !== undefined && x + 0.5 > den.x - (z > den.z + 6 ? 22 : 15) && x < den.x + 45 && Math.abs(z + 0.5 - den.z) < 45;
+  const ends = (s: Stretch) => den !== undefined && s.turn === -90 && Math.abs(s.x - den.x + 15) < 1 && Math.abs(s.z - den.z) < 6;
 
   // ---- floor
   const stone = square('sewerfloorbrick'), mud = square('sewerfloormud'), sheets = new Blocks<[number, number]>();
@@ -226,7 +229,7 @@ export function makeSewer(level: LevelDef, rng: Rng): THREE.Object3D[] {
   });
   // Ooze that climbs the foot of every wall, except the near ones, which are only seen from behind.
   for (const s of sewerWalls(sewer)) {
-    if (s.turn === 180) continue;
+    if (s.turn === 180 || ends(s)) continue;
     const nx = Math.sin(rad(s.turn)), nz = Math.cos(rad(s.turn)), curve = [[0.5, 0.014], [0.36, 0.12], [0.33, 0.5], [0.31, 1.4]];
     for (let a = -s.long / 2; a < s.long / 2; a += 1) for (let i = 0; i < 3; i++) {
       const b = Math.min(a + 1, s.long / 2), spot = (along: number, [off, y]: number[]): [number, number, number] => [s.x + nx * off + nz * along, y, s.z + nz * off - nx * along];
@@ -252,6 +255,7 @@ export function makeSewer(level: LevelDef, rng: Rng): THREE.Object3D[] {
   const put = (model: string, x: number, y: number, z: number, turn: number, scale: { sx?: number; sy?: number; sz?: number } = {}) => { const o = new Kit().model(model, 0, 0, 0, scale).build(); o.position.set(x, y, z); o.rotation.y = rad(turn); parts.add(x, z, o); };
   const outlets = level.props.filter((p) => p.prop === 'sewerout');
   for (const s of sewerWalls(sewer)) {
+    if (ends(s)) continue;
     // Nothing but night where the sewer lets out.
     if (outlets.some((p) => Math.abs(p.z - s.z) < 7 && Math.abs(p.x - s.x) < 14 && s.turn === (p.rot === -90 ? 90 : -90))) continue;
     const n = Math.max(1, Math.round(s.long / 2)), long = s.long / n, low = s.turn === 180, flat = s.turn === 0 || low;
@@ -301,11 +305,11 @@ export function makeSewer(level: LevelDef, rng: Rng): THREE.Object3D[] {
   const night = (x: number, z: number) => outlets.some((p) => Math.abs(z + 0.5 - p.z) < 6 && (p.rot === -90 ? p.x - x : x - p.x) > 2 && Math.abs(x - p.x) < 24);
   for (let j = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++) {
     const x = i + floor.x0, z = j + floor.z0;
-    if (floor.has(x, z)) continue;
+    if (floor.has(x, z) || chamber(x, z)) continue;
     if (night(x, z)) { dark.quad([[x, -4, z], [x, -4, z + 1], [x + 1, -4, z + 1], [x + 1, -4, z]], [[0, 0], [0, 0], [0, 0], [0, 0]], black, 0); continue; }
     if (near(x, z)) { earth.quad([[x, top(x, z), z], [x, top(x, z + 1), z + 1], [x + 1, top(x + 1, z + 1), z + 1], [x + 1, top(x + 1, z), z]], [[0, 0], [0, 0.4], [0.4, 0.4], [0.4, 0]], soil, 28); continue; }
     let long = 1;
-    while (i + long < floor.w && !floor.has(x + long, z) && !near(x + long, z)) long++;
+    while (i + long < floor.w && !floor.has(x + long, z) && !near(x + long, z) && !chamber(x + long, z)) long++;
     dark.quad([[x, HIGH, z], [x, HIGH, z + 1], [x + long, HIGH, z + 1], [x + long, HIGH, z]], [[0, 0], [0, 0], [0, 0], [0, 0]], black, 0);
     i += long - 1;
   }

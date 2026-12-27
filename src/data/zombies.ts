@@ -2,9 +2,10 @@ import { ATTENDANT } from './attendant';
 import type { Affinity, Elemental } from './elements';
 import { HAULER } from './hauler';
 import { PUMPER } from './pumper';
+import { RATKING, RAT_ATTACKS } from './ratking';
 import { XP } from './upgrades';
 
-export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'glutton' | 'rat' | 'roaches' | 'colossus' | 'hauler' | 'attendant' | 'pumper';
+export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'glutton' | 'rat' | 'roaches' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ratking' | 'ratmass' | 'rattail';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -231,6 +232,23 @@ export const ZOMBIES = {
     windup: 1, recover: 1, xp: 800, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
     affinity: { fire: 0.15, ice: 1.6 },
   },
+  /** The rats of the sewers, tied together by their tails. What it does, and how hard it hits, is in ratking.ts. */
+  ratking: {
+    name: 'The Rat King', health: RATKING.health, tolerance: 130, speed: 0, radius: RATKING.radius.whole, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 900, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true, like: 'rat',
+    affinity: { fire: 1.25, acid: 0.75 },
+  },
+  /** One of the three it splits into. They share its health. */
+  ratmass: {
+    name: 'The Rat King', health: RATKING.health, tolerance: 80, speed: 0, radius: RATKING.radius.mass, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 900, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true, like: 'rat',
+    affinity: { fire: 1.25, acid: 0.75 },
+  },
+  /** The tail it reels somebody in with. Shot to pieces it lets go, and the Rat King itself loses nothing. */
+  rattail: {
+    name: 'Tail', health: RAT_ATTACKS.grab.health, tolerance: 1e6, speed: 0, radius: RAT_ATTACKS.grab.wide, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 0, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true, like: 'rat',
+  },
 } satisfies Record<ZombieId, ZombieDef>;
 
 export const PUDDLE = {
@@ -276,5 +294,6 @@ export const DIRECTOR = {
     hauler: { base: 0, perMinute: 0 },
     attendant: { base: 0, perMinute: 0 },
     pumper: { base: 0, perMinute: 0 },
+    ratking: { base: 0, perMinute: 0 }, ratmass: { base: 0, perMinute: 0 }, rattail: { base: 0, perMinute: 0 },
   } satisfies Record<ZombieId, { base: number; perMinute: number }>,
 };

@@ -4,6 +4,7 @@ import type { Lot } from './hauler';
 import type { ItemId } from './pickups';
 import type { Station } from './pumper';
 import type { PropId } from './props';
+import type { Den } from './ratking';
 import type { ThrowableId } from './throwables';
 import type { WeaponId } from './weapons';
 import type { Woods } from './woods';
@@ -80,6 +81,8 @@ export interface LevelDef {
   roof?: Roof;
   /** A man comes out of the store of this gas station at the end. His death beats the level, and opens a way into the sewer. */
   station?: Station;
+  /** Hundreds of rats tie themselves together in this round chamber at the end. Their death beats the level, and a ladder comes down. */
+  den?: Den;
   /** Metres at which the placed zombies appear, for levels too long to have them all about at once. Left out, they are there from the start. */
   wake?: number;
   /** The street sends as many zombies as it would after this many seconds. For later levels. */
@@ -293,6 +296,6 @@ export const LEVEL: LevelDef = {
 };
 
 /** The name of the boss at the end of a level, if it has one. */
-export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name ?? level.roof?.name ?? level.station?.name;
+export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name ?? level.roof?.name ?? level.station?.name ?? level.den?.name;
 /** Whether a boss waits at the end of a level. */
 export const hasBoss = (level: LevelDef): boolean => bossName(level) !== undefined;

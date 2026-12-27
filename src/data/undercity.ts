@@ -1,22 +1,24 @@
 import { p, type LevelDef, type PropPlacement, type Rect } from './level';
 import type { PropId } from './props';
+import { DEN } from './ratden';
+import { den } from './ratking';
 import type { ZombieId } from './zombies';
 
 /**
- * The fifth level: the sewers under the gas station of Mercy Gap, from the hole its boss left to an outlet far to the east.
- * One main tunnel turns nine corners. What went on past them has fallen in or is shut. Side tunnels are dead ends with something in each.
+ * The fifth level: the sewers under the gas station of Mercy Gap, from the hole its boss left to where all the pipes meet, far to the east.
+ * One main tunnel turns nine corners, and ends at a round chamber where its boss waits. What went on past them has fallen in or is shut. Side tunnels are dead ends with something in each.
  * Everything that is not listed as a tunnel is earth.
  */
 /** Middles of the main tunnels, those from north to south first. */
 const SHAFT = 64, OLD = -12, DEEP = 76, LAST = 150, FIRST = 0, SECOND = -56, THIRD = -112, FOURTH = -166, OUT = -118;
 /** Metres from the middle of a main tunnel to its walls, and from the middle of its channel to the edge. */
 const WALL = 6, WET = 2;
-/** Where the outlet lets the player out. */
-const END = 206;
+/** The middle of the round chamber, and where the last tunnel meets it. */
+const DEEPEST = 224, END = DEEPEST - DEN.radius;
 
-/** The corners of the route, from the start to the outlet. */
+/** The corners of the route, from the start into the chamber. */
 export const ROUTE: readonly (readonly [x: number, z: number])[] = [
-  [0, FIRST], [SHAFT, FIRST], [SHAFT, SECOND], [OLD, SECOND], [OLD, THIRD], [DEEP, THIRD], [DEEP, FOURTH], [LAST, FOURTH], [LAST, OUT], [END - 4, OUT],
+  [0, FIRST], [SHAFT, FIRST], [SHAFT, SECOND], [OLD, SECOND], [OLD, THIRD], [DEEP, THIRD], [DEEP, FOURTH], [LAST, FOURTH], [LAST, OUT], [DEEPEST - 6, OUT],
 ];
 
 const r = (x0: number, z0: number, x1: number, z1: number): Rect => ({ x0, z0, x1, z1 });
@@ -26,7 +28,7 @@ const upright = (x: number, z0: number, z1: number, wide = WALL) => r(x - wide, 
 /** Every main tunnel runs on past its corner, up to whatever shuts it there. */
 const MAINS: [way: typeof flat, at: number, from: number, to: number][] = [
   [flat, FIRST, -20, 84], [upright, SHAFT, -76, FIRST + WALL], [flat, SECOND, -32, SHAFT + WALL], [upright, OLD, THIRD - WALL, SECOND + WALL], [flat, THIRD, -32, 96],
-  [upright, DEEP, -186, THIRD + WALL], [flat, FOURTH, DEEP - WALL, 168], [upright, LAST, FOURTH - WALL, -98], [flat, OUT, LAST - WALL, 212],
+  [upright, DEEP, -186, THIRD + WALL], [flat, FOURTH, DEEP - WALL, 168], [upright, LAST, FOURTH - WALL, -98], [flat, OUT, LAST - WALL, END],
 ];
 /** Wide places of the main tunnel: a basin, a hall on pillars, and a second basin. */
 const BASIN = r(8, -70, 34, -44), HALL = r(22, -126, 50, -98), SUMP = r(119, -178, 139, -156);
@@ -43,15 +45,15 @@ const all = (prop: PropId, ...at: [x: number, z: number, rot?: number][]): PropP
 const pack = (zombie: ZombieId, ...at: [x: number, z: number, facing?: number][]) => at.map(([x, z, facing]) => ({ zombie, x, z, ...(facing !== undefined && { facing }) }));
 
 export const UNDERCITY: LevelDef = {
-  // Nothing waits there yet, so getting out beats the level.
-  goal: { reach: r(END - 7, OUT - WALL, END + 6, OUT + WALL), name: 'the outlet' },
+  goal: { reach: r(DEEPEST - 6, OUT - WALL, DEEPEST + 6, OUT + WALL), name: 'the round chamber' },
+  den: den('The Rat King', DEEPEST, OUT),
   // The ghoul stands in for the brute. Matrons, bloaters, deer and dogs stay up in the streets.
   without: ['brute', 'matron', 'bloater', 'deer', 'dog'],
   sends: { rat: 1.6, runner: 1, ghoul: 0.7 },
   crew: 'sewer',
   headStart: 60,
   wake: 30,
-  bounds: r(-50, -204, 212, 10),
+  bounds: r(-50, -204, 242, 10),
   start: { x: 0, z: 0.5, facing: 90 },
   roads: [], sidewalks: [], lots: [], parks: [], buildings: [],
 
@@ -59,7 +61,7 @@ export const UNDERCITY: LevelDef = {
     tunnels: [...MAINS.map(([way, at, from, to]) => way(at, from, to)), BASIN, HALL, SUMP, ...SIDES.flat()],
     channels: [
       flat(FIRST, -20, 84, WET), upright(SHAFT, -76, FIRST, WET), flat(SECOND, -32, SHAFT, WET), upright(OLD, THIRD, SECOND, WET), flat(THIRD, -32, 96, WET),
-      upright(DEEP, -186, THIRD, WET), flat(FOURTH, DEEP, 168, WET), upright(LAST, FOURTH, -98, WET), flat(OUT, LAST, 212, WET),
+      upright(DEEP, -186, THIRD, WET), flat(FOURTH, DEEP, 168, WET), upright(LAST, FOURTH, -98, WET), flat(OUT, LAST, END, WET),
       r(14, -64, 28, -48), r(34, -124, 38, -100), r(123, -174, 135, -160), upright(34, -30, FIRST, 2), r(-44, -86, -12, -82),
     ],
     grates: [{ x: 22, z: 2 }, { x: 52, z: -1 }, { x: 63, z: -44 }, { x: 21, z: -57 }, { x: 91, z: -33 }, { x: -13, z: -98 }, { x: 36, z: -112 }, { x: 60, z: -86 }, { x: 77, z: -152 }, { x: 129, z: -167 }, { x: 112, z: -192 }, { x: 178, z: -143 }, { x: 151, z: -140 }, { x: 172, z: -118 }],
@@ -121,7 +123,9 @@ export const UNDERCITY: LevelDef = {
 
     // ---- to the outlet
     p('sewertrash', 163, -113.8, 0), p('barrel', 166, -122.8), p('roachnest', 173, -122), p('railing', 170, -115.2), p('sewercone', 178.6, -114), p('sewercone', 180, -115), p('cablereel', 182, -113.4), p('sewerbones', 184, -121, 30), p('sewerbones', 190.4, -121.4), p('deadrats', 187, -118), p('barrel', 194, -113.4), p('sewerpipe', 168, -124),
-    ...lampsX(-124, 160, 178, 193), p('sewerout', END, OUT, 90),
+    ...lampsX(-124, 160, 178, 193),
+    // What feeds the water of the chamber, their backs to its wall.
+    ...[0, 60, 120].map((a) => { const t = (a * Math.PI) / 180; return p('powerunit', DEEPEST + Math.cos(t) * 14.1, OUT - Math.sin(t) * 14.1, a - 90); }),
   ],
 
   weapons: [

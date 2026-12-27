@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER } from '../src/data/player';
 import { explosive, PROPS, type PropDef } from '../src/data/props';
+import { DEN } from '../src/data/ratden';
 import { ROUTE, UNDERCITY } from '../src/data/undercity';
 import { ZOMBIES, type ZombieDef, type ZombieId } from '../src/data/zombies';
 import { within } from '../src/data/level';
@@ -56,6 +57,7 @@ describe('the sewers', () => {
 
   it('puts no prop in the earth, and those on a wall right on its face', () => {
     const wall = ['sewerladder', 'sewerpipe', 'sewerlamp'], bad = UNDERCITY.props.filter((o) => {
+      if (o.prop === 'powerunit' && Math.hypot(o.x - UNDERCITY.den!.x, o.z - UNDERCITY.den!.z) < DEN.radius) return false; // Of the round chamber, see ratden.test.ts.
       const [dx, dz] = o.rot === 90 ? [1, 0] : [0, 1];
       if (wall.includes(o.prop)) return !open(o.x + dx * 0.5, o.z + dz * 0.5) || open(o.x - dx * 0.5, o.z - dz * 0.5);
       const [a, b] = PROPS[o.prop].size, turn = ((o.rot ?? 0) * Math.PI) / 180, hx = (Math.abs(Math.cos(turn)) * a + Math.abs(Math.sin(turn)) * b) / 2, hz = (Math.abs(Math.sin(turn)) * a + Math.abs(Math.cos(turn)) * b) / 2;
@@ -85,11 +87,12 @@ describe('the sewers', () => {
     expect(new NavGrid(UNDERCITY.bounds, [...solid, ...reach]).distancesTo(ROUTE.at(-1)![0], ROUTE.at(-1)![1])(start.x, start.z)).toBeLessThan(Infinity);
   });
 
-  it('is beaten at the outlet', () => {
-    const v = new World(EMPTY);
-    v.player.x = 190; v.player.z = -116;
-    for (let i = 0; i < 300 && !v.beaten; i++) v.step({ ...NO_INPUT, moveX: 1 }, 1 / 60);
-    expect(v.beaten).toBe(true);
+  it('ends in the round chamber, where the gate shuts behind the player', () => {
+    const v = new World(EMPTY), den = UNDERCITY.den!;
+    v.player.x = den.x - 24; v.player.z = den.z;
+    for (let i = 0; i < 400 && !v.ratking; i++) v.step({ ...NO_INPUT, moveX: 1 }, 1 / 60);
+    expect(v.ratking).toBeTruthy();
+    expect(v.beaten).toBe(false);
   });
 
   it.each(['walker', 'ghoul', 'rat', 'gator', 'roaches'] as const)('lets a %s get from every spawn to the nearest corner', (kind) => {

@@ -1,10 +1,11 @@
+import { RAT_SCENE } from '../data/ratking';
 import { within, type LevelDef } from '../data/level';
 import { LEVELS } from '../data/levels';
 import type { ZombieId } from '../data/zombies';
 import type { World } from '../sim/world';
 import { unpack } from './gunfire';
 
-/** Composed by the scripts called music in art. `menu` is a piece of its own, `boss` is the Colossus, `hauler` the Long Hauler, `attendant` the one on the garage roof, `pumper` the one at the gas station, and the others are the layers of a level's music, see SCORES. */
+/** Composed by the scripts called music in art. `menu` is a piece of its own, `boss` is the Colossus, `hauler` the Long Hauler, `attendant` the one on the garage roof, `pumper` the one at the gas station, `ratking` the one in the sewers, and the others are the layers of a level's music, see SCORES. */
 const files = import.meta.glob<string>('../assets/sounds/music/*.ogg', { query: '?inline', import: 'default', eager: true });
 
 /** `play` follows the fight, `held` is a pause or a choice of cards, `quiet` is the end, `menu` is the main menu with its own piece, `off` is silence. */
@@ -94,9 +95,12 @@ export interface HaulerCue { phase: BossCue['phase']; anger: number; spasm: bool
 export interface AttendantCue { phase: BossCue['phase']; time: number; anger: number; airborne: boolean; rolling: boolean; swarm: boolean }
 /** The same for the one at the gas station. `warning` lasts while he spits small flames, `flaming` while the real one is out, and `winds` counts the seconds of his death from the first turn of the hose, below 0 before that. */
 export interface PumperCue { phase: BossCue['phase']; time: number; anger: number; warning: boolean; flaming: boolean; winds: number }
+/** The same for the Rat King. `anger` is 1 once it has split and 2 once it swims, `hidden` lasts while it is out of sight and about to strike, and `winds` counts the seconds of its death from the last scream, below 0 before that. */
+export interface RatKingCue { phase: BossCue['phase']; time: number; anger: number; hidden: boolean; winds: number }
 export type BossLayer = 'stalk' | 'hunt' | 'rage';
 export type HaulerLayer = 'stomp' | 'grind' | 'frenzy' | 'spasm';
 export type AttendantLayer = 'pound' | 'siege' | 'fury' | 'swarm' | 'air';
+export type RatKingLayer = 'court' | 'flood' | 'canon' | 'deep' | 'pipes';
 export type PumperLayer = 'duel' | 'gallop' | 'inferno' | 'draw' | 'blaze';
 
 /** The music of one boss: its files, how loud each is and how it is timed. */
@@ -130,6 +134,10 @@ const ATTENDANT: Piece = {
 const PUMPER: Piece = {
   files: 'pumper', bar: 1.5, opens: { with: 'scene', lasts: 9 }, release: 'ignite', after: 15,
   layers: { duel: { loud: 0.42, loop: 96 }, gallop: { loud: 0.42, loop: 96 }, inferno: { loud: 0.32, loop: 96 }, draw: { loud: 0.4, loop: 12 }, blaze: { loud: 0.44, loop: 12 } }, once: { scene: 0.5, ignite: 0.5, end: 0.6 },
+};
+const RAT_KING: Piece = {
+  files: 'ratking', bar: 0.8, opens: { with: 'scene', lasts: RAT_SCENE.ends }, release: 'burst', after: 18,
+  layers: { court: { loud: 0.4, loop: 96 }, flood: { loud: 0.42, loop: 96 }, canon: { loud: 0.32, loop: 96 }, deep: { loud: 0.46, loop: 96 }, pipes: { loud: 0.42, loop: 12.8 } }, once: { scene: 0.38, burst: 0.5, head: 0.42, end: 0.42 },
 };
 /** Seconds a piece holds its breath after a head is lost. */
 const BREATH = 1.6;
@@ -171,6 +179,16 @@ export function pumperLayers({ phase, anger, warning, flaming, winds }: PumperCu
   return { ...none, duel: 1, gallop: 1, inferno: [0, 0.7, 1][Math.min(2, anger)] };
 }
 
+/** The Rat King dances until it splits. Then three voices chase each other, and in deep water the dance sinks under a choir. Out of sight there is only its feet. */
+export function ratKingLayers({ phase, anger, hidden, winds }: RatKingCue, playerDead = false): Record<RatKingLayer, number> {
+  const none = { court: 0, flood: 0, canon: 0, deep: 0, pipes: 0 };
+  if (phase === 'dead' || (phase === 'dying' && winds >= 0)) return none;
+  if (phase === 'enter' || playerDead) return { ...none, court: 1 };
+  if (phase === 'dying' || hidden) return { ...none, pipes: 1 };
+  if (anger < 1) return { ...none, court: 1, flood: 1 };
+  return anger < 2 ? { ...none, court: 0.5, flood: 1, canon: 1 } : { ...none, flood: 0.55, canon: 0.35, deep: 1 };
+}
+
 const over = (phase: BossCue['phase']): boolean => phase === 'dying' || phase === 'dead';
 const colossusStage = (cue: BossCue, playerDead: boolean): Stage =>
   ({ over: over(cue.phase), layers: bossLayers(cue, playerDead), lost: cue.heads.filter((h) => h.dead).length, tense: false, urgent: cue.charging, time: Infinity });
@@ -185,6 +203,14 @@ const pumperStage = (cue: PumperCue, playerDead: boolean): Stage => {
   return {
     over: cue.phase === 'dead' || (dying && cue.winds >= 0), layers: pumperLayers(cue, playerDead), lost: 0, time: cue.time, ends: dying && cue.winds >= 0 ? cue.winds : undefined,
     tense: (dying && cue.winds < 0) || (fights && cue.warning && !cue.flaming), strikes: fights && cue.flaming, urgent: fights && cue.flaming,
+  };
+};
+
+const ratKingStage = (cue: RatKingCue, playerDead: boolean): Stage => {
+  const winds = cue.phase === 'dying' && cue.winds >= 0;
+  return {
+    over: cue.phase === 'dead' || winds, layers: ratKingLayers(cue, playerDead), lost: cue.anger, time: cue.time, ends: winds ? cue.winds : undefined,
+    tense: !playerDead && (cue.phase === 'dying' || (cue.phase === 'fight' && cue.hidden)), urgent: false,
   };
 };
 
@@ -387,6 +413,7 @@ export class Music {
   private hauler!: BossScore;
   private attendant!: BossScore;
   private pumper!: BossScore;
+  private ratKing!: BossScore;
   private speakers!: Loudspeakers;
 
   private bed!: GainNode;
@@ -437,6 +464,7 @@ export class Music {
     this.hauler = new BossScore(HAULER, ctx, this.muffle, (name) => this.decode(name));
     this.attendant = new BossScore(ATTENDANT, ctx, this.muffle, (name) => this.decode(name));
     this.pumper = new BossScore(PUMPER, ctx, this.muffle, (name) => this.decode(name));
+    this.ratKing = new BossScore(RAT_KING, ctx, this.muffle, (name) => this.decode(name));
     this.speakers = new Loudspeakers(ctx, this.muffle, (name) => this.decode(name));
     // The page is not drawn while it is hidden, so `update` cannot do this. It brings the music back.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.hush.gain.setTargetAtTime(0, ctx.currentTime, 0.15); });
@@ -477,19 +505,21 @@ export class Music {
     }
   }
 
-  update(world: World & { boss?: BossCue | null; hauler?: HaulerCue | null; attendant?: AttendantCue | null; pumper?: PumperCue | null }, mood: Mood, dt: number): void {
+  update(world: World & { boss?: BossCue | null; hauler?: HaulerCue | null; attendant?: AttendantCue | null; pumper?: PumperCue | null; ratking?: RatKingCue | null }, mood: Mood, dt: number): void {
     const now = this.ctx.currentTime, own = mood !== 'menu' && mood !== 'off';
     this.playTheme(mood === 'menu');
-    // One waits beyond the woods, one in the parking lot, one on the garage roof and one at the gas station.
+    // One waits beyond the woods, one in the parking lot, one on the garage roof, one at the gas station and one in the sewers.
     if (own && world.level.woods) this.colossus.prepare();
     if (own && 'lot' in world.level && world.level.lot) this.hauler.prepare();
     if (own && 'station' in world.level && world.level.station) this.pumper.prepare();
+    if (own && 'den' in world.level && world.level.den) this.ratKing.prepare();
     const top = 'roof' in world.level && world.level.roof ? world.level.storeys?.decks.find((d) => d.open) : undefined;
     if (own && top) { this.attendant.prepare(); this.speakers.prepare(); }
     const dead = world.player.dead, held = mood === 'held', bridge = this.colossus.update(own && world.boss ? colossusStage(world.boss, dead) : null, held);
     const lot = this.hauler.update(own && world.hauler ? haulerStage(world.hauler, dead) : null, held);
     const roof = this.attendant.update(own && world.attendant ? attendantStage(world.attendant, dead) : null, held);
-    const station = this.pumper.update(own && world.pumper ? pumperStage(world.pumper, dead) : null, held), street = own && !bridge && !lot && !roof && !station;
+    const station = this.pumper.update(own && world.pumper ? pumperStage(world.pumper, dead) : null, held);
+    const den = this.ratKing.update(own && world.ratking ? ratKingStage(world.ratking, dead) : null, held), street = own && !bridge && !lot && !roof && !station && !den;
     const tape = world.attendant ? (tapeSpeed(world.attendant.time) > 0 && world.attendant.phase === 'enter' ? (held ? 0 : tapeSpeed(world.attendant.time)) : null) : top && !dead && within(top, world.player.x, world.player.z) ? 1 : null;
     const tune = this.speakers.update(own ? tape : null);
     this.bed.gain.setTargetAtTime(street ? (tune ? TUNE.bed : 1) : 0, now, street ? 0.8 : 0.3);

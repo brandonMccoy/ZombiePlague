@@ -58,8 +58,9 @@ await loadModels();
 await flowTo(0.42, 400);
 /** Loaded this way so the game also runs without him. */
 const loadAttendant = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/attendant.ts', { eager: true, import: 'loadAttendant' }))[0];
+const loadRatKing = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/ratking.ts', { eager: true, import: 'loadRatKing' }))[0];
 const loadPumper = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/pumper.ts', { eager: true, import: 'loadPumper' }))[0];
-await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadGhoul(), loadGlutton(), loadBoss(), loadHauler(), loadAttendant?.(), loadPumper?.()]);
+await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadGhoul(), loadGlutton(), loadBoss(), loadHauler(), loadAttendant?.(), loadPumper?.(), loadRatKing?.()]);
 await flowTo(0.58, 1700);
 const view = new SceneView(canvas, world);
 await view.warmUp(async (share) => {
@@ -72,8 +73,8 @@ input.poll(() => ({ x: 0, z: 1 })); // Forgets what was pressed too early.
 document.body.removeAttribute('data-loading');
 view.bars.on = settings.bars === 'on';
 const perf = new PerfMonitor(view.renderer.getContext());
-const governor = new ResolutionGovernor();
 perf.show(settings.diagnostics === 'on');
+const governor = new ResolutionGovernor();
 let screen: Screen = 'start';
 /** Seconds since the player died. */
 let deadFor = 0;
@@ -101,8 +102,8 @@ const settingsScreen = new SettingsScreen(settings, {
     saveSettings(settings);
     if (key === 'display') display.apply(settings.display);
     else if (key === 'bars') view.bars.on = settings.bars === 'on';
-    else sound.apply(settings);
     else if (key === 'diagnostics') perf.show(settings.diagnostics === 'on');
+    else sound.apply(settings);
     sound.cardMove();
   },
   move: () => sound.cardMove(),
@@ -130,9 +131,9 @@ const item = (label: string, press: () => void, more: Partial<MenuItem> = {}): M
 /** Puts a fresh street in place. */
 function stage(next: World): void {
   world = next;
-  view.reset(world);
   found = new Discovery(world.level);
   map.reset(world, found);
+  view.reset(world);
   sound.clear();
   deadFor = 0;
 }
@@ -389,6 +390,26 @@ function react(dt: number): void {
         if (e.beat === 'pull') input.rumble(0.3, 120);
         if (e.beat === 'pump') input.rumble(1, 900);
         break;
+      case 'denShuts': input.rumble(0.8, 260); break;
+      case 'ratScene':
+        if (e.beat === 'first') hud.toast('Dodge to skip');
+        if (e.beat === 'flood') input.rumble(0.3, 700);
+        if (e.beat === 'rears') input.rumble(0.6, 300);
+        break;
+      case 'ratRoar': if (e.why === 'enter') hud.toast(bossName(world.level)!); input.rumble(0.8, 600); break;
+      case 'ratWall': case 'ratLands': input.rumble(0.8, 260); break;
+      case 'ratBursts': input.rumble(0.6, 200); break;
+      case 'ratHit': if (e.act === 'whip') input.rumble(0.4, 160); break;
+      case 'ratTail':
+        if (e.beat === 'holds') { hud.toast('Shoot the tail'); input.rumble(0.7, 220); }
+        if (e.beat === 'cut') input.rumble(0.5, 160);
+        break;
+      case 'ratTears': input.rumble(1, 500); break;
+      case 'ratSlams': input.rumble(0.3, 80); break;
+      case 'slabBreaks': input.rumble(1, 380); break;
+      case 'currentRuns': input.rumble(0.35, 90); break;
+      case 'ratDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
+      case 'ladderDown': hud.toast('The way out is open'); input.rumble(0.4, 160); break;
       case 'roofOpens': hud.toast('The stairs are open'); break;
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
@@ -426,6 +447,7 @@ function frame(now: number): void {
   const { player, confirm } = controls;
   if (screen === 'playing') {
     if (controls.pause) pause();
+    else if (controls.map && !world.player.dead) { map.open(); go('map'); }
     else {
       const steps = Math.max(1, Math.ceil(dt * 60));
       for (let i = 0; i < steps; i++) {
@@ -434,6 +456,7 @@ function frame(now: number): void {
         player.reload = false; player.cycleWeapon = 0; player.selectWeapon = null; player.cycleThrowable = player.dodge = false;
       }
       react(dt);
+      found.light(world.player.x, world.player.z);
       sound.reload(world.weapon.id, world.reloadProgress);
       if (world.player.dead) {
         deadFor += dt;
@@ -446,8 +469,9 @@ function frame(now: number): void {
         if (!watching && !offerCards() && world.beaten) win();
       }
     }
+  } else if (screen === 'map') {
+    if (map.update(dt, controls, input.pointer)) go('playing');
   } else if (screen === 'levelup') {
-    else if (controls.map && !world.player.dead) { map.open(); go('map'); }
     const card = levelUp.update(dt, controls);
     if (card !== null) {
       world.chooseCard(card);
@@ -456,7 +480,6 @@ function frame(now: number): void {
     }
   } else if (screen === 'loading') {
     // Nothing to do but wait.
-      found.light(world.player.x, world.player.z);
   } else if (screen === 'settings') {
     if (settingsScreen.update(dt, controls)) { sound.endTest(); go(settingsFrom); }
   } else if (controls.settings && (screen === 'menu' || screen === 'paused')) {
@@ -469,8 +492,6 @@ function frame(now: number): void {
     if (confirm || controls.back) openMain();
   } else if (screen === 'paused') {
     if (controls.pause || controls.back) go('playing');
-  } else if (screen === 'map') {
-    if (map.update(dt, controls, input.pointer)) go('playing');
     else menus.paused.update(dt, controls);
   } else if (screen === 'levels' && controls.back) {
     openMain(3);
@@ -488,6 +509,7 @@ function frame(now: number): void {
   sound.music(world, still === 'playing' ? 'play' : still === 'paused' || still === 'levelup' || still === 'map' ? 'held'
     : still === 'menu' || still === 'levels' || still === 'waves' ? 'menu' : still === 'dead' || still === 'beaten' || still === 'name' || still === 'over' ? 'quiet' : 'off', dt);
   hud.update(world, dt);
+  if (screen === 'playing') map.mini();
   hud.prompts(input.device, input.gamepadBlocked, refused && screen === 'start' && sound.waiting);
   hud.crosshair(input.pointer.x, input.pointer.y);
   const mark = screen === 'playing' ? wanted() : null;
@@ -508,7 +530,6 @@ for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => soun
 addEventListener('resize', () => view.resize());
 addEventListener('blur', () => { if (screen === 'playing') pause(); });
 go('start');
-  if (screen === 'playing') map.mini();
 requestAnimationFrame(frame);
 
 // Handle for browser tests and for poking at the game from the console.

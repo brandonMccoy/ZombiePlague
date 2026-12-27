@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LEVELS, WAVES_ENTRY } from '../src/data/levels';
 import { ZOMBIES } from '../src/data/zombies';
 import type { World, Zombie } from '../src/sim/world';
-import { attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, pumperLayers, type PumperCue, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide } from '../src/view/music';
+import { attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, pumperLayers, type PumperCue, ratKingLayers, type RatKingCue, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide } from '../src/view/music';
 
 const street = (...zombies: Partial<Zombie>[]) => threat({ player: { x: 0, z: 0 }, zombies: zombies.map((z) => ({ kind: 'walker', state: 'chase', x: 4, z: 0, ...z })) } as unknown as World);
 const after = (tide: Tide, seconds: number, danger: number) => { let out = tide.step(0, danger); for (let i = 0; i < seconds * 60; i++) out = tide.step(1 / 60, danger); return out; };
@@ -19,7 +19,7 @@ describe('threat', () => {
     expect(street(...Array.from({ length: 60 }, () => ({})))).toBeLessThanOrEqual(1);
   });
   it('hears every enemy that is not a boss', () => {
-    const deaf = (Object.keys(ZOMBIES) as Zombie['kind'][]).filter((kind) => !['colossus', 'hauler', 'attendant', 'pumper'].includes(kind) && street({ kind }) === 0);
+    const deaf = (Object.keys(ZOMBIES) as Zombie['kind'][]).filter((kind) => !('boss' in ZOMBIES[kind] && ZOMBIES[kind].boss) && street({ kind }) === 0);
     expect(deaf).toEqual([]);
   });
 });
@@ -167,4 +167,23 @@ describe('pumper', () => {
     expect(Object.values(pumperLayers(cue({ phase: 'dead', winds: 10.5 })))).toEqual([0, 0, 0, 0, 0]);
   });
   it('steps back when the player dies', () => expect(pumperLayers(cue({ anger: 2, flaming: true }), true)).toEqual(only('duel')));
+});
+
+describe('rat king', () => {
+  const cue = (more: Partial<RatKingCue> = {}): RatKingCue => ({ phase: 'fight', time: 60, anger: 0, hidden: false, winds: -1, ...more });
+  const only = (name: string) => ({ court: 0, flood: 0, canon: 0, deep: 0, pipes: 0, [name]: 1 });
+  it('brings something new in each phase', () => {
+    const [floor, split, swims] = [0, 1, 2].map((anger) => ratKingLayers(cue({ anger })));
+    expect([floor.canon, floor.deep]).toEqual([0, 0]);
+    expect([split.canon, split.deep]).toEqual([1, 0]);
+    expect([swims.court, swims.deep]).toEqual([0, 1]);
+  });
+  it('leaves only its feet while it is out of sight, and as it drags itself to its end', () => {
+    expect(ratKingLayers(cue({ anger: 2, hidden: true }))).toEqual(only('pipes'));
+    expect(ratKingLayers(cue({ phase: 'dying', anger: 2 }))).toEqual(only('pipes'));
+  });
+  it('leaves its death to the end, and steps back when the player dies', () => {
+    expect(Object.values(ratKingLayers(cue({ phase: 'dying', winds: 0 })))).toEqual([0, 0, 0, 0, 0]);
+    expect(ratKingLayers(cue({ anger: 2, hidden: true }), true)).toEqual(only('court'));
+  });
 });

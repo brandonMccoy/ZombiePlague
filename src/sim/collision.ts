@@ -1,6 +1,7 @@
 import { shutIn, type LevelDef, type Rect } from '../data/level';
 import { insideWoods } from '../data/woods';
 import { PROPS, type PropDef, type Surface } from '../data/props';
+import { DEN } from '../data/ratden';
 import { rad } from './math';
 
 interface Shape { x: number; z: number; /** Bullets pass over low shapes. */ low: boolean; surface: Surface; /** A drop: bullets that get here are gone. */ air?: true }
@@ -35,7 +36,16 @@ export function buildColliders(level: LevelDef): Collider[] {
   for (const w of level.wild ?? []) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, false, 'wood'));
   if (level.sewer) {
     const { x0, z0, x1, z1 } = level.bounds;
-    for (const w of shutIn(level.sewer.tunnels, { x0: x0 - 2, z0: z0 - 2, x1: x1 + 2, z1: z1 + 2 })) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2));
+    const { den } = level, round = den ? [{ x0: den.x - DEN.radius, x1: den.x + DEN.radius, z0: den.z - DEN.radius, z1: den.z + DEN.radius }] : [];
+    for (const w of shutIn([...level.sewer.tunnels, ...round], { x0: x0 - 2, z0: z0 - 2, x1: x1 + 2, z1: z1 + 2 })) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2));
+  }
+  if (level.den) {
+    // A ring of short walls, with a gap in the west for the way in.
+    const { x, z } = level.den, n = 60, r = DEN.radius, gap = Math.asin(DEN.gate.z1 / r);
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * Math.PI * 2;
+      if (Math.abs(a - Math.PI) > gap) out.push(box(x + Math.cos(a) * (r + 0.5), z + Math.sin(a) * (r + 0.5), 0.5, (Math.PI * (r + 1)) / n, -a));
+    }
   }
   if (level.storeys) {
     for (const w of level.storeys.walls) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, w.h < 1.3));

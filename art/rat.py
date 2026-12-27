@@ -292,7 +292,12 @@ def hold(d, co, names):
     d[~face, names.index('jaw')] += .04
 
 
-if __name__ == '__main__':
+if __name__ == '__main__' and os.environ.get('PART') == 'small':
+    # The same rat for the Rat King, which is made of dozens of them.
+    all_tufts = tufts
+    D.main('ratling', BONES=BONES, body=body, paint=paint, hard_parts=hard_parts, tufts=lambda *a: all_tufts(*a)[::3], hold=hold, COATS=COATS, BLEND=.012,
+           BOX=(.0040, V(-.23, -.01, -1.27), V(.23, .43, .63)), TRIS=2300, SIZE=512, TUFTS=3, delicate=lambda co: (co[:, 2] > .47) & (co[:, 1] > .1))
+elif __name__ == '__main__':
     D.main('rat', BONES=BONES, body=body, paint=paint, hard_parts=hard_parts, tufts=tufts, hold=hold, COATS=COATS, BLEND=.012,
            BOX=(.0036, V(-.23, -.01, -1.27), V(.23, .43, .63)), TRIS=9000, SIZE=1024,
            delicate=lambda co: (co[:, 2] > .45) | (co[:, 1] > .29) & (co[:, 2] > .33))
