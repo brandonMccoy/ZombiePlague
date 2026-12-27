@@ -7,12 +7,14 @@ import { makeHills } from '../assets/hills';
 import { townLight, wires } from '../assets/town';
 import { glow, makePaint, mergeModels, spill, textPlane, type Paint } from '../assets/kit';
 import { hasModels } from '../assets/models';
+import { heliReady, wreckFires, wreckInField } from '../assets/helicopter';
 import { makeWoods, stirWoods, woodland } from '../assets/woods';
 import type { Person } from '../assets/people';
 import { nightSky, storey } from '../assets/surface';
 import { makeGarage } from '../assets/garage';
 import { makeNest, makeSewer, sewerLights, WATER, type Nest } from '../assets/sewer';
 import { clutter, makeBuilding, makeGate, makeItem, makeProp } from '../assets/props';
+import type { Film, FilmStage } from './film/stage';
 import { deckAt, footingAt, slopeAt, within, type BuildingDef, type Ramp, type Rect } from '../data/level';
 import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
 import { explosive, nesting, PROPS, shocking, type ExplosiveId, type PropDef, type Surface } from '../data/props';
@@ -51,10 +53,11 @@ import { GATOR_HEIGHT, GatorBody } from './reptile';
 import { DEER_HEIGHT, DeerBody } from './stag';
 import { climbOut, parkShare, watchNews } from './opening';
 import { makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield } from '../assets/citygear';
-import { Citizen, felled, GAIT, hugged, isCitizen, Litter } from './citizens';
+import { Citizen, felled, GAIT, hugged, isCitizen, limp, Litter } from './citizens';
 import { climbLadder, held, leapOver, wade } from './wading';
 import { wakes } from './water';
 import { CREEK } from '../data/woods';
+import { WAKES, WRECK } from '../data/rescue';
 import { Ragdoll } from './motion';
 import { Post, type Join } from './post';
 import { Rain } from './sprites';
@@ -157,7 +160,7 @@ export class SceneView {
   private readonly raycaster = new THREE.Raycaster();
   private readonly moon = new THREE.DirectionalLight(0xa9bbd8, MOON);
   private readonly torch = new THREE.SpotLight(0xfff0d6, TORCH, 32, 0.52, 0.55, TORCH_DECAY);
-  private readonly fires: { x: number; y: number; z: number; size?: number; /** Its flames are part of the forest. */ drawn?: true }[] = [];
+  private readonly fires: { x: number; y: number; z: number; size?: number; /** Its flames are part of the forest. */ drawn?: true; /** How much black smoke stands over it. */ smoke?: number }[] = [];
   private readonly fireLights: THREE.PointLight[] = [];
   /** Where each street lamp hangs, and which of them are failing. */
   private readonly lamps: (Spot & { y: number; failing: boolean; /** On a pillar in the garage: whiter, and nearer the ground. */ cold?: true; color?: number; power?: number; /** Shines there, this far and wide. */ to?: Spot; far?: number; wide?: number; out?: () => boolean })[] = [];
@@ -267,7 +270,9 @@ export class SceneView {
     );
     this.scene.add(this.laser);
     const floor = (x: number, z: number) => this.floor(x, z), base = (x: number, z: number) => this.base(x, z), slope = (x: number, z: number) => slopeAt(this.world.level, x, z);
+    const bare = new Set(this.scene.children);
     this.effects = new Effects(this.scene, floor, base, slope);
+    this.effectParts = this.scene.children.filter((o) => !bare.has(o));
     this.acid = new Acid(this.scene, floor, slope);
     this.throwing = new Throwing(this.scene, floor, base, slope);
     this.wrecks = new Wrecks(this.scene, floor, base);
@@ -283,11 +288,27 @@ export class SceneView {
     this.reset(world);
   }
 
-  private floor(x: number, z: number): number { return this.stand(x, z) + sunk(this.world, x, z); }
+  /** A film that is on instead of the street, and the ground it plays on. */
+  film: Film | null = null;
+  /** The picture of a film is this many times as wide as high. The page is black above and below it. */
+  private wide = 0;
+  private wreck: ReturnType<typeof wreckInField> | null = null;
+  frameFor(film: boolean): void { this.wide = film ? 2.39 : 0; this.resize(); }
+  /** Seconds since the player came to beside the wreck, see WAKES. The view starts at the ground beside them and rises to where it always is. */
+  waking: number | null = null;
+  private filmFloor: ((x: number, z: number) => number) | null = null;
+  private readonly effectParts: THREE.Object3D[];
+  /** Lends a film everything it is drawn with. */
+  lend(): FilmStage {
+    const { renderer, scene, post, torch, moon, beacon, bounce, lampLights, fireLights, effects, effectParts, player, hero, weapons } = this;
+    return { renderer, scene, post, torch, moon, beacon, bounce, lampLights, fireLights, effects, effectParts, street: this.street, player, hero, weapons, level: this.world.level, lamps: this.lamps, fires: this.fires, weapon: this.world.weapon.id, floorIs: (f) => { this.filmFloor = f; } };
+  }
+
+  private floor(x: number, z: number): number { return this.filmFloor?.(x, z) ?? this.stand(x, z) + sunk(this.world, x, z); }
   /** The same without the hole the end of a boss leaves, which is jumped into. */
   private stand(x: number, z: number): number { return groundAt(this.world.level, x, z) + denLift(this.world, x, z); }
   /** Height of the storey a spot is on: 0 in the street, kerbs left out. */
-  private base(x: number, z: number): number { return footingAt(this.world.level, x, z) + denLift(this.world, x, z); }
+  private base(x: number, z: number): number { return this.filmFloor?.(x, z) ?? footingAt(this.world.level, x, z) + denLift(this.world, x, z); }
 
   /** The same for a spot in front of the player, who may be looking off a ramp onto the floor at its other end. */
   private baseAhead(x: number, z: number): number {
@@ -322,6 +343,11 @@ export class SceneView {
       const { objects, fires } = makeWoods(level, rng);
       this.scene.add(...objects);
       this.fires.push(...fires);
+      if (heliReady() && level.props.some((p) => p.prop === 'heliwreck')) {
+        this.wreck = wreckInField();
+        this.scene.add(this.wreck.root);
+      }
+      if (level.props.some((p) => p.prop === 'heliwreck')) this.fires.push(...wreckFires().map((f, i) => ({ ...f, drawn: true as const, smoke: i < 2 ? f.size : 0 })));
     } else if (level.sewer) {
       this.scene.add(...makeSewer(level, rng));
       this.lamps.push(...sewerLights(level));
@@ -345,7 +371,7 @@ export class SceneView {
     if ('reach' in level.goal && level.goal.gate) this.scene.add(makeGate(level.goal.gate, (x, z) => this.floor(x, z)));
     const scenery: THREE.Object3D[] = level.sewer ? [] : [...clutter(level, rng), ...wires(level)];
     for (const p of level.props) {
-      if (explosive(p.prop) || nesting(p.prop) || woodland(level, p.prop)) continue; // The first come and go, see updateObjects. The others stand in the forest already.
+      if (explosive(p.prop) || nesting(p.prop) || woodland(level, p.prop) || (heliReady() && (p.prop === 'heliwreck' || p.prop === 'helitail'))) continue; // The first come and go, see updateObjects. The others stand in the forest already.
       const model = makeProp(p.prop, rng);
       model.position.set(p.x, this.floor(p.x, p.z), p.z);
       const lampTurn = p.rot ?? 0;
@@ -501,7 +527,7 @@ export class SceneView {
   }
 
   resize(): void {
-    const w = innerWidth, h = innerHeight;
+    const w = innerWidth, h = this.wide ? Math.min(innerHeight, Math.round(innerWidth / this.wide)) : innerHeight;
     const ratio = Math.min(devicePixelRatio, 1.75, Math.sqrt(MAX_PIXELS / (w * h)));
     this.renderer.setPixelRatio(ratio * this.quality);
     this.renderer.setSize(w, h, false);
@@ -814,6 +840,7 @@ export class SceneView {
 
   /** `showLaser` draws the aiming line, which replaces the mouse crosshair on a controller. */
   render(dt: number, showLaser: boolean): void {
+    if (this.film) { this.film.draw(dt); return; }
     this.time += dt;
     this.ramp = this.rampNow();
     this.updatePlayer(dt, showLaser);
@@ -835,6 +862,7 @@ export class SceneView {
     this.lightStreet(dt);
     for (const p of this.fires) {
       if (!this.near(p, 20, 16)) continue;
+      if (p.smoke && this.rng() < dt * 3) this.effects.plume(p.x, p.y, p.z, p.smoke);
       if (p.drawn) { if (this.rng() < dt * 3.5) this.effects.ember(p.x + (this.rng() - 0.5) * 3, p.y, p.z + (this.rng() - 0.5) * 2); continue; }
       if (!p.size) { if (this.rng() < dt * 15) this.effects.flame(p.x, p.y, p.z); continue; }
       // A heap burns in tongues of every size, tallest in the middle.
@@ -847,6 +875,7 @@ export class SceneView {
     if (this.world.level.crew === 'city') this.runCity();
     this.fadeBuildings(dt);
     groundTime.value = this.time % 1000;
+    if (this.wreck) this.wreck.hull.time.value = this.time % 1000;
     if (this.world.level.woods || this.world.level.wild) stirWoods(this.time, this.world.player.x, this.world.player.z);
     this.rain.update(this.time, this.focus.x, this.focus.y, this.focus.z);
     this.post.ground = this.focus.y;
@@ -1152,7 +1181,7 @@ export class SceneView {
     const { ratking } = this.world, holder = ratking?.holder, deep = this.world.depthAt(p.x, p.z);
     if (p.climb) { m.hand.visible = false; m.root.position.y -= p.climb.up; climbLadder(m.root, hero.person, p.climb.up); }
     else if (p.roll?.leap) leapOver(m.root, hero.person, p.roll.done);
-    else if (p.felled) felled(m.root, hero.person, p.felled.t, p.felled.heading);
+    else if (p.felled) { felled(m.root, hero.person, p.felled.t, p.felled.heading); if (this.waking !== null) m.hand.visible = !limp(hero.person, 1 - THREE.MathUtils.smoothstep(this.waking, WAKES.stands - 1, WAKES.stands)); }
     else if (p.hugged) { const by = this.world.zombies.find((z) => z.id === p.hugged!.id); if (by) hugged(m.root, hero.person, p.hugged.t, Math.atan2(by.x - p.x, by.z - p.z)); }
     else if (holder) held(m.root, hero.person, Math.atan2(holder.x - p.x, holder.z - p.z), ratking!.torn, this.time);
     else if (deep > 0.1 && !p.roll) wade(m.root, hero.person, dt, deep, Math.hypot(p.vx, p.vz), angleDelta(m.root.rotation.y, Math.atan2(p.vx, p.vz)));
@@ -1703,11 +1732,23 @@ export class SceneView {
     const park = parkShare(this.world), pitch = rad(lerp(CAMERA.pitch, PARK_PITCH, park));
     this.camera.position.set(this.focus.x + jx, this.focus.y + Math.sin(pitch) * dist + jy, this.focus.z + Math.cos(pitch) * dist);
     this.camera.lookAt(this.focus.x + jx, this.focus.y + 1, this.focus.z);
+    if (this.waking !== null) this.rise(this.waking);
     // The towers stand far beyond what can be seen in play.
     const lens = watchNews(this.camera, this.world, CAMERA.fov), far = this.world.opening !== null || park > 0 ? 600 : 120;
     if (lens !== this.camera.fov || far !== this.camera.far) { this.camera.fov = lens; this.camera.far = far; this.camera.updateProjectionMatrix(); }
     this.moon.position.set(this.focus.x - 14, this.focus.y + 30, this.focus.z + 15);
     this.moon.target.position.set(this.focus.x, this.focus.y, this.focus.z);
+  }
+
+  private readonly laid = new THREE.Vector3();
+  /** Turns the view of the street into that of someone who lies in the grass and gets up. */
+  private rise(t: number): void {
+    const { player: p } = this.world, away = Math.atan2(p.x - WRECK.x, p.z - WRECK.z), side = away + 0.5, k = THREE.MathUtils.smootherstep(t, WAKES.stirs + 0.9, WAKES.ends), at = this.laid.copy(this.camera.position);
+    const breath = Math.sin(t * 1.9) * 0.012, sway = Math.sin(t * 0.83) * 0.02 * (1 - k), drift = Math.min(t, WAKES.stirs + 2) * 0.10, far = 3.5 - drift;
+    // Up first and then back, or it would go through the burning edge of the field.
+    this.camera.position.set(lerp(p.x + Math.sin(side) * far, at.x, k), lerp(0.98 + breath + drift * 0.3, at.y, k ** 0.8), lerp(p.z + Math.cos(side) * far, at.z, k ** 1.35));
+    this.camera.lookAt(lerp(p.x - Math.sin(away) * 2.4, this.focus.x, k), lerp(0.95 + sway, this.focus.y + 1, k), lerp(p.z - Math.cos(away) * 2.4, this.focus.z, k));
+    this.camera.rotateZ((0.13 + sway) * (1 - k));
   }
 
   /** How far the torch is tipped to follow a ramp, metres at the far end of its reach. */

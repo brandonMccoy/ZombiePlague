@@ -483,6 +483,11 @@ export class Effects {
 
   // ---- fire
 
+  /** Black smoke that climbs from something big that burns, and leans away with the wind. Call a few times a second. */
+  plume(x: number, y: number, z: number, size: number): void {
+    this.sprites.add({ look: 'puff', cell: 4, last: 34, x: x + r() * 0.5, y: y + 0.5, z: z + r() * 0.4, vx: -0.5 + r() * 0.3, vy: 1.7 + Math.random() * 0.8, vz: -0.7 + r() * 0.3, size: size * 0.55, end: size * (1.7 + Math.random() * 0.8), life: 3.4 + Math.random() * 1.6, color: 0x0b0a09, heat: 0.04, hold: 0.3 });
+  }
+
   /** Petrol going up: a flash, a rolling fireball, black smoke, sparks and stones, and a burnt patch. */
   blast(x: number, z: number, radius: number): void {
     this.stand(x, z);

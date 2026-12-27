@@ -402,6 +402,15 @@ export function felled(root: THREE.Object3D, p: Person, t: number, heading: numb
   root.updateMatrixWorld(true);
 }
 
+/** Lets both arms lie where they fell, by `k`. Call after felled(). True while it could not hold a gun. */
+export function limp(p: Person, k: number): boolean {
+  const arm = ['clavR', 'armR', 'foreR', 'handR', 'clavL', 'armL', 'foreL', 'handL'] as J[], had = arm.map((j) => p.bones[j].quaternion.clone());
+  armAt(p, 'R', 0.25, 0.95, 0.55, 0, 0.35); armAt(p, 'L', 0.1, 0.6, 0.8, 0, 0.4);
+  arm.forEach((j, i) => p.bones[j].quaternion.slerp(had[i], 1 - k));
+  p.root.updateMatrixWorld(true);
+  return k > 0.45;
+}
+
 /** In the arms of a mascot, who stands toward `toward`: off the ground, arched back, legs kicking. `t` in seconds. */
 export function hugged(root: THREE.Object3D, p: Person, t: number, toward: number): void {
   const k = over(t, 0, 0.18), squeeze = Math.max(0, Math.sin((t / HUG.every) * Math.PI * 2)) * k, rel = toward - root.rotation.y, c = Math.cos(rel), s = Math.sin(rel);

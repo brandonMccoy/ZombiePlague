@@ -142,6 +142,9 @@ export const PROPS = {
   log: { size: [4, 0.8], low: true },
   fern: { size: [1, 1], solid: false },
   deadwood: { size: [1.6, 1], solid: false },
+  // What is left of the helicopter, see WRECK in rescue.ts.
+  heliwreck: { size: [9.4, 3.2], surface: 'metal' },
+  helitail: { size: [6, 1.6], surface: 'metal' },
   // For the parking garage, see src/assets/garage.ts.
   pillar: { size: [0.56, 0.56], surface: 'brick' },
   booth: { size: [2.4, 1.7], surface: 'metal' },

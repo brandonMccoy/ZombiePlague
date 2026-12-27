@@ -23,7 +23,7 @@ function changed(key: string, value: string, write: (value: string) => void): vo
 const text = (id: string, value: string) => changed(id, value, (v) => { $(id).textContent = v; });
 const width = (id: string, share: number) => changed(id, `${(share * 100).toFixed(1)}%`, (v) => { $(id).style.width = v; });
 
-export type Screen = 'start' | 'splash' | 'loading' | 'menu' | 'levels' | 'playing' | 'map' | 'paused' | 'levelup' | 'beaten' | 'dead' | 'waves' | 'name' | 'over' | 'settings' | 'quit';
+export type Screen = 'film' | 'start' | 'splash' | 'loading' | 'menu' | 'levels' | 'playing' | 'map' | 'paused' | 'levelup' | 'beaten' | 'dead' | 'waves' | 'name' | 'over' | 'settings' | 'quit';
 
 /** Health, ammo, XP and menus, drawn as HTML over the game. */
 export class Hud {
@@ -124,6 +124,9 @@ export class Hud {
     $('toast').classList.add('on');
     this.toastTimer = 2.2;
   }
+
+  /** Lays black over the picture, 0 to 1. */
+  shade(black: number): void { changed('shade', black.toFixed(3), (v) => { $('shade').style.opacity = v; }); }
 
   /** An arrow at the edge of the screen toward what `name` stands for, while that is out of view. `at` is where it is on the screen. */
   pointer(name: string | null, at: { x: number; y: number }, metres: number): void {

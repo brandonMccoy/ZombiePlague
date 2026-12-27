@@ -57,6 +57,10 @@ export function makeProp(id: PropId, rng: Rng): THREE.Group {
     case 'police':
       return car(0xe4e6ea, { length: 4.5 }).box(1.7, 0.48, 1.83, -0.1, 0.62, 0, 0x1d2430).box(0.26, 0.08, 1.2, -0.1, 1.44, 0, 0x222222)
         .glowBox(0.22, 0.14, 0.5, -0.1, 1.53, 0.32, 0xff3b30).glowBox(0.22, 0.14, 0.5, -0.1, 1.53, -0.32, 0x3f7dff).build();
+    case 'heliwreck':
+      return k.box(8.6, 1.9, 2, 0, 1, 0, 0x23241f, { rz: -0.05 }).box(1.2, 1.1, 1.6, 4, 0.7, 0, 0x151515).box(4.4, 0.7, 1.4, 0, 2.2, 0, 0x1b1c18).build();
+    case 'helitail':
+      return k.box(5.6, 0.6, 0.6, 0, 0.5, 0, 0x23241f, { rz: 0.08 }).box(1, 2, 0.2, -2.5, 1, 0, 0x1b1c18, { rz: 0.4 }).build();
     case 'burntcar':
       return car(0x3b2f2a, { burnt: true }).box(1.3, 0.05, 1.5, 1.35, 0.9, 0, RUST, { rz: 0.16 }).box(0.8, 0.2, 0.9, 1.4, 0.8, 0, 0x151515).build();
     case 'ambulance':

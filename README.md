@@ -217,6 +217,15 @@ The boss at the end of the parking garage, on the roof. A parking attendant is s
 - A dodge skips the opening, up to where he has finished changing.
 - `tests/attendantfight.ts` plays the whole fight, to see how hard it is after changing a number.
 
+## The flight between levels 2 and 3
+
+Five seconds after the stairs of the roof open, the dead come over its walls in a film of 97 seconds that the game draws itself. A helicopter saves the player, crows bring it down, and level 3 begins beside its wreck. Dodge or confirm skips it. A replay of level 2 shows it as well and goes back to the menu. Without the models of helicopter, crows and people there is no film, and the stairs lead out as before.
+
+- `src/data/rescue.ts` holds the shots, the seconds of everything that sound and picture share, and where the wreck lies. Whoever changes a time has to mix `art/rescue_sounds.py` and compose `art/rescue_music.py` again.
+- `src/view/film/reel.ts` plays picture and sound together. The sound is the clock. `rescue.ts` beside it cuts from shot to shot, `roof.ts` stages the first thirteen and `flight.ts` the rest. `lens.ts` gives focus and motion blur.
+- `src/main.ts` starts it in `fly()` and lets the player come to in `wake()`. `rehearse()` draws every shot once while level 2 loads, or the film would halt at each cut.
+- `art/helicopter.py`, `art/soldiers.py` and `art/crow.py` build the models with Blender. Like the others they are not in this repository.
+
 ## The Long Hauler
 
 The boss of the first level: a trucker who keeps growing arms and legs, in the parking lot at the end of The Way Out.

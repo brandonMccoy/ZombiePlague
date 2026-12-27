@@ -239,6 +239,8 @@ export class Post {
   exposure = 2.7;
   /** Height of the floor in view, where the mist lies. */
   ground = 0;
+  /** Softens and smears the scene before it is developed, in films. */
+  lens: { expose(scene: THREE.WebGLRenderTarget, camera: THREE.Camera, unproject: THREE.Matrix4, viewProjection: THREE.Matrix4, draw: (m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => void): THREE.WebGLRenderTarget } | null = null;
   readonly lights: AirLight[] = Array.from({ length: AIR_LIGHTS }, () => ({ x: 0, y: 0, z: 0, color: new THREE.Color(), power: 0, cone: false }));
   private readonly scene: THREE.WebGLRenderTarget;
   private readonly rough: THREE.WebGLRenderTarget;
@@ -332,13 +334,15 @@ export class Post {
     shared.time.value = time;
     shared.ground.value = this.ground;
 
+    const seen = this.lens?.expose(this.scene, camera, shared.unproject.value, shared.viewProjection.value, (m, to) => this.draw(m, to, {})) ?? this.scene;
+
     const half = a.size.value.set(this.air.width, this.air.height);
     // The shadow matrix maps straight to the map's own coordinates.
     this.draw(passes.air, this.rough, { torchMap: torch.shadow.map?.depthTexture ?? null });
     this.draw(passes.smooth, this.air, { map: this.rough.texture, size: half });
-    this.draw(passes.mirror, this.mirror, { map: this.scene.texture });
+    this.draw(passes.mirror, this.mirror, { map: seen.texture });
 
-    let from = this.scene;
+    let from = seen;
     this.down.forEach((to, i) => {
       passes.down.uniforms.px.value.set(1 / from.width, 1 / from.height);
       this.draw(passes.down, to, { map: from.texture, first: Number(i === 0) });
@@ -354,7 +358,7 @@ export class Post {
     if (aside) this.draw(passes.spots, this.spots, {});
     const both = join && !aside;
     if (both) passes.develop.uniforms.rows.value.set(join.from, join.to);
-    this.draw(passes.develop, aside ? this.was : null, { map: this.scene.texture, air: this.air.texture, mirror: this.mirror.texture, bloom: from.texture, exposure: this.exposure, hurt: this.hurt, slow: this.slow, was: both ? this.was.texture : null, spots: both ? this.spots.texture : null, beyond: both ? join.beyond : 0, cut: join?.cut ?? 0 });
+    this.draw(passes.develop, aside ? this.was : null, { map: seen.texture, air: this.air.texture, mirror: this.mirror.texture, bloom: from.texture, exposure: this.exposure, hurt: this.hurt, slow: this.slow, was: both ? this.was.texture : null, spots: both ? this.spots.texture : null, beyond: both ? join.beyond : 0, cut: join?.cut ?? 0 });
   }
 }
 

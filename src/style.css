@@ -98,7 +98,7 @@ body:is([data-screen="splash"], [data-screen="menu"], [data-screen="levels"], [d
 body:is([data-screen="splash"], [data-screen="menu"]) #menu-main, body[data-screen="levels"] #menu-levels, body[data-screen="paused"] #menu-paused,
 body[data-screen="dead"] #menu-dead, body[data-screen="beaten"] #menu-beaten, body[data-screen="quit"] #menu-quit,
 body[data-screen="waves"] #menu-waves, body[data-screen="name"] #menu-name, body[data-screen="over"] #menu-over { display: flex; }
-body:not([data-screen="playing"], [data-screen="paused"], [data-screen="levelup"]) #hud { display: none; }
+body:not([data-screen="playing"], [data-screen="paused"], [data-screen="levelup"], [data-screen="film"]) #hud { display: none; }
 body[data-screen="splash"] { cursor: none; }
 /* A click skips the film, so it must not land on the menu waiting beneath. */
 body[data-screen="splash"] #menu-main { pointer-events: none; }
@@ -174,6 +174,10 @@ body[data-screen="loading"] #loading { display: flex; }
 .scores .free { opacity: .45; }
 .scores .mine { background: rgba(255, 191, 71, .16); box-shadow: inset 3px 0 var(--amber); } .scores .mine span { color: var(--amber); }
 /* Ten names and the choices have to fit a low window. */
+/* Six levels and their bosses have to fit a low window as well. */
+#menu-levels { gap: min(18px, 1.6vh); padding-block: 2.5vh; }
+#menu-levels h2 { font-size: min(84px, 7vh); }
+#menu-levels .item { font-size: min(28px, 3.3vh); line-height: 1.2; padding-block: min(6px, .5vh); }
 #menu-waves, #menu-over { gap: min(18px, 1.8vh); padding-block: 3vh; }
 
 #menu-name { position: fixed; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 2vh;
@@ -215,4 +219,9 @@ body[data-screen="settings"] #menu-settings { display: flex; }
 .setting.on.action .option { color: var(--bone); }
 #settings-hint { width: min(720px, 100%); min-height: 2.5em; padding: 0 14px; font-size: 18px; color: #d8ccb6; text-align: center; }
 /* While the camera looks up at the news, nothing else is on the screen. */
-body.watching #hud > :not(#toast) { visibility: hidden; }
+body.watching #hud > :not(#toast), body[data-screen="film"] #hud > :not(#toast) { visibility: hidden; }
+/* A film is wider than the page, with black above and below. */
+#shade { position: fixed; z-index: 0; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+body[data-screen="film"] { background: #000; cursor: none; }
+body.wide #game { inset: auto 0; top: 50%; height: min(100%, 100vw / 2.39); transform: translateY(-50%); }
+body[data-screen="film"] #toast { z-index: 1; top: auto; bottom: 3vh; font-size: 20px; color: #b9b0a0; }

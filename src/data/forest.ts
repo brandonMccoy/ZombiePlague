@@ -2,6 +2,7 @@ import { p, type LevelDef, type PropPlacement } from './level';
 import type { PropId } from './props';
 import type { Spot } from './woods';
 import type { ZombieId } from './zombies';
+import { WRECK } from './rescue';
 
 /**
  * The third level: out of a burning field, along one trail through the woods and over three creeks, to a highway bridge and the boss on it.
@@ -88,7 +89,8 @@ export const FOREST: LevelDef = {
 
   props: [
     // ---- the field, on fire all round
-    p('boulder', -8.4, 1, 20), p('log', 7.4, -7, 30), p('stump', -9, -11), p('burntcar', 8, 4.4, 62), p('fern', -4, 2), p('deadwood', 4, 9.6, 40),
+    p('heliwreck', WRECK.x, WRECK.z, WRECK.turn - 90), p('helitail', WRECK.tail.x, WRECK.tail.z, WRECK.tail.turn - 90),
+    p('log', 7.4, -7, 30), p('stump', -9, -11), p('burntcar', 8, 4.4, 62), p('fern', -4, 2), p('deadwood', 4, 9.6, 40),
 
     // ---- into the woods
     t('stump', 9, 3.4), t('fern', 14, -4), t('fallentree', 26, -4, 24), t('boulder', 36, 4.4, 40), t('log', 51, 3, 12), t('pine', 58, 4.4), t('firetree', 74, 4.4), t('stump', 80, 3.2), t('fern', 77, -4.4), t('boulder', 86, -5.6, 0),

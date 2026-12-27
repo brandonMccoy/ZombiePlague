@@ -6,7 +6,9 @@ import { clamp, rad, type Rng } from '../sim/math';
 import { clouds } from '../view/post';
 import { wakes } from '../view/water';
 import { SECTION } from '../data/bridge';
+import { searedAt } from '../data/rescue';
 import { bridgeEntrance } from './bridge';
+import { wreckFires } from './helicopter';
 import { textPlane } from './kit';
 import { firstSheet, getModel, hasModel, variants } from './models';
 import { makeSurface, sheets } from './surface';
@@ -89,7 +91,7 @@ function drawLand(woods: Woods, area: Rect, flames: Flame[]): THREE.DataTexture 
     // The grass has burned from the edge inward, but not toward the trail.
     const edge = Math.min(x - f.x0, f.x1 - x, f.z1 - 1.6 - z) + ragged(x, z), charred = z > f.z0 - 3 && inside < 5 ? clamp(1 - (edge - 0.4) / 3.2, 0, 1) : 0;
     data[k * 4] = byte((inside + 8) / 16); data[k * 4 + 1] = byte((creekAt(woods, x, z) + 4) / 8);
-    data[k * 4 + 2] = byte(light); data[k * 4 + 3] = byte(Math.max(charred, clamp((light - 0.45) * 2, 0, 1)));
+    data[k * 4 + 2] = byte(light); data[k * 4 + 3] = byte(Math.max(charred, searedAt(x, z), clamp((light - 0.45) * 2, 0, 1)));
   }
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   t.minFilter = t.magFilter = THREE.LinearFilter;
@@ -97,8 +99,8 @@ function drawLand(woods: Woods, area: Rect, flames: Flame[]): THREE.DataTexture 
   return t;
 }
 
-/** For trees outside a level of the forest: no fire, no water, and `open` metres of open ground around. */
-export function landOf(area: Rect, fine: number, open: (x: number, z: number) => number): void {
+/** For trees outside a level of the forest: no fire, no water, and `open` metres of open ground around. `meadow` is where dry grass grows. */
+export function landOf(area: Rect, fine: number, open: (x: number, z: number) => number, meadow?: Rect): void {
   const w = Math.ceil((area.x1 - area.x0) * fine), h = Math.ceil((area.z1 - area.z0) * fine), data = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) data[(j * w + i) * 4] = clamp(Math.round((open(area.x0 + (i + 0.5) / fine, area.z0 + (j + 0.5) / fine) + 8) / 16 * 255), 0, 255);
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
@@ -107,7 +109,7 @@ export function landOf(area: Rect, fine: number, open: (x: number, z: number) =>
   uniforms.land.value?.dispose();
   uniforms.land.value = t;
   uniforms.landArea.value.set(area.x0, area.z0, area.x1 - area.x0, area.z1 - area.z0);
-  uniforms.field.value.set(1e5, 1e5, 1e5, 1e5); uniforms.highway.value.set(1e5, 1e5, 1e5 + 1, 1e5 + 1);
+  uniforms.field.value.set(...(meadow ? [meadow.x0, meadow.z0, meadow.x1, meadow.z1] as const : [1e5, 1e5, 1e5, 1e5] as const)); uniforms.highway.value.set(1e5, 1e5, 1e5 + 1, 1e5 + 1);
   uniforms.cloud.value = clouds(); uniforms.first.value = firstSheet('forest');
 }
 
@@ -223,8 +225,8 @@ function soil(): THREE.MeshStandardMaterial {
         puddle = smoothstep(0.62, 0.68, low) * (road > 0.0 ? 1.0 : trod * 0.85) * (1.0 - burnt) * (1.0 - meadow);
         damp = max(smoothstep(0.42, 0.62, low) * 0.8, bank) * (1.0 - burnt);
         ink *= mix(1.0, 0.5, damp) * mix(1.0, 0.55, puddle);
-        diffuseColor.rgb = ink; lit += ink * fireLight(w, l.b);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(rise.b * mix(1.0, 0.62, damp), 0.14, 1.0), 0.04, puddle);')
+        ink *= diffuse; diffuseColor.rgb = ink; lit += ink * fireLight(w, l.b);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(max(rise.b * mix(1.0, 0.62, damp), roughness - 1.0), 0.14, 1.0), 0.04, puddle);')
       .replace('#include <normal_fragment_maps>', `{
           vec2 tip = (rise.xy * 2.0 - 1.0) * mix(1.8, 0.03, puddle); vec3 up = normalize(vNormal), n = normalize((vec4(up, 0.0) * viewMatrix).xyz);
           normal = normalize(mat3(viewMatrix) * normalize(n + vec3(tip.x, 0.0, tip.y)));
@@ -583,6 +585,11 @@ export function makeWoods(level: LevelDef, rng: Rng): Forest {
     if (p.prop === 'brushfire') { for (let i = 0; i < 26; i++) { const x = range(-3.6, 3.6), [fx, fz] = at(x, range(-0.9, 1.1)); flame(fx, fz, range(1.1, 2.1), range(1.2, 2.7) * (1 - Math.abs(x) * 0.13), range(0.15, 0.7)); } for (const x of [-2.2, 2.2]) { const [fx, fz] = at(x, 0); blaze(fx, fz, 1.8, 0.9); } }
   };
   for (const p of level.props) if (woodland(level, p.prop)) placed(p);
+  const wrecked = level.props.some((p) => p.prop === 'heliwreck');
+  /** Where the crash burnt the grass away. */
+  const fell = (x: number, z: number) => (wrecked ? searedAt(x, z) : 0);
+  // Its own fires burn in the same tongues as the field.
+  if (wrecked) for (const f of wreckFires()) for (let i = 0; i < 16; i++) { const far = rng() ** 0.7, a = rng() * 6.3; flame(f.x + Math.cos(a) * far * f.size * 0.45, f.z + Math.sin(a) * far * f.size * 0.4, range(0.5, 0.85) * (0.6 + f.size * 0.22), range(0.75, 1.1) * f.size * (1.1 - far * 0.7), f.y - 0.45); }
 
   // ---- the burning field
   const band = (r: number) => { // Its west, south and east sides, `r` metres in.
@@ -676,8 +683,8 @@ export function makeWoods(level: LevelDef, rng: Rng): Forest {
   });
   // The field's grass, in waves of taller and shorter, burnt away toward the flames.
   for (let gx = field.x0 - 5; gx < field.x1 + 5; gx += 0.47) for (let gz = field.z0 - 3; gz < field.z1 + 5; gz += 0.47) {
-    const x = gx + rng() * 0.47, z = gz + rng() * 0.47, in_ = inRect(field, x, z), burnt = clamp(1 - (Math.min(x - field.x0, field.x1 - x, field.z1 - 1.6 - z) + ragged(x, z) - 0.6) / 2.6, 0, 1), wave = Math.sin(x * 0.42 + Math.sin(z * 0.3) * 1.6) + Math.sin(z * 0.5 - x * 0.17);
-    if (in_ < 0 && z < field.z0 + 1 || near(x, z, 0.5) || rng() < 0.2 + burnt * 0.62 - wave * 0.09) continue;
+    const x = gx + rng() * 0.47, z = gz + rng() * 0.47, in_ = inRect(field, x, z), burnt = Math.max(fell(x, z), clamp(1 - (Math.min(x - field.x0, field.x1 - x, field.z1 - 1.6 - z) + ragged(x, z) - 0.6) / 2.6, 0, 1)), wave = Math.sin(x * 0.42 + Math.sin(z * 0.3) * 1.6) + Math.sin(z * 0.5 - x * 0.17);
+    if (in_ < 0 && z < field.z0 + 1 || near(x, z, 0.5) || rng() < 0.2 + burnt * 0.62 - wave * 0.09 || (fell(x, z) > 0.75 && rng() < 0.8)) continue;
     stand.put(pick(['grass1', 'grass1', 'grass2']), x, z, rng() * 6.3, range(0.85, 1.25) * (1 + wave * 0.16) * (1 - burnt * 0.68), burnt > 0.3 ? pick([0x2a2420, 0x3c2e22, 0x1c1816]) : pick([0xffffff, 0xf0e2b8, 0xdccf9c, 0xe8e0b0]));
   }
 
