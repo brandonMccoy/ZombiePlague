@@ -23,7 +23,15 @@ export interface FrameInput {
   player: PlayerInput; confirm: boolean;
   /** Any key, mouse button or controller button at all. */
   any: boolean;
-  pause: boolean; togglePerf: boolean;
+  pause: boolean;
+  /** Opens and closes the large map. The rest is for moving it, besides the player's own `moveX` and `moveZ`. */
+  map: boolean; recenter: boolean;
+  /** From -1, smaller, to 1, for as long as it is held, and single notches of the wheel. */
+  zoom: number; zoomStep: number;
+  /** Whether the mouse holds on to the map. */
+  grab: boolean;
+  /** A floor up or down. */
+  floorStep: number;
   /** Choosing between cards: a step left or right, and a card picked by its number key, from 0. */
   menuStep: number; menuPick: number | null;
   /** Moving through a list: a step up or down, and whether left or right is still held. */
@@ -53,7 +61,7 @@ export class Input {
 
   constructor(target: HTMLElement) {
     addEventListener('keydown', (e) => {
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'F3'].includes(e.code)) e.preventDefault();
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
       if (!e.repeat) this.tapped.add(e.code);
       if (e.key === 'Backspace' || (!e.repeat && !e.ctrlKey && !e.metaKey && (e.key.length === 1 || e.key === 'Enter'))) this.typed.push(e.key);
       this.keys.add(e.code);
@@ -87,7 +95,12 @@ export class Input {
       confirm: tap('Enter', 'Space', 'Mouse0') || !!pad?.tapped(PAD.a),
       any: [...this.tapped].some((code) => !NOT_ANY.test(code)) || !!pad?.tappedAny,
       pause: tap('Escape', 'KeyP') || !!pad?.tapped(PAD.start),
-      togglePerf: tap('F3') || !!pad?.tapped(PAD.view),
+      map: tap('KeyM') || !!pad?.tapped(PAD.view),
+      recenter: tap('Space') || !!pad?.tapped(PAD.a),
+      zoom: Number(down('Equal', 'NumpadAdd')) - Number(down('Minus', 'NumpadSubtract')) - (pad?.aim[1] ?? 0),
+      zoomStep: -this.wheel,
+      grab: down('Mouse0'),
+      floorStep: Number(tap('KeyE') || !!pad?.tapped(PAD.rb)) - Number(tap('KeyQ') || !!pad?.tapped(PAD.lb)),
       menuStep: Number(tap('KeyD', 'ArrowRight') || !!pad?.tapped(PAD.right)) - Number(tap('KeyA', 'ArrowLeft') || !!pad?.tapped(PAD.left)),
       menuPick: null,
       menuRow: Number(tap('KeyS', 'ArrowDown') || !!pad?.tapped(PAD.down)) - Number(tap('KeyW', 'ArrowUp') || !!pad?.tapped(PAD.up)),

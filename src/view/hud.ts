@@ -23,7 +23,7 @@ function changed(key: string, value: string, write: (value: string) => void): vo
 const text = (id: string, value: string) => changed(id, value, (v) => { $(id).textContent = v; });
 const width = (id: string, share: number) => changed(id, `${(share * 100).toFixed(1)}%`, (v) => { $(id).style.width = v; });
 
-export type Screen = 'start' | 'splash' | 'loading' | 'menu' | 'levels' | 'playing' | 'paused' | 'levelup' | 'beaten' | 'dead' | 'waves' | 'name' | 'over' | 'settings' | 'quit';
+export type Screen = 'start' | 'splash' | 'loading' | 'menu' | 'levels' | 'playing' | 'map' | 'paused' | 'levelup' | 'beaten' | 'dead' | 'waves' | 'name' | 'over' | 'settings' | 'quit';
 
 /** Health, ammo, XP and menus, drawn as HTML over the game. */
 export class Hud {

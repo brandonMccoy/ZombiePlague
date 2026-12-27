@@ -6,9 +6,11 @@ export interface Settings {
   display: 'windowed' | 'fullscreen';
   /** Health and ailments above the enemies' heads. */
   bars: 'on' | 'off';
+  /** Frame rate, resolution and graphics card, under the minimap. */
+  diagnostics: 'on' | 'off';
 }
 
-export const DEFAULTS: Settings = { master: 1, sfx: 1, music: 1, output: 'speakers', display: 'windowed', bars: 'on' };
+export const DEFAULTS: Settings = { master: 1, sfx: 1, music: 1, output: 'speakers', display: 'windowed', bars: 'on', diagnostics: 'on' };
 /** How far one press moves a level. */
 export const STEP = 0.05;
 const KEY = 'zombieplague.settings';
@@ -29,6 +31,7 @@ export function parseSettings(saved: string | null): Settings {
     output: raw.output === 'headphones' ? 'headphones' : DEFAULTS.output,
     display: raw.display === 'fullscreen' ? 'fullscreen' : DEFAULTS.display,
     bars: raw.bars === 'off' ? 'off' : DEFAULTS.bars,
+    diagnostics: raw.diagnostics === 'off' ? 'off' : DEFAULTS.diagnostics,
   };
 }
 

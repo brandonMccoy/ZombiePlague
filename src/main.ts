@@ -14,12 +14,14 @@ import { loadGhoul } from './assets/ghoul';
 import { loadGlutton } from './assets/glutton';
 import { loadPeople } from './assets/people';
 import { Input } from './input/input';
+import { Discovery } from './sim/discovery';
 import { World } from './sim/world';
 import { Sound } from './view/audio';
 import { Display } from './view/display';
 import { Hud, type Screen } from './view/hud';
 import { LevelUpScreen } from './view/levelup';
 import { flowTo } from './view/loading';
+import { MapView } from './view/map';
 import { Menu, type MenuItem } from './view/menu';
 import { PerfMonitor, ResolutionGovernor } from './view/perf';
 import { SceneView } from './view/scene';
@@ -46,6 +48,9 @@ function menuWorld(): World {
   return w;
 }
 let world = menuWorld();
+let found = new Discovery(world.level);
+const map = new MapView();
+map.reset(world, found);
 document.getElementById('version')!.textContent = `v${__VERSION__} beta`;
 // How far along each step is, and about how long it takes, both as measured in Chrome.
 await flowTo(0.38, 1700);
@@ -68,6 +73,7 @@ document.body.removeAttribute('data-loading');
 view.bars.on = settings.bars === 'on';
 const perf = new PerfMonitor(view.renderer.getContext());
 const governor = new ResolutionGovernor();
+perf.show(settings.diagnostics === 'on');
 let screen: Screen = 'start';
 /** Seconds since the player died. */
 let deadFor = 0;
@@ -96,6 +102,7 @@ const settingsScreen = new SettingsScreen(settings, {
     if (key === 'display') display.apply(settings.display);
     else if (key === 'bars') view.bars.on = settings.bars === 'on';
     else sound.apply(settings);
+    else if (key === 'diagnostics') perf.show(settings.diagnostics === 'on');
     sound.cardMove();
   },
   move: () => sound.cardMove(),
@@ -124,6 +131,8 @@ const item = (label: string, press: () => void, more: Partial<MenuItem> = {}): M
 function stage(next: World): void {
   world = next;
   view.reset(world);
+  found = new Discovery(world.level);
+  map.reset(world, found);
   sound.clear();
   deadFor = 0;
 }
@@ -414,7 +423,7 @@ function frame(now: number): void {
   last = now;
 
   const controls = input.poll(() => view.aimAt(input.pointer), () => view.spotAt(input.pointer));
-  const { player, confirm, togglePerf } = controls;
+  const { player, confirm } = controls;
   if (screen === 'playing') {
     if (controls.pause) pause();
     else {
@@ -438,6 +447,7 @@ function frame(now: number): void {
       }
     }
   } else if (screen === 'levelup') {
+    else if (controls.map && !world.player.dead) { map.open(); go('map'); }
     const card = levelUp.update(dt, controls);
     if (card !== null) {
       world.chooseCard(card);
@@ -446,6 +456,7 @@ function frame(now: number): void {
     }
   } else if (screen === 'loading') {
     // Nothing to do but wait.
+      found.light(world.player.x, world.player.z);
   } else if (screen === 'settings') {
     if (settingsScreen.update(dt, controls)) { sound.endTest(); go(settingsFrom); }
   } else if (controls.settings && (screen === 'menu' || screen === 'paused')) {
@@ -458,6 +469,8 @@ function frame(now: number): void {
     if (confirm || controls.back) openMain();
   } else if (screen === 'paused') {
     if (controls.pause || controls.back) go('playing');
+  } else if (screen === 'map') {
+    if (map.update(dt, controls, input.pointer)) go('playing');
     else menus.paused.update(dt, controls);
   } else if (screen === 'levels' && controls.back) {
     openMain(3);
@@ -472,19 +485,18 @@ function frame(now: number): void {
 
   sound.spin(screen === 'playing' ? world.player.spin : 0);
   const still = screen === 'settings' ? settingsFrom : screen;
-  sound.music(world, still === 'playing' ? 'play' : still === 'paused' || still === 'levelup' ? 'held'
+  sound.music(world, still === 'playing' ? 'play' : still === 'paused' || still === 'levelup' || still === 'map' ? 'held'
     : still === 'menu' || still === 'levels' || still === 'waves' ? 'menu' : still === 'dead' || still === 'beaten' || still === 'name' || still === 'over' ? 'quiet' : 'off', dt);
   hud.update(world, dt);
   hud.prompts(input.device, input.gamepadBlocked, refused && screen === 'start' && sound.waiting);
   hud.crosshair(input.pointer.x, input.pointer.y);
   const mark = screen === 'playing' ? wanted() : null;
   hud.pointer(mark?.name ?? null, mark ? view.onScreen(mark.x, mark.z) : { x: 0, y: 0 }, mark?.away ?? 0);
-  const frozen = screen === 'paused' || screen === 'levelup' || ((screen === 'name' || screen === 'over') && !world.player.dead) || (screen === 'settings' && settingsFrom === 'paused');
+  const frozen = screen === 'paused' || screen === 'map' || screen === 'levelup' || ((screen === 'name' || screen === 'over') && !world.player.dead) || (screen === 'settings' && settingsFrom === 'paused');
   // The first screen and the splash film cover the street, so a few pictures a second are enough to have the menu ready beneath it.
   if (screen !== 'splash' && screen !== 'start') view.render(frozen ? 0 : dt, input.device === 'gamepad' && screen === 'playing');
   else if (++lateFrames % 6 === 0) view.render(dt * 6, false);
 
-  if (togglePerf) perf.toggle();
   // A longer gap means the tab was in the background, not that the game was slow.
   if (elapsed > 0 && elapsed < 400) {
     perf.update(elapsed, performance.now() - started, canvas.width, canvas.height);
@@ -496,6 +508,7 @@ for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => soun
 addEventListener('resize', () => view.resize());
 addEventListener('blur', () => { if (screen === 'playing') pause(); });
 go('start');
+  if (screen === 'playing') map.mini();
 requestAnimationFrame(frame);
 
 // Handle for browser tests and for poking at the game from the console.

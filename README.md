@@ -26,7 +26,9 @@ Open the address it prints. `npm run build` writes the whole game to one file, `
 | Pause | Menu | Esc |
 | Menus | Left stick or D-pad, A to choose, B to go back | Mouse, or arrow keys, Enter and Esc |
 | Settings, from the main menu or pause screen | Y | O, or click |
-| Show or hide the frame rate | View | F3 |
+| Large map: opens it and stops the game | View | M |
+| On the large map: move, zoom, back to the player | Left stick, right stick, A | Drag or W A S D, wheel, Space |
+| On the large map: change floor | LB / RB | Q / E |
 
 Press a button on the controller once so the browser notices it. Pages that embed the game can block controllers, so play it in its own tab.
 
@@ -170,7 +172,13 @@ The endless mode is played in the street of `src/data/level.ts`, starts with a p
 
 ## Settings
 
-`src/data/settings.ts` holds the choices and their defaults, and the browser remembers them. `src/view/settings.ts` is the menu, and `src/view/display.ts` handles full screen. `src/view/bars.ts` draws the health and ailments above enemies.
+`src/data/settings.ts` holds the choices and their defaults, and the browser remembers them. `src/view/settings.ts` is the menu, and `src/view/display.ts` handles full screen. `src/view/bars.ts` draws the health and ailments above enemies. Diagnostics (`src/view/perf.ts`: frame rate, resolution, graphics card) sit under the minimap and are switched on and off here.
+
+## Map
+
+The minimap and the large map are drawn by `src/view/map.ts` as outlines of the ground the player can walk to. `src/sim/outline.ts` measures them on a half metre grid from `World.colliders`, so a new level or wall shows up by itself. The line runs where the player's middle stops, and gaps or yards nobody gets into are left out. Things less than 1.6 m across get no line.
+
+`src/sim/discovery.ts` remembers where the player's light has been: a circle of `LIGHT` metres round them, 20 in the open and 16 in tunnels, which passes through walls. Nothing outside it is ever drawn. It is made anew in `stage()` in `src/main.ts` with every start and is not saved. On a level with floors each floor is a map of its own. The green mark is the way out, once it has been discovered.
 
 `src/view/spatial.ts` decides how distance and direction change a sound. Speakers only place it left or right. Headphones place it all around: up the screen is ahead of the player and down the screen is behind. `AHEAD`, `BEHIND`, `MUFFLED` and `ECHOES` there set how strong that is.
 

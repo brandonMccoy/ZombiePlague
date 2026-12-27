@@ -55,6 +55,10 @@ export class SettingsScreen {
       { value: 'on', name: 'On', hint: 'Hurt enemies show their health, and the fire, ice, acid or electricity building up on them.' },
       { value: 'off', name: 'Off', hint: 'Nothing is shown above enemies.' },
     ]);
+    this.choice('diagnostics', 'Diagnostics', [
+      { value: 'on', name: 'On', hint: 'The frame rate, the resolution and your graphics card are shown under the minimap.' },
+      { value: 'off', name: 'Off', hint: 'Only the minimap is shown in the corner.' },
+    ]);
     this.backRow();
   }
 
@@ -136,7 +140,7 @@ export class SettingsScreen {
     track.addEventListener('pointermove', (e) => { if (track.hasPointerCapture(e.pointerId)) drag(e); });
   }
 
-  private choice(key: 'output' | 'display' | 'bars', label: string, choices: Choice[]): void {
+  private choice(key: 'output' | 'display' | 'bars' | 'diagnostics', label: string, choices: Choice[]): void {
     const pick = (value: string) => this.set(key, value as never);
     const at = () => choices.findIndex((c) => c.value === this.settings[key]);
     const options = make('div', 'options');

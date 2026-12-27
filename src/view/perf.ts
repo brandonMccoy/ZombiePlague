@@ -58,7 +58,7 @@ export class ResolutionGovernor {
   }
 }
 
-/** Corner display: frames per second, frame time, a graph, and what the game is running on. */
+/** The diagnostics under the minimap: frames per second, frame time, a graph, and what the game is running on. */
 export class PerfMonitor {
   private readonly stats = new FrameStats();
   private readonly root = document.getElementById('perf')!;
@@ -74,7 +74,7 @@ export class PerfMonitor {
     document.getElementById('perf-software')!.hidden = !this.card.software;
   }
 
-  toggle(): void { this.root.hidden = !this.root.hidden; }
+  show(on: boolean): void { this.root.hidden = !on; }
 
   /** `frameMs` is the time since the last frame, `workMs` the part spent running game code. */
   update(frameMs: number, workMs: number, width: number, height: number): void {
