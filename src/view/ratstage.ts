@@ -10,7 +10,7 @@ import type { Effects } from './effects';
 import { RATKING_SIZE, type MassPose, type RatKingLook, type RatKingPose } from './ratkinglook';
 
 /** Metres the view is away: on the wet floor, as three, in deep water, in the opening and at its end, and how far the middle of the picture may be from the player. */
-const VIEW = { near: [23, 26, 28], far: [30, 31, 31], scene: 21, reared: 15.5, end: 18, /** While the whirlpool has it. */ whirl: 25, ladder: 21, wide: 8.5, deep: 4.4, /** Seconds it stays on what is left, and then on the way out. */ lingers: 0.3, shows: 2 };
+const VIEW = { near: [23, 26, 28], far: [30, 31, 31], scene: 21, reared: 15.5, end: 18, /** While the whirlpool has it. */ whirl: 25, ladder: 21, /** At most, with a pipe and the player in the picture. */ whole: 42, wide: 8.5, deep: 4.4, /** Seconds it stays on what is left, and then on the way out. */ lingers: 0.3, shows: 2 };
 /** Metres it sinks where it swims over the hole. */
 const DIP = 0.4;
 /** Seconds the gate takes to come down, the grate to come out and a slab to go to pieces. */
@@ -422,10 +422,21 @@ export class RatStage {
   private get eased(): number { return this.watched * this.watched * (3 - 2 * this.watched); }
 
   /** Metres from the camera to the middle of the picture. */
+  /** The pipe or the stretch of wall that something goes into or comes out of. All of them are on the far side, so the view has to go up there with it. */
+  private get way(): { x: number; z: number } | null {
+    const { ratking: r } = this.world, b = r?.phase === 'fight' ? r.bodies.find((o) => o.act === 'pipe' || o.act === 'drop' || o.wants === 'pipe' || o.wants === 'drop') : undefined;
+    if (!r || !b) return null;
+    if (b.act === 'drop' && b.phase !== 'windup') return null;
+    if (b.act !== 'pipe' || b.phase === 'windup') return b.act === 'move' ? { x: (b.x + b.to.x) / 2, z: (b.z + b.to.z) / 2 } : b;
+    const p = DEN.pipes[b.out];
+    return { x: r.den.x + p.x * 0.85, z: r.den.z + p.z * 0.85 };
+  }
   distance(usual: number): number {
     const r = this.world.ratking;
     if (!r || this.watched <= 0) return usual;
     let want = lerp(VIEW.near[r.anger], VIEW.far[r.anger], this.apart);
+    const { way } = this, p = this.world.player;
+    if (way) want = clamp(Math.max(want, 13 + Math.abs(p.z - way.z) * 1.35, 13 + Math.abs(p.x - way.x) * 0.6), 0, VIEW.whole);
     if (r.phase === 'enter') want = lerp(lerp(VIEW.scene, VIEW.reared, clamp((r.time - RAT_SCENE.pile) / 3, 0, 1)), want, clamp((r.time - RAT_SCENE.whole + 0.4) / 1.2, 0, 1));
     else if (!r.alive) want = r.winds < 0 ? want : lerp(lerp(VIEW.whirl, VIEW.end, clamp((r.winds - RAT_DEATH.sinks + 1) / 2.5, 0, 1)), VIEW.ladder, this.leaves(r));
     this.held += (want - this.held) * 0.06;
@@ -450,9 +461,10 @@ export class RatStage {
     const { bodies } = r, n = bodies.length;
     let mx = bodies.reduce((s, b) => s + b.x, 0) / n, mz = bodies.reduce((s, b) => s + b.z, 0) / n;
     if (r.anger === 2) { mx = lerp(mx, den.x, 0.7); mz = lerp(mz, den.z, 0.7); }
-    // The pipe it is about to come out of has to be seen, and beyond the wall there is nothing to see.
-    const waits = bodies.some((b) => b.act === 'pipe' && b.phase === 'hit') ? 2 : 1;
-    return to(clamp(p.x + clamp((mx - p.x) * 0.55, -VIEW.wide, VIEW.wide), den.x - 8, den.x + 8), clamp(p.z + clamp((mz - p.z) * 0.55, -VIEW.deep * waits, VIEW.deep * waits), den.z - 8, den.z + 6.5));
+    const { way } = this;
+    if (way) return to(clamp((p.x + way.x) / 2, den.x - 8, den.x + 8), clamp((p.z + way.z) / 2 + 1.3, den.z - 9, den.z + 6.5));
+    // Beyond the wall there is nothing to see.
+    return to(clamp(p.x + clamp((mx - p.x) * 0.55, -VIEW.wide, VIEW.wide), den.x - 8, den.x + 8), clamp(p.z + clamp((mz - p.z) * 0.55, -VIEW.deep, VIEW.deep), den.z - 8, den.z + 6.5));
   }
 }
 

@@ -16,8 +16,8 @@ export const DEN = {
   /** The sluice in the west, and the opening it shuts. */
   gate: { x: -14.7, z0: -4, z1: 4 },
   slabs: [0, 60, 120, 180, 240, 300].map((angle) => ({ angle, ...around(angle, SLAB.r), turn: angle + 90 })),
-  /** The middle of each mouth, on the wall. The one at 90 is the north one. */
-  pipes: [30, 90, 150, 210, 270, 330].map((angle) => ({ angle, ...around(angle, RADIUS), turn: angle - 90 })),
+  /** The middle of each mouth, on the wall. All are in the high wall: nothing can be seen going into one on the camera's side. The one at 90 is the north one. */
+  pipes: [30, 90, 150].map((angle) => ({ angle, ...around(angle, RADIUS), turn: angle - 90 })),
   grate: { x: 0, z: 0, r: 2.6 },
   ladder: { x: 0, z: -5 },
   /** Height of the water: a wet floor, to the knee, to the waist. */

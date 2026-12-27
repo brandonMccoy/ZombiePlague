@@ -111,10 +111,10 @@ export function makeDen(): Den {
   group.add(sheet.mesh(paint));
   const slick = new THREE.Mesh(mergeGeometries(filth), muck()); slick.receiveShadow = true; slick.renderOrder = 0.5; group.add(slick);
 
-  // ---- walls: pipes, five lengths between two of them, and the opening in the west
+  // ---- walls: pipes in the high one, lengths of wall between them, and the opening in the west
   const half = (Math.asin(2.4 / RADIUS) * 180) / Math.PI, mouth = (Math.asin(DEN.gate.z1 / RADIUS) * 180) / Math.PI;
   // Their stretch of wall is straight, so it stands back a little for its ends to meet the others.
-  for (const p of DEN.pipes) { const { x, z } = at(p.angle, RADIUS * Math.cos(rad(half))); put(isLow(p.angle) ? 'denpipelow1' : 'denpipe1', x, z, p.turn); }
+  for (const p of DEN.pipes) { const { x, z } = at(p.angle, RADIUS * Math.cos(rad(half))); put('denpipe1', x, z, p.turn); }
   const wall = (from: number, to: number, pieces: number) => {
     for (let i = 0; i < pieces; i++) {
       const wide = (to - from) / pieces, angle = from + wide * (i + 0.5), r = RADIUS * Math.cos(rad(wide / 2)), { x, z } = at(angle, r), sx = RADIUS * Math.sin(rad(wide / 2)) + 0.01;
@@ -122,8 +122,8 @@ export function makeDen(): Den {
       else put(`sewerwall${1 + ((i * 3 + Math.round(from)) % 4)}`, x, z, angle - 90, { sx });
     }
   };
-  for (const a of [30, 90, 210, 270, 330]) wall(a + half, a + 60 - half, 5);
-  wall(150 + half, 180 - mouth, 1); wall(180 + mouth, 210 - half, 1);
+  for (const a of [30, 90]) wall(a + half, a + 60 - half, 5);
+  wall(150 + half, 180 - mouth, 1); wall(180 + mouth, LOW_TO, 18); wall(LOW_TO, 390 - half, 4);
   for (const a of [46, 74, 106, 134]) { const p = at(a, RADIUS); put('sewerrib1', p.x, p.z, a - 90); }
   // Where the walls step down, and beside the opening.
   { const p = at(LOW_TO, RADIUS), q = at(180 - mouth, RADIUS), s = at(180 + mouth, RADIUS); put('sewerpost1', p.x + 0.1, p.z, 0); put('sewerpost1', q.x, q.z - 0.1, 0); put('sewerpost1', s.x, s.z + 0.1, 0, { sy: 0.3 }); }
@@ -139,19 +139,7 @@ export function makeDen(): Den {
   };
   const arc = (from: number, to: number) => Array.from({ length: 41 }, (_, i) => from + ((to - from) * i) / 40), R = RADIUS + 0.45, turnEast = at(LOW_TO, R);
   earth([...arc(LOW_TO - 360, 180 - mouth).map((a) => at(a, R)), { x: -RADIUS, z: DEN.gate.z0 }, { x: -RADIUS, z: -EDGE }, { x: EDGE, z: -EDGE }, { x: EDGE, z: turnEast.z }], HIGH);
-  const near: { x: number; z: number }[] = [], gap = Math.sqrt(PIPE.r ** 2 - (PIPE.r - NEAR) ** 2), wideOf = (Math.asin(gap / R) * 180) / Math.PI;
-  for (const a of arc(180 + mouth, LOW_TO)) {
-    const p = DEN.pipes.find((q) => Math.abs(q.angle - a) < 30 && isLow(q.angle));
-    if (!p || Math.abs(p.angle - a) > wideOf) near.push(at(a, R));
-  }
-  // The troughs of the cut pipes stay open.
-  for (const p of [...DEN.pipes].filter((q) => isLow(q.angle))) {
-    const c = Math.cos(rad(p.angle)), s = -Math.sin(rad(p.angle)), spot = (out: number, side: number) => ({ x: c * out + s * side, z: s * out - c * side });
-    const cut = [spot(R - 0.1, gap), spot(RADIUS + PIPE.deep, gap), spot(RADIUS + PIPE.deep, -gap), spot(R - 0.1, -gap)], angleOf = (q: { x: number; z: number }) => (Math.atan2(-q.z, q.x) * 180) / Math.PI + 360;
-    if (angleOf(cut[0]) > angleOf(cut[3])) cut.reverse();
-    const i = near.findIndex((q) => angleOf(q) > p.angle); near.splice(i < 0 ? near.length : i, 0, ...cut);
-  }
-  earth([{ x: -RADIUS, z: DEN.gate.z1 }, ...near, { x: EDGE, z: turnEast.z }, { x: EDGE, z: EDGE }, { x: -22, z: EDGE }, { x: -22, z: 6 }, { x: -RADIUS, z: 6 }], NEAR - 0.04);
+  earth([{ x: -RADIUS, z: DEN.gate.z1 }, ...arc(180 + mouth, LOW_TO).map((a) => at(a, R)), { x: EDGE, z: turnEast.z }, { x: EDGE, z: EDGE }, { x: -22, z: EDGE }, { x: -22, z: 6 }, { x: -RADIUS, z: 6 }], NEAR - 0.04);
 
   // Where the one ends above the other.
   const step = new THREE.Mesh(new THREE.PlaneGeometry(EDGE - turnEast.x, HIGH).translate((EDGE + turnEast.x) / 2, HIGH / 2, turnEast.z), soil); group.add(step);

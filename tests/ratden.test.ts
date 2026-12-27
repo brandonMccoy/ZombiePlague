@@ -22,6 +22,8 @@ describe('the chamber of the Rat King', () => {
     expect(denHeight(DEN.ladder.x, DEN.ladder.z, none)).toBe(0);
     expect(denHeight(DEN.gate.x + 1, 0, none)).toBe(0);
     for (let a = 0; a < 6.28; a += 0.1) expect(denHeight(Math.cos(a) * DEN.grate.r, Math.sin(a) * DEN.grate.r, none)).toBe(0);
+    // Those on the camera's side did not look good, and hid what went into them.
+    for (const p of DEN.pipes) expect(p.z).toBeLessThan(0);
     for (const p of DEN.pipes) expect(denHeight(p.x * 0.9, p.z * 0.9, none)).toBe(0);
   });
 });

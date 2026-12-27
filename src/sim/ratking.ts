@@ -297,7 +297,7 @@ export class RatKing {
     // On its way into a pipe, or to the wall it climbs.
     if (b.wants === 'pipe' || b.wants === 'drop') {
       b.since += dt;
-      if (this.goTo(b, dt, b.to, top * 2) > 0.5 && b.since < 4) return;
+      if (this.goTo(b, dt, b.to, top * 2) > 0.5 && b.since < 6) return;
       const { wants } = b;
       this.begin(b, wants, toward(this.den, b));
       return;
@@ -306,7 +306,7 @@ export class RatKing {
     const free = whole || (this.busy < 2 && !this.bodies.some((o) => o.act === 'grab'));
     if (b.pause <= 0 && free) {
       if (whole && this.waits.pipe <= 0) { this.wait('pipe'); b.pipe = this.nearestPipe(b); b.to = this.inside(this.pipe(b.pipe), this.room(b)); b.wants = 'pipe'; b.since = 0; return; }
-      if (whole && this.waits.drop <= 0) { this.wait('drop'); b.to = this.inside(ahead(this.den, toward(this.den, b), 99), this.room(b)); b.wants = 'drop'; b.since = 0; return; }
+      if (whole && this.waits.drop <= 0) { this.wait('drop'); b.to = this.climbs(b); b.wants = 'drop'; b.since = 0; return; }
       if (d < whip.near[b.form]) { this.begin(b, whole || this.world.rng() < 0.5 ? 'whip' : 'bite', way); return; }
       if (this.waits.grab <= 0 && d >= grab.from && this.busy === 0) { this.wait('grab'); this.begin(b, 'grab', way); return; }
       if (!whole && this.waits.stream <= 0 && d > 4.5) { this.wait('stream'); this.begin(b, 'stream', way); return; }
@@ -333,6 +333,11 @@ export class RatKing {
     Object.assign(b, this.inside(b, this.room(b)));
   }
 
+  /** The nearest spot at the high wall. The one on the camera's side is only a metre high. */
+  private climbs(b: RatBody): Spot {
+    const x = b.x - this.den.x, z = b.z - this.den.z;
+    return this.inside(this.at(z < -4 ? { x: x * 99, z: z * 99 } : { x: x < 0 ? -99 : 99, z: -60 }), this.room(b));
+  }
   private nearestPipe(to: Spot): number { return DEN.pipes.reduce((best, _, i) => (apart(this.pipe(i), to) < apart(this.pipe(best), to) ? i : best), 0); }
 
   // ---- in deep water
@@ -433,7 +438,7 @@ export class RatKing {
     b.act = act; b.wants = null; b.way = way; b.struck = b.dodged = false; b.slams = []; b.slam = 0; b.tail = null;
     if (act !== 'breach' && act !== 'smash') b.from = { x: b.x, z: b.z };
     this.next(b, 'windup');
-    if (act === 'pipe') { b.from = this.pipe(b.pipe); const p = this.world.player, others = DEN.pipes.map((_, i) => i).filter((i) => i !== b.pipe).sort((i, j) => apart(this.pipe(i), p) - apart(this.pipe(j), p)); b.out = others[Math.floor(this.world.rng() * 3)]; }
+    if (act === 'pipe') { b.from = this.pipe(b.pipe); const p = this.world.player, others = DEN.pipes.map((_, i) => i).filter((i) => i !== b.pipe).sort((i, j) => apart(this.pipe(i), p) - apart(this.pipe(j), p)); b.out = others[Math.floor(this.world.rng() * others.length)]; }
     if (act === 'stream') { b.to = ahead(b, way, this.wall(b, way) - RATKING.radius.mass - 0.3); b.heading = way; }
     this.world.events.push({ type: 'ratWindup', act, form: b.form, x: b.x, z: b.z });
   }
