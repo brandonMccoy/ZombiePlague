@@ -13,7 +13,7 @@ import { getModel, hasModel } from './models';
 /** Metres: walls away from the camera, and those between it and the floor, which would hide who stands behind them. The same in art/sewer.py. */
 const HIGH = 4, LOW = 0.5;
 /** Where the water stands, metres. */
-const WATER = -0.05;
+export const WATER = -0.05;
 const STONE = { mat: 'concrete' } as const, OLD = { mat: 'oldbrick' } as const, RUST = { mat: 'rust' } as const;
 
 /** Slow noise, about -1 to 1. */

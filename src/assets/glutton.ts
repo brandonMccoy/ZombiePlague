@@ -113,7 +113,7 @@ export class Glutton {
       m.customProgramCacheKey = () => 'glutton';
     }
     if (this.materials.length) { m.color = this.materials[0].color; m.emissive = this.materials[0].emissive; } // One tint for all of him.
-    else m.color.setRGB(0.8, 0.88, 0.95).multiplyScalar(0.8);
+    else m.color.setRGB(0.80, 0.86, 0.90).multiplyScalar(0.56);
     this.materials.push(m);
     return m;
   }

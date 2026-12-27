@@ -3,11 +3,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WOUNDS, hide } from './dog';
 
 /**
- * The undead alligator and deer made by art/gator.py and art/deer.py, in the same way as the dog.
+ * The undead alligator, deer and rat made by art/gator.py, art/deer.py and art/rat.py, in the same way as the dog.
  * Like the other models they are not in the repository, and without them plain ones of boxes stand in.
  */
-const pictures = import.meta.glob<string>('./models/{gator,deer}/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/{gator,deer}/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/{gator,deer,rat}/*.webp', { query: '?inline', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/{gator,deer,rat}/*.json', { query: '?raw', import: 'default', eager: true });
 
 /** Bone: its parent, where it turns, where it ends on the standing animal, and how thick it is. Metres. Same as in art/. */
 const GATOR = {
@@ -63,13 +63,44 @@ const DEER = {
   hockR: ['shinR', -0.115, 0.42, -0.7, -0.11, 0.13, -0.642, 0.026],
   toesR: ['hockR', -0.11, 0.13, -0.642, -0.11, 0.03, -0.58, 0.026],
 } as const;
+/** Drawn as big as a dog. Its hands and feet have the names that the legs of a dog have. */
+const RAT = {
+  hips: ['', 0, 0.25, -0.2, 0, 0.24, -0.34, 0.105],
+  spine: ['hips', 0, 0.28, -0.1, 0, 0.27, 0.03, 0.105],
+  chest: ['spine', 0, 0.24, 0.08, 0, 0.22, 0.22, 0.085],
+  neck: ['chest', 0, 0.23, 0.26, 0, 0.23, 0.34, 0.065],
+  head: ['neck', 0, 0.235, 0.37, 0, 0.19, 0.58, 0.045],
+  jaw: ['head', 0, 0.195, 0.42, 0, 0.163, 0.53, 0.016],
+  tail1: ['hips', 0, 0.195, -0.4, 0, 0.11, -0.53, 0.03],
+  tail2: ['tail1', 0, 0.11, -0.53, 0, 0.055, -0.69, 0.024],
+  tail3: ['tail2', 0, 0.055, -0.69, 0, 0.032, -0.87, 0.019],
+  tail4: ['tail3', 0, 0.032, -0.87, 0, 0.026, -1.05, 0.014],
+  tail5: ['tail4', 0, 0.026, -1.05, 0, 0.022, -1.24, 0.008],
+  armL: ['chest', 0.07, 0.205, 0.2, 0.095, 0.125, 0.14, 0.035],
+  foreL: ['armL', 0.095, 0.125, 0.14, 0.095, 0.055, 0.185, 0.022],
+  wristL: ['foreL', 0.095, 0.055, 0.185, 0.097, 0.025, 0.215, 0.018],
+  fingersL: ['wristL', 0.097, 0.025, 0.215, 0.1, 0.012, 0.265, 0.014],
+  thighL: ['hips', 0.08, 0.24, -0.22, 0.125, 0.135, -0.1, 0.06],
+  shinL: ['thighL', 0.125, 0.135, -0.1, 0.125, 0.06, -0.245, 0.032],
+  footL: ['shinL', 0.125, 0.06, -0.245, 0.13, 0.02, -0.11, 0.019],
+  toesL: ['footL', 0.13, 0.02, -0.11, 0.135, 0.012, -0.045, 0.015],
+  armR: ['chest', -0.07, 0.205, 0.2, -0.095, 0.125, 0.14, 0.035],
+  foreR: ['armR', -0.095, 0.125, 0.14, -0.095, 0.055, 0.185, 0.022],
+  wristR: ['foreR', -0.095, 0.055, 0.185, -0.097, 0.025, 0.215, 0.018],
+  fingersR: ['wristR', -0.097, 0.025, 0.215, -0.1, 0.012, 0.265, 0.014],
+  thighR: ['hips', -0.08, 0.24, -0.22, -0.125, 0.135, -0.1, 0.06],
+  shinR: ['thighR', -0.125, 0.135, -0.1, -0.125, 0.06, -0.245, 0.032],
+  footR: ['shinR', -0.125, 0.06, -0.245, -0.13, 0.02, -0.11, 0.019],
+  toesR: ['footR', -0.13, 0.02, -0.11, -0.135, 0.012, -0.045, 0.015],
+} as const;
 
 export type GatorBone = keyof typeof GATOR;
 export type DeerBone = keyof typeof DEER;
-export type BeastId = 'gator' | 'deer';
-export type BoneOf<K extends BeastId> = K extends 'gator' ? GatorBone : DeerBone;
+export type RatBone = keyof typeof RAT;
+export type BeastId = 'gator' | 'deer' | 'rat';
+export type BoneOf<K extends BeastId> = K extends 'gator' ? GatorBone : K extends 'rat' ? RatBone : DeerBone;
 type Layout = Record<string, readonly [string, number, number, number, number, number, number, number]>;
-const LAYOUTS: Record<BeastId, Layout> = { gator: GATOR, deer: DEER };
+const LAYOUTS: Record<BeastId, Layout> = { gator: GATOR, deer: DEER, rat: RAT };
 
 /** Where every bone of a kind turns, and its parent. */
 export const joints = <K extends BeastId>(kind: K) => Object.fromEntries(Object.entries(LAYOUTS[kind]).map(([b, l]) => [b, new THREE.Vector3(l[1], l[2], l[3])])) as Record<BoneOf<K>, THREE.Vector3>;
@@ -77,9 +108,9 @@ export const parentIn = <K extends BeastId>(kind: K, b: BoneOf<K>) => (LAYOUTS[k
 
 const COATS = ['coat1', 'coat2'] as const;
 interface Stock { bodies: THREE.BufferGeometry[]; coats: THREE.Texture[]; relief: THREE.Texture | null }
-const stock: Record<BeastId, Stock> = { gator: { bodies: [], coats: [], relief: null }, deer: { bodies: [], coats: [], relief: null } };
+const stock: Record<BeastId, Stock> = { gator: { bodies: [], coats: [], relief: null }, deer: { bodies: [], coats: [], relief: null }, rat: { bodies: [], coats: [], relief: null } };
 
-export async function loadBeasts(): Promise<void> { await Promise.all([load('gator'), load('deer')]); }
+export async function loadBeasts(): Promise<void> { await Promise.all([load('gator'), load('deer'), load('rat')]); }
 
 async function load(kind: BeastId): Promise<void> {
   const shape = shapes[`./models/${kind}/${kind}.json`], mine = stock[kind];
@@ -116,7 +147,7 @@ function boxes(kind: BeastId): THREE.BufferGeometry {
     g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from({ length: n * 4 }, (_, k) => (k % 4 ? 0 : 1)), 4));
     out.push(g);
   };
-  names.forEach((b, i) => { const l = layout[b]; box(b, new THREE.Vector3(l[1], l[2], l[3]), new THREE.Vector3(l[4], l[5], l[6]), l[7] * 1.7, b === 'jaw' ? 0x5a1512 : kind === 'gator' ? (i % 2 ? 0x2c3320 : 0x242a1b) : (i % 2 ? 0x4e3826 : 0x443020)); });
+  names.forEach((b, i) => { const l = layout[b]; box(b, new THREE.Vector3(l[1], l[2], l[3]), new THREE.Vector3(l[4], l[5], l[6]), l[7] * 1.7, b === 'jaw' ? 0x5a1512 : kind === 'rat' ? (/tail|hand|foot|toes|wrist|fingers/.test(b) ? 0x6a4038 : i % 2 ? 0x2a221a : 0x221c16) : kind === 'gator' ? (i % 2 ? 0x2c3320 : 0x242a1b) : (i % 2 ? 0x4e3826 : 0x443020)); });
   if (kind === 'deer') for (const m of [-1, 1]) {
     const at = [[0.043, 1.53, 0.665], [0.17, 1.75, 0.56], [0.28, 1.95, 0.68], [0.25, 2.04, 0.81]].map(([x, y, z]) => new THREE.Vector3(x * m, y, z));
     for (let i = 1; i < at.length; i++) box('head', at[i - 1], at[i], 0.035, 0x9a8a6a);
@@ -127,11 +158,12 @@ function boxes(kind: BeastId): THREE.BufferGeometry {
 /** Clouded eyes that throw the light back. */
 const EYES: Record<BeastId, { r: number; at: [number, number, number]; look: THREE.MeshStandardMaterial }> = {
   gator: { r: 0.0195, at: [0.078, 0.398, 0.99], look: new THREE.MeshStandardMaterial({ color: 0xb0a860, roughness: 0.1, emissive: 0xc05a18, emissiveIntensity: 0.9 }) },
+  rat: { r: 0.0105, at: [0.0385, 0.2485, 0.4545], look: new THREE.MeshStandardMaterial({ color: 0x140404, roughness: 0.06, emissive: 0xd02a10, emissiveIntensity: 0.9 }) },
   deer: { r: 0.0165, at: [0.051, 1.462, 0.77], look: new THREE.MeshStandardMaterial({ color: 0xb8b8a4, roughness: 0.1, emissive: 0x9aa65a, emissiveIntensity: 0.5 }) },
 };
-const eyes = Object.fromEntries((['gator', 'deer'] as const).map((k) => [k, mergeGeometries([-1, 1].map((m) => new THREE.SphereGeometry(EYES[k].r, 10, 8).translate(m * EYES[k].at[0], EYES[k].at[1], EYES[k].at[2])))])) as Record<BeastId, THREE.BufferGeometry>;
+const eyes = Object.fromEntries((['gator', 'deer', 'rat'] as const).map((k) => [k, mergeGeometries([-1, 1].map((m) => new THREE.SphereGeometry(EYES[k].r, 10, 8).translate(m * EYES[k].at[0], EYES[k].at[1], EYES[k].at[2])))])) as Record<BeastId, THREE.BufferGeometry>;
 
-/** One alligator or deer. Its bones all lie along the axes when it stands, so every turn is measured from there. */
+/** One alligator, deer or rat. Its bones all lie along the axes when it stands, so every turn is measured from there. */
 export class Beast<K extends BeastId = BeastId> {
   readonly root = new THREE.Group();
   readonly bones = {} as Record<BoneOf<K>, THREE.Bone>;

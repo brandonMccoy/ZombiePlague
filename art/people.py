@@ -159,8 +159,12 @@ def build(name, look):
         made.append((slot, m))
     if look.get('pack'):
         made += backpack(made, rig, sheet, relief)
+    if look.get('dress'):  # what crew.py adds and paints over
+        made += look['dress'](look, made, rig, sheet, relief)
     joints = {b: rig.matrix_world @ rig.data.bones[src[0]].head_local for b, (_, src) in BONES.items()}
     tips = {b: rig.matrix_world @ rig.data.bones[src[0]].tail_local for b, (_, src) in BONES.items()}
+    if look.get('lamp'):
+        tips['lamp'] = look['lamp']
     bpy.ops.object.select_all(action='DESELECT')
     # Faces and hands keep their detail. Cloth can give up more.
     total = sum(tris(m) for _, m in made)
@@ -368,6 +372,9 @@ def skeleton(name, joints, tips):
         if b[:-1] in ('grip', 'foot') or b == 'head':
             t = data.edit_bones.new('tip.' + b)
             t.head, t.tail, t.parent = tips[b], tips[b] + Vector((0, 0, .05)), e
+        if b == 'head' and 'lamp' in tips:
+            t = data.edit_bones.new('tip.lamp')
+            t.head, t.tail, t.parent = tips['lamp'], tips['lamp'] + Vector((0, 0, .05)), e
     bpy.ops.object.mode_set(mode='OBJECT')
     return arm
 
@@ -386,7 +393,7 @@ def save(path, px, quality):
     return os.path.getsize(path)
 
 
-def main():
+def main(file='people'):
     only = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
@@ -397,12 +404,13 @@ def main():
     bpy.ops.object.select_all(action='DESELECT')
     for o in done:
         o.select_set(True)
-    path = os.path.join(OUT, 'people.glb' if not only else 'people-test.glb')
+    path = os.path.join(OUT, file + ('.glb' if not only else '-test.glb'))
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_texcoords=True, export_normals=True,
                               export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False, export_skins=True,
                               export_influence_nb=4, export_morph=False, export_def_bones=False, export_rest_position_armature=True)
     print('PERSON glb', os.path.getsize(path))
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'people.blend'))
+    if file == 'people':
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'people.blend'))
 
 
 if __name__ == '__main__':

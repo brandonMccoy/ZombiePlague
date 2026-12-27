@@ -56,7 +56,9 @@ That makes `city.glb` (streets, cars, guns, the matron and the crawlers). The re
 |---|---|---|
 | `art/fetch.py` | Nothing itself. It downloads the CC0 scans from Poly Haven and ambientCG into `art/library` | Internet |
 | `art/people.py` | `people.glb` and `people/`: the player, walkers, runners, brutes and bloaters | The MPFB add-on for Blender and its CC0 asset packs in `art/library/humans` |
+| `art/crew.py` | `crew.glb` and `people/se*`: the sewer maintenance crew, which stands in for walkers and runners in a level with `crew: 'sewer'`. Uses `art/people.py`. About a minute | The same as `art/people.py` |
 | `art/gator.py`, `art/deer.py` | `gator/` and `deer/`: the same for the alligator and the deer, with the tools in `art/dog.py`. About a minute each | Only Blender |
+| `art/rat.py`, `art/ghoul.py`, `art/glutton.py` | `rat/`, `ghoul/`, `glutton_whole/`, `glutton_burst/` and `tentacle/`: the creatures of the sewers, with the tools in `art/dog.py`. `PART=whole`, `burst` or `tentacle` picks the part of the glutton. One to two minutes each, and `QUICK=1` makes a rough one | Only Blender |
 | `art/boss.py` | `boss_body/`, `boss_top/`, `boss_middle/`, `boss_bottom/` and `boss_stump/`: the three-headed alligator. Name parts after `--` to build only those. A head takes about 15 minutes, the body 30. `DRAFT=1` is much faster and coarser | Only Blender |
 | `art/hauler_base.py`, then `art/hauler.py` | `hauler_body/`, `hauler_arm/`, `hauler_gaunt/` and `hauler_leg/`: The Long Hauler and the three kinds of limbs that grow on him. The first dresses the man and is needed only once. Name parts after `--` to build only those. The body takes about 15 minutes. `DRAFT=1` is faster and coarser | Blender with MPFB, like `art/people.py` |
 | `art/attendant_base.py`, then `art/attendant.py` | `attendant_man/`, `attendant_body/` and `attendant_cage/`: the parking attendant, what he turns into, and the inside of his chest for his death. The first dresses the man and is needed only once. `PART=man`, `body` or `cage` builds one of them, `DRAFT=1` a quick coarse one. The file of the big one also holds what every bone was on the man, so that the game can grow him bone by bone |
@@ -220,6 +222,13 @@ The boss of the third level: a three-headed alligator that follows the player ov
 ## Dogs
 
 Dogs come in packs of three and outrun the player. One crouches, then leaps in a straight line, so stepping aside makes it miss. Their numbers are under `dog` in `src/data/zombies.ts`, and `src/view/hound.ts` moves them.
+
+## Creatures of the sewers
+
+- `src/view/ghoul.ts` moves the white ghoul, `src/view/rat.ts` the rats. Their skeletons are in `src/assets/ghoul.ts` and `src/assets/beast.ts`.
+- `src/view/glutton.ts` is the fat man. He has two bodies on one skeleton, whole and burst, and six tentacles that are bent along a curve each frame. His body stays where he sat.
+- `src/view/roaches.ts` draws every cockroach of every swarm in one go. The world only knows the middle of a swarm and how much of it is left. The cockroach itself is made in code, in `src/assets/roach.ts`.
+- `art/sewer_creature_sounds.py` mixes their sounds into `src/assets/sounds/sewerfolk`. `tests/sewercreatures.test.ts` checks the reach of the tentacles, the swarms and the sounds.
 
 ## Alligators and deer
 

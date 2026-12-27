@@ -7,7 +7,7 @@ import { stack } from './surface';
  * Real human bodies in real clothes, made by art/people.py. Like the other models they are not in the repository, and
  * without them the older figures stand in.
  */
-const files = import.meta.glob<string>(['./models/people.glb', './models/people/*.webp'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/people/*.webp'], { query: '?inline', import: 'default', eager: true });
 export const hasPeople = './models/people.glb' in files;
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
@@ -55,10 +55,11 @@ const bytes = (path: string): Uint8Array<ArrayBuffer> => {
 
 export async function loadPeople(): Promise<void> {
   if (!hasPeople || shapes.size) return;
-  const { scene } = await new GLTFLoader().parseAsync(bytes('./models/people.glb').buffer, '');
-  scene.updateMatrixWorld(true);
+  // Those who worked in the sewers come in a file of their own, made by art/crew.py.
+  const scenes = await Promise.all(['./models/people.glb', './models/crew.glb'].filter((f) => f in files).map(async (f) => (await new GLTFLoader().parseAsync(bytes(f).buffer, '')).scene));
   const names: string[] = [], rough = new Map<string, THREE.BufferGeometry>();
-  scene.traverse((o) => {
+  for (const scene of scenes) scene.updateMatrixWorld(true);
+  for (const scene of scenes) scene.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
     const at: Shape['at'] = {}, bones = o.skeleton.bones;
     const real = (b: THREE.Object3D) => ((b.userData.name as string | undefined) ?? b.name).replace(/_\d+$/, '').replace(/^tip(?=[a-z])/, 'tip.');

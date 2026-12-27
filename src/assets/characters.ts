@@ -1,6 +1,7 @@
 import { Beast } from './beast';
 import { Dog } from './dog';
 import * as THREE from 'three';
+import type { LevelDef } from '../data/level';
 import type { WeaponId } from '../data/weapons';
 import type { ZombieId } from '../data/zombies';
 import type { Rng } from '../sim/math';
@@ -106,7 +107,7 @@ const SHIRTS = [0x6d3f3f, 0x46586b, 0x70654a, 0x5a4a63, 0x8a8474, 0x3f5c50];
 const TROUSERS = [0x2f3440, 0x4a4238, 0x39424a];
 const BLOOD = 0x6b1212, GOWN = 0x5f7472;
 
-export interface ZombieModel extends Rig { material: Paint; /** The real human this one is, when there are any. */ person?: Person; dog?: Dog; gator?: Beast<'gator'>; deer?: Beast<'deer'>; ghoul?: Ghoul; glutton?: Glutton; /** How far its fat hangs back, metres. Only matrons have it. */ sway?: THREE.Vector3 }
+export interface ZombieModel extends Rig { material: Paint; /** The real human this one is, when there are any. */ person?: Person; dog?: Dog; gator?: Beast<'gator'>; deer?: Beast<'deer'>; rat?: Beast<'rat'>; ghoul?: Ghoul; glutton?: Glutton; /** How far its fat hangs back, metres. Only matrons have it. */ sway?: THREE.Vector3 }
 
 const LOOKS = 6;
 const looks = new Map<ZombieId, ZombieModel[]>();
@@ -123,9 +124,11 @@ export function prepareZombies(rng: Rng): void {
   }
 }
 
+const LAMP = new THREE.SphereGeometry(0.02, 8, 6), LIT = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.2, 2.8) });
+
 /** A copy that shares geometry with its look but has its own material, for the hit flash. */
-export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
-  if (kind === 'gator' || kind === 'deer') {
+export function makeZombie(kind: ZombieId, rng: Rng, crew?: LevelDef['crew']): ZombieModel {
+  if (kind === 'gator' || kind === 'deer' || kind === 'rat') {
     const beast = new Beast(kind, rng), none = new THREE.Object3D();
     return { root: beast.root, material: beast.material, [kind]: beast, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
@@ -143,9 +146,12 @@ export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
     return { root: ghoul.root, material: ghoul.material, ghoul, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
   prepareZombies(rng);
-  const people = hasPeople ? looksOf(kind) : [];
+  const dressed = crew && hasPeople ? looksOf(`se${kind}`) : [], people = dressed.length ? dressed : hasPeople ? looksOf(kind) : [];
   if (people.length) {
     const person = new Person(people[Math.floor(rng() * people.length)], 0.8 + rng() * 0.2, 1 + Math.floor(rng() * 5000)), none = new THREE.Object3D();
+    const lamp = person.at['tip.lamp'];
+    // Some of the lamps on their hats still burn.
+    if (lamp && rng() < 0.7) { const glow = new THREE.Mesh(LAMP, LIT); glow.position.copy(lamp).sub(person.at.head); person.bones.head.add(glow); }
     return { root: person.root, material: person.material, person, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
   const wear = outfits.get(kind);

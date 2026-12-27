@@ -9,7 +9,7 @@ import { makeWoods, stirWoods, woodland } from '../assets/woods';
 import type { Person } from '../assets/people';
 import { nightSky, storey } from '../assets/surface';
 import { makeGarage } from '../assets/garage';
-import { makeNest, makeSewer, sewerLights, type Nest } from '../assets/sewer';
+import { makeNest, makeSewer, sewerLights, WATER, type Nest } from '../assets/sewer';
 import { clutter, makeBuilding, makeGate, makeItem, makeProp } from '../assets/props';
 import { deckAt, footingAt, slopeAt, within, type BuildingDef, type Ramp, type Rect } from '../data/level';
 import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
@@ -35,6 +35,8 @@ import { EnemyBars } from './bars';
 import { PlayerBody, ROLL_SECONDS, ZombieBody, rollShare, tumble } from './acting';
 import { Effects, MARK, Marks } from './effects';
 import { GHOUL_HEIGHT, GhoulBody } from './ghoul';
+import { Roaches } from './roaches';
+import { RAT_HEIGHT, RatBody } from './rat';
 import { GLUTTON_HEIGHT, GluttonBody } from './glutton';
 import { DOG_HEIGHT, DogBody, type BeastBody } from './hound';
 import { GATOR_HEIGHT, GatorBody } from './reptile';
@@ -106,9 +108,9 @@ const SOUR = new THREE.Color(0.55, 0.8, 0.12);
 
 interface Spot { x: number; z: number }
 /** Metres above the ground at which the bars of an enemy stand, for those of another height than a walker. */
-const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35 };
+const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35, rat: 0.7, roaches: 0.5 };
 /** How high each low kind is hit. */
-const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT, ghoul: GHOUL_HEIGHT, glutton: GLUTTON_HEIGHT };
+const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT, ghoul: GHOUL_HEIGHT, glutton: GLUTTON_HEIGHT, rat: RAT_HEIGHT, roaches: 0.08 };
 interface ZombieView { model: ZombieModel; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
 interface Corpse { model: ZombieModel; hound?: BeastBody; fall?: Ragdoll; bled?: boolean; crawler: boolean; age: number; vx: number; vz: number; spin: number }
 
@@ -168,6 +170,8 @@ export class SceneView {
   /** Whatever can explode and has not. */
   private readonly barrels = new Map<number, THREE.Object3D>();
   /** `gone` counts the seconds since it was destroyed. */
+  /** They are light enough to run on filthy water. */
+  private roaches?: Roaches;
   private readonly nests = new Map<number, { nest: Nest; gone: number }>();
   private readonly bolts: Bolts;
   /** The bridge of a boss, and the boss. */
@@ -390,6 +394,7 @@ export class SceneView {
     const crawler = makeZombie('crawler', this.rng);
     const gator = makeZombie('gator', this.rng), deer = makeZombie('deer', this.rng); // Their pictures go to the graphics card as well.
     const rare = [matron.root, dog.root, crawler.root, gator.root, deer.root];
+    if (this.world?.level.crew) rare.push(...(['ghoul', 'glutton', 'rat'] as const).map((k) => makeZombie(k, this.rng).root));
     rare.forEach((o, i) => o.position.set(this.focus.x + i * 2 - 2, this.focus.y, this.focus.z));
     this.scene.add(...rare);
     this.renderer.setRenderTarget(this.post.target);
@@ -431,7 +436,7 @@ export class SceneView {
     this.throwing.clear();
     this.wrecks.clear();
     this.leaps = []; this.discharges = [];
-    this.barrels.clear(); this.nests.clear();
+    this.barrels.clear(); this.nests.clear(); this.roaches?.clear();
     this.aimed = this.swing = 0;
     this.roll = null;
     this.deadFor = this.shake = this.kick = this.pain = this.post.slow = 0;
@@ -567,6 +572,11 @@ export class SceneView {
           const view = this.zombies.get(e.id);
           // Flames lick at a body many times a second, without a jolt or a splash of blood.
           if (!e.bullet && e.damage < 12) break;
+          if (e.kind === 'roaches') {
+            this.roaches?.hit(e.id, e.heading);
+            this.effects.splash(e.x, 0.05, e.z, e.heading, 1.2, 9, 1.8, 0x8a7a4a);
+            break;
+          }
           // The hit sends a ripple through whatever is soft.
           if (view) { view.flash = 1; view.swing.z = Math.max(-1.2, view.swing.z - 0.7); }
           const y = LOW[e.kind] ?? (e.kind === 'colossus' ? 1.2 + this.rng() * 1.1 : e.kind === 'hauler' || e.kind === 'attendant' ? 1.6 + this.rng() * 1.8 : 1.05 + this.rng() * 0.45), force = clamp(e.damage / 30, 0.35, 1.1);
@@ -585,6 +595,13 @@ export class SceneView {
           this.shake = Math.max(this.shake, 0.22);
           break;
         case 'zombieDied': {
+          if (e.kind === 'roaches') {
+            this.effects.label(`+${e.xp} XP`, e.x, 0.7, e.z, '#ffd84a');
+            this.effects.splash(e.x, 0.05, e.z, e.heading, 2.4, 18, 1.4, 0x8a7a4a);
+            this.effects.stain(e.x, e.z, 0.5);
+            this.roaches?.died(e.id);
+            break;
+          }
           const crawler = e.kind === 'crawler', view = this.zombies.get(e.id);
           if (e.shatters) {
             this.effects.frost(e.x, e.z, e.shatters);
@@ -1060,11 +1077,12 @@ export class SceneView {
     }
   }
 
-  private beast({ dog, gator, deer, ghoul, glutton }: ZombieModel, z: Zombie): BeastBody | undefined {
+  private beast({ dog, gator, deer, rat, ghoul, glutton }: ZombieModel, z: Zombie): BeastBody | undefined {
     if (ghoul) return new GhoulBody(ghoul, z.id);
     if (glutton) return new GluttonBody(glutton, z.id, (what, x, y, at, heading) => this.belly(what, x, y, at, heading));
     if (dog) return new DogBody(dog, z.id, ZOMBIES[z.kind].speed);
     if (deer) return new DeerBody(deer, z.id);
+    if (rat) return new RatBody(rat, z.id, ZOMBIES.rat.speed);
     return gator && new GatorBody(gator, z.id, (x, y) => (this.world.wet(x, y) > 0.3 ? CREEK.bed - CREEK.water : 0));
   }
 
@@ -1081,16 +1099,18 @@ export class SceneView {
 
   private updateZombies(dt: number): void {
     const alive = new Set<number>();
+    let swarms = false;
     wakes.length = 0;
     for (const z of this.world.zombies) {
       if (z.kind === 'colossus') { this.showAilments(z.ailing, z.x, z.z, 1.6, 2.6, 1.7, dt * 2.5); continue; }
       if (z.kind === 'hauler') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 0.9, 3.8, 1.5, dt * 2.5); continue; }
       if (z.kind === 'attendant') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 1.4, 4, 1.9, dt * 2.5); continue; }
       if (z.kind === 'pumper') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 0.4, 1.7, 1, dt); continue; }
+      if (z.kind === 'roaches') { this.showAilments(z.ailing, z.x, z.z, 0.7, 0.15, 0.5, dt); swarms = true; continue; }
       alive.add(z.id);
       let view = this.zombies.get(z.id);
       if (!view) {
-        const model = makeZombie(z.kind, this.rng);
+        const model = makeZombie(z.kind, this.rng, this.world.level.crew);
         view = { model, late: 0, moved: 0, hound: this.beast(model, z), body: model.person && new ZombieBody(model.person, z.kind, z.id, ZOMBIES[z.kind].speed), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
         this.zombies.set(z.id, view);
         this.dynamic.add(view.model.root);
@@ -1107,6 +1127,8 @@ export class SceneView {
       this.showAilments(z.ailing, z.x, z.z, radius * 0.7, (LOW[z.kind] ?? 0.8) * 1.5, 0.45 + radius, dt, Math.sin(z.heading) * going, Math.cos(z.heading) * going);
       this.tint(view.model.material, z.ailing);
     }
+    if (swarms) this.roaches ??= new Roaches(this.scene, (x, y) => Math.max(this.floor(x, y), this.world.level.sewer ? WATER : -Infinity));
+    this.roaches?.update(dt, this.world.zombies, this.world.player);
     for (const [id, view] of this.zombies) {
       if (alive.has(id)) continue;
       this.discard(view.model);
@@ -1466,6 +1488,7 @@ export class SceneView {
     model.dog?.dispose();
     model.gator?.dispose();
     model.deer?.dispose();
+    model.rat?.dispose();
     model.ghoul?.dispose();
     model.glutton?.dispose();
   }
