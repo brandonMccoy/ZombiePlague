@@ -23,7 +23,7 @@ function changed(key: string, value: string, write: (value: string) => void): vo
 const text = (id: string, value: string) => changed(id, value, (v) => { $(id).textContent = v; });
 const width = (id: string, share: number) => changed(id, `${(share * 100).toFixed(1)}%`, (v) => { $(id).style.width = v; });
 
-export type Screen = 'film' | 'start' | 'splash' | 'loading' | 'menu' | 'levels' | 'playing' | 'map' | 'paused' | 'levelup' | 'beaten' | 'dead' | 'waves' | 'name' | 'over' | 'settings' | 'quit';
+export type Screen = 'film' | 'start' | 'splash' | 'loading' | 'menu' | 'levels' | 'playing' | 'map' | 'paused' | 'levelup' | 'dead' | 'waves' | 'name' | 'over' | 'settings' | 'quit';
 
 /** Health, ammo, XP and menus, drawn as HTML over the game. */
 export class Hud {
@@ -142,10 +142,9 @@ export class Hud {
 
   show(screen: Screen, world: World): void {
     document.body.dataset.screen = screen;
-    if (screen === 'dead' || screen === 'beaten') {
+    if (screen === 'dead') {
       const m = Math.floor(world.time / 60), s = String(Math.floor(world.time % 60)).padStart(2, '0');
-      const took = screen === 'dead' ? 'You lasted' : 'It took you';
-      document.querySelector(`#menu-${screen} .result`)!.textContent = `${took} ${m}:${s}. You put down ${world.kills} ${world.kills === 1 ? 'zombie' : 'zombies'} and reached level ${world.progression.level}.`;
+      document.querySelector('#menu-dead .result')!.textContent = `You lasted ${m}:${s}. You put down ${world.kills} ${world.kills === 1 ? 'zombie' : 'zombies'} and reached level ${world.progression.level}.`;
     }
   }
 

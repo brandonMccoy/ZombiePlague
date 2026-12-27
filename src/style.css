@@ -96,7 +96,7 @@ body:not([data-screen="playing"], [data-screen="levelup"]) #perf { top: 20px; }
 body:is([data-screen="splash"], [data-screen="menu"], [data-screen="levels"], [data-screen="waves"]) #version { display: block; }
 /* The menu already waits under the splash film, which uncovers it. */
 body:is([data-screen="splash"], [data-screen="menu"]) #menu-main, body[data-screen="levels"] #menu-levels, body[data-screen="paused"] #menu-paused,
-body[data-screen="dead"] #menu-dead, body[data-screen="beaten"] #menu-beaten, body[data-screen="quit"] #menu-quit,
+body[data-screen="dead"] #menu-dead, body[data-screen="quit"] #menu-quit,
 body[data-screen="waves"] #menu-waves, body[data-screen="name"] #menu-name, body[data-screen="over"] #menu-over { display: flex; }
 body:not([data-screen="playing"], [data-screen="paused"], [data-screen="levelup"], [data-screen="film"]) #hud { display: none; }
 body[data-screen="splash"] { cursor: none; }
@@ -180,6 +180,19 @@ body[data-screen="loading"] #loading { display: flex; }
 #menu-levels { gap: min(18px, 1.6vh); padding-block: 2.5vh; }
 #menu-levels h2 { font-size: min(84px, 7vh); }
 #menu-levels .item { font-size: min(28px, 3.3vh); line-height: 1.2; padding-block: min(6px, .5vh); }
+/* The picture of the level or boss that is selected, with the records under it. It covers the hero of the menu, so the street goes dark. */
+#menu-levels { background: linear-gradient(90deg, rgba(20, 14, 18, .93), rgba(20, 14, 18, .8) 45%, rgba(20, 14, 18, .72)); }
+#menu-levels .list { width: min(460px, 42vw); }
+#dossier { position: absolute; right: 6vw; top: 50%; transform: translateY(-50%); width: min(100vw - 13vw - min(460px, 42vw) - 3vw, 112vh, 1100px); pointer-events: none; text-shadow: 0 1px 4px #000; }
+#dossier canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #0d0a0d; box-shadow: 0 0 0 1px rgba(246, 234, 210, .22), 0 1.4vh 5vh rgba(0, 0, 0, .8); opacity: 0; }
+#dossier canvas.on { opacity: 1; transition: opacity .25s; }
+#dossier h3 { margin-top: 2vh; font-size: clamp(26px, 5vmin, 54px); line-height: 1; text-transform: uppercase; }
+#dossier dl { display: flex; flex-wrap: wrap; gap: 1vh 4vw; margin-top: 1.4vh; }
+#dossier dt { color: var(--dim); font-size: clamp(15px, 2vmin, 20px); }
+#dossier dd { margin: 0; font-size: clamp(24px, 4.6vmin, 48px); line-height: 1.05; color: var(--amber); font-variant-numeric: tabular-nums; }
+#dossier .none dd { color: #8b8172; }
+@media (max-width: 760px) { #menu-levels .list { width: 100%; } #dossier { display: none; } }
+@media (prefers-reduced-motion: reduce) { #dossier canvas.on { transition: none; } }
 #menu-waves, #menu-over { gap: min(18px, 1.8vh); padding-block: 3vh; }
 
 #menu-name { position: fixed; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 2vh;

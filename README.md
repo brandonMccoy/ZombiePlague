@@ -201,6 +201,9 @@ While the game loads, blood flows along a bar. `src/main.ts` says how far each s
 - `src/data/save.ts` is the save, which the browser keeps. It is written when a level is beaten and when a boss is reached, and holds weapons, ammo, throwables, armor, XP and upgrades. Continue starts the first level the saved game has not beaten, at its boss if the player got that far.
 - Every level with a `boss` has a checkpoint right before it. `World` sends `checkpoint` when the player gets there, `new World(level, seed, carried, true)` starts there, and dying to the boss or level selection leads back to it.
 - Replaying a level uses the saved gear and changes nothing in the save.
+- A beaten level goes straight on to the next one, or to the film between them. `onward` in `src/data/save.ts` says what comes next: a replay goes on as a replay until it gets to the level the saved game is at. After the last level comes the main menu.
+- `src/data/records.ts` holds the records, which the browser keeps apart from the save: for each level the fastest time and the most zombies killed in one go, for each boss the fastest time. Time stands still while a boss comes in and once it is dead (`runTime` and `fightTime` in `World`). Every lost fight with the boss still counts for the time of the level. A start at the boss of a level that was already beaten counts only for the boss.
+- Level selection shows the picture and records of what is selected (`src/view/dossier.ts`). `tools/posters.js` makes the pictures in `src/assets/posters` with the game's own models. A new level needs a line in its `PLACES` and `BOSSES`.
 - A gun the player already has is never offered. `addPickup` puts ammo or a medkit where it would lie, and `swapOwned` does the same with guns still lying around when the player gets the same one elsewhere.
 
 ## Zombie Waves

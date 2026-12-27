@@ -3,10 +3,11 @@ import './style.css';
 import title from './assets/title.webp?inline';
 import { loadSettings, saveSettings } from './data/settings';
 import { LEVELS, MENU_SCENE, menuDead, WAVES_ENTRY } from './data/levels';
-import { bossName, floorOf, type LevelDef } from './data/level';
+import { bossName, floorOf, hasBoss, type LevelDef } from './data/level';
 import { DARK, WAKES, WRECK } from './data/rescue';
+import { loadRecords, NO_RECORD, storeRecords, withResult } from './data/records';
 import { loadScores, placeOf, storeScores, withScore, type Score } from './data/scores';
-import { bossStart, continued, fromTheStart, levelAfter, loadSave, newGame, reached, replayed, storeSave, waveGame, won, type Session } from './data/save';
+import { bossStart, continued, fromTheStart, levelAfter, loadSave, lost, newGame, onward, reached, replayed, storeSave, tally, waveGame, won, type Session } from './data/save';
 import { gather, loadBasics, needsOf } from './assets/supplies';
 import { Input } from './input/input';
 import { Discovery } from './sim/discovery';
@@ -16,6 +17,7 @@ import { Display } from './view/display';
 import { Hud, type Screen } from './view/hud';
 import { comingTo, escapeReady, Reel, rehearse, rescueReady, type Title, type Waking } from './view/film/reel';
 import { LevelUpScreen } from './view/levelup';
+import { Dossier, timeOf } from './view/dossier';
 import { flowTo } from './view/loading';
 import { MapView } from './view/map';
 import { Menu, type MenuItem } from './view/menu';
@@ -33,6 +35,7 @@ const sound = new Sound();
 const settings = loadSettings();
 sound.apply(settings);
 let save = loadSave();
+let records = loadRecords();
 const scores = loadScores();
 let session: Session = newGame();
 /** The street behind the menu. It never moves on, and the hero in it carries what was saved. */
@@ -118,7 +121,7 @@ if (settings.display === 'fullscreen') display.apply('fullscreen');
 
 // ---- menus
 
-const menus = Object.fromEntries((['main', 'levels', 'paused', 'dead', 'beaten', 'waves', 'over'] as const).map((id) => [id, new Menu(`menu-${id}`, () => sound.cardMove())])) as Record<'main' | 'levels' | 'paused' | 'dead' | 'beaten' | 'waves' | 'over', Menu>;
+const menus = Object.fromEntries((['main', 'levels', 'paused', 'dead', 'waves', 'over'] as const).map((id) => [id, new Menu(`menu-${id}`, () => sound.cardMove())])) as Record<'main' | 'levels' | 'paused' | 'dead' | 'waves' | 'over', Menu>;
 /** Choosing something makes a sound. */
 const item = (label: string, press: () => void, more: Partial<MenuItem> = {}): MenuItem => ({ label, press: () => { sound.cardPick(); press(); }, ...more });
 
@@ -189,14 +192,19 @@ function leaveGame(): void { load(WAVES_ENTRY.def, () => { stage(menuWorld()); o
 /** For trying a level out: index.html#all-levels opens every one of them. */
 const allLevels = location.hash === '#all-levels';
 
+const dossier = new Dossier();
+
 function openLevels(): void {
+  dossier.hide();
   menus.levels.open([
     ...LEVELS.flatMap((level, i) => {
-      const beaten = save.beaten.includes(level.id), at = save.bosses[level.id], boss = bossName(level.def), open = beaten || !!at || allLevels;
+      const beaten = save.beaten.includes(level.id), at = save.bosses[level.id], boss = bossName(level.def), best = records[level.id] ?? NO_RECORD, open = beaten || !!at || allLevels;
+      const seen = () => dossier.show(level.id, level.name, [{ label: 'Fastest time', value: timeOf(best.time) }, { label: 'Most zombies killed', value: best.kills === null ? null : String(best.kills) }]);
       // A level the saved game has only got to the boss of can be started over as part of that game.
-      const whole = !beaten && at && !at.replay ? item(`${i + 1}. ${level.name}`, () => begin(fromTheStart(save, bossStart(save, level))), { note: 'Boss reached', hint: 'Starts the level over, with the gear you brought into it.' }) : item(`${i + 1}. ${level.name}`, () => begin(replayed(save, level)), { off: !beaten && !allLevels, note: beaten ? 'Beaten' : allLevels ? 'Open for testing' : 'Locked', hint: 'Starts with your saved gear. A replay does not change your saved game.' });
+      const whole = !beaten && at && !at.replay ? item(`${i + 1}. ${level.name}`, () => begin(fromTheStart(save, bossStart(save, level))), { seen, note: 'Boss reached', hint: 'Starts the level over, with the gear you brought into it.' }) : item(`${i + 1}. ${level.name}`, () => begin(replayed(save, level)), { seen, off: !beaten && !allLevels, note: beaten ? 'Beaten' : allLevels ? 'Open for testing' : 'Locked', hint: 'Starts with your saved gear. A replay does not change your saved game.' });
       if (!boss) return [whole];
       return [whole, item(open ? `Boss: ${boss}` : 'Boss fight', () => begin(bossStart(save, level)), {
+        seen: () => dossier.show(`${level.id}-boss`, boss, [{ label: 'Fastest time', value: timeOf(best.boss) }]),
         off: !open, note: open ? level.name : 'Locked', hint: at ? 'Starts right before the boss, with what you had when you got there.' : 'Starts right before the boss, with your saved gear.',
       })];
     }),
@@ -219,7 +227,7 @@ function pause(): void {
     item('Resume', () => go('playing')),
     item('Settings', openSettings),
     world.wave ? item('End this run', endWaves, { hint: 'The wave you reached still counts for the top ten.' })
-      : item('Main menu', leaveGame, { hint: world.won ? 'You have beaten this level, and it is saved.' : world.reachedBoss ? 'Ends this fight. You can start at the boss again.' : 'Ends this level. What you did in it is not saved.' }),
+      : item('Main menu', () => { countLoss(); leaveGame(); }, { hint: world.won ? 'You have beaten this level, and it is saved.' : world.reachedBoss ? 'Ends this fight. You can start at the boss again.' : 'Ends this level. What you did in it is not saved.' }),
   ]);
   go('paused');
 }
@@ -253,6 +261,7 @@ function showResult(place: number | null, hint: string): void {
 
 function die(): void {
   if (world.wave) { endWaves(); return; }
+  countLoss();
   menus.dead.open([
     ...(world.reachedBoss && save.bosses[session.level.id] ? [
       item('Fight the boss again', () => begin(bossStart(save, session.level)), { hint: 'Starts right before the boss, with what you had when you got there.' }),
@@ -266,15 +275,39 @@ function die(): void {
 /** From here the player can start again. A start at the boss is a checkpoint already. */
 function checkpoint(again: boolean): void {
   if (session.atBoss) return;
-  save = reached(save, session, world.carry());
+  save = reached(save, session, world.carry(), result());
   const kept = storeSave(save);
   if (!again) hud.toast(kept ? 'Checkpoint saved' : 'Checkpoint');
 }
 
-/** Puts the beaten level and all that was found in it into the save. Returns false if the browser refuses, or if a replay leaves nothing to keep. */
-function keepWin(): boolean {
+/** What this go at the level has come to. */
+const result = () => ({ seconds: world.runTime, kills: world.kills });
+
+/** The time of a lost fight goes on counting for the level, however often it takes. */
+function countLoss(): void {
+  if (world.won || !world.reachedBoss) return;
+  save = lost(save, session, result());
+  storeSave(save);
+}
+
+/** Puts the beaten level, all that was found in it and its records away. Only the first call for a street does it all. */
+let kept: { world: World; stored: boolean; best: boolean } | null = null;
+function keepWin(): { stored: boolean; best: boolean } {
+  if (kept?.world !== world) {
+    const { id } = session.level, before = records[id] ?? NO_RECORD, fought = hasBoss(world.level);
+    records = withResult(records, id, tally(session, result()), fought ? world.fightTime : undefined);
+    kept = { world, stored: storeRecords(records), best: fought && records[id].boss !== before.boss };
+  }
+  // What was picked up since comes along too.
   save = won(save, session, world.carry());
-  return storeSave(save) && !session.replay;
+  kept.stored = storeSave(save) && kept.stored;
+  return kept;
+}
+
+/** From here on the level is beaten, whether or not they walk out of it. */
+function bossDead(): void {
+  const { stored, best } = keepWin();
+  hud.toast(`${bossName(world.level)} is dead. ${best ? `Best time yet: ${clock(world.fightTime)}. ` : ''}${!stored ? 'This browser refuses to save.' : session.replay ? '' : 'Game saved.'}`, 3.5);
 }
 
 // ---- the films: from the roof into the woods, and out of the big top
@@ -284,12 +317,11 @@ const GRACE = 5;
 let flight: number | null = null, reel: Reel | null = null, waking: { player: Waking; skipped: boolean } | null = null;
 const rest = (seconds: number) => new Promise<void>((done) => setTimeout(done, seconds * 1000));
 
-/** The horde, the helicopter, the crows and the crash. Then the next level begins beside the wreck. A replay goes back to the menu. */
+/** The horde, the helicopter, the crows and the crash. Then the next level begins beside the wreck. */
 async function fly(title: Title): Promise<void> {
   flight = null;
-  save = won(save, session, world.carry());
-  storeSave(save);
-  const next = session.replay || !levelAfter(save.run!.beaten) ? null : continued(save);
+  keepWin();
+  const next = onward(save, session, world.carry());
   go('film');
   for (let i = 1; i <= 10; i++) { hud.shade(i / 10); await rest(0.05); }
   try {
@@ -306,7 +338,7 @@ async function fly(title: Title): Promise<void> {
   document.body.classList.remove('wide'); view.frameFor(false);
   if (!next?.level.def.woods || next.atBoss) {
     view.film = null; hud.shade(0);
-    if (next) begin(next); else win();
+    if (next) begin(next); else leaveGame();
     return;
   }
   // Built in the dark, while the music dies away.
@@ -338,16 +370,11 @@ function wake(skip: boolean): void {
   if ('name' in world.level.goal) hud.toast(`Reach ${world.level.goal.name}`);
 }
 
-function win(): void {
-  save = won(save, session, world.carry());
-  const kept = storeSave(save), next = session.replay ? null : levelAfter(save.run!.beaten);
-  const saved = !kept ? 'This browser refuses to save. Your progress lasts until you close the tab.' : session.replay ? '' : 'Your game is saved.';
-  menus.beaten.open([
-    ...(next ? [item('Next level', () => begin(continued(save)!), { note: next.name, hint: saved })] : [item('Play again', () => begin(session.replay ? session : continued(save)!), { hint: saved })]),
-    item('Main menu', leaveGame, { hint: saved }),
-  ], 0, 0.6);
-  sound.levelUp();
-  go('beaten');
+/** Straight into the next level. After the last one there is only the main menu. */
+function moveOn(): void {
+  keepWin();
+  const next = onward(save, session, world.carry());
+  if (next) begin(next); else leaveGame();
 }
 
 /** A browser closes a tab for a page only if nothing else was opened in it before. The goodbye screen is for when it will not. */
@@ -443,15 +470,14 @@ function react(dt: number): void {
       case 'bossStep': input.rumble(0.15 + e.force * 0.35, 90); break;
       case 'bossHit': if (e.act === 'strike') input.rumble(0.8, 160); break;
       case 'headBurst': input.rumble(1, 420); break;
-      // From here on the level is beaten, whether or not they walk out of it.
-      case 'bossDied': hud.toast(keepWin() ? `${world.level.boss!.name} is dead. Game saved.` : `${world.level.boss!.name} is dead`); break;
+      case 'bossDied': bossDead(); break;
       case 'bossFell': case 'haulerLands': case 'haulerFell': input.rumble(1, 700); break;
       case 'haulerRoar': if (e.why === 'enter') hud.toast(bossName(world.level)!); input.rumble(0.7, 500); break;
       case 'haulerStep': input.rumble(0.08 + e.force * 0.3, 70); break;
       case 'haulerHit': if (e.act === 'reel' || e.act === 'charge') input.rumble(0.9, 260); break;
       case 'limbTorn': input.rumble(0.4, 140); break;
       case 'burstLaunch': input.rumble(1, 320); break;
-      case 'haulerDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
+      case 'haulerDied': bossDead(); break;
       case 'lotOpens': hud.toast('The way out is open'); break;
       case 'attendantScene':
         if (e.beat === 'bite') hud.toast('Dodge to skip');
@@ -463,7 +489,7 @@ function react(dt: number): void {
       case 'attendantLands': input.rumble(1, 450); break;
       case 'attendantRolls': input.rumble(e.bounce ? 0.6 : 0.2, e.bounce ? 160 : 60); break;
       case 'carLands': input.rumble(0.7, 220); break;
-      case 'attendantDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
+      case 'attendantDied': bossDead(); break;
       case 'attendantFell': input.rumble(1, 700); break;
       case 'pumperScene':
         if (e.beat === 'kick') { hud.toast('Dodge to skip'); input.rumble(0.4, 140); }
@@ -471,7 +497,7 @@ function react(dt: number): void {
         break;
       case 'pumperRoar': if (e.why === 'enter') hud.toast(bossName(world.level)!); input.rumble(0.7, 500); break;
       case 'pumperFire': input.rumble(e.act === 'shot' ? 0.2 : 0.5, e.act === 'shot' ? 80 : e.seconds * 700); break;
-      case 'pumperDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
+      case 'pumperDied': bossDead(); break;
       case 'pumperBeat':
         if (e.beat === 'pull') input.rumble(0.3, 120);
         if (e.beat === 'pump') input.rumble(1, 900);
@@ -494,7 +520,7 @@ function react(dt: number): void {
       case 'ratSlams': input.rumble(0.3, 80); break;
       case 'slabBreaks': input.rumble(1, 380); break;
       case 'currentRuns': input.rumble(0.35, 90); break;
-      case 'ratDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
+      case 'ratDied': bossDead(); break;
       case 'ladderDown': hud.toast('The way out is open'); input.rumble(0.4, 160); break;
       case 'plazaShuts': input.rumble(0.5, 220); break;
       case 'anchorScene':
@@ -510,7 +536,7 @@ function react(dt: number): void {
       case 'towerLands': input.rumble(1, 500); break;
       case 'lightsOut': input.rumble(0.8, 400); break;
       case 'wireShocks': input.rumble(e.who === 'player' ? 1 : 0.3, 400); break;
-      case 'anchorDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
+      case 'anchorDied': bossDead(); break;
       case 'anchorBeat': if (e.beat === 'bursts') input.rumble(1, 420); break;
       case 'plazaOpens': hud.toast('The way out is open'); break;
       case 'ringShuts': input.rumble(0.5, 220); break;
@@ -523,7 +549,7 @@ function react(dt: number): void {
       case 'elephantHits': if (e.act === 'stomp' || e.act === 'halt') input.rumble(0.9, 300); break;
       case 'poleFalls': case 'elephantDown': input.rumble(1, 500); break;
       case 'canvasLands': input.rumble(0.7, 260); break;
-      case 'ringDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
+      case 'ringDied': bossDead(); break;
       case 'roofOpens': if (rescueReady()) flight = GRACE; else hud.toast('The stairs are open'); break;
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
@@ -584,7 +610,7 @@ function frame(now: number): void {
         // Cards wait until a boss has come in, or lies still.
         const watching = world.cardsWait || (!!world.player.plunge && !world.beaten);
         if (flight !== null) flight -= dt;
-        if (!watching && !offerCards() && (world.beaten || (flight !== null && flight <= 0))) { const title = filmOf(); if (title) void fly(title); else win(); }
+        if (!watching && !offerCards() && (world.beaten || (flight !== null && flight <= 0))) { const title = filmOf(); if (title) void fly(title); else moveOn(); }
       }
     }
   } else if (screen === 'map') {
@@ -628,7 +654,7 @@ function frame(now: number): void {
   sound.spin(screen === 'playing' ? world.player.spin : 0);
   const still = screen === 'settings' ? settingsFrom : screen;
   sound.music(world, still === 'playing' ? 'play' : still === 'paused' || still === 'levelup' || still === 'map' ? 'held'
-    : still === 'menu' || still === 'levels' || still === 'waves' ? 'menu' : still === 'dead' || still === 'beaten' || still === 'name' || still === 'over' ? 'quiet' : 'off', dt);
+    : still === 'menu' || still === 'levels' || still === 'waves' ? 'menu' : still === 'dead' || still === 'name' || still === 'over' ? 'quiet' : 'off', dt);
   hud.update(world, dt);
   if (screen === 'playing') map.mini();
   hud.prompts(input.device, input.gamepadBlocked, refused && screen === 'start' && sound.waiting);
@@ -655,4 +681,4 @@ go('start');
 requestAnimationFrame(frame);
 
 // Handle for browser tests and for poking at the game from the console.
-Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, levels: LEVELS, waves: async () => { await bring(WAVES_ENTRY.def); play(waveGame()); }, begin: (level = LEVELS[0], beaten: string[] = []) => begin({ ...newGame(), level, beaten }), play: async (level = LEVELS[0]) => { await bring(level.def); play({ ...newGame(), level }); } } });
+Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, levels: LEVELS, waves: async () => { await bring(WAVES_ENTRY.def); play(waveGame()); }, begin: (level = LEVELS[0], beaten: string[] = []) => begin({ ...newGame(), level, beaten }), play: async (level = LEVELS[0], atBoss = false) => { await bring(level.def); play({ ...newGame(), level, atBoss }); } } });

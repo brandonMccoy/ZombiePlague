@@ -8,6 +8,8 @@ export interface MenuItem {
   hint?: string;
   /** Shown, but cannot be chosen. */
   off?: boolean;
+  /** Called when this one becomes the selected one. */
+  seen?(): void;
   press(): void;
 }
 
@@ -76,5 +78,6 @@ export class Menu {
     this.selected = index;
     this.rows.forEach((r, i) => r.classList.toggle('on', i === index));
     this.part('hint').textContent = this.items[index]?.hint ?? '';
+    this.items[index]?.seen?.();
   }
 }

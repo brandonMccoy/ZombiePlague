@@ -562,6 +562,10 @@ export class World {
   kills = 0;
   /** The level is won, by its `goal`. Whatever decides that calls `beatLevel`, and the game saves. */
   beaten = false;
+  /** Seconds that count for the records: all but what is only watched, and nothing once the level is won. */
+  runTime = 0;
+  /** The same for the fight with the boss alone. */
+  fightTime = 0;
   /** Null in a level that can be beaten. */
   readonly wave: WaveState | null = null;
   /** What a zombie's health, damage and speed are multiplied by. */
@@ -1268,6 +1272,7 @@ export class World {
       return;
     }
     this.time += dt;
+    if (!this.won && !this.player.dead && this.foe?.phase !== 'enter') { this.runTime += dt; if (this.foe) this.fightTime += dt; }
     input = this.held(input, dt);
     if (this.attendant?.holds) {
       if (input.dodge) this.attendant.skip();

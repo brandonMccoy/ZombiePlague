@@ -23,6 +23,7 @@ export function packOf(path: string): string {
   }
   // A model's file and its folder of pictures belong together, and so do all parts of one body.
   if (top === 'models') return folder === 'people' ? PEOPLE[name.slice(0, 2)] ?? 'people' : folder.replace(/\.\w+$/, '').split('_')[0];
+  if (top === 'posters') return 'posters';
   throw new Error(`No pack for ${path}. See packOf() in tools/packs.ts.`);
 }
 

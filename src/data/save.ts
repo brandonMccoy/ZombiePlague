@@ -3,6 +3,7 @@ import { UPGRADES } from './upgrades';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from './weapons';
 import { PLAYER } from './player';
 import { LEVELS, WAVES_ENTRY, type LevelEntry } from './levels';
+import type { Tally } from './records';
 
 /** What the player takes from one level into the next. Health starts full again. */
 export interface Carried {
@@ -27,6 +28,8 @@ export interface Checkpoint {
   beaten: string[];
   /** Whether a win from here leaves the saved run alone. */
   replay: boolean;
+  /** What the way here came to, for the level's records. It is gone once that go has beaten the level. */
+  sofar?: Tally;
 }
 
 /** Written when a level is beaten and when a boss is reached. */
@@ -40,7 +43,7 @@ export interface Save {
 }
 
 /** One go at a level. `carried` is what it starts with, and null is a new game. */
-export interface Session { level: LevelEntry; carried: Carried | null; beaten: string[]; replay: boolean; /** Starts where the boss waits. */ atBoss?: boolean }
+export interface Session { level: LevelEntry; carried: Carried | null; beaten: string[]; replay: boolean; /** Starts where the boss waits. */ atBoss?: boolean; /** Of a start at the boss: what the way there came to, if the whole level still counts for its records. */ sofar?: Tally }
 
 export const EMPTY_SAVE: Readonly<Save> = { beaten: [], run: null, bosses: {} };
 const KEY = 'zombieplague.save';
@@ -67,26 +70,52 @@ export const replayed = (save: Save, level: LevelEntry): Session => ({ level, ca
 /** Starts at a level's boss with what the player had on reaching it. Without a checkpoint, with the saved gear. */
 export function bossStart(save: Save, level: LevelEntry): Session {
   const at = save.bosses[level.id];
-  return at ? { level, carried: at.carried, beaten: at.beaten, replay: at.replay, atBoss: true } : { ...replayed(save, level), atBoss: true };
+  return at ? { level, carried: at.carried, beaten: at.beaten, replay: at.replay, atBoss: true, ...(at.sofar && { sofar: at.sofar }) } : { ...replayed(save, level), atBoss: true };
 }
 
 /** The whole level again, for a session that may have started at its boss. */
 export const fromTheStart = (save: Save, session: Session): Session => (session.atBoss ? { level: session.level, carried: save.run?.carried ?? null, beaten: session.beaten, replay: session.replay } : session);
 
 /** The save after the player gets to a level's boss. */
-export const reached = (save: Save, { level, beaten, replay }: Session, carried: Carried): Save => ({ ...save, bosses: { ...save.bosses, [level.id]: { carried, beaten: [...beaten], replay } } });
+export const reached = (save: Save, { level, beaten, replay }: Session, carried: Carried, sofar?: Tally): Save => ({ ...save, bosses: { ...save.bosses, [level.id]: { carried, beaten: [...beaten], replay, ...(sofar && { sofar }) } } });
+
+/** What a whole go at a level has come to, with what came before a start at its boss. Null if it only fights the boss. */
+export function tally(session: Session, now: Tally): Tally | null {
+  if (!session.atBoss) return now;
+  return session.sofar ? { seconds: session.sofar.seconds + now.seconds, kills: session.sofar.kills + now.kills } : null;
+}
+
+/** The save after a fight with a boss is lost or left. Its time still counts for the level, or dying would be a way to a better one. Its kills do not. */
+export function lost(save: Save, session: Session, now: Tally): Save {
+  const at = save.bosses[session.level.id], all = tally(session, now);
+  return at?.sofar && all ? { ...save, bosses: { ...save.bosses, [session.level.id]: { ...at, sofar: { ...at.sofar, seconds: all.seconds } } } } : save;
+}
 
 /** The save after a level is beaten. A replay changes nothing but what is unlocked. */
 export function won(save: Save, { level, beaten, replay }: Session, carried: Carried): Save {
   const add = (list: readonly string[]) => [...new Set([...list, level.id])];
   // Once the run has moved on, its bosses are only there to be fought again.
-  const bosses = replay ? save.bosses : Object.fromEntries(Object.entries(save.bosses).map(([id, at]) => [id, { ...at, replay: true }]));
+  const bosses = Object.fromEntries(Object.entries(save.bosses).map(([id, { sofar, ...at }]) => [id, { ...at, replay: replay ? at.replay : true, ...(sofar && id !== level.id && { sofar }) }]));
   return { beaten: add(save.beaten), run: replay ? save.run : { beaten: add(beaten), carried }, bosses };
+}
+
+/**
+ * What comes right after a level is beaten, for a save that `won` was already applied to. The saved game goes on. A replay goes on as a
+ * replay with what the player carries, until it gets to the level that the saved game is at. Null after the last level.
+ */
+export function onward(save: Save, session: Session, carried: Carried, levels = LEVELS): Session | null {
+  const at = levelAfter(save.run?.beaten ?? [], levels);
+  if (!session.replay) return at && continued(save, levels);
+  const next = levels[levels.findIndex((l) => l.id === session.level.id) + 1];
+  if (!next) return null;
+  return next === at ? fromTheStart(save, continued(save, levels)!) : { level: next, carried, beaten: session.beaten, replay: true };
 }
 
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' ? value as Record<string, unknown> : {});
 const count = (value: unknown, most = Infinity, least = 0): number => (typeof value === 'number' && Number.isFinite(value) ? Math.min(most, Math.max(least, Math.floor(value))) : least);
 const names = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+
+const parseTally = (value: unknown): Tally => { const o = record(value); return { seconds: typeof o.seconds === 'number' && o.seconds >= 0 ? o.seconds : 0, kills: count(o.kills) }; };
 
 function parseCarried(value: unknown): Carried {
   const raw = record(value), throwables = record(raw.throwables), taken = record(raw.upgrades);
@@ -114,7 +143,7 @@ export function parseSave(saved: string | null): Save {
   let raw: Record<string, unknown> = {};
   try { raw = record(JSON.parse(saved ?? '{}')); } catch { /* No save, then. */ }
   const bosses = Object.fromEntries(Object.entries(record(raw.bosses)).filter(([, at]) => at && typeof at === 'object')
-    .map(([id, at]) => { const o = record(at); return [id, { carried: parseCarried(o.carried), beaten: names(o.beaten), replay: o.replay !== false }]; }));
+    .map(([id, at]) => { const o = record(at); return [id, { carried: parseCarried(o.carried), beaten: names(o.beaten), replay: o.replay !== false, ...(o.sofar && typeof o.sofar === 'object' ? { sofar: parseTally(o.sofar) } : {}) }]; }));
   return { beaten: names(raw.beaten), run: raw.run ? { beaten: names(record(raw.run).beaten), carried: parseCarried(record(raw.run).carried) } : null, bosses };
 }
 
