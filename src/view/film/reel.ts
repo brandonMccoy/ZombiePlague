@@ -1,26 +1,42 @@
 import { crowsReady, loadCrows } from '../../assets/crows';
 import { bytesOf, heliReady, loadHelicopter } from '../../assets/helicopter';
+import { ESCAPE_BEATS } from '../../data/escape';
 import { BEATS } from '../../data/rescue';
+import { loadCanvas, canvasReady } from '../../assets/canvas';
+import { loadCast } from './escape/cast';
+import { Escape, hasEscape } from './escape/escape';
 import { hasRescue, Rescue } from './rescue';
 import type { Film, FilmStage } from './stage';
 
-export { hasRescue };
+export { hasEscape, hasRescue };
 
-const effects = import.meta.glob<string>('../../assets/sounds/rescue/*.ogg', { query: '?inline', import: 'default', eager: true });
-const scores = import.meta.glob<string>('../../assets/sounds/music/rescue-*.ogg', { query: '?inline', import: 'default', eager: true });
+/** One film: it is told what time it is and draws that moment. */
+export interface Movie { /** Makes one that was shown before ready to be shown again. Without this a new one is built for each showing. */ again?(): void; rehearse(): Iterable<void>; to(t: number, dt?: number): void; show(): void; stop(): void }
+export type Title = 'rescue' | 'escape';
+/** `black` is when the picture goes for good. */
+const TITLES: Record<Title, { black: number; sfx: string; score: string; make(on: FilmStage): Movie }> = {
+  rescue: { black: BEATS.black, sfx: 'rescue/rescue-film', score: 'rescue-score', make: (on) => new Rescue(on) },
+  escape: { black: ESCAPE_BEATS.black, sfx: 'escape/escape-film', score: 'tent-score', make: (on) => new Escape(on) },
+};
+
+const effects = import.meta.glob<string>(['../../assets/sounds/rescue/*.ogg', '../../assets/sounds/escape/escape-film.ogg'], { query: '?inline', import: 'default', eager: true });
+const scores = import.meta.glob<string>(['../../assets/sounds/music/rescue-*.ogg', '../../assets/sounds/music/tent-score.ogg'], { query: '?inline', import: 'default', eager: true });
 
 export interface Speakers { ctx: AudioContext; sfx: AudioNode; music: AudioNode }
 interface Tape { sfx: AudioBuffer | null; music: AudioBuffer | null }
 
 const decode = async (url: string | undefined): Promise<AudioBuffer | null> => (url ? new OfflineAudioContext(2, 1, 44100).decodeAudioData(bytesOf(url).buffer).catch(() => null) : null);
 const tapeOf = async (sfx: string, music: string): Promise<Tape> => {
-  const [a, b] = await Promise.all([decode(effects[`../../assets/sounds/rescue/${sfx}.ogg`]), decode(scores[`../../assets/sounds/music/${music}.ogg`])]);
+  const [a, b] = await Promise.all([decode(effects[`../../assets/sounds/${sfx}.ogg`]), decode(scores[`../../assets/sounds/music/${music}.ogg`])]);
   return { sfx: a, music: b };
 };
-/** A minute and a half takes much memory once it is unpacked, so both are kept only between the start of level 2 and the end of the film. */
-let film: Promise<Tape> | null = null, wakes: Promise<Tape> | null = null;
+/** A minute and a half takes much memory once it is unpacked, so both are kept only between the start of its level and the end of the film. */
+let film: { title: Title; tape: Promise<Tape> } | null = null, wakes: Promise<Tape> | null = null;
+const tapeFor = (title: Title): Promise<Tape> => { if (film?.title !== title) film = { title, tape: tapeOf(TITLES[title].sfx, TITLES[title].score) }; return film.tape; };
 
 export const loadRescue = async (): Promise<void> => { if (hasRescue) await Promise.all([loadHelicopter(), loadCrows()]); };
+export const loadEscape = async (): Promise<void> => { if (hasEscape) await Promise.all([loadCanvas(), loadCast()]); };
+export const escapeReady = (): boolean => hasEscape && canvasReady();
 export const rescueReady = (): boolean => hasRescue && heliReady() && crowsReady();
 
 /** Effects and music are both mixed up to full level. Together they would distort, so each is turned down this far. */
@@ -60,6 +76,9 @@ class Player {
   }
 }
 
+/** The cast that stays, so that the programs its looks run on are kept. */
+const rehearsed = new Map<Title, Movie>();
+
 /** Shows the film with its sound. `done` settles when the picture has gone black for good, however it got there. */
 export class Reel implements Film {
   readonly done: Promise<void>;
@@ -68,29 +87,30 @@ export class Reel implements Film {
   private last = 0;
   private over = false;
   private readonly hush = () => { if (document.hidden) this.player?.stop(0.2); };
-  private constructor(private readonly rescue: Rescue, private readonly shade: (black: number) => void) {
+  private constructor(private readonly movie: Movie, private readonly black: number, private readonly shade: (black: number) => void) {
     this.done = new Promise((r) => { this.finish = r; });
     document.addEventListener('visibilitychange', this.hush);
   }
 
-  static async open(on: FilmStage, audio: Speakers | null, shade: (black: number) => void): Promise<Reel> {
-    const reel = new Reel(new Rescue(on), shade), tape = await (film ??= tapeOf('rescue-film', 'rescue-score'));
+  static async open(on: FilmStage, audio: Speakers | null, shade: (black: number) => void, title: Title = 'rescue'): Promise<Reel> {
+    const old = rehearsed.get(title); old?.again?.();
+    const reel = new Reel(old?.again ? old : TITLES[title].make(on), TITLES[title].black, shade), tape = await tapeFor(title);
     // Its shapes go up to the graphics card now, while the page is black.
-    for (const _ of reel.rescue.rehearse());
+    for (const _ of reel.movie.rehearse());
     reel.player = new Player(audio, tape);
     return reel;
   }
 
   draw(dt: number): void {
-    const { player, rescue } = this;
+    const { player, movie } = this;
     if (!player) return;
     let t = player.time;
     // The first picture, a page that was hidden, and a browser that woke its sound up: go on from where the picture was.
     if (!(t - this.last < 0.7)) { player.play(this.last); t = this.last; }
     if (this.over) return;
     this.last = Math.max(this.last, t, 0);
-    if (this.last >= BEATS.black) { this.shade(1); this.end(); return; }
-    rescue.to(this.last, dt); rescue.show();
+    if (this.last >= this.black) { this.shade(1); this.end(); return; }
+    movie.to(this.last, dt); movie.show();
     this.shade(1 - Math.min(1, this.last / 1.1));
   }
 
@@ -101,21 +121,19 @@ export class Reel implements Film {
 
   private end(): void { this.over = true; document.removeEventListener('visibilitychange', this.hush); film = null; this.finish(); }
   /** Gives everything back. The end of the music may still ring. */
-  close(): void { this.rescue.stop(); }
+  close(): void { this.movie.stop(); }
 }
 
-/** The one cast that stays, so that the programs its looks run on are kept. */
-let rehearsed: Rescue | null = null;
 /** Draws every shot once while the level loads. Otherwise the film would halt wherever something is seen for the first time. */
-export async function rehearse(on: FilmStage): Promise<void> {
-  film ??= tapeOf('rescue-film', 'rescue-score'); wakes ??= tapeOf('rescue-wakes', 'rescue-wakes');
-  if (rehearsed) return;
-  rehearsed = new Rescue(on);
+export async function rehearse(on: FilmStage, title: Title = 'rescue'): Promise<void> {
+  void tapeFor(title); if (title === 'rescue') wakes ??= tapeOf('rescue/rescue-wakes', 'rescue-wakes');
+  if (rehearsed.has(title)) return;
+  const movie = TITLES[title].make(on); rehearsed.set(title, movie);
   // Its pictures are on their way to the graphics card.
   await new Promise((r) => setTimeout(r, 300));
-  for (const _ of rehearsed.rehearse()) await new Promise((r) => requestAnimationFrame(r));
+  for (const _ of movie.rehearse()) await new Promise((r) => requestAnimationFrame(r));
 }
 
 /** The sound of coming to, and the seconds since. */
-export async function comingTo(audio: Speakers | null): Promise<Player> { return new Player(audio, await (wakes ??= tapeOf('rescue-wakes', 'rescue-wakes'))); }
+export async function comingTo(audio: Speakers | null): Promise<Player> { return new Player(audio, await (wakes ??= tapeOf('rescue/rescue-wakes', 'rescue-wakes'))); }
 export type Waking = Player;

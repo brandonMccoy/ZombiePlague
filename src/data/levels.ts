@@ -1,4 +1,5 @@
 import { LEVEL, type LevelDef } from './level';
+import { PARK } from './fairground';
 import { FOREST } from './forest';
 import { GARAGE } from './garage';
 import { MERCY_GAP } from './mercygap';
@@ -17,6 +18,7 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: 'town', name: 'Mercy Gap', def: MERCY_GAP },
   { id: 'sewer', name: 'The Undercity', def: UNDERCITY },
   { id: 'city', name: 'Prime Time', def: MIDTOWN },
+  { id: 'park', name: 'The Happiest Night', def: PARK },
 ];
 
 /** The endless mode. It was the first level once, so older saves may name `crossroads` as beaten, which does no harm. */

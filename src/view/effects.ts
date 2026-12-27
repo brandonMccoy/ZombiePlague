@@ -630,6 +630,18 @@ export class Effects {
     for (let i = 0; i < count; i++) { const a = heading + r() * cone, v = speed * (0.4 + Math.random()); this.drop(x, y, z, Math.sin(a) * v, 0.6 + Math.random() * 2.6, Math.cos(a) * v, color); }
   }
 
+  /** One frame of a thick jet of filth that comes down `length` metres away. */
+  filth(x: number, y: number, z: number, heading: number, length: number, dt: number): void {
+    this.stand(x, z);
+    for (let n = dt * 110; n > 0; n--) {
+      if (Math.random() > n) break;
+      const a = heading + r() * 0.13, dx = Math.sin(a), dz = Math.cos(a), life = 0.55, v = (length * (0.75 + Math.random() * 0.3)) / life, fall = 5, up = (fall * life) / 2 - y / life, k = Math.random() * 0.016;
+      const tone = [0xa89c40, 0xc2b452, 0x86742e][Math.floor(Math.random() * 3)];
+      this.sprites.add({ look: 'puff', cell: 16, last: 34, x: x + dx * v * k, y, z: z + dz * v * k, vx: dx * v, vy: up + fall * life * 0.25, vz: dz * v, size: 0.4, end: 1.5, along: { x: dx, y: 0, z: dz }, wide: 0.5, life, color: tone, alpha: 0.75, hold: 0.6 });
+      this.scraps.add({ x, y, z, vx: dx * v, vy: up + 2, vz: dz * v, life: 0.9, size: 0.05 + Math.random() * 0.07, bounce: 0 }, tone);
+    }
+  }
+
   /** Water thrown up: a burst of drops and spray, 1 for a big body breaking the surface. */
   water(x: number, y: number, z: number, size: number): void {
     this.stand(x, z);

@@ -1,3 +1,4 @@
+import { CAROUSEL, COASTER, SWINGS } from '../data/park';
 import { shutIn, type LevelDef, type Rect } from '../data/level';
 import { MARQUEE } from '../data/marquee';
 import { insideWoods } from '../data/woods';
@@ -33,6 +34,12 @@ export function buildColliders(level: LevelDef): Collider[] {
   const out: Collider[] = [];
   // Under the marquee of a theater anybody can walk.
   for (const o of level.buildings) {
+    if (o.look === 'funfront' || o.look === 'hauntfront') {
+      // Everybody goes in through the middle of these.
+      const { x0, z0, x1, z1 } = o, x = (x0 + x1) / 2, z = (z0 + z1) / 2, gap = 1.5;
+      for (const s of o.facing === 90 || o.facing === -90 ? [{ x0, x1, z0, z1: z - gap }, { x0, x1, z0: z + gap, z1 }] : [{ x0, x1: x - gap, z0, z1 }, { x0: x + gap, x1, z0, z1 }]) out.push(box((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, (s.x1 - s.x0) / 2, (s.z1 - s.z0) / 2, 0, false, 'wood'));
+      continue;
+    }
     const b = o.look === 'theater' ? { ...o, z1: o.z1 - MARQUEE } : o;
     out.push(box((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2));
   }
@@ -50,6 +57,13 @@ export function buildColliders(level: LevelDef): Collider[] {
       if (Math.abs(a - Math.PI) > gap) out.push(box(x + Math.cos(a) * (r + 0.5), z + Math.sin(a) * (r + 0.5), 0.5, (Math.PI * (r + 1)) / n, -a));
     }
   }
+  if (level.fair) {
+    // The piers of the gate, the platform of the carousel, the mast of the swings, and where the track goes through a fence.
+    for (const s of [-1, 1]) out.push(box(s * 7.5, 0.2, 2.5, 0.8, 0, false, 'wood'));
+    out.push({ kind: 'circle', x: CAROUSEL.x, z: CAROUSEL.z, r: CAROUSEL.radius, low: true, surface: 'metal' }, { kind: 'circle', x: CAROUSEL.x, z: CAROUSEL.z, r: CAROUSEL.core, low: false, surface: 'metal' }, { kind: 'circle', x: SWINGS.x, z: SWINGS.z, r: SWINGS.mast, low: false, surface: 'metal' });
+    for (const x of COASTER.crossings) for (const z of [-99.7, -140.3]) out.push(box(x, z, 3.2, 0.3, 0, true, 'metal'));
+  }
+  for (const w of level.partitions ?? []) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, false, w.look === 'mirror' ? 'metal' : 'wood'));
   if (level.storeys) {
     for (const w of level.storeys.walls) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, w.h < 1.3));
     for (const [list, low] of [[level.storeys.rails, true], [level.storeys.sides, false]] as const) for (const r of list) out.push(box((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, (r.x1 - r.x0) / 2, (r.z1 - r.z0) / 2, 0, low));

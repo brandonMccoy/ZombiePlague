@@ -341,14 +341,22 @@ def body_plain(p):
 BOX = .004, V(-.17, -.02, -.65), V(.17, 1.02, .72)
 
 
+# (which places are seen from close by, how many times as fine the picture is there), or None.
+ZOOM = None
+
+
 def delicate(co):
     """The corners that keep more triangles: head, paws and wound."""
     return (co[:, 2] > .44) & (co[:, 1] > .7) | (co[:, 1] < .08) | (flank(co) < .3)
 
 
-def surface():
-    """The distance field as a mesh, then with few enough triangles for the game."""
-    vox, lo, hi = BOX
+# (how high it starts, size of its cells, lowest and highest corner, triangles): everything above that height is made by itself, of finer cells. Or None.
+HEAD = None
+
+
+def shell(name, box, side):
+    """The distance field within `box` as a mesh. `side(p)` is below zero where it belongs to this piece."""
+    vox, lo, hi = box
     dims = np.ceil((hi - lo) / vox).astype(int)
     field = np.empty(dims, np.float32)
     y, z = np.meshgrid(np.arange(dims[1]), np.arange(dims[2]), indexing='ij')
@@ -356,7 +364,13 @@ def surface():
     def slab(i):
         n = min(4, dims[0] - i)
         p = np.stack([np.repeat(np.arange(i, i + n), y.size), np.tile(y.ravel(), n), np.tile(z.ravel(), n)], 1).astype(np.float32) * vox + lo
-        field[i:i + n] = body(p).reshape(n, *y.shape)
+        d = side(p) if side else None
+        out = np.empty(len(p), np.float32)
+        near = np.ones(len(p), bool) if d is None else d < .012
+        out[~near] = d[~near] if d is not None else 0
+        if near.any():
+            out[near] = body(p[near]) if d is None else np.maximum(body(p[near]), d[near])
+        field[i:i + n] = out.reshape(n, *y.shape)
 
     with ThreadPoolExecutor(6) as pool:
         list(pool.map(slab, range(0, dims[0], 4)))
@@ -364,29 +378,73 @@ def surface():
     grid.copyFromArray(field)
     pts, quads = grid.convertToQuads(0.)
     pts = np.asarray(pts, np.float32) * vox + lo
-    me = bpy.data.meshes.new('dog')
+    me = bpy.data.meshes.new(name)
     me.from_pydata(pts.tolist(), [], np.asarray(quads)[:, ::-1].tolist())
-    ob = bpy.data.objects.new('dog', me)
+    ob = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(ob)
     bpy.context.view_layer.objects.active = ob
     ob.select_set(True)
-    ob = loose(ob)
-    me = ob.data
+    return ob
+
+
+def fewer(ob, wants, sparing):
+    """With few enough triangles for the game: evenly at first, then `sparing` what is delicate."""
     fine = ob.vertex_groups.new(name='fine')
-    co = np.array([v.co for v in me.vertices], np.float32)
+    co = np.array([v.co for v in ob.data.vertices], np.float32)
     fine.add(np.nonzero(delicate(co))[0].tolist(), 1, 'REPLACE')
-    # Evenly at first, then sparing what is delicate.
-    for want in (max(22000, TRIS * 8 // 5), TRIS):
+    for want in wants:
         ob.data.calc_loop_triangles()
         d = ob.modifiers.new('fewer', 'DECIMATE')
-        d.ratio, d.use_collapse_triangulate = want / len(ob.data.loop_triangles), True
-        if want == TRIS:
-            d.vertex_group, d.invert_vertex_group, d.vertex_group_factor = 'fine', True, .5
+        d.ratio, d.use_collapse_triangulate = min(1, want / len(ob.data.loop_triangles)), True
+        if want == wants[-1]:
+            d.vertex_group, d.invert_vertex_group, d.vertex_group_factor = 'fine', True, sparing
         bpy.ops.object.modifier_apply(modifier='fewer')
+
+
+def surface():
+    """The distance field as a mesh, then with few enough triangles for the game."""
+    head = None
+    if HEAD:
+        from_, vox, lo, hi, tris = HEAD
+        head = loose(shell('head', (vox, lo, hi), lambda p: from_ - p[:, 1]))
+        fewer(head, (tris * 3, tris), .5)
+        head.hide_set(True)
+        bpy.ops.object.select_all(action='DESELECT')
+    # They overlap a little where they meet.
+    ob = shell('dog', BOX, (lambda p: p[:, 1] - from_ - .004) if head else None)
+    ob = loose(ob)
+    me = ob.data
+    fewer(ob, (max(22000, TRIS * 8 // 5), TRIS), .5)
+    if head:
+        head.hide_set(False)
+        head.select_set(True)
+        bpy.ops.object.join()
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.mesh.normals_make_consistent(inside=False)
-    bpy.ops.uv.smart_project(angle_limit=math.radians(70), island_margin=.004, area_weight=.3)
+    if ZOOM:
+        # What is seen from close by gets pieces of its own, and more of the picture.
+        mask, times = ZOOM
+        bpy.ops.object.mode_set(mode='OBJECT')
+        me = ob.data
+        near = mask(np.array([p.center for p in me.polygons], np.float32))
+        for on in (near, ~near):
+            me.polygons.foreach_set('select', on)
+            bpy.ops.object.mode_set(mode='EDIT')
+            bpy.ops.uv.smart_project(angle_limit=math.radians(70), island_margin=.004, area_weight=.3)
+            bpy.ops.object.mode_set(mode='OBJECT')
+        big = lambda on: math.sqrt(sum(p.area for p, k in zip(me.polygons, on) if k))
+        spots = np.array([d.uv for d in me.uv_layers[0].data], np.float32)
+        of = np.zeros(len(spots), bool)
+        for p, k in zip(me.polygons, near):
+            of[p.loop_start:p.loop_start + p.loop_total] = k
+        spots[of] *= times * big(near) / big(~near)
+        me.uv_layers[0].data.foreach_set('uv', spots.ravel())
+        me.polygons.foreach_set('select', np.ones(len(me.polygons), bool))
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+    else:
+        bpy.ops.uv.smart_project(angle_limit=math.radians(70), island_margin=.004, area_weight=.3)
     bpy.ops.uv.pack_islands(rotate=True, margin=.003, shape_method='CONCAVE')
     bpy.ops.object.mode_set(mode='OBJECT')
     me = ob.data
@@ -413,7 +471,7 @@ def loose(ob):
         if len(o.data.vertices) < 150:
             bpy.data.objects.remove(o, do_unlink=True)
     bpy.ops.object.select_all(action='DESELECT')
-    for o in [o for o in bpy.data.objects if o.type == 'MESH']:
+    for o in [o for o in bpy.data.objects if o.type == 'MESH' and o.visible_get()]:
         o.select_set(True)
     bpy.context.view_layer.objects.active = big
     if len(bpy.context.selected_objects) > 1:

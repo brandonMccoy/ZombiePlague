@@ -1,12 +1,13 @@
 import { ANCHOR_SCENE } from '../data/anchor';
 import { RAT_SCENE } from '../data/ratking';
+import { RING_SCENE } from '../data/ringmaster';
 import { within, type LevelDef } from '../data/level';
 import { LEVELS } from '../data/levels';
 import type { ZombieId } from '../data/zombies';
 import type { World } from '../sim/world';
 import { unpack } from './gunfire';
 
-/** Composed by the scripts called music in art. `menu` is a piece of its own, `boss` is the Colossus, `hauler` the Long Hauler, `attendant` the one on the garage roof, `pumper` the one at the gas station, `ratking` the one in the sewers, `anchor` the one of the news, and the others are the layers of a level's music, see SCORES. */
+/** Composed by the scripts called music in art. `menu` is a piece of its own, `boss` is the Colossus, `hauler` the Long Hauler, `attendant` the one on the garage roof, `pumper` the one at the gas station, `ratking` the one in the sewers, `anchor` the one of the news, `ringmaster` the one in the big top, `wheel` the Ferris wheel that comes loose, `tent` and `rescue` belong to films that play them themselves, and the others are the layers of a level's music, see SCORES. */
 const files = import.meta.glob<string>('../assets/sounds/music/*.ogg', { query: '?inline', import: 'default', eager: true });
 
 /** `play` follows the fight, `held` is a pause or a choice of cards, `quiet` is the end, `menu` is the main menu with its own piece, `off` is silence. */
@@ -30,6 +31,7 @@ export const SCORES: Record<string, Score> = {
   town: { files: 'town-', loop: 96, bar: 2.4, verse: 19.2 },
   sewer: { files: 'sewer-', loop: 96, bar: 8 / 3, verse: 32 },
   city: { files: 'city-', loop: 96, bar: 1.5, verse: 24 },
+  park: { files: 'park-', loop: 96, bar: 1.5, verse: 24 },
 };
 export const scoreOf = (level: LevelDef): Score => SCORES[LEVELS.find((l) => l.def === level)?.id ?? ''] ?? STREET;
 
@@ -44,7 +46,7 @@ const DUCK = { from: 0.03, full: 0.16, most: 0.5 };
 const RISE = 1.2, FALL = 6;
 
 /** Bosses are not here: they have their own music. */
-const WEIGHT: Partial<Record<ZombieId, number>> = { walker: 1, runner: 1.4, brute: 3, bloater: 2, matron: 3, dog: 1.6, gator: 2.5, deer: 2, crawler: 0.5, ghoul: 3, glutton: 2, rat: 1.2, roaches: 0.8, riot: 2, mascot: 2.5, jumper: 1, vendor: 2.5, courier: 1.6 };
+const WEIGHT: Partial<Record<ZombieId, number>> = { walker: 1, runner: 1.4, brute: 3, bloater: 2, matron: 3, dog: 1.6, gator: 2.5, deer: 2, crawler: 0.5, ghoul: 3, glutton: 2, rat: 1.2, roaches: 0.8, riot: 2, mascot: 2.5, jumper: 1, vendor: 2.5, courier: 1.6, strongman: 5, stilts: 5, clowncar: 3, clown: 0.7, knives: 2, balloons: 2, double: 3, folded: 1.5 };
 /** Metres at which a zombie counts in full, and no longer at all. */
 const CLOSE = 6, FAR = 22;
 
@@ -101,6 +103,11 @@ export interface PumperCue { phase: BossCue['phase']; time: number; anger: numbe
 export interface RatKingCue { phase: BossCue['phase']; time: number; anger: number; hidden: boolean; winds: number }
 /** The same for the news anchor. `onAir` lasts while he stands in the spotlight, `commercial` counts the seconds of a break and `deadFor` those of his death, both below 0 before that. `perched` is while he hides on a light tower. */
 export interface AnchorCue { phase: BossCue['phase']; time: number; anger: number; onAir: boolean; commercial: number; perched: boolean; deadFor: number }
+/** The same for the Ringmaster. `anger` is his act: 1 the cannon, 2 the elephant, 3 alone once that is down. `tense` lasts while he sits in the cannon or in a box, and `deadFor` counts the seconds of his death. */
+export interface RingmasterCue { phase: BossCue['phase']; time: number; anger: number; tense: boolean; deadFor: number }
+/** What the music needs to know of the amusement park: the Ferris wheel, and which of the buildings the player is in. */
+export interface FairCue { wheel?: { state: string } | null; inside?: string | null }
+export type RingmasterLayer = 'parade' | 'whip' | 'cannon' | 'elephant' | 'mad' | 'roll';
 export type BossLayer = 'stalk' | 'hunt' | 'rage';
 export type HaulerLayer = 'stomp' | 'grind' | 'frenzy' | 'spasm';
 export type AttendantLayer = 'pound' | 'siege' | 'fury' | 'swarm' | 'air';
@@ -147,6 +154,15 @@ const RAT_KING: Piece = {
 const ANCHOR: Piece = {
   files: 'anchor', bar: 1.6, opens: { with: 'scene', lasts: ANCHOR_SCENE.ends }, release: 'back', after: 16,
   layers: { bulletin: { loud: 0.4, loop: 96 }, headlines: { loud: 0.42, loop: 96 }, weather: { loud: 0.44, loop: 96 }, static: { loud: 0.46, loop: 96 }, live: { loud: 0.24, loop: 25.6 }, advert: { loud: 0.36, loop: 25.6, fresh: true }, perch: { loud: 0.42, loop: 12.8 } }, once: { scene: 0.44, head: 0.46, back: 0.5, end: 0.46 },
+};
+const RINGMASTER: Piece = {
+  files: 'ringmaster', bar: 4 / 3, opens: { with: 'scene', lasts: RING_SCENE.ends }, release: 'boom', after: 12,
+  layers: { parade: { loud: 0.36, loop: 96 }, whip: { loud: 0.42, loop: 96 }, cannon: { loud: 0.42, loop: 96 }, elephant: { loud: 0.46, loop: 96 }, mad: { loud: 0.24, loop: 64 / 3 }, roll: { loud: 0.4, loop: 32 / 3 } }, once: { scene: 0.5, head: 0.48, boom: 0.5, end: 0.46 },
+};
+/** Not a boss, but it comes for the player like one. */
+const WHEEL: Piece = {
+  files: 'wheel', bar: 1.5, release: 'snaps', after: 7,
+  layers: { bolts: { loud: 0.44, loop: 8 }, rolls: { loud: 0.48, loop: 24, fresh: true } }, once: { snaps: 0.5, end: 0.5 },
 };
 /** Seconds a piece holds its breath after a head is lost. */
 const BREATH = 1.6;
@@ -210,6 +226,17 @@ export function anchorLayers({ phase, anger, onAir, commercial, perched }: Ancho
   return anger < 2 ? { ...none, bulletin: 0.4, headlines: 0.5, weather: 1, live } : { ...none, headlines: 0.4, static: 1, live };
 }
 
+/** The Ringmaster has a band for every act, and only a drum roll while nobody knows where he will come out. */
+export function ringmasterLayers({ phase, anger, tense }: RingmasterCue, playerDead = false): Record<RingmasterLayer, number> {
+  const none = { parade: 0, whip: 0, cannon: 0, elephant: 0, mad: 0, roll: 0 };
+  if (phase === 'dying' || phase === 'dead') return none;
+  if (phase === 'enter' || playerDead) return { ...none, parade: 1 };
+  if (tense) return { ...none, roll: 1 };
+  if (anger < 1) return { ...none, parade: 1, whip: 1 };
+  if (anger < 2) return { ...none, parade: 0.6, cannon: 1 };
+  return anger < 3 ? { ...none, parade: 0.3, elephant: 1 } : { ...none, parade: 0.5, whip: 1, mad: 1 };
+}
+
 const over = (phase: BossCue['phase']): boolean => phase === 'dying' || phase === 'dead';
 const colossusStage = (cue: BossCue, playerDead: boolean): Stage =>
   ({ over: over(cue.phase), layers: bossLayers(cue, playerDead), lost: cue.heads.filter((h) => h.dead).length, tense: false, urgent: cue.charging, time: Infinity });
@@ -241,6 +268,16 @@ const anchorStage = (cue: AnchorCue, playerDead: boolean): Stage => {
     over: over(cue.phase), layers: anchorLayers(cue, playerDead), lost: cue.anger, time: cue.time, ends: cue.phase === 'dying' && cue.deadFor >= 0 ? cue.deadFor : undefined,
     tense: fights && (cue.commercial >= 0 || cue.perched), urgent: fights && cue.onAir,
   };
+};
+
+const ringmasterStage = (cue: RingmasterCue, playerDead: boolean): Stage =>
+  ({ over: over(cue.phase), layers: ringmasterLayers(cue, playerDead), lost: cue.anger, time: cue.time, ends: cue.phase === 'dying' && cue.deadFor >= 0 ? cue.deadFor : undefined, tense: cue.phase === 'fight' && cue.tense && !playerDead, urgent: false });
+
+/** The bolts, the chase and the fall of the wheel. Null while it stands. */
+export const wheelStage = (state: string | undefined, playerDead: boolean): Stage | null => {
+  if (state !== 'breaks' && state !== 'rolls' && state !== 'lies') return null;
+  const rolls = state === 'rolls' && !playerDead;
+  return { over: state === 'lies', layers: { bolts: rolls ? 0 : 1, rolls: rolls ? 1 : 0 }, lost: 0, tense: false, strikes: rolls, urgent: rolls, time: Infinity };
 };
 
 /** Seconds the opening may stray from what is seen before it is put right. */
@@ -467,6 +504,44 @@ class Broadcast {
   }
 }
 
+/** The fun house and the dark ride: how loud their piece is, how long it loops, and what they leave of the level's calm. */
+const INSIDE = { file: 'park-inside', loud: 0.3, loop: 48, calm: 0.15 };
+
+/** A loop that is heard in some places only. It starts anew each time. */
+class Aside {
+  private buffer?: AudioBuffer;
+  private loading = false;
+  private now: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+
+  constructor(private readonly ctx: AudioContext, private readonly out: AudioNode, private readonly decode: (name: string) => Promise<AudioBuffer>) {}
+
+  prepare(): void {
+    if (this.loading) return;
+    this.loading = true;
+    void this.decode(INSIDE.file).then((buffer) => { this.buffer = buffer; });
+  }
+
+  /** True while it is heard. */
+  update(on: boolean): boolean {
+    const at = this.ctx.currentTime;
+    if (this.now && !on) {
+      this.now.gain.gain.setTargetAtTime(0, at, 0.6);
+      this.now.src.stop(at + 4);
+      this.now = null;
+    } else if (!this.now && on && this.buffer) {
+      const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+      src.buffer = this.buffer;
+      src.loop = true; src.loopStart = LEAD; src.loopEnd = LEAD + INSIDE.loop;
+      gain.gain.value = 0;
+      gain.gain.setTargetAtTime(INSIDE.loud, at, 0.8);
+      src.connect(gain).connect(this.out);
+      src.start(at, LEAD);
+      this.now = { src, gain };
+    }
+    return this.now !== null;
+  }
+}
+
 /** Every layer runs all the time and in step. Only their loudness changes. */
 export class Music {
   private readonly buffers = new Map<Layer, AudioBuffer>();
@@ -489,6 +564,9 @@ export class Music {
   private ratKing!: BossScore;
   private anchor!: BossScore;
   private broadcast!: Broadcast;
+  private ringmaster!: BossScore;
+  private wheel!: BossScore;
+  private aside!: Aside;
   private speakers!: Loudspeakers;
 
   private bed!: GainNode;
@@ -542,6 +620,9 @@ export class Music {
     this.ratKing = new BossScore(RAT_KING, ctx, this.muffle, (name) => this.decode(name));
     this.anchor = new BossScore(ANCHOR, ctx, this.muffle, (name) => this.decode(name));
     this.broadcast = new Broadcast(ctx, this.muffle, (name) => this.decode(name));
+    this.ringmaster = new BossScore(RINGMASTER, ctx, this.muffle, (name) => this.decode(name));
+    this.wheel = new BossScore(WHEEL, ctx, this.muffle, (name) => this.decode(name));
+    this.aside = new Aside(ctx, this.bed, (name) => this.decode(name));
     this.speakers = new Loudspeakers(ctx, this.muffle, (name) => this.decode(name));
     // The page is not drawn while it is hidden, so `update` cannot do this. It brings the music back.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.hush.gain.setTargetAtTime(0, ctx.currentTime, 0.15); });
@@ -582,15 +663,16 @@ export class Music {
     }
   }
 
-  update(world: World & { boss?: BossCue | null; hauler?: HaulerCue | null; attendant?: AttendantCue | null; pumper?: PumperCue | null; ratking?: RatKingCue | null; anchor?: AnchorCue | null; opening?: number | null }, mood: Mood, dt: number): void {
+  update(world: World & { boss?: BossCue | null; hauler?: HaulerCue | null; attendant?: AttendantCue | null; pumper?: PumperCue | null; ratking?: RatKingCue | null; anchor?: AnchorCue | null; ringmaster?: RingmasterCue | null; fair?: FairCue | null; opening?: number | null }, mood: Mood, dt: number): void {
     const now = this.ctx.currentTime, own = mood !== 'menu' && mood !== 'off';
     this.playTheme(mood === 'menu');
-    // One waits beyond the woods, one in the parking lot, one on the garage roof, one at the gas station, one in the sewers and one in his studio.
+    // One waits beyond the woods, one in the parking lot, one on the garage roof, one at the gas station, one in the sewers, one in his studio and one in the big top.
     if (own && world.level.woods) this.colossus.prepare();
     if (own && 'lot' in world.level && world.level.lot) this.hauler.prepare();
     if (own && 'station' in world.level && world.level.station) this.pumper.prepare();
     if (own && 'den' in world.level && world.level.den) this.ratKing.prepare();
     if (own && 'plaza' in world.level && world.level.plaza) { this.anchor.prepare(); this.broadcast.prepare(); }
+    if (own && 'ring' in world.level && world.level.ring) { this.ringmaster.prepare(); this.wheel.prepare(); this.aside.prepare(); }
     const opening = own && !world.anchor ? (world.opening ?? null) : null;
     this.broadcast.update(opening, mood === 'held');
     const top = 'roof' in world.level && world.level.roof ? world.level.storeys?.decks.find((d) => d.open) : undefined;
@@ -600,7 +682,10 @@ export class Music {
     const roof = this.attendant.update(own && world.attendant ? attendantStage(world.attendant, dead) : null, held);
     const station = this.pumper.update(own && world.pumper ? pumperStage(world.pumper, dead) : null, held);
     const den = this.ratKing.update(own && world.ratking ? ratKingStage(world.ratking, dead) : null, held);
-    const plaza = this.anchor.update(own && world.anchor ? anchorStage(world.anchor, dead) : null, held), street = own && !bridge && !lot && !roof && !station && !den && !plaza;
+    const plaza = this.anchor.update(own && world.anchor ? anchorStage(world.anchor, dead) : null, held);
+    const ring = this.ringmaster.update(own && world.ringmaster ? ringmasterStage(world.ringmaster, dead) : null, held);
+    const chase = this.wheel.update(own && !world.ringmaster ? wheelStage(world.fair?.wheel?.state, dead) : null, held), street = own && !bridge && !lot && !roof && !station && !den && !plaza && !ring && !chase;
+    const inside = this.aside.update(street && !!world.fair?.inside);
     const tape = world.attendant ? (tapeSpeed(world.attendant.time) > 0 && world.attendant.phase === 'enter' ? (held ? 0 : tapeSpeed(world.attendant.time)) : null) : top && !dead && within(top, world.player.x, world.player.z) ? 1 : null;
     const tune = this.speakers.update(own ? tape : null);
     this.bed.gain.setTargetAtTime(street ? (tune ? TUNE.bed : opening !== null ? NEWS_BED : 1) : 0, now, street ? 0.8 : 0.3);
@@ -612,7 +697,7 @@ export class Music {
     // While the street is frozen, so is the music's idea of it.
     const passed = mood === 'held' ? 0 : dt, heat = this.heat.step(passed, world.kills, world.player.health);
     const want = this.tide.step(passed, mood === 'play' && !world.player.dead ? threat(world, heat) : 0);
-    this.gains.get('calm')!.gain.gain.setTargetAtTime(want.calm * MIX.calm, now, 0.5);
+    this.gains.get('calm')!.gain.gain.setTargetAtTime(want.calm * MIX.calm * (inside ? INSIDE.calm : 1), now, 0.5);
     this.gains.get('tension')!.gain.gain.setTargetAtTime(want.tension * MIX.tension, now, 0.5);
     const drums = this.gains.get('fight')!.gain.gain;
     if (this.tide.fighting !== this.drummed) {

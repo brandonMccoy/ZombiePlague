@@ -485,6 +485,15 @@ def tones(part, root, tip, sides):
     return np.concatenate([np.tile(V(*root) + (V(*tip) - V(*root)) * (i / (n - 1)), (sides, 1)) for i in range(n)])
 
 
+def lock(rng, root, way, out, long, wide, bend, tone, falls=.34):
+    """A lock of hair or a feather: a ribbon of four pieces that falls, with the hair of the picture on it. Comes with its tones."""
+    k = rng.integers(8); side = np.cross(way, out); side /= max(1e-6, np.linalg.norm(side)); side = side * math.cos(bend) + out * math.sin(bend); pts, nor, uv = [], [], []; at, w = V(*root), V(*way)
+    for i in range(5):
+        t = i / 4; r = wide * (1 - .45 * t) / 2; v = (1 - .5 / D.SIZE) + ((int(D.SIZE * D.BODY) + 7) / D.SIZE - (1 - .5 / D.SIZE)) * t
+        pts += [(at - side * r) / S, (at + side * r) / S]; nor += [out, out]; uv += [((k * 96 + 3) / D.SIZE, v), ((k * 96 + 93) / D.SIZE, v)]; w = w + V(0, -falls, 0); w /= np.linalg.norm(w); at = at + w * long / 4
+    return (pts, nor, uv, [f for i in range(4) for a in (i * 2,) for f in ((a, a + 1, a + 3), (a, a + 3, a + 2))]), np.array([tone * (.55 + .16 * i) for i in range(5) for _ in range(2)])
+
+
 MEAT, HUNG = (.30, .035, .025), (.11, .010, .008)
 
 

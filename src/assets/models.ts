@@ -9,7 +9,7 @@ import { ROOM, loadScans, loadSurfaces, SCAN } from './surface';
  * then `hasModels` is false and every model is built in code instead.
  * Vite packs the files into the page as text, because a page opened from disk may not fetch files.
  */
-const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/town.glb', './models/sewer.glb', './models/midtown.glb', './models/towncars.glb', './models/cityvans.glb', './models/pumps.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge,town,sewer,midtown}/*.webp', './models/citygear.glb'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/town.glb', './models/sewer.glb', './models/midtown.glb', './models/funfair.glb', './models/towncars.glb', './models/cityvans.glb', './models/pumps.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge,town,sewer,midtown,funfair}/*.webp', './models/citygear.glb'], { query: '?inline', import: 'default', eager: true });
 const file = (name: string) => files[`./models/${name}`] as string | undefined;
 export const hasModels = !!(file('city.glb') && file('surface/00-plain.webp'));
 
@@ -52,7 +52,7 @@ export async function loadModels(): Promise<void> {
   await Promise.all([loadScanned(), loadAds(), loadNews()]);
 }
 
-const SETS = ['scans', 'explosives', 'blockers', 'forest', 'bridge', 'town', 'sewer', 'midtown'], starts = new Map<string, number>();
+const SETS = ['scans', 'explosives', 'blockers', 'forest', 'bridge', 'town', 'sewer', 'midtown', 'funfair'], starts = new Map<string, number>();
 /** Which of the scanned pictures is the first of a set. */
 export const firstSheet = (set: string): number => starts.get(set) ?? 0;
 

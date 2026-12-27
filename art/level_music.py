@@ -6,7 +6,9 @@
 The first level and the waves have the piece in music.py. Each level here has three layers as that one does, calm, tension and fight,
 96 seconds long and on one beat and one set of chords:
 garage is concrete, strip lights and machines, forest is low strings, wood and fire, town is a banjo, a fiddle and the organ of an empty church,
-sewer is slime, pipes and small feet, with three beats inside every beat, and city is a big band and a muted trumpet, swung.
+sewer is slime, pipes and small feet, with three beats inside every beat, city is a big band and a muted trumpet, swung, and park
+is the organ of a merry-go-round, a waltz whose motor is dying. park-inside is for its fun house, the parts called wheel for the Ferris wheel
+that comes loose, and park-carousel is a sound of the place itself: move it to src/assets/sounds/park/carousel1.ogg once it is packed.
 Nothing here may knock or ring like a cowbell, which Brandon does not like.
 """
 import sys
@@ -542,15 +544,211 @@ def city_fight():
     return drums.hall(1, .28, 80, 7000).x + axes.hall(.7, .15).x + low.x + brass.hall(1.7, .32).x + reeds.hall(1.4, .28).x
 
 
+# ---- the amusement park: a waltz in C that has gone round too often, 64 bars of three beats in four verses
+PARK = Song(160, 'C C G G G G C C  F F C C D G C G  Cm Cm G G Ab Db G Cm  C Eb Gb A Db C G C', 8)  # A bar of three beats lasts as long as one of four at 160.
+TURN = PARK.bar / 3
+# The tune everybody hums on the way out: beats, notes, beats held. Sixteen bars, and sixteen more that try something else.
+WALTZ = [(0, 'E5', 2), (2, 'Eb5', 1), (3, 'E5', 1), (4, 'G5', 1), (5, 'C6', 1), (6, 'B5', 2), (8, 'C6', 1), (9, 'G5', 3), (12, 'F5', 2), (14, 'E5', 1), (15, 'F5', 1), (16, 'B5', 1), (17, 'D6', 1), (18, 'D6', 2), (20, 'B5', 1), (21, 'G5', 3), (24, 'D5', 2), (26, 'Db5', 1), (27, 'D5', 1), (28, 'G5', 1), (29, 'B5', 1),
+         (30, 'A5', 2), (32, 'Ab5', 1), (33, 'F5', 3), (36, 'E5', 1), (37, 'G5', 1), (38, 'E5', 1), (39, 'D5', 1), (40, 'F5', 1), (41, 'D5', 1), (42, 'C5', 4)]
+OTHER = [(0, 'A5', 3), (3, 'C6', 2), (5, 'A5', 1), (6, 'F5', 1), (7, 'A5', 1), (8, 'C6', 1), (9, 'F6', 3), (12, 'E6', 2), (14, 'Eb6', 1), (15, 'E6', 1), (16, 'C6', 1), (17, 'G5', 1), (18, 'E5', 5), (24, 'Gb5', 2), (26, 'A5', 1), (27, 'D6', 2), (29, 'C6', 1), (30, 'B5', 1), (31, 'D6', 1), (32, 'B5', 1), (33, 'G5', 3), (36, 'E5', 2), (38, 'G5', 1), (39, 'C6', 3), (42, 'B5', 1), (43, 'A5', 1), (44, 'Ab5', 1), (45, 'G5', 2)]
+
+
+def on_chord(note, c):
+    """The nearest note that belongs to the chord."""
+    return h.up(note, min((k for k in (0, -1, 1, -2, 2, -3, 3) if any((NOTE[note[:-1]] + k - NOTE[n]) % 12 == 0 for n in c)), key=abs))
+
+
+def waltz(verse):
+    """The tune of this verse. In the last two the chords have changed underneath it, and it has to follow."""
+    for q, note, held in OTHER if verse == 1 else WALTZ:
+        yield q, on_chord(note, tones(PARK.chords[verse * 8 + q // 6])) if verse > 1 and q % 3 == 0 else note, held
+
+
+def fairground(note, d, sour=.006, chiff=1.):
+    """Pipes behind a painted front. Two ranks of them, tuned in different years."""
+    t = T(d); f = hz(note); x = 0
+    for det, g in ((1 - sour, 1), (1 + sour, .8), (2 * (1 + sour * .6), .4)): x = x + g * sum(np.sin(2 * np.pi * f * det * n * t + 6 * m.rng.random()) * a for n, a in ((1, 1), (2, .3), (3, .42), (4, .1), (5, .2), (7, .08)))
+    return (band(x, 120, 5200) * .5 + band(noise(d), f, f * 3.5) * (.05 + .8 * np.exp(-t * 55)) * chiff) * np.minimum(1, t / .014) * np.clip((d - t) / .045, 0, 1)
+
+
+def comb(note, d=2.2):
+    """A music box that somebody has dropped."""
+    t = T(d); f = hz(note) * (1 + m.rng.uniform(-.004, .004)); return sum(g * np.sin(2 * np.pi * f * k * t) * np.exp(-t * r) for k, g, r in ((1, 1, 2.2), (2.005, .3, 4), (5.4, .07, 16))) * np.minimum(1, t / .002) * np.minimum(1, (d - t) * 8)
+
+
+def wow(x, sags, sway=.0016, d=96):
+    """The motor drags. Every sag is a moment at which it nearly stops and then catches up. Wraps, and never leaves the beat for long."""
+    n = x.shape[-1]; t = np.arange(n) / SR; late = sway * np.sin(2 * np.pi * swings(.37, d) * t) + .5 * sway * np.sin(2 * np.pi * swings(.9, d) * t)
+    for s, deep, wide in sags: late = late + deep * np.exp(-((t - s) / wide) ** 2)
+    at = np.arange(n) - late * SR; i = np.floor(at).astype(int); f = at - i; i %= n
+    return np.array([side[i] * (1 - f) + side[(i + 1) % n] * f for side in x])
+
+
+def laugh():
+    """The fat man in the glass case. One coin, for ever."""
+    x = Track(5 * SR); s = 0
+    for k in range(13):
+        d = .17 if k % 5 else .3; t = T(d); w = np.cumsum(hz('A2') * 2 ** ((5 - (k % 5) * 1.3 + 2 * np.exp(-t * 9)) / 12)) / SR; y = 2 * (w % 1) - 1 + noise(d) * .25
+        x.add((band(y, 560, 900) + .8 * band(y, 1000, 1400) + .3 * band(y, 100, 400)) * swell(t, .02, .1), s); s += d + (.05 if k % 5 != 4 else .35)
+    return x.hall(2.4, .6, 200, 3000, .5).x
+
+
+def park_calm():
+    low, organ, box, far = (Track(N) for _ in range(4)); t = np.arange(N) / SR
+    low.add(sum(np.sin(2 * np.pi * swings(f) * t) * g for f, g in ((65.4, .7), (65.9, .5), (32.7, .4), (98, .15))) * (.7 + .3 * np.sin(2 * np.pi * swings(.045) * t)), 0, .17)
+    low.add(band(m.rng.standard_normal(N), 60, 340) * (.35 + .65 * np.abs(np.sin(np.pi * swings(.333) * t))), 0, .1, .3)  # The big wheel, still turning.
+    for i, s, c, verse, at in PARK:
+        for bar in range(2):
+            here = s + bar * PARK.bar; organ.add(take(fairground, (c[0] if bar == 0 else c[2]) + '2', TURN * .8), here, .3, -.2)
+            if at != 7 or bar == 0:
+                for q in (1, 2):
+                    for n in c[1:]: organ.add(take(fairground, n + '4', TURN * .42), here + q * TURN, .1, .2)
+        for note, p in ((c[0] + '3', -.6), (c[1] + '3', .6)): low.add(strings(note, PARK.hold + 1.4, 80, 560, 1.2, 1.3, 4, .007), s - .6, .15, p)
+    for verse in range(4):
+        for q, note, held in waltz(verse):
+            s = verse * 24 + q * TURN
+            if verse in (0, 2): organ.add(fairground(note, held * TURN * .92, .009), s, .24, .15)
+            else:
+                box.add(comb(h.up(note, 12 if verse == 3 else 0)), s, .3, -.3)
+                if m.rng.random() < .35: box.add(comb(h.up(note, -11)), s + .03, .1, .5)  # A tooth is bent.
+    for s, p in ((20.5, -.8), (69, .8)): far.add(laugh(), s, .13, p)
+    x = wow(organ.hall(4.2, .75, 200, 3600, .55).x, ((10.6, .16, 1.1), (22.4, .2, .9), (57.5, .22, 1.3), (70.6, .14, .8)), .004); y = wow(box.hall(3.6, .5).x, ((40.6, .2, 1.4), (92, .24, 1.6)), .003)
+    return low.x + x + y + far.x
+
+
+def park_tension():
+    low, organ, drums, air = (Track(N) for _ in range(4)); snare = [np.tanh(band(noise(.13), 500, 7000) * np.exp(-T(.13) * 40) * 1.4) for _ in range(5)]
+    for i, s, c, verse, at in PARK:
+        for bar in range(2):
+            here = s + bar * PARK.bar; root = c[0] if bar == 0 else c[2]
+            low.add(take(bass, root + ('1' if NOTE[root] > 4 else '2'), .34, 380 + 40 * at), here, .75); low.add(b.horns(root + '2', TURN * .8, 1), here, .32)
+            for q in (1, 2):
+                for n in c[1:]: organ.add(take(fairground, n + '4', .15, .014), here + q * TURN, .15, .3)
+                low.add(take(bass, h.up(c[0] + '2', 7), .2, 520), here + q * TURN, .3)
+            drums.add(drum(48, .5, .8, 9, .4, 900), here, .62); drums.add(drum(45, .4, .6, 10, .3, 900), here + TURN * 1.75, .3)
+            # The drummer under the canopy, who has been told to keep them waiting.
+            for k in range(12):
+                g = .3 if k % 4 == 0 else .13 if k % 2 == 0 else .07 + .05 * (at / 7)
+                drums.add(pick(snare), here + k * TURN / 4 + m.rng.normal(0, .003), g, .35)
+        # Little runs of pipes that go up and never get there.
+        if i % 2:
+            for k in range(12): organ.add(take(fairground, h.up(c[0] + '5', k if verse % 2 == 0 else 12 - k), .11, .01), s + PARK.bar + k * TURN / 4, .1 + .012 * k, -.4 + k * .07)
+        t = T(PARK.hold + .5); note = c[2] + '4'
+        for k, p in ((0, -.7), (1, .7)): air.add(strings(h.up(note, k), PARK.hold + .5, 320, 2100, 2.2, .4, 4) * (.5 + .5 * np.sin(2 * np.pi * 9 * t)), s - .1, .09 + .017 * at, p)
+    return low.x + wow(organ.hall(1.9, .4).x, ((47, .12, .9), (95, .12, .9)), .003) + drums.hall(1.2, .28, 90, 7000).x + air.hall(2.8, .45).x
+
+
+def park_fight():
+    """Everybody dances."""
+    drums, axes, low, organ, brass = (Track(N) for _ in range(5)); s12 = TURN / 4
+    kick, snare = [drum(53, .36, 1.6, 11, .9, 3300) for _ in range(3)], [np.tanh(band(noise(.38), 230, 6800) * np.exp(-T(.38) * 15) * 1.5 + drum(170, .38, .5, 17, .7)) for _ in range(4)]
+    tom = {f: [drum(f, .55, .8, 9) for _ in range(3)] for f in (70, 90, 112)}
+    # Twelve to a bar: one for the heel and two for the toes.
+    KICKS, CHUGS = ((0, 3, 6, 10), (0, 2, 3, 6, 7, 10), (0, 6), (0, 2, 3, 5, 6, 8, 9, 11)), ({0: 0, 2: 0, 3: 0, 4: 6, 6: 0, 8: 5, 10: 3}, {0: 0, 1: 0, 3: 0, 4: 3, 6: 0, 7: 0, 8: 1, 10: 0, 11: 0}, {0: 0, 4: 0, 8: 1}, {0: 0, 1: 0, 2: 0, 4: 6, 5: 6, 6: 0, 7: 0, 8: 5, 10: 3, 11: 1})
+    for i, s, c, verse, at in PARK:
+        root = low_root(c); riff = CHUGS[verse]; order = [*riff, 12]
+        for k in range(24):
+            here, q, hard = s + k * s12 + m.rng.normal(0, .0025), k % 12, .86 + .14 * m.rng.random(); fill = at in (3, 7) and k >= 16
+            if fill: drums.add(pick(tom[(112, 90, 70)[(k - 16) // 3]]), here, (.46 + .05 * (k - 16)) * hard, .6 - .17 * (k - 16)); drums.add(pick(snare), here, .14)
+            else:
+                if q in KICKS[verse]: drums.add(pick(kick), here, (.82 if q == 0 else .56) * hard)
+                if q in ((4, 8) if verse != 2 else (8,)): drums.add(pick(snare), here, (.36 if q == 4 and verse != 2 else .52) * hard)
+                if q in (2, 5, 9, 11) and verse % 2: drums.add(pick(tom[(70, 90, 112)[k % 3]]), here, .26 * hard, (.5, -.5)[k % 2])
+            if k % 2 == 0: drums.add(tick(5600 if k % 4 else 4300, 75), here, .12 if k % 4 else .17, .4)
+            if q in riff: axes.add(take(guitar, h.up(root, riff[q]), round(min(4 if verse == 2 else 3, order[order.index(q) + 1] - q) * s12 * .97, 4), (2 if verse == 2 else 5) if riff[q] or q == 0 else 14), here, .43 if riff[q] or q == 0 else .33)
+            if q % 4 == 0: low.add(take(bass, root, .3, 800), here, .5)
+        for n in c: organ.add(fairground(n + '3', PARK.hold * .98, .012, .3), s, .07, -.4)
+        if at % 4 == 0: brass.add(braam(c[0] + '1', 3.5), s, .4); drums.add(drum(38, 1.5, 2.2, 2.8, 1.3, 1200), s, .6)
+    # The tune, with every stop pulled out.
+    for verse in range(4):
+        for q, note, held in waltz(verse):
+            s, d = verse * 24 + q * TURN, held * TURN * .94
+            organ.add(fairground(note, d, .011), s, .3, .3); organ.add(fairground(h.up(note, 12), d, .011, .4), s, .1, .45); brass.add(b.horns(h.up(note, -12), d, 1.6), s, .3, -.3)
+            if verse % 2: organ.add(fairground(h.up(note, -1 if q % 6 == 5 else -12), d, .02), s, .16, -.2)
+    return drums.hall(1, .28, 80, 6500).x + axes.hall(.7, .15).x + low.x + wow(organ.hall(1.5, .28).x, (), .0022) + brass.hall(1.8, .32).x
+
+
+def park_inside():
+    """Between the mirrors every tune is played by somebody standing behind you. Half as long as the others."""
+    n = 48 * SR; low, box = Track(n), Track(n); t = np.arange(n) / SR
+    low.add(sum(np.sin(2 * np.pi * swings(f, 48) * t) * g for f, g in ((65.4, .6), (69.3, .45), (32.7, .4))) * (.6 + .4 * np.sin(2 * np.pi * swings(.083, 48) * t)), 0, .2)
+    for note, p, r in (('C5', -.8, .125), ('Db5', .8, .167), ('Gb4', 0, .104)): low.add(band(saw(swings(hz(note), 48), t, 1), 300, 1800) * (.5 + .5 * np.sin(2 * np.pi * swings(r, 48) * t)) ** 2, 0, .045, p)
+    for q, note, held in WALTZ:
+        s = q * TURN * 2
+        box.add(comb(note, 3), s, .3, -.7); box.add(comb(h.up(note, 6), 3), s + .31, .16, .8)  # And its reflection.
+        if q % 6 == 0: low.add(drum(46, .7, .7, 7, .3, 800), s, .5)
+    for s, p in ((13.2, .9), (33.5, -.9)): box.add(laugh()[:, ::-1], s, .12, p)
+    return low.x + wow(box.hall(4.5, .8, 200, 4000, .6).x, ((9, .12, 1), (22, .2, 1.4), (39, .16, 1.2)), .005, 48)
+
+
+def wheel_bolts():
+    """It has stood there for forty years. Eight seconds, for as long as it still holds."""
+    n = 8 * SR; x = Track(n); t = np.arange(n) / SR
+    for f, p in ((43.7, 0), (46.2, 0)): x.add(np.sin(2 * np.pi * swings(f, 8) * t), 0, .35, p)
+    for k in range(4): d = 1.9; u = T(d); w = np.cumsum((75 + 40 * k) * (1 + .5 * u / d + .05 * np.sin(2 * np.pi * 13 * u))) / SR; x.add(band(np.tanh(3 * (2 * (w % 1) - 1)) * (.4 + .6 * (np.sin(2 * np.pi * 23 * u) > 0)) + noise(d) * .4, 120, 1600) * swell(u, .4, .4), k * 2, .26, (-.6, .5)[k % 2])
+    for k in range(32): x.add(drum(52, .3, .8, 11, .4, 1000), k * .25, .75 if k % 4 == 0 else .4)
+    for note, p in (('B4', -.6), ('C5', .6)): x.add(band(saw(swings(hz(note), 8), t, 1), 350, 3200) * (.5 + .5 * np.sin(2 * np.pi * 9 * t)), 0, .12, p)
+    return x.hall(1.6, .3).x
+
+
+def wheel_rolls():
+    """The waltz at a run, from something forty metres high. Sixteen bars of 1.5 seconds, two of them to a chord."""
+    n = 24 * SR; drums, axes, tune = (Track(n) for _ in range(3)); s12 = TURN / 4; kick = [drum(52, .3, 1.8, 13, 1, 3600) for _ in range(3)]; tread = [drum(33, 1.4, 2.5, 3, 1.9, 1700) for _ in range(3)]
+    snare = [np.tanh(band(noise(.32), 230, 7000) * np.exp(-T(.32) * 17) * 1.7 + drum(175, .32, .5, 18, .7)) for _ in range(4)]; tom = [drum(f, .5, .9, 9) for f in (70, 90, 112)]
+    for i, name in enumerate('Cm Db Cm Gb Cm Db G G'.split()):
+        c = tones(name); root = low_root(c); s = i * 3
+        for k in range(24):
+            here = s + k * s12 + m.rng.normal(0, .0015); drums.add(pick(kick), here, .62 if k % 4 else .85)
+            if k % 4 == 2: drums.add(pick(snare), here, .55)
+            if k % 12 == 0: drums.add(pick(tread), here, 1.1); axes.add(braam(c[0] + '1', 1.6), here, .3)
+            if i in (3, 7) and k >= 12: drums.add(tom[2 - (k - 12) // 4], here, .55, .5 - .4 * ((k - 12) // 4))
+            axes.add(take(guitar, h.up(root, 6 if k % 12 in (9, 10) else 1 if k % 12 == 5 else 0), round(s12 * .95, 4), 6 if k % 4 == 0 else 15), here, .45 if k % 4 == 0 else .36)
+            tune.add(take(cello, h.up(c[k % 3] + '5', (k // 3) % 2), .1, 4200, 20), here, .26, (-.5, .5)[k % 2])
+        for q, d, fall in ((0, .5, 0), (1.5, .2, 0), (2, .2, 0), (3, 1.2, 8)): tune.add(shout(c, d, fall, 1.4), s + q * TURN, .4)
+    for q, note, held in WALTZ[:-1]:
+        note = on_chord(note, tones('Cm Db Cm Gb Cm Db G G'.split()[q // 6])) if q % 3 == 0 else note
+        tune.add(fairground(note, held * TURN * .95, .016), q * TURN, .32, .3); tune.add(b.horns(h.up(note, -12), held * TURN * .95, 1.9), q * TURN, .34, -.3)
+    return drums.hall(1.1, .28, 45, 6000).x + axes.hall(.7, .15).x + tune.hall(1.5, .28).x
+
+
+def wheel_snaps():
+    x = Track(3 * SR); t = T(1.2); x.add(drum(32, 2.4, 2.8, 2.6, 2, 2400), 0, 1.3); x.add(band(noise(1.2), 300, 7000) * np.exp(-t * 9), 0, .6); x.add(guitar('C2', 1.2, 2), 0, .4); x.add(shout(tones('Cm'), 1, 6, 1.5), 0, .5)
+    return x.hall(1.7, .33, 45, 6000).x
+
+
+def wheel_end():
+    """It lies down. One of the lamps goes on blinking."""
+    x = Track(9 * SR); x.add(drum(30, 3, 2.8, 1.9, 2, 1800), 0, 1.4); x.add(braam('C1', 4), 0, .6); x.add(shout(tones('Cm'), 1.8, 14, 1.3), 0, .45); t = T(3); x.add(np.array([band(noise(3), 60, 1600) for _ in 'lr']) * np.exp(-t * 1.7), 0, .6)
+    s = 2.6
+    for k, (_, note, held) in enumerate(WALTZ[:6]): x.add(comb(h.up(note, -(k > 3))), s, .26 - .03 * k, .3); s += held * (.3 + .07 * k)
+    return x.hall(2.8, .45, 40, 5000).x
+
+
+def carousel():
+    """Its own barrel organ, which knows one other tune. Sixteen bars of 1.5 seconds."""
+    n = 24 * SR; x = Track(n)
+    for q, note, held in OTHER: x.add(fairground(note, held * TURN * .8, .004), q * TURN, .34); x.add(fairground(h.up(note, 12), .09, .004), q * TURN, .12)
+    for i, name in enumerate(PARK.chords[8:16]):
+        c = tones(name)
+        for bar in range(2):
+            x.add(take(fairground, (c[0], c[2])[bar] + '3', TURN * .7), i * 3 + bar * 1.5, .3)
+            for q in (1, 2):
+                for note in c: x.add(take(fairground, note + '4', TURN * .3), i * 3 + bar * 1.5 + q * TURN, .12)
+    y = wow(x.hall(.9, .2).x, ((7, .05, .7), (17.5, .07, .9)), .003, 24); return np.array([y.mean(0)] * 2)
+
+
 PARTS = {'garage-calm': garage_calm, 'garage-tension': garage_tension, 'garage-fight': garage_fight, 'forest-calm': forest_calm, 'forest-tension': forest_tension, 'forest-fight': forest_fight,
          'town-calm': town_calm, 'town-tension': town_tension, 'town-fight': town_fight,
          'sewer-calm': sewer_calm, 'sewer-tension': sewer_tension, 'sewer-fight': sewer_fight,
-         'city-calm': city_calm, 'city-tension': city_tension, 'city-fight': city_fight}
+         'city-calm': city_calm, 'city-tension': city_tension, 'city-fight': city_fight,
+         'park-calm': park_calm, 'park-tension': park_tension, 'park-fight': park_fight, 'park-inside': park_inside,
+         'wheel-bolts': wheel_bolts, 'wheel-rolls': wheel_rolls, 'wheel-snaps': wheel_snaps, 'wheel-end': wheel_end, 'park-carousel': carousel}
+ONCE = ('wheel-snaps', 'wheel-end')
 
 
 def compose(name, folder):
     m.rng = np.random.default_rng(list(PARTS).index(name) + 91)
-    m.save(name, m.finish(PARTS[name]()), folder)
+    m.save(name, b.finish_once(PARTS[name]()) if name in ONCE else m.finish(PARTS[name]()), folder, 0 if name in ONCE else m.WRAP)
 
 
 if __name__ == '__main__':

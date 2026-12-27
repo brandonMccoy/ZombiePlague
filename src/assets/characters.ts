@@ -129,7 +129,10 @@ const LAMP = new THREE.SphereGeometry(0.02, 8, 6), LIT = new THREE.MeshBasicMate
 /** What the dead of a place wear there. Whoever falls out of a building was at work in it. */
 function localsOf(kind: ZombieId, crew: LevelDef['crew']): string[] {
   if (kind === 'jumper') return ['ciwalker4', 'ciwalker5', 'ciwalker6'].filter((n) => looksOf('ciwalker').includes(n));
-  return looksOf(`${crew === 'sewer' ? 'se' : 'ci'}${kind}`).filter(() => crew || !['walker', 'runner', 'brute'].includes(kind));
+  // The double wears what the player wears.
+  if (kind === 'double') return looksOf('player');
+  if (['strongman', 'clown', 'stilts', 'knives', 'balloons', 'folded'].includes(kind)) return looksOf(`pa${kind}`);
+  return looksOf(`${crew === 'sewer' ? 'se' : crew === 'park' ? 'pa' : 'ci'}${kind}`).filter(() => crew || !['walker', 'runner', 'brute'].includes(kind));
 }
 
 /** A copy that shares geometry with its look but has its own material, for the hit flash. */

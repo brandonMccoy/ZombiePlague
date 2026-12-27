@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AREAS, BIG_TOP, CAROUSEL, SWINGS } from '../data/park';
 import { around, heightAt, within, type FloorPaint, type LevelDef, type Rect, type Road } from '../data/level';
 import { slopes } from './hills';
 import { creekAt, groundIn, insideWoods } from '../data/woods';
@@ -77,7 +78,7 @@ function texturedGround(level: LevelDef, rng: Rng): THREE.Object3D {
     if (r.z1 > o.z1 && r.z0 < o.z1 + 0.1) lay({ x0: a, x1: b, z0: o.z1 - 0.9, z1: o.z1 }, 0, 0.003, KERB);
   }
   const plan = roadPlan(level, rng, left, top, w, h);
-  const surface = groundMaterial(plan, new THREE.Vector4(left, top, w, h), rural.length && streets.length ? streets : level.roads, rural, level.storeys?.pitch), ground = new THREE.Mesh(mergeGeometries(pieces), surface);
+  const surface = groundMaterial(plan, new THREE.Vector4(left, top, w, h), rural.length && streets.length ? streets : level.roads, rural, level.storeys?.pitch, level.fair), ground = new THREE.Mesh(mergeGeometries(pieces), surface);
   if (level.wild?.length) group.add(...slopes(level, KERB, surface));
   ground.userData.own = plan; // Goes away with the street.
   ground.receiveShadow = true;
@@ -194,6 +195,7 @@ function roadPlan(level: LevelDef, rng: Rng, left: number, top: number, w: numbe
   if (level.roads.length === 2) crossroads(); else paintGrid(level, g, range);
   for (const b of bays(level)) g.fillRect(b.x, b.z, b.w || 0.12, b.d || 0.12);
   for (const d of level.storeys?.decks ?? []) for (const p of d.paint) paintFloor(g, p);
+  if (level.fair) paintFair(g);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.NoColorSpace;
   map.anisotropy = 8;
@@ -217,6 +219,26 @@ function roadPlan(level: LevelDef, rng: Rng, left: number, top: number, w: numbe
   g.fillRect(cross.x0 - 4.3, 0.3, 0.35, main.z1 - 0.5); g.fillRect(cross.x1 + 4, main.z0 + 0.2, 0.35, -main.z0 - 0.5);
   g.fillRect(cross.x0 + 0.2, main.z0 - 4.3, -cross.x0 - 0.5, 0.35); g.fillRect(0.3, main.z1 + 4, cross.x1 - 0.5, 0.35);
   }
+}
+
+/** Stars, rings and big friendly words on the ways of the amusement park. */
+function paintFair(g: CanvasRenderingContext2D): void {
+  const { gate, midway, promenade, approach } = AREAS;
+  const star = (x: number, z: number, r: number, color: string, turn = 0) => { g.fillStyle = color; g.beginPath(); for (let i = 0; i < 10; i++) { const a = turn + (i / 10) * Math.PI * 2, k = i % 2 ? r * 0.42 : r; g.lineTo(x + Math.sin(a) * k, z - Math.cos(a) * k); } g.fill(); };
+  const ring = (x: number, z: number, r: number, wide: number, color: string, from = 0, to = 7) => { g.strokeStyle = color; g.lineWidth = wide; g.beginPath(); g.arc(x, z, r, from, to); g.stroke(); };
+  const word = (text: string, x: number, z: number, size: number, color: string) => { g.fillStyle = color; g.font = `800 ${size}px "Rockwell Extra Bold", "Rockwell", Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, z); };
+  // One great star behind the gate, in a ring of small ones.
+  star(0, -13, 4.2, '#f00'); ring(0, -13, 6.2, 0.35, '#00f'); ring(0, -13, 7, 0.16, '#0f0'); for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; star(Math.sin(a) * 8, -13 + Math.cos(a) * 8, 0.6, i % 2 ? '#0f0' : '#00f', a); }
+  word('HAVE FUN', 0, gate.z0 + 3.4, 1.7, '#0f0');
+  for (let x = midway.x0 + 26, i = 0; x < midway.x1 - 4; x += 9, i++) star(x, -39 + (i % 2 ? 1.6 : -1.6), i % 3 ? 1 : 1.7, ['#f00', '#0f0', '#00f'][i % 3], i);
+  for (const z of [midway.z0 + 3.6, midway.z1 - 3.6]) for (let x = midway.x0 + 1; x < midway.x1 - 2; x += 1.6) { g.fillStyle = Math.round(x / 1.6) % 2 ? '#00f' : '#f00'; g.fillRect(x, z - 0.1, 1.1, 0.2); }
+  // Rays that lead to the carousel.
+  for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; g.fillStyle = i % 2 ? '#00f' : '#f00'; g.beginPath(); g.moveTo(CAROUSEL.x + Math.cos(a) * 6.6, CAROUSEL.z + Math.sin(a) * 6.6); g.lineTo(CAROUSEL.x + Math.cos(a - 0.05) * 9.4, CAROUSEL.z + Math.sin(a - 0.05) * 9.4); g.lineTo(CAROUSEL.x + Math.cos(a + 0.05) * 9.4, CAROUSEL.z + Math.sin(a + 0.05) * 9.4); g.fill(); }
+  ring(CAROUSEL.x, CAROUSEL.z, 9.8, 0.2, '#0f0'); ring(SWINGS.x, SWINGS.z, SWINGS.outer + 0.5, 0.22, '#0f0'); ring(SWINGS.x, SWINGS.z, SWINGS.outer + 0.95, 0.12, '#f00');
+  for (let x = promenade.x0 + 6, i = 0; x < 100; x += 8, i++) star(x, -158 + (i % 2 ? 2.4 : -2.4), i % 4 ? 0.9 : 1.6, ['#0f0', '#f00', '#00f'][i % 3], i * 0.7);
+  // Arrows and the last invitation.
+  const mid = (approach.x0 + approach.x1) / 2; for (let z = approach.z1 - 2; z > approach.z0 + 8; z -= 6) { g.fillStyle = '#0f0'; g.beginPath(); g.moveTo(mid, z - 1.8); g.lineTo(mid + 1.7, z); g.lineTo(mid + 0.6, z); g.lineTo(mid + 0.6, z + 1.5); g.lineTo(mid - 0.6, z + 1.5); g.lineTo(mid - 0.6, z); g.lineTo(mid - 1.7, z); g.fill(); }
+  word('FRONT ROW', mid, approach.z0 + 5.4, 2, '#f00');
 }
 
 /** Lines, arrows and words on the floor of a garage. */
@@ -278,10 +300,17 @@ function paintRural(level: LevelDef, r: Road, g: CanvasRenderingContext2D, range
 /** A hole in the street: its middle in the world, and half its width and depth. See PIT in src/data/station.ts for the shape of its edge. */
 export const groundPit = { value: new THREE.Vector4(0, 0, 0, 0) };
 
-function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[], rural: Rect[], pitch = 1): THREE.MeshStandardMaterial {
+/** How far the sand of the big top reaches, in metres from its middle. */
+const SAND = 26.2;
+/** Whether the point `w` of the shader is in this place. */
+const inside = (r: Rect) => `w.x > ${r.x0.toFixed(1)} && w.x < ${r.x1.toFixed(1)} && w.y > ${r.z0.toFixed(1)} && w.y < ${r.z1.toFixed(1)}`;
+
+function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[], rural: Rect[], pitch = 1, fair = false): THREE.MeshStandardMaterial {
+  // A list in a shader cannot be empty.
+  if (!roads.length) roads = [{ x0: 9000, z0: 9000, x1: 9001, z1: 9001 }];
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
   // Its numbers of roads are written into it, so levels cannot share one.
-  m.customProgramCacheKey = () => `ground-${roads.length}-${rural.length}-${pitch}`;
+  m.customProgramCacheKey = () => `ground-${roads.length}-${rural.length}-${pitch}-${fair}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, sheets, { plan: { value: plan }, area: { value: area }, cloud: { value: clouds() }, roads: { value: roads.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, rural: { value: rural.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, now: groundTime, pit: groundPit });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone; flat varying float vZone; varying vec2 vAt;')
@@ -319,6 +348,7 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
         }`)
       .replace('#include <map_fragment>', `
         if (pit.z > 0.0) { vec2 hole = (vAt - pit.xy) / pit.zw; float turn = atan(hole.y, hole.x); if (length(hole) < 1.0 + 0.1 * sin(3.0 * turn + 1.0) + 0.06 * sin(5.0 * turn + 2.2) + 0.035 * sin(9.0 * turn)) discard; }
+        ${fair ? `if (distance(vAt, vec2(${BIG_TOP.x.toFixed(1)}, ${BIG_TOP.z.toFixed(1)})) < ${SAND.toFixed(1)}) discard; // The big top has sand of its own.` : ''}
         vec2 w = vAt;
         if (vZone > 5.5) w.x = mod(w.x, ${pitch.toFixed(1)}); // The same on both floors a ramp belongs to.
         vec3 far = texture2D(cloud, w * 0.011).rgb, mid = texture2D(cloud, w * 0.043 + 0.37).rgb, near = texture2D(cloud, w * 0.17 + 0.71).rgb;
@@ -327,7 +357,20 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
         float gutter = into > 0.0 && vZone < 3.5 ? smoothstep(1.1, 0.1, into + (near.r - 0.5) * 0.9) : 0.0;
         float zo = vZone < -0.5 ? 3.0 : vZone, verge = -99.0;
         ${rural.length ? `for (int i = 0; i < ${rural.length}; i++) verge = max(verge, min(min(w.x - rural[i].x, rural[i].z - w.x), min(w.y - rural[i].y, rural[i].w - w.y)));` : ''}
-        if (vZone < -1.5) {
+        ${fair ? `bool indoors = true;
+        if (${inside(AREAS.haunted)}) {
+          // Boards that many feet have walked grey, laid across the corridors.
+          lay(26, w, 2.6, 0.0, vec3(0.105, 0.082, 0.066), 1.0);
+          ink *= mix(1.0, 0.4, smoothstep(0.42, 0.75, near.r * 0.55 + mid.g * 0.5));
+          ink = mix(ink, vec3(0.03, 0.004, 0.003), smoothstep(0.7, 0.74, mid.r * 0.7 + near.b * 0.35) * 0.8);
+        } else if (${inside(AREAS.funhouse)}) {
+          // Big square tiles, black and cream, scuffed.
+          vec2 tile = w / 1.5, edge = abs(fract(tile) - 0.5); float dark = mod(floor(tile.x) + floor(tile.y), 2.0);
+          lay(2, w, 3.0, 0.4, mix(vec3(0.24, 0.215, 0.17), vec3(0.03, 0.02, 0.028), dark), 1.0);
+          ink *= mix(1.0, 0.45, smoothstep(0.45, 0.78, near.g * 0.55 + mid.b * 0.5)); ink *= 1.0 - 0.6 * smoothstep(0.485, 0.494, max(edge.x, edge.y));
+          rise.b *= 0.55;
+        } else { indoors = false; }
+        if (indoors) {} else ` : ''}if (vZone < -1.5) {
           // Needles and leaves under the trees, grass where there is light.
           spread(19, w, 2.2, vec3(0.062, 0.04, 0.022), 1.0, mid.b);
           lay(28, w, 3.0, 0.8, vec3(0.05, 0.04, 0.026), smoothstep(0.5, 0.62, mid.g * 0.7 + near.r * 0.35));
@@ -357,7 +400,25 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
           ink = mix(ink, vec3(0.06, 0.052, 0.04), smoothstep(0.5, 0.75, mid.r * 0.6 + near.b * 0.45) * 0.3);
           // Ribs, so that tyres grip on the way up.
           if (ramp) { float rib = sin(w.y * 26.0); ink *= 0.93 + 0.07 * rib; rise.y = clamp(rise.y + cos(w.y * 26.0) * 0.045, 0.0, 1.0); }
-        } else if (vZone < 0.5) {
+        } ${fair ? `else if (vZone < 0.5 || vZone > 2.5) {
+          // Asphalt that thousands have walked on, painted once, with paper from the last happy night.
+          vec4 mark = texture2D(plan, (w - area.xy) / area.zw);
+          spread(31, w, 7.0, vec3(0.098, 0.09, 0.082), 1.0, mid.b);
+          vec3 stones = texture(skins, vec3(w / 2.4, 1.0)).rgb * 2.0; ink *= mix(vec3(1.0), stones, 0.55); rise = mix(rise, texture(reliefs, vec3(w / 2.4, 1.0)).rgb, 0.5);
+          lay(30, w, 4.2, 0.9, vec3(0.088, 0.08, 0.072), smoothstep(0.52, 0.62, mid.r + (near.g - 0.5) * 0.25));
+          float worn = smoothstep(0.24, 0.52, near.b * 0.7 + mid.g * 0.5 - dot(ink, vec3(4.0)) * 0.3 + 0.2);
+          vec3 coat = vec3(0.36, 0.33, 0.27) * step(0.35, mark.r) + vec3(0.34, 0.19, 0.03) * step(0.35, mark.g) + vec3(0.27, 0.028, 0.02) * step(0.35, mark.b);
+          ink = mix(ink, coat * (0.6 + stones * 0.4), clamp(mark.r + mark.g + mark.b, 0.0, 1.0) * worn * 0.8);
+          ink *= 1.0 - 0.5 * smoothstep(0.5, 0.78, near.r * 0.6 + mid.b * 0.45);
+          lay(28, w, 3.0, 0.3, vec3(0.06, 0.047, 0.032), smoothstep(0.56, 0.7, mid.g * 0.75 + near.g * 0.35) * 0.75);
+          for (int i = 0; i < 2; i++) {
+            vec2 g = w * (i == 0 ? 5.2 : 8.3) + float(i) * 17.3, cell = floor(g); vec3 h = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)))) * 43758.5453);
+            float a = h.x * 6.283; vec2 v = fract(g) - 0.3 - h.yz * 0.4; v = mat2(cos(a), sin(a), -sin(a), cos(a)) * v;
+            float bit = step(abs(v.x), 0.16) * step(abs(v.y), 0.07 + 0.09 * h.y) * step(0.99 - 0.3 * smoothstep(0.52, 0.7, mid.r * 0.6 + near.b * 0.42), h.z);
+            vec3 dye = h.x < 0.25 ? vec3(0.34, 0.05, 0.04) : h.x < 0.45 ? vec3(0.36, 0.25, 0.05) : h.x < 0.62 ? vec3(0.05, 0.16, 0.3) : h.x < 0.75 ? vec3(0.32, 0.1, 0.2) : vec3(0.36, 0.34, 0.3);
+            ink = mix(ink, dye * (0.45 + h.y * 0.55), bit); rise.b = mix(rise.b, 0.7, bit);
+          }
+        } ` : ''}else if (vZone < 0.5) {
           vec4 mark = texture2D(plan, (w - area.xy) / area.zw);
           spread(31, w, 9.0, vec3(0.066, 0.064, 0.063), 1.0, mid.b);
           // Stones showing where tyres have worn the top away.
@@ -406,6 +467,7 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
         // Under a roof only what leaks through is wet. Nothing stands on a ramp.
         if (vZone > 3.5 && vZone < 4.5) { puddle = smoothstep(0.73, 0.76, low); damp = smoothstep(0.62, 0.76, low); }
         else if (vZone > 4.5) puddle = vZone > 5.5 ? 0.0 : smoothstep(0.58, 0.63, low);
+        ${fair ? 'if (indoors) { puddle = 0.0; damp = 0.25; }' : ''}
         ink *= mix(1.0, 0.5, damp) * mix(1.0, 0.6, puddle);
         diffuseColor.rgb = ink;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(rise.b * mix(1.0, zo < 1.5 || zo > 4.5 ? 0.5 : 0.75, damp), 0.12, 1.0), 0.035, puddle);')

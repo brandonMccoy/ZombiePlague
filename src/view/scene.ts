@@ -36,6 +36,10 @@ import { denLift, PlainRatKing, RatStage } from './ratstage';
 import type { RatKingLook } from './ratkinglook';
 import type { AnchorLook } from './anchorlook';
 import { AnchorStage, PlainAnchor, plainPlaza, type PlazaModel } from './anchorstage';
+import { plainBigTop, PlainElephant, PlainRingmaster, RingStage } from './ringstage';
+import type { BigTopModel, ElephantLook, RingLook } from './ringlook';
+import { FairStage, rideLamps } from './fairview';
+import { Carny, isCarny, PARK_GAIT } from './carnies';
 import { DEN_LIGHTS } from '../assets/ratden';
 import { HaulerStage, PlainHauler, type HaulerLook } from './haulerstage';
 import { Grip, seizeModel } from './seizure';
@@ -78,6 +82,13 @@ const ATTENDANT_BODY = Object.values(import.meta.glob<new () => AttendantLook>('
 const PUMPER_BODY = Object.values(import.meta.glob<new () => PumperLook>('./pumper.ts', { eager: true, import: 'PumperBody' }))[0];
 const ANCHOR_BODY = Object.values(import.meta.glob<new () => AnchorLook>('./anchor.ts', { eager: true, import: 'AnchorBody' }))[0];
 const makePlaza = Object.values(import.meta.glob<() => PlazaModel>('../assets/plaza.ts', { eager: true, import: 'makePlaza' }))[0];
+const RING_BODY = Object.values(import.meta.glob<new () => RingLook>('./ringmaster.ts', { eager: true, import: 'RingmasterBody' }))[0];
+/** Each says whether its model is here. Without it the boxes stand in. */
+const ready = (of: Record<string, () => boolean>) => Object.values(of).every((f) => f());
+const RING_READY = import.meta.glob<() => boolean>('./ringmaster.ts', { eager: true, import: 'ringmasterReady' });
+const ELEPHANT_READY = import.meta.glob<() => boolean>('./elephant.ts', { eager: true, import: 'elephantReady' });
+const ELEPHANT_BODY = Object.values(import.meta.glob<new () => ElephantLook>('./elephant.ts', { eager: true, import: 'ElephantBody' }))[0];
+const makeBigTop = Object.values(import.meta.glob<() => BigTopModel>('../assets/bigtop.ts', { eager: true, import: 'makeBigTop' }))[0];
 const RATKING_BODY = Object.values(import.meta.glob<new () => RatKingLook>('./ratking.ts', { eager: true, import: 'RatKingBody' }))[0];
 type Jump = (root: THREE.Object3D, person: Person, k: number, edge: Spot, middle: Spot) => void;
 const jumpInto = Object.values(import.meta.glob<Jump>('./jumping.ts', { eager: true, import: 'jumpInto' }))[0];
@@ -128,10 +139,10 @@ const SOUR = new THREE.Color(0.55, 0.8, 0.12);
 
 interface Spot { x: number; z: number }
 /** Metres above the ground at which the bars of an enemy stand, for those of another height than a walker. */
-const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35, rat: 0.7, roaches: 0.5 };
+const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35, rat: 0.7, roaches: 0.5, strongman: 2.5, stilts: 3.9, clowncar: 1.9, clown: 1.5 };
 /** How high each low kind is hit. */
 const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT, ghoul: GHOUL_HEIGHT, glutton: GLUTTON_HEIGHT, rat: RAT_HEIGHT, roaches: 0.08 };
-interface ZombieView { model: ZombieModel; /** What the dead of the city center do besides, and what they carry. */ city?: Citizen; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
+interface ZombieView { model: ZombieModel; /** What the dead of the city center do besides, and what they carry. */ city?: Citizen | Carny; /** Made for one that rides the carousel. */ rides?: boolean; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
 interface Corpse { model: ZombieModel; hound?: BeastBody; fall?: Ragdoll; bled?: boolean; crawler: boolean; age: number; vx: number; vz: number; spin: number }
 
 /** Seconds it takes to hit the ground, and to get up again at the end. */
@@ -203,6 +214,8 @@ export class SceneView {
   private readonly pumper: PumperStage;
   private readonly ratking: RatStage;
   private readonly anchor: AnchorStage;
+  private readonly ring: RingStage;
+  private readonly fair: FairStage;
   /** Bolts that jumped to a body a moment ago, and the last discharge of units that blew up. */
   private leaps: { from: THREE.Vector3; victim: number; x: number; z: number; age: number }[] = [];
   private discharges: { x: number; z: number; radius: number; age: number }[] = [];
@@ -283,6 +296,8 @@ export class SceneView {
     this.pumper = new PumperStage(this.scene, this.effects, floor, () => new (PUMPER_BODY && hasModels ? PUMPER_BODY : PlainPumper)(), (over) => this.wrecks.hollow(over));
     this.ratking = new RatStage(this.scene, this.effects, () => new (RATKING_BODY && hasModels ? RATKING_BODY : PlainRatKing)());
     this.anchor = new AnchorStage(this.scene, this.effects, floor, () => new (ANCHOR_BODY && hasModels ? ANCHOR_BODY : PlainAnchor)(), makePlaza ?? plainPlaza);
+    this.ring = new RingStage(this.scene, this.effects, () => new (RING_BODY && ready(RING_READY) ? RING_BODY : PlainRingmaster)(), () => new (ELEPHANT_BODY && ready(ELEPHANT_READY) ? ELEPHANT_BODY : PlainElephant)(), makeBigTop ?? plainBigTop);
+    this.fair = new FairStage(this.scene, this.effects, floor, this.player.root);
     prepareZombies(this.rng);
     this.resize();
     this.reset(world);
@@ -368,6 +383,7 @@ export class SceneView {
       const light = townLight(def);
       if (light) this.lamps.push({ ...light, y: this.base(light.x, light.z) + light.y });
     }
+    this.lamps.push(...rideLamps(level));
     if ('reach' in level.goal && level.goal.gate) this.scene.add(makeGate(level.goal.gate, (x, z) => this.floor(x, z)));
     const scenery: THREE.Object3D[] = level.sewer ? [] : [...clutter(level, rng), ...wires(level)];
     for (const p of level.props) {
@@ -427,7 +443,7 @@ export class SceneView {
 
   /** What the first days of the outbreak left on the street. */
   private oldBlood(rng: () => number): void {
-    const { level } = this.world, places = [...level.roads, ...level.sidewalks, ...(level.storeys?.decks ?? []), ...(level.storeys?.decks ?? [])], many = Math.round(places.length * 7.67), marks = new Marks(this.scene, (x, z) => this.floor(x, z), many * 4 + 6);
+    const { level } = this.world, places = [...level.roads, ...level.sidewalks, ...(level.fair ? level.lots.slice(0, -1) : []), ...(level.storeys?.decks ?? []), ...(level.storeys?.decks ?? [])], many = Math.round(places.length * 7.67), marks = new Marks(this.scene, (x, z) => this.floor(x, z), many * 4 + 6);
     const pick = (list: readonly number[]) => list[Math.floor(rng() * list.length)];
     for (let i = 0; i < many; i++) {
       const r = places[i % places.length], x = lerp(r.x0, r.x1, rng()), z = lerp(r.z0, r.z1, rng()), size = 0.35 + rng() * 0.7, way = rng() * 6.28;
@@ -507,6 +523,8 @@ export class SceneView {
     this.pumper.reset(world);
     this.ratking.reset(world);
     this.anchor.reset(world);
+    this.ring.reset(world);
+    this.fair.reset(world);
     for (const t of this.anchor.towers()) this.lamps.push({ ...t, failing: false });
     this.readyBoss();
     this.lean = 0;
@@ -516,7 +534,7 @@ export class SceneView {
 
   /** Draws the boss once while the level loads, or the game would stop for a moment as it comes. */
   private readyBoss(): void {
-    const rare = [...this.boss.rare(), ...this.hauler.rare(), ...this.attendant.rare(), ...this.pumper.rare(), ...this.ratking.rare(), ...this.anchor.rare()];
+    const rare = [...this.boss.rare(), ...this.hauler.rare(), ...this.attendant.rare(), ...this.pumper.rare(), ...this.ratking.rare(), ...this.anchor.rare(), ...this.ring.rare(), ...this.fair.rare()];
     if (!rare.length) return;
     const seen = rare.map((o) => { const all: THREE.Object3D[] = []; o.traverse((c) => { if (c.frustumCulled) { c.frustumCulled = false; all.push(c); } }); return all; }).flat();
     this.renderer.setRenderTarget(this.post.target);
@@ -558,6 +576,8 @@ export class SceneView {
     const { hauler, attendant, pumper, ratking } = this.world;
     // So are the lights and the camera he works with.
     const { anchor } = this.world, set = anchor?.alive && [anchor.zombie, ...anchor.gear.flatMap((g) => g.body ?? [])].find((b) => !b.under && Math.hypot(b.x - hx, b.z - hz) < 1.3);
+    const ring = this.world.ringmaster, foe = ring?.alive && [ring.zombie, ...(ring.elephant?.alive ? [ring.elephant.zombie] : []), ...ring.gear.map((g) => g.body)].find((b) => !b.under && Math.hypot(b.x - hx, b.z - hz) < (b.kind === 'elephant' ? 2.4 : 1.3));
+    if (foe) return { x: foe.x - this.world.player.x, z: foe.z - this.world.player.z };
     if (set) return { x: set.x - this.world.player.x, z: set.z - this.world.player.z };
     const rats = ratking?.alive && ratking.bodies.find((b) => !b.zombie.under && Math.hypot(b.x - hx, b.z - hz) < (b.form === 'whole' ? 1.6 : 1.1));
     if (rats) return { x: rats.x - this.world.player.x, z: rats.z - this.world.player.z };
@@ -611,7 +631,7 @@ export class SceneView {
   handle(events: GameEvent[]): void {
     const { player } = this.world;
     for (const e of events) {
-      this.boss.handle(e); this.hauler.handle(e); this.attendant.handle(e); this.pumper.handle(e); this.ratking.handle(e); this.anchor.handle(e);
+      this.boss.handle(e); this.hauler.handle(e); this.attendant.handle(e); this.pumper.handle(e); this.ratking.handle(e); this.anchor.handle(e); this.ring.handle(e); this.fair.handle(e);
       switch (e.type) {
         case 'floor': this.changeFloors(e.from, e.dx); break;
         case 'shot': {
@@ -637,7 +657,7 @@ export class SceneView {
         case 'zombieHit': {
           const view = this.zombies.get(e.id);
           // Those are drawn in ratstage.ts.
-          if (e.kind === 'ratking' || e.kind === 'ratmass' || e.kind === 'rattail' || e.kind === 'anchor' || e.kind === 'newsgear') break;
+          if (e.kind === 'ratking' || e.kind === 'ratmass' || e.kind === 'rattail' || e.kind === 'anchor' || e.kind === 'newsgear' || e.kind === 'ringmaster' || e.kind === 'elephant' || e.kind === 'ringgear') break;
           // Flames lick at a body many times a second, without a jolt or a splash of blood.
           if (!e.bullet && e.damage < 12) break;
           if (e.kind === 'roaches') {
@@ -679,7 +699,7 @@ export class SceneView {
           if (!crawler) this.effects.label(`+${e.xp} XP`, e.x, view?.hound?.tall ?? 2.1, e.z, '#ffd84a');
           // Nothing is left to fall over. The burst that follows does the rest.
           if ((ZOMBIES[e.kind] as ZombieDef).bursts) break;
-          if (e.shatters && !view?.hound?.stays) { if (view) { this.discard(view.model); this.zombies.delete(e.id); } break; }
+          if (e.shatters && !view?.hound?.stays) { if (view) { (view.city as Carny | undefined)?.gone?.(); this.discard(view.model); this.zombies.delete(e.id); } break; }
           if (view) {
             this.zombies.delete(e.id);
             view.model.material.emissive.setScalar(0);
@@ -702,7 +722,7 @@ export class SceneView {
         case 'surfaced': this.effects.water(e.x, -CREEK.water, e.z, 1); this.shake = Math.max(this.shake, 0.08); break;
         case 'burst': {
           const view = this.zombies.get(e.id);
-          if (view) { this.discard(view.model); this.zombies.delete(e.id); }
+          if (view) { (view.city as Carny | undefined)?.gone?.(); this.discard(view.model); this.zombies.delete(e.id); }
           if (e.kind === 'matron') {
             this.effects.gush(e.x, e.z, e.radius);
             this.shake = Math.max(this.shake, 0.5);
@@ -853,6 +873,9 @@ export class SceneView {
     this.pumper.update(dt, this.time);
     this.ratking.update(dt, this.time);
     this.anchor.update(dt, this.time);
+    this.ring.update(dt, this.time);
+    this.fair.update(dt, this.time);
+    this.shake = Math.max(this.shake, this.fair.shake);
     this.drawBolts(dt);
     this.updatePickups();
     this.effects.update(dt, this.camera);
@@ -896,6 +919,7 @@ export class SceneView {
       if (z.kind === 'hauler') { if (!z.under) { const c = this.hauler.brow(); this.bars.add(c.x, c.y, c.z, 190, z.health / z.fullHealth, z.ailing, true); } continue; }
       if (z.kind === 'attendant') { if (this.world.attendant!.phase === 'fight') { const c = this.attendant.brow(); this.bars.add(c.x, c.y, c.z, 190, z.health / z.fullHealth, z.ailing, true); } continue; }
       if (z.kind === 'pumper') { if (this.world.pumper!.phase === 'fight') { const c = this.pumper.brow(); this.bars.add(c.x, c.y, c.z, 150, z.health / z.fullHealth, z.ailing, true); } continue; }
+      if (z.kind === 'ringmaster' || z.kind === 'elephant' || z.kind === 'ringgear') { const gear = z.kind === 'ringgear', c = this.world.ringmaster?.phase === 'fight' && (!z.under || (z.kind === 'ringmaster' && this.world.ringmaster.riding)) && (!gear || z.health < z.fullHealth) && !(z.kind === 'ringmaster' && this.world.ringmaster.riding) && this.ring.brow(z.id); if (c) this.bars.add(c.x, c.y, c.z, gear ? 80 : z.kind === 'elephant' ? 200 : 170, z.health / z.fullHealth, z.ailing, !gear); continue; }
       if (z.kind === 'anchor' || z.kind === 'newsgear') { const c = this.world.anchor?.phase === 'fight' && !z.under && (z.kind === 'anchor' || z.health < z.fullHealth) && this.anchor.brow(z.id); if (c) this.bars.add(c.x, c.y, c.z, z.kind === 'anchor' ? 170 : 70, z.health / z.fullHealth, z.ailing, z.kind === 'anchor'); continue; }
       if (z.kind === 'ratking' || z.kind === 'ratmass' || z.kind === 'rattail') { if (this.world.ratking?.phase === 'fight' && !z.under) { const c = this.ratking.brow(z.id); this.bars.add(c.x, c.y, c.z, z.kind === 'ratking' ? 190 : z.kind === 'ratmass' ? 120 : 90, z.health / z.fullHealth, z.ailing, true); } continue; }
       if ((z.climb ?? 1) < 0.6) continue;
@@ -986,7 +1010,7 @@ export class SceneView {
     if (this.world.level.woods) this.lightWoods(away);
     const lamps = this.lamps.filter((l) => !l.out?.()).sort((a, b) => away(a) - away(b));
     // On the network's plaza one of them is the camera's, and in the dark the others flash with the live wires.
-    const shown = this.anchor.lights(), dark = this.anchor.dark;
+    const shown = this.anchor.lights(), dark = Math.max(this.anchor.dark, this.ring.dark), tent = this.ring.lights();
     // In the parking lot the farthest of them goes out, and comes back as a break in the clouds over the boss, who would be lost in the dark.
     const h = this.world.hauler ?? this.world.attendant ?? this.world.pumper ?? this.world.ratking, seen = !!h && (h !== this.world.hauler || h.phase !== 'enter' || h.time > HAULER_ENTRANCE.shadow), up = h ? this.base(h.x, h.z) : 0;
     this.sought = clamp(this.sought + (seen ? dt : -dt) / 0.8, 0, 1);
@@ -1000,11 +1024,12 @@ export class SceneView {
         light.intensity = 150 * (dim * 2 - 1);
         return;
       }
-      const s = i === LAMP_LIGHTS - 1 ? shown[0] : dark > 0.95 ? shown[i + 1] : undefined;
+      const s = tent.length ? tent[i] : i === LAMP_LIGHTS - 1 ? shown[0] : dark > 0.95 ? shown[i + 1] : undefined;
+      if (tent.length && !s) { light.intensity = 0; return; }
       if (s) {
         light.position.set(s.x, s.y, s.z);
         light.target.position.set(s.to.x, 0, s.to.z);
-        light.distance = 18; light.angle = s.angle;
+        light.distance = 'far' in s ? s.far : 18; light.angle = s.angle;
         light.color.setHex(s.color);
         light.intensity = s.power;
         return;
@@ -1041,7 +1066,7 @@ export class SceneView {
     });
   }
 
-  private get moonlight(): number { const { woods, sewer } = this.world.level; return woods ? WOODS_MOON : sewer ? SEWER_MOON : MOON * (1 - 0.8 * this.anchor.dark); }
+  private get moonlight(): number { const { woods, sewer } = this.world.level; return woods ? WOODS_MOON : sewer ? SEWER_MOON : MOON * (1 - 0.8 * this.anchor.dark) * (1 - 0.85 * this.ring.dark) * (1 - 0.9 * this.fair.dark); }
 
   private lightFires(): void {
     const { x, z } = this.focus, away = (f: Spot) => Math.hypot(f.x - x, f.z - z);
@@ -1206,6 +1231,8 @@ export class SceneView {
     });
   }
 
+  private carny(root: THREE.Object3D, person: Person, z: Zombie): Carny { return new Carny(root, person, z, { litter: this.litter, floor: (x, y) => this.floor(x, y) }); }
+
   private beast({ dog, gator, deer, rat, ghoul, glutton }: ZombieModel, z: Zombie): BeastBody | undefined {
     if (ghoul) return new GhoulBody(ghoul, z.id);
     if (glutton) return new GluttonBody(glutton, z.id, (what, x, y, at, heading) => this.belly(what, x, y, at, heading));
@@ -1236,18 +1263,23 @@ export class SceneView {
       if (z.kind === 'attendant') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 1.4, 4, 1.9, dt * 2.5); continue; }
       if (z.kind === 'pumper') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 0.4, 1.7, 1, dt); continue; }
       if (z.kind === 'anchor') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 0.4, 2, 1, dt); continue; }
-      if (z.kind === 'rattail' || z.kind === 'newsgear') continue;
+      if (z.kind === 'ringmaster') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 0.4, 2.2, 1, dt); continue; }
+      if (z.kind === 'elephant') { if (!z.under) this.showAilments(z.ailing, z.x, z.z, 1.5, 3.4, 1.8, dt * 3); continue; }
+      if (z.kind === 'clowncar') { this.showAilments(z.ailing, z.x, z.z, 0.8, 1.6, 1.2, dt * 1.5); continue; }
+      if (z.kind === 'rattail' || z.kind === 'newsgear' || z.kind === 'ringgear') continue;
       if (z.kind === 'ratking' || z.kind === 'ratmass') { const whole = z.kind === 'ratking'; if (!z.under) this.showAilments(z.ailing, z.x, z.z, whole ? 1.2 : 0.8, whole ? 3.2 : 1.8, whole ? 1.7 : 1.1, dt * (whole ? 2.5 : 1.5)); continue; }
       if (z.kind === 'roaches') { this.showAilments(z.ailing, z.x, z.z, 0.7, 0.15, 0.5, dt); swarms = true; continue; }
       alive.add(z.id);
       let view = this.zombies.get(z.id);
       if (!view) {
         const model = makeZombie(z.kind, this.rng, this.world.level.crew);
-        view = { model, late: 0, moved: 0, hound: this.beast(model, z), body: model.person && new ZombieBody(model.person, GAIT[z.kind] ?? z.kind, z.id, ZOMBIES[z.kind].speed), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
+        view = { model, late: 0, moved: 0, hound: this.beast(model, z), body: model.person && new ZombieBody(model.person, GAIT[z.kind] ?? PARK_GAIT[z.kind] ?? z.kind, z.id, ZOMBIES[z.kind].speed), stride: this.rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
         this.zombies.set(z.id, view);
         this.dynamic.add(view.model.root);
         if (model.person && isCitizen(z, this.world.level.crew)) view.city = this.citizen(model.root, model.person, z);
+        else if (model.person && isCarny(z, this.world.level.crew)) { view.city = this.carny(model.root, model.person, z); view.rides = z.state === 'rides'; }
       }
+      if (view.rides && z.state !== 'rides' && view.model.person) { view.rides = false; view.city = isCarny(z, this.world.level.crew) ? this.carny(view.model.root, view.model.person, z) : undefined; }
       this.poseZombie(z, view, dt);
       if (z.climb !== undefined) {
         const { root, person } = view.model;
@@ -1264,7 +1296,7 @@ export class SceneView {
     this.roaches?.update(dt, this.world.zombies, this.world.player);
     for (const [id, view] of this.zombies) {
       if (alive.has(id)) continue;
-      this.discard(view.model);
+      (view.city as Carny | undefined)?.gone?.(); this.discard(view.model);
       this.zombies.delete(id);
     }
   }
@@ -1320,7 +1352,7 @@ export class SceneView {
     for (const { nest, gone } of this.nests.values()) if (gone && gone < 6) nest.burst(gone / 0.8);
     for (const n of this.nests.values()) { if (n.gone) n.gone += dt; if (n.gone < 1.2 && this.near({ x: n.nest.group.position.x, z: n.nest.group.position.z }, 24, 18)) n.nest.idle(this.time); }
     // What a boss left behind goes with its piece of the bridge.
-    if (this.world.span || this.world.hauler || this.world.attendant || this.world.pumper || this.world.anchor) for (const [id, model] of this.barrels) if (!this.world.objects.some((o) => o.id === id)) { this.dynamic.remove(model); this.barrels.delete(id); }
+    if (this.world.span || this.world.hauler || this.world.attendant || this.world.pumper || this.world.anchor || this.world.ringmaster) for (const [id, model] of this.barrels) if (!this.world.objects.some((o) => o.id === id)) { this.dynamic.remove(model); this.barrels.delete(id); }
     for (const o of this.world.objects) {
       if (explosive(o.prop) && !this.barrels.has(o.id)) {
         const model = o.prop === 'powerunit' ? makePowerUnit() : makeExplosive(o.prop as ExplosiveId);
@@ -1396,7 +1428,7 @@ export class SceneView {
     const p = world.player;
     if (p.ailing.active.electric && !p.dead) this.shootThrough(this.hero ? { person: this.hero.person } : { model: this.player }, 0, dt);
     for (const z of world.zombies) if ((ZOMBIES[z.kind] as ZombieDef).boss && z.ailing.active.electric) {
-      const ways = z.kind === 'ratking' || z.kind === 'ratmass' || z.kind === 'rattail' ? this.ratking.wires(z.id) : z.kind === 'anchor' ? this.anchor.currents() : z.kind === 'newsgear' ? [] : z.kind === 'pumper' ? this.pumper.wires() : z.kind === 'attendant' ? this.attendant.wires() : z.kind === 'hauler' ? this.hauler.wires() : this.boss.wires(z), turn = Math.floor(time * 9);
+      const ways = z.kind === 'ratking' || z.kind === 'ratmass' || z.kind === 'rattail' ? this.ratking.wires(z.id) : z.kind === 'anchor' ? this.anchor.currents() : z.kind === 'ringmaster' || z.kind === 'elephant' ? this.ring.currents(z.id) : z.kind === 'newsgear' || z.kind === 'ringgear' ? [] : z.kind === 'pumper' ? this.pumper.wires() : z.kind === 'attendant' ? this.attendant.wires() : z.kind === 'hauler' ? this.hauler.wires() : this.boss.wires(z), turn = Math.floor(time * 9);
       for (let i = 0; i < 3; i++) if (ways.length) bolts.through(ways[(turn + i) % ways.length], { width: 0.42, jag: 0.22, bend: 0.06, over: 0.7, seed: z.id + i * 9, forks: 3, power: i ? 0.9 : 1.5 });
     }
     for (const z of world.zombies) { const view = this.zombies.get(z.id); if (view && z.ailing.active.electric && near(z)) this.shootThrough(view.model.person ? { person: view.model.person } : { model: view.model, hound: view.hound }, z.id, dt); }
@@ -1717,7 +1749,7 @@ export class SceneView {
     if (this.portrait) { this.posePortrait(); return; }
     const p = this.world.player, ahead = p.dead ? 0 : CAMERA.lookAhead, ease = 1 - Math.exp(-5 * dt);
     // Leaning toward the marker keeps far throws on the screen.
-    const fight = this.world.level.plaza ? this.anchor : this.world.level.den ? this.ratking : this.world.level.station ? this.pumper : this.world.level.roof ? this.attendant : this.world.level.lot ? this.hauler : this.boss, to = fight.focus(p.x + (p.aiming ? p.aiming.x * LEAN : Math.sin(p.heading) * ahead), p.z + (p.aiming ? p.aiming.z * LEAN : Math.cos(p.heading) * ahead));
+    const fight = this.world.level.ring ? this.ring : this.world.level.plaza ? this.anchor : this.world.level.den ? this.ratking : this.world.level.station ? this.pumper : this.world.level.roof ? this.attendant : this.world.level.lot ? this.hauler : this.boss, to = fight.focus(p.x + (p.aiming ? p.aiming.x * LEAN : Math.sin(p.heading) * ahead), p.z + (p.aiming ? p.aiming.z * LEAN : Math.cos(p.heading) * ahead));
     this.focus.x += (to.x - this.focus.x) * ease;
     this.focus.z += (to.z - this.focus.z) * ease;
     if (!p.roll?.leap && !p.climb) this.focus.y += (this.base(p.x, p.z) - this.focus.y) * (1 - Math.exp(-9 * dt));
@@ -1727,7 +1759,7 @@ export class SceneView {
     const jolt = this.shake ** 1.5 * 1.6;
     const jx = Math.sin(this.time * 71) * jolt, jy = Math.sin(this.time * 93 + 1) * jolt + fight.sink();
     // Narrow windows pull back, so the sides of the street stay in view.
-    const dist = this.anchor.distance(this.ratking.distance(this.pumper.distance(this.attendant.distance(this.hauler.distance(lerp(CAMERA.distance, BOSS_VIEW.distance, this.boss.held ** 2 * (3 - 2 * this.boss.held))))))) * this.pullBack() + this.stepBack(dt);
+    const dist = this.ring.distance(this.anchor.distance(this.ratking.distance(this.pumper.distance(this.attendant.distance(this.hauler.distance(lerp(CAMERA.distance, BOSS_VIEW.distance, this.boss.held ** 2 * (3 - 2 * this.boss.held)))))))) * this.pullBack() + this.stepBack(dt);
     // Into the park the way leads toward the lights on the horizon.
     const park = parkShare(this.world), pitch = rad(lerp(CAMERA.pitch, PARK_PITCH, park));
     this.camera.position.set(this.focus.x + jx, this.focus.y + Math.sin(pitch) * dist + jy, this.focus.z + Math.cos(pitch) * dist);

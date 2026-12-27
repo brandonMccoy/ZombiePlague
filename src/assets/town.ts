@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { cityLight, cityProp, citySigns } from './city';
+import { boardWall, fairLight, fairProp, fairSigns } from './funfair';
 import type { BuildingDef, LevelDef } from '../data/level';
 import { PROPS, type PropId } from '../data/props';
 import { rad, type Rng } from '../sim/math';
@@ -158,12 +159,13 @@ const SIGNS: Partial<Record<string, (put: Put) => void>> = {
 export function townBuilding(def: BuildingDef, material: Paint): THREE.Group | null {
   if (!def.look) return null;
   // Its front is part of the plaza, 0.3 m deep and with glass in it.
+  if (def.look === 'boardwall' && hasModel('boardwall1')) return boardWall(def, material);
   if (def.look === 'studio' && hasModels) return new Kit().box(def.x1 - def.x0, 11.8, def.z1 - def.z0 - 1.3, 0, 5.9, -0.65, 0x14161c).build(material);
   const group = new THREE.Group(), names = variants(def.look), turn = rad(def.facing ?? 0), wide = def.x1 - def.x0, deep = def.z1 - def.z0, across = Math.abs(Math.sin(turn)) > 0.5, [w, d] = across ? [deep, wide] : [wide, deep];
   if (hasModels && names.length) {
     const name = names[(def.paint ?? 0) % names.length];
     for (const mesh of new Kit().model(name, 0, 0, 0, { ry: turn }).build(material).children.slice()) group.add(mesh);
-    for (const sign of citySigns(def, name)) group.add(sign);
+    for (const sign of [...citySigns(def, name), ...fairSigns(def, name)]) group.add(sign);
     SIGNS[name]?.((o, x, y, z, more = 0, tilt = 0) => {
       const at = new THREE.Group(); at.add(o); o.position.set(x, y, z); if (more) o.rotation.y = rad(more); if (tilt) o.rotation.x = tilt;
       at.rotation.y = turn; group.add(at);
@@ -187,7 +189,7 @@ const SHINES: Partial<Record<string, [color: number, power: number, x: number]>>
 export interface TownLight { x: number; y: number; z: number; failing: boolean; color: number; power: number }
 /** The porch light, television or neon sign of a building, as a spot that shines down in front of it. */
 export function townLight(def: BuildingDef): TownLight | null {
-  const names = def.look ? variants(def.look) : [], name = names[(def.paint ?? 0) % names.length], own = name ? cityLight(def) : null, shine = own ? [own.color, own.power, 0] as const : name && SHINES[name];
+  const names = def.look ? variants(def.look) : [], name = names[(def.paint ?? 0) % names.length], own = name ? cityLight(def) ?? fairLight(def) : null, shine = own ? [own.color, own.power, 0] as const : name && SHINES[name];
   if (!shine) return null;
   const turn = rad(def.facing ?? 0), c = Math.cos(turn), s = Math.sin(turn), deep = Math.abs(s) > 0.5 ? def.x1 - def.x0 : def.z1 - def.z0, [color, power, x] = shine, z = deep / 2 + (own?.out ?? 0.5);
   return { x: (def.x0 + def.x1) / 2 + x * c + z * s, y: 3.6, z: (def.z0 + def.z1) / 2 - x * s + z * c, failing: color === 0x7aa8ff || name === 'gunstore1', color, power };
@@ -197,7 +199,7 @@ export function townLight(def: BuildingDef): TownLight | null {
 export function townProp(id: PropId, rng: Rng): THREE.Group | null {
   if (!hasModels) return PLAIN[id] ? plainProp(id) : null;
   if (!hasModel(`${id}1`)) return null;
-  const urban = cityProp(id, rng);
+  const urban = cityProp(id, rng) ?? fairProp(id, rng);
   if (urban) return urban;
   const on = (...signs: [THREE.Object3D, number, number, number, number?][]) => {
     const g = new Kit().model(`${id}1`).build();
@@ -235,6 +237,8 @@ const picturePlane = (w: number, h: number, key: string, draw: (g: CanvasRenderi
 
 /** Heights of the shapes that stand in without the Blender files. */
 const PLAIN: Partial<Record<PropId, [h: number, color: number]>> = {
+  gamebooth: [3, 0x8a2a24], foodstand: [3, 0xb0883a], shootgallery: [3.4, 0x24406a], dollbooth: [3, 0x5a1a24], highstriker: [6.4, 0xa03028], ticketkiosk: [3, 0x8a2a24], smalltent: [3.4, 0x9a3a30], popcorncart: [1.9, 0xa02820], prizeheap: [0.7, 0xa06a7a], prizebox: [0.7, 0xb06a80], clownbin: [1.4, 0x2a4a7a],
+  bulbpole: [4.8, 0x2a4a38], loudhorn: [4, 0x4a4a48], crossinglight: [3, 0x8a8a84], parkbench: [0.95, 0x2a4a38], picnicset: [0.8, 0x7a5a3a], whitefence: [0.95, 0xc8c0b0], teacup: [0.9, 0x9a4a5a], fallenhorse: [0.6, 0xb0a48c], coastercar: [1, 0x9a2a24], bumpercar: [1, 0x2a5a9a], rideswitch: [1.1, 0xb0902a], hauntcoffin: [0.7, 0x3a2a20], hauntstone: [1, 0x6a6a68], tentfall: [2, 0x8a2a24], toyslide: [2.6, 0x2a6a60], swingfall: [1.6, 0xb0902a], trailerjam: [2.8, 0x8a3a30],
   pickup: [1.6, 0x8a3a2c], blockcar: [1.4, 0x7c6a50], camper: [2.5, 0xcfc6a8], utilitypole: [7.5, 0x5a4a3a], mailbox: [1.35, 0x7f858a], couch: [0.8, 0x8a7050], whitegoods: [0.95, 0xd0cdc0], lpgtank: [1.2, 0xd8d8d0], icebox: [1.9, 0xd0d8dc], swingset: [2.1, 0x8a5038],
   guardrail: [0.8, 0x9a978c], chainlink: [1.45, 0x7a766c], picketfence: [0.95, 0xd8d2c0], woodfence: [1.8, 0x7a6a56], shoppingcart: [1, 0x9a978c], dish: [1.1, 0xb8b8b0], yardjunk: [0.6, 0x6a5c4a], roadsign: [2.8, 0x1d5a3a], townsign: [2.6, 0xd8ccaa], billboard: [5.2, 0xc9b98e],
   polesignclub: [6.2, 0x7a2a6a], polesignburgers: [6.6, 0xe8b830], polesigngas: [7, 0xa82418], rails: [0.15, 0x6a4a3a], crossbuck: [3.3, 0xe0dccc], hopper: [3.4, 0x6a4434], semi: [3.9, 0xb8b4a6], coaltruck: [2.4, 0x6a5a3c], polesdown: [0.9, 0x5a4a3a],

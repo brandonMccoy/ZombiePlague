@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LEVELS, WAVES_ENTRY } from '../src/data/levels';
 import { ZOMBIES } from '../src/data/zombies';
 import type { World, Zombie } from '../src/sim/world';
-import { anchorLayers, type AnchorCue, attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, newsAt, pumperLayers, type PumperCue, ratKingLayers, type RatKingCue, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide } from '../src/view/music';
+import { anchorLayers, type AnchorCue, attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, newsAt, pumperLayers, type PumperCue, ratKingLayers, type RatKingCue, ringmasterLayers, type RingmasterCue, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide, wheelStage } from '../src/view/music';
 
 const street = (...zombies: Partial<Zombie>[]) => threat({ player: { x: 0, z: 0 }, zombies: zombies.map((z) => ({ kind: 'walker', state: 'chase', x: 4, z: 0, ...z })) } as unknown as World);
 const after = (tide: Tide, seconds: number, danger: number) => { let out = tide.step(0, danger); for (let i = 0; i < seconds * 60; i++) out = tide.step(1 / 60, danger); return out; };
@@ -207,4 +207,28 @@ describe('news anchor', () => {
     expect(anchorLayers(cue({ anger: 2, commercial: 3 }), true)).toEqual(only('bulletin'));
   });
   it('gives the big screen its sound only while the news and the card are on it', () => expect([0, 4.1, 4.2, 9.1, 9.2, 10.3, 10.4].map(newsAt)).toEqual([null, null, 'anchor-sting', 'anchor-sting', 'anchor-card', 'anchor-card', null]));
+});
+
+describe('ringmaster', () => {
+  const cue = (more: Partial<RingmasterCue> = {}): RingmasterCue => ({ phase: 'fight', time: 60, anger: 0, tense: false, deadFor: -1, ...more });
+  const only = (name: string) => ({ parade: 0, whip: 0, cannon: 0, elephant: 0, mad: 0, roll: 0, [name]: 1 });
+  it('has a band of its own for each act', () => {
+    const acts = [0, 1, 2, 3].map((anger) => ringmasterLayers(cue({ anger })));
+    expect(acts.map((a) => (['whip', 'cannon', 'elephant', 'mad'] as const).filter((name) => a[name] === 1))).toEqual([['whip'], ['cannon'], ['elephant'], ['whip', 'mad']]);
+  });
+  it('leaves only the drum roll while he is out of sight', () => { for (const anger of [0, 1, 2, 3]) expect(ringmasterLayers(cue({ anger, tense: true }))).toEqual(only('roll')); });
+  it('leaves his death to the end, and steps back when the player dies', () => {
+    expect(Object.values(ringmasterLayers(cue({ phase: 'dying', tense: true, anger: 3 })))).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(ringmasterLayers(cue({ anger: 2, tense: true }), true)).toEqual(only('parade'));
+  });
+});
+
+describe('the Ferris wheel', () => {
+  it('has no music while it stands', () => { expect(wheelStage('stands', false)).toBeNull(); expect(wheelStage(undefined, false)).toBeNull(); });
+  it('creaks, chases and falls', () => {
+    expect(wheelStage('breaks', false)?.layers).toEqual({ bolts: 1, rolls: 0 });
+    expect(wheelStage('rolls', false)?.layers).toEqual({ bolts: 0, rolls: 1 });
+    expect(wheelStage('rolls', true)?.layers).toEqual({ bolts: 1, rolls: 0 });
+    expect(wheelStage('lies', false)?.over).toBe(true);
+  });
 });

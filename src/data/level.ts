@@ -2,11 +2,13 @@ import type { Facing, TownId } from './town';
 import type { Plaza } from './anchor';
 import type { Roof } from './attendant';
 import type { CityId } from './city';
+import type { FairId, Partition } from './funfair';
 import type { Lot } from './hauler';
 import type { ItemId } from './pickups';
 import type { Station } from './pumper';
 import type { PropId } from './props';
 import type { Den } from './ratking';
+import type { BigTop } from './ringmaster';
 import type { ThrowableId } from './throwables';
 import type { WeaponId } from './weapons';
 import type { Woods } from './woods';
@@ -17,7 +19,7 @@ import type { ZombieId } from './zombies';
  * All positions are in metres, rotations in degrees.
  */
 export interface Rect { x0: number; z0: number; x1: number; z1: number }
-export interface BuildingDef extends Rect { h: number; color: number; sign?: string; trim?: number; /** One of the town's, see town() in town.ts, which fills in all three. */ look?: TownId | CityId; facing?: Facing; paint?: number }
+export interface BuildingDef extends Rect { h: number; color: number; sign?: string; trim?: number; /** One of the town's, see town() in town.ts, which fills in all three. */ look?: TownId | CityId | FairId; facing?: Facing; paint?: number }
 /** `highway`: three lanes one way, 16.8 m wide, like the bridge. `country`: cracked and patched, with a gravel shoulder and no kerb. Left out, it is a street of the city. */
 export interface Road extends Rect { kind?: 'highway' | 'country' }
 export interface PropPlacement { prop: PropId; x: number; z: number; rot?: number }
@@ -87,6 +89,8 @@ export interface LevelDef {
   den?: Den;
   /** The plaza of a news network, where its anchor waits at the end. His death beats the level, and opens the back gate. */
   plaza?: Plaza;
+  /** The big top, where the Ringmaster waits at the end. His death beats the level. */
+  ring?: BigTop;
   /** Starts with the player climbing out of a manhole and a look up at the news, see OPENING in midtown.ts. */
   opening?: true;
   /** Where somebody falls off a building as the player comes within `near` metres of the spot. */
@@ -101,6 +105,16 @@ export interface LevelDef {
   without?: readonly ZombieId[];
   /** Kinds it sends here more often than anywhere else, added to their weights. See DIRECTOR. */
   sends?: Partial<Record<ZombieId, number>>;
+  /** The film that follows the death of the boss. */
+  finale?: 'escape';
+  /** The rides of the amusement park run here, see park.ts. */
+  fair?: true;
+  /** Contortionists folded up in a box or a bin that stands at this spot. They come out as the player gets this near. */
+  boxed?: { x: number; z: number; near: number }[];
+  /** Mirrors a double steps out of: where the glass is, which way it looks in degrees, and whether its reflection hangs back first. */
+  doubles?: { x: number; z: number; facing: number; near: number; late?: true }[];
+  /** Things that something large runs over in the end, so each is drawn by itself. */
+  breaks?: PropPlacement[];
   bounds: Rect;
   start: { x: number; z: number; facing: number };
   roads: Road[];
@@ -117,7 +131,9 @@ export interface LevelDef {
   woods?: Woods;
   sewer?: Sewer;
   /** What the walkers and runners did for a living, where it shows. */
-  crew?: 'sewer' | 'city';
+  crew?: 'sewer' | 'city' | 'park';
+  /** Walls inside of the haunted house and the fun house. */
+  partitions?: Partition[];
   props: PropPlacement[];
   weapons: { weapon: WeaponId; x: number; z: number }[];
   throwables: { throwable: ThrowableId; x: number; z: number }[];
@@ -306,6 +322,6 @@ export const LEVEL: LevelDef = {
 };
 
 /** The name of the boss at the end of a level, if it has one. */
-export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name ?? level.roof?.name ?? level.station?.name ?? level.den?.name ?? level.plaza?.name;
+export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name ?? level.roof?.name ?? level.station?.name ?? level.den?.name ?? level.plaza?.name ?? level.ring?.name;
 /** Whether a boss waits at the end of a level. */
 export const hasBoss = (level: LevelDef): boolean => bossName(level) !== undefined;

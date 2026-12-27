@@ -72,12 +72,12 @@ export class Hud {
       const left = world.boss.alive.length;
       text('score-main', bossName(world.level)!);
       text('score-more', `${left} ${left === 1 ? 'head' : 'heads'} left`);
-    } else if (world.hauler?.alive || world.attendant?.alive || world.pumper?.alive || world.ratking?.alive || world.anchor?.alive) {
+    } else if (world.hauler?.alive || world.attendant?.alive || world.pumper?.alive || world.ratking?.alive || world.anchor?.alive || world.ringmaster?.alive) {
       text('score-main', bossName(world.level)!);
-      text('score-more', `${Math.ceil((world.hauler ?? world.attendant ?? world.pumper ?? world.ratking ?? world.anchor)!.share * 100)}% left`);
+      text('score-more', `${Math.ceil((world.hauler ?? world.attendant ?? world.pumper ?? world.ratking ?? world.anchor ?? world.ringmaster)!.share * 100)}% left`);
     } else {
       text('score-main', `${Math.round(world.toGoal ?? 0)} m`);
-      text('score-more', world.boss ? 'to the end of the bridge' : world.hauler ? 'to the alley in the west' : world.attendant ? 'to the stairs' : world.pumper ? 'to the hole' : world.ratking ? 'to the ladder' : world.anchor ? 'to the park' : 'name' in goal ? `to ${goal.name}` : '');
+      text('score-more', world.ringmaster ? '' : world.boss ? 'to the end of the bridge' : world.hauler ? 'to the alley in the west' : world.attendant ? 'to the stairs' : world.pumper ? 'to the hole' : world.ratking ? 'to the ladder' : world.anchor ? 'to the park' : 'name' in goal ? `to ${goal.name}` : '');
     }
     // A gun loaded shell by shell can fire at any point, so its count stays on show.
     const { shells }: WeaponDef = WEAPONS[w.id], reloading = p.reloading > 0;
@@ -119,10 +119,10 @@ export class Hud {
 
   flashHurt(): void { this.hurt = 0.9; }
 
-  toast(text: string): void {
+  toast(text: string, seconds = 2.2): void {
     $('toast').textContent = text;
     $('toast').classList.add('on');
-    this.toastTimer = 2.2;
+    this.toastTimer = seconds;
   }
 
   /** Lays black over the picture, 0 to 1. */

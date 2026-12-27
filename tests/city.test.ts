@@ -7,7 +7,7 @@ import { COASTS } from '../src/data/coasts';
 import { PROPS, type PropDef, type PropId } from '../src/data/props';
 import { PLAZA } from '../src/data/anchor';
 
-const ids = Object.keys(PROPS) as PropId[], added = ids.slice(ids.indexOf('openmanhole')).filter((id) => id !== 'taxijam');
+const ids = Object.keys(PROPS) as PropId[], added = ids.slice(ids.indexOf('openmanhole'), ids.indexOf('gamebooth')).filter((id) => id !== 'taxijam');
 /** Names and sizes, x along the front and z up the depth, of every model in a file of Blender's. */
 function sizes(name: string): Map<string, [number, number, number]> {
   const path = `src/assets/models/${name}.glb`, out = new Map<string, [number, number, number]>();

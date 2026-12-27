@@ -2,11 +2,12 @@ import { ATTENDANT } from './attendant';
 import type { Affinity, Elemental } from './elements';
 import { HAULER } from './hauler';
 import { ANCHOR, TOWER } from './anchor';
+import { ELEPHANT, RINGMASTER, RING_ATTACKS } from './ringmaster';
 import { PUMPER } from './pumper';
 import { RATKING, RAT_ATTACKS } from './ratking';
 import { XP } from './upgrades';
 
-export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'glutton' | 'rat' | 'roaches' | 'courier' | 'riot' | 'mascot' | 'jumper' | 'vendor' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ratking' | 'ratmass' | 'rattail' | 'anchor' | 'newsgear';
+export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'glutton' | 'rat' | 'roaches' | 'courier' | 'riot' | 'mascot' | 'jumper' | 'vendor' | 'strongman' | 'clowncar' | 'clown' | 'stilts' | 'knives' | 'balloons' | 'double' | 'folded' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ringmaster' | 'elephant' | 'ringgear' | 'ratking' | 'ratmass' | 'rattail' | 'anchor' | 'newsgear';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -164,6 +165,40 @@ export const CART = {
   blast: { damage: 150, radius: 4.4, knockback: 13, own: 0.26, elemental: { fire: 12 } },
 } as const;
 
+/** The circus strongman: he throws his barbell, and has to walk over and fetch it. Until he has it back he only swings his fists. */
+export const STRONGMAN = {
+  /** Metres from which he throws, and to where. */
+  from: 4.5, to: 13, aims: 0.9, thrown: 0.6, fetches: 1.1, wait: 3.5, damage: 32, knock: 14, flies: 13, /** Metres it goes at most. */ far: 15, wide: 0.75, /** What it does to zombies in its way. */ zombies: 90,
+  slam: { radius: 2.4, damage: 26, windup: 0.8, knock: 11 },
+} as const;
+
+/** A tiny car that far too many clowns climb out of. */
+export const CLOWNCAR = {
+  clowns: 8, every: 0.35, speed: 8.5, turn: 1.7, /** Metres from the player at which it stops. */ stops: 7.5, /** Seconds after which it stops wherever it is. */ latest: 7, ram: 18, knock: 12,
+  blast: { damage: 130, radius: 4, knockback: 12, own: 0.28, elemental: { fire: 8 } },
+} as const;
+
+/** Four metres tall on his stilts. A bullet that hits him down here hits those. */
+export const STILTS = {
+  wood: 95, /** Metres from him that a foot can come down, and round that spot in which it hurts. */ far: 3.6, radius: 0.95, stomp: 0.8, lifts: 0.6, damage: 24, knock: 8,
+  /** Seconds he takes to fall over, and how long he lies. Whoever he falls on is crushed. */
+  topples: 0.9, tall: 3.8, wide: 0.7, crush: 160, player: 22, crawl: 1.7,
+} as const;
+
+/** A knife thrower. The gaps between his three knives are wide enough to step into. */
+export const KNIVES = { keeps: 10.5, backs: 7, far: 15, fan: 15, damage: 11, flies: 13, wait: 1.7, pace: 0.8 } as const;
+
+/** A balloon seller: what is in his balloons is not helium. */
+export const BALLOONS = {
+  bunch: 8, near: 14, wait: 2.4, drifts: 1.35, turn: 0.9, /** Seconds until one pops by itself. */ lasts: 11, size: 0.42, most: 9,
+  pop: { radius: 1.9, zombieDamage: 42, zombieElemental: { acid: 8 }, knockback: 4, acid: true }, damage: 10, elemental: { acid: 7 },
+  all: { radius: 3.4, zombieDamage: 85, zombieElemental: { acid: 14 }, knockback: 8, acid: true },
+} as const;
+
+/** Seconds a mirror double takes to step out of the glass, and a contortionist to unfold. */
+export const DOUBLE = { steps: 0.6 } as const;
+export const FOLDED = { unfolds: 0.9 } as const;
+
 export const ZOMBIES = {
   walker: {
     name: 'Walker', health: 54, tolerance: 20, speed: 1.9, radius: 0.42, damage: 12, reach: 0.55,
@@ -275,6 +310,53 @@ export const ZOMBIES = {
     windup: 0.6, recover: 1.1, xp: XP.perZombie.vendor, pushability: 0.4, senseRadius: 14, turn: 2.2,
     affinity: { fire: 1.25 },
   },
+  /** Throws his barbell, see STRONGMAN. */
+  strongman: {
+    name: 'Strongman', health: 330, tolerance: 65, speed: 1.75, radius: 0.62, damage: 24, reach: 0.8,
+    windup: 0.75, recover: 1, xp: XP.perZombie.strongman, pushability: 0.15, senseRadius: 17,
+    affinity: { fire: 1.25, ice: 0.75 }, like: 'brute',
+  },
+  /** See CLOWNCAR. Shot to pieces it goes off, with whoever is still inside. */
+  clowncar: {
+    name: 'Clown Car', health: 130, tolerance: 60, speed: 0, radius: 0.85, long: 0.5, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: XP.perZombie.clowncar, pushability: 0, senseRadius: 24, dropsNothing: true, most: 1,
+    affinity: { fire: 1.5, ice: 0.25, acid: 0.5 },
+  },
+  clown: {
+    name: 'Clown', health: 17, tolerance: 9, speed: 5, radius: 0.28, damage: 6, reach: 0.45,
+    windup: 0.25, recover: 0.5, xp: XP.perZombie.clown, pushability: 1.5, senseRadius: 18, dropsNothing: true,
+    affinity: { fire: 1.5, electric: 1.25 }, like: 'runner',
+  },
+  /** See STILTS. This is what he is like once he crawls. */
+  stilts: {
+    name: 'Stilt Walker', health: 60, tolerance: 30, speed: 2.5, radius: 0.5, damage: 12, reach: 0.5,
+    windup: 0.45, recover: 0.8, xp: XP.perZombie.stilts, pushability: 0.35, senseRadius: 19,
+    affinity: { fire: 1.75 },
+  },
+  /** See KNIVES. */
+  knives: {
+    name: 'Knife Thrower', health: 58, tolerance: 20, speed: 2.7, radius: 0.4, damage: 9, reach: 0.45,
+    windup: 0.7, recover: 0.9, xp: XP.perZombie.knives, pushability: 0.9, senseRadius: 17,
+    affinity: { electric: 1.5 },
+  },
+  /** See BALLOONS. */
+  balloons: {
+    name: 'Balloon Seller', health: 70, tolerance: 26, speed: 1.35, radius: 0.45, damage: 9, reach: 0.5,
+    windup: 0.5, recover: 0.4, xp: XP.perZombie.balloons, pushability: 0.6, senseRadius: 16,
+    affinity: { acid: 0 },
+  },
+  /** Steps out of a mirror and looks exactly like the player, without a gun. */
+  double: {
+    name: 'Mirror Double', health: 95, tolerance: 30, speed: 4.6, radius: 0.4, damage: 15, reach: 3.1,
+    windup: 0.4, recover: 0.8, xp: XP.perZombie.double, pushability: 0.7, senseRadius: 0,
+    leaps: { speed: 11, seconds: 0.32 }, affinity: { ice: 1.5 },
+  },
+  /** Comes unfolded out of a box, and runs on all fours. */
+  folded: {
+    name: 'Contortionist', health: 40, tolerance: 14, speed: 5.6, radius: 0.36, damage: 10, reach: 2.1,
+    windup: 0.3, recover: 0.7, xp: XP.perZombie.folded, pushability: 1.2, senseRadius: 18,
+    leaps: { speed: 9.5, seconds: 0.26 }, affinity: { fire: 1.25, ice: 1.5 },
+  },
   /** One of the three heads of the alligator on the bridge. What it does, and how hard it hits, is in boss.ts. */
   colossus: {
     name: 'Colossus', health: 3000, tolerance: 110, speed: 0, radius: 1.25, long: 1.9, damage: 0, reach: 0,
@@ -327,6 +409,22 @@ export const ZOMBIES = {
     name: 'Equipment', health: TOWER.health, tolerance: 1e6, speed: 0, radius: 0.55, damage: 0, reach: 0,
     windup: 1, recover: 1, xp: 0, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
   },
+  /** The Ringmaster. What he does, and how hard he hits, is in ringmaster.ts. */
+  ringmaster: {
+    name: 'The Ringmaster', health: RINGMASTER.health, tolerance: 140, speed: 0, radius: RINGMASTER.radius, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 1150, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
+    affinity: { fire: 0.8, ice: 1.3 },
+  },
+  elephant: {
+    name: 'His Elephant', health: ELEPHANT.health, tolerance: 220, speed: 0, radius: ELEPHANT.radius, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 0, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
+    affinity: { electric: 1.3, acid: 0.7 },
+  },
+  /** The cannon while he is in it, and his boxes. Shot to pieces they do what ringmaster.ts says, and he himself loses nothing. */
+  ringgear: {
+    name: 'Prop', health: RING_ATTACKS.cannon.health, tolerance: 1e6, speed: 0, radius: 0.9, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 0, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
+  },
 } satisfies Record<ZombieId, ZombieDef>;
 
 export const PUDDLE = {
@@ -369,11 +467,12 @@ export const DIRECTOR = {
     rat: { base: 0, perMinute: 0 },
     roaches: { base: 0, perMinute: 0 },
     courier: { base: 0, perMinute: 0 }, riot: { base: 0, perMinute: 0 }, mascot: { base: 0, perMinute: 0 }, jumper: { base: 0, perMinute: 0 }, vendor: { base: 0, perMinute: 0 },
+    strongman: { base: 0, perMinute: 0 }, clowncar: { base: 0, perMinute: 0 }, clown: { base: 0, perMinute: 0 }, stilts: { base: 0, perMinute: 0 }, knives: { base: 0, perMinute: 0 }, balloons: { base: 0, perMinute: 0 }, double: { base: 0, perMinute: 0 }, folded: { base: 0, perMinute: 0 },
     colossus: { base: 0, perMinute: 0 },
     hauler: { base: 0, perMinute: 0 },
     attendant: { base: 0, perMinute: 0 },
     pumper: { base: 0, perMinute: 0 },
     ratking: { base: 0, perMinute: 0 }, ratmass: { base: 0, perMinute: 0 }, rattail: { base: 0, perMinute: 0 },
-    anchor: { base: 0, perMinute: 0 }, newsgear: { base: 0, perMinute: 0 },
+    anchor: { base: 0, perMinute: 0 }, newsgear: { base: 0, perMinute: 0 }, ringmaster: { base: 0, perMinute: 0 }, elephant: { base: 0, perMinute: 0 }, ringgear: { base: 0, perMinute: 0 },
   } satisfies Record<ZombieId, { base: number; perMinute: number }>,
 };

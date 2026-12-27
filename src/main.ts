@@ -1,3 +1,4 @@
+import { LINES } from './data/park';
 import './style.css';
 import title from './assets/title.webp?inline';
 import { loadSettings, saveSettings } from './data/settings';
@@ -20,7 +21,7 @@ import { World } from './sim/world';
 import { Sound } from './view/audio';
 import { Display } from './view/display';
 import { Hud, type Screen } from './view/hud';
-import { comingTo, loadRescue, Reel, rehearse, rescueReady, type Waking } from './view/film/reel';
+import { comingTo, escapeReady, loadEscape, loadRescue, Reel, rehearse, rescueReady, type Title, type Waking } from './view/film/reel';
 import { LevelUpScreen } from './view/levelup';
 import { flowTo } from './view/loading';
 import { MapView } from './view/map';
@@ -63,7 +64,9 @@ const loadAttendant = Object.values(import.meta.glob<() => Promise<unknown>>('./
 const loadRatKing = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/ratking.ts', { eager: true, import: 'loadRatKing' }))[0];
 const loadAnchor = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/anchor.ts', { eager: true, import: 'loadAnchor' }))[0];
 const loadPumper = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/pumper.ts', { eager: true, import: 'loadPumper' }))[0];
-await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadGhoul(), loadGlutton(), loadBoss(), loadHauler(), loadAttendant?.(), loadPumper?.(), loadRatKing?.(), loadAnchor?.(), loadRescue()]);
+const loadRingmaster = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/ringmaster.ts', { eager: true, import: 'loadRingmaster' }))[0];
+const loadElephant = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/elephant.ts', { eager: true, import: 'loadElephant' }))[0];
+await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadGhoul(), loadGlutton(), loadBoss(), loadHauler(), loadAttendant?.(), loadPumper?.(), loadRatKing?.(), loadAnchor?.(), loadRingmaster?.(), loadElephant?.(), loadRescue(), loadEscape()]);
 await flowTo(0.58, 1700);
 const view = new SceneView(canvas, world);
 await view.warmUp(async (share) => {
@@ -158,14 +161,17 @@ function load(level: LevelDef, then: () => void): void {
   // The first of these still comes before the word is on the screen.
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(then)));
 }
-/** The roof leads into a film, which is drawn once behind the word on the screen. */
+/** The film that ends this level, if there is one and all that plays in it is here. */
+const filmOf = (): Title | null => (world.level.roof && rescueReady() ? 'rescue' : world.level.finale === 'escape' && escapeReady() ? 'escape' : null);
+/** The roof and the big top lead into a film, which is drawn once behind the word on the screen. */
 const begin = (next: Session) => load(next.level.def, () => {
   play(next);
-  if (!world.level.roof || !rescueReady()) return;
+  const title = filmOf();
+  if (!title) return;
   go('loading');
   view.film = { draw() {} };
   const mine = world;
-  void rehearse(view.lend()).catch((error) => console.error('The film cannot be shown', error)).then(() => { view.film = null; if (world === mine) go('playing'); });
+  void rehearse(view.lend(), title).catch((error) => console.error('The film cannot be shown', error)).then(() => { view.film = null; if (world === mine) go('playing'); });
 });
 
 function fillMain(selected?: number): void {
@@ -277,7 +283,7 @@ function keepWin(): boolean {
   return storeSave(save) && !session.replay;
 }
 
-// ---- the flight from the roof into the woods
+// ---- the films: from the roof into the woods, and out of the big top
 
 /** Seconds until the dead come over the walls, once the attendant lies still. There is time to pick up what he left. */
 const GRACE = 5;
@@ -285,16 +291,16 @@ let flight: number | null = null, reel: Reel | null = null, waking: { player: Wa
 const rest = (seconds: number) => new Promise<void>((done) => setTimeout(done, seconds * 1000));
 
 /** The horde, the helicopter, the crows and the crash. Then the next level begins beside the wreck. A replay goes back to the menu. */
-async function fly(): Promise<void> {
+async function fly(title: Title): Promise<void> {
   flight = null;
   save = won(save, session, world.carry());
   storeSave(save);
-  const next = session.replay ? null : continued(save);
+  const next = session.replay || !levelAfter(save.run!.beaten) ? null : continued(save);
   go('film');
   for (let i = 1; i <= 10; i++) { hud.shade(i / 10); await rest(0.05); }
   try {
     document.body.classList.add('wide'); view.frameFor(true);
-    reel = await Reel.open(view.lend(), sound.outputs, (k) => hud.shade(k));
+    reel = await Reel.open(view.lend(), sound.outputs, (k) => hud.shade(k), title);
     view.film = reel;
     hud.toast('Dodge to skip');
     await reel.done;
@@ -432,6 +438,13 @@ function react(dt: number): void {
       case 'nestDestroyed': input.rumble(0.6, 220); break;
       case 'gutLash': { const near = 1 - Math.hypot(e.x - world.player.x, e.z - world.player.z) / 6; if (near > 0) input.rumble(near * 0.6, 120); break; }
       case 'playerHurt': sound.hurt(!!e.slow); hud.flashHurt(); input.rumble(e.slow ? 0.4 : 0.9, e.slow ? 90 : 180); break;
+      case 'parkSays': hud.toast(`“${LINES[e.line]}”`, 6.5); break;
+      case 'lampsOn': input.rumble(0.15, 60); break;
+      case 'prize': hud.toast('Winner! Take your prize'); break;
+      case 'trainHits': case 'wheelHits': input.rumble(1, 350); break;
+      case 'wheelBreaks': input.rumble(0.6, 700); break;
+      case 'wheelRolls': hud.toast('Run!'); input.rumble(0.9, 500); break;
+      case 'wheelFalls': input.rumble(1, 700); break;
       case 'bossRoar': if (e.why === 'enter') hud.toast(world.level.boss!.name); input.rumble(0.8, 600); break;
       case 'bossStep': input.rumble(0.15 + e.force * 0.35, 90); break;
       case 'bossHit': if (e.act === 'strike') input.rumble(0.8, 160); break;
@@ -506,6 +519,17 @@ function react(dt: number): void {
       case 'anchorDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
       case 'anchorBeat': if (e.beat === 'bursts') input.rumble(1, 420); break;
       case 'plazaOpens': hud.toast('The way out is open'); break;
+      case 'ringShuts': input.rumble(0.5, 220); break;
+      case 'ringScene':
+        if (e.beat === 'spot') hud.toast('Dodge to skip');
+        if (e.beat === 'lights') { hud.toast(bossName(world.level)!); input.rumble(0.8, 600); }
+        break;
+      case 'cannonFires': case 'cannonBackfires': case 'ringLands': input.rumble(0.9, 260); break;
+      case 'boxBursts': case 'rocketBursts': input.rumble(0.4, 140); break;
+      case 'elephantHits': if (e.act === 'stomp' || e.act === 'halt') input.rumble(0.9, 300); break;
+      case 'poleFalls': case 'elephantDown': input.rumble(1, 500); break;
+      case 'canvasLands': input.rumble(0.7, 260); break;
+      case 'ringDied': hud.toast(keepWin() ? `${bossName(world.level)} is dead. Game saved.` : `${bossName(world.level)} is dead`); break;
       case 'roofOpens': if (rescueReady()) flight = GRACE; else hud.toast('The stairs are open'); break;
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
@@ -566,7 +590,7 @@ function frame(now: number): void {
         // Cards wait until a boss has come in, or lies still.
         const watching = world.cardsWait || (!!world.player.plunge && !world.beaten);
         if (flight !== null) flight -= dt;
-        if (!watching && !offerCards() && (world.beaten || (flight !== null && flight <= 0))) { if (world.level.roof && rescueReady()) void fly(); else win(); }
+        if (!watching && !offerCards() && (world.beaten || (flight !== null && flight <= 0))) { const title = filmOf(); if (title) void fly(title); else win(); }
       }
     }
   } else if (screen === 'map') {

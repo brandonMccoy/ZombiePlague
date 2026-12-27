@@ -7,7 +7,7 @@ import { stack } from './surface';
  * Real human bodies in real clothes, made by art/people.py. Like the other models they are not in the repository, and
  * without them the older figures stand in.
  */
-const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/soldiers.glb', './models/people/*.webp'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/soldiers.glb', './models/people/*.webp'], { query: '?inline', import: 'default', eager: true });
 export const hasPeople = './models/people.glb' in files;
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
@@ -58,9 +58,9 @@ const bytes = (path: string): Uint8Array<ArrayBuffer> => {
 
 export async function loadPeople(): Promise<void> {
   if (!hasPeople || shapes.size) return;
-  // Those who worked in the sewers, the dead of the city center, and the crew of the helicopter come in files of their own, made by art/crew.py, art/citizens.py and art/soldiers.py.
+  // Those who worked in the sewers, the dead of the city center and of the amusement park, and the crew of the helicopter come in files of their own, made by art/crew.py, art/citizens.py, art/park.py and art/soldiers.py.
   // Soldiers are seen from very near, so their pictures are finer.
-  const scenes = await Promise.all(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/soldiers.glb'].filter((f) => f in files).map(async (f) => ({ scene: (await new GLTFLoader().parseAsync(bytes(f).buffer, '')).scene, size: f.includes('soldiers') ? 2048 : 1024 })));
+  const scenes = await Promise.all(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/soldiers.glb'].filter((f) => f in files).map(async (f) => ({ scene: (await new GLTFLoader().parseAsync(bytes(f).buffer, '')).scene, size: f.includes('soldiers') ? 2048 : 1024 })));
   await Promise.all(scenes.map(({ scene, size }) => enter(scene, size)));
 }
 

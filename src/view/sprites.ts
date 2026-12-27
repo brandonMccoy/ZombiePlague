@@ -69,6 +69,8 @@ const MAX = 1400;
 /** Every soft thing in the air, in one draw call: flame, smoke, blood spray, sparks and glows. */
 export class Sprites {
   readonly mesh: THREE.Mesh;
+  /** Light that reaches everything in the air alike, for scenes with a fire larger than any lamp. */
+  readonly lift = { value: new THREE.Color(0, 0, 0) };
   /** Height of the ground that whatever is added next stands on. */
   ground = 0;
   private readonly live: Live[] = [];
@@ -86,11 +88,12 @@ export class Sprites {
     for (const [name, a] of Object.entries({ place: this.place, shape: this.shape, tint: this.tint, film: this.film, way: this.way })) g.setAttribute(name, a);
     g.instanceCount = 0;
     const material = new THREE.ShaderMaterial({
-      uniforms: { ...airUniforms, blast: { value: sheet('blast') }, puff: { value: sheet('puff') }, bits: { value: sheet('bits') } },
+      uniforms: { ...airUniforms, lift: this.lift, blast: { value: sheet('blast') }, puff: { value: sheet('puff') }, bits: { value: sheet('bits') } },
       vertexShader: /* glsl */`
         attribute vec4 place, shape, tint, film; attribute vec3 way;
         varying vec2 vUv; varying vec4 vTint, vFilm; varying vec3 vLit; varying float vHigh; flat varying float vAlpha;
         ${LIT}
+        uniform vec3 lift;
         void main() {
           vUv = uv; vTint = tint; vFilm = film; vAlpha = shape.w;
           vec3 p = place.xyz, side, up, eye = normalize(cameraPosition - p);
@@ -103,7 +106,7 @@ export class Sprites {
           }
           p += side * position.x * shape.x + up * position.y * shape.y;
           vHigh = p.y - tint.w;
-          vLit = lightAt(place.xyz);
+          vLit = lightAt(place.xyz) + lift;
           gl_Position = projectionMatrix * viewMatrix * vec4(p + eye * place.w, 1.0);
         }`,
       fragmentShader: /* glsl */`
