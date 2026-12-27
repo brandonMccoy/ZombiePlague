@@ -3,6 +3,7 @@ import { around, heightAt, within, type FloorPaint, type LevelDef, type Rect, ty
 import { slopes } from './hills';
 import { creekAt, groundIn, insideWoods } from '../data/woods';
 import type { Rng } from '../sim/math';
+import { sewerHeight } from '../data/sewerfloor';
 import { hasModels } from './models';
 import { layerOf, makeSurface, sheets, tileSize, type Surface } from './surface';
 import { clouds } from '../view/post';
@@ -33,7 +34,7 @@ const intoRoad = (level: LevelDef, x: number, z: number) => Math.max(...level.ro
 /** The same for streets with a kerb. The others lie as high as the ground beside them. */
 const intoStreet = (level: LevelDef, x: number, z: number) => { let best = -Infinity; for (const r of level.roads) if (!r.kind) best = Math.max(best, Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z)); return best; };
 /** Height of the street, floor or ramp under a spot. Feet ride over a kerb instead of jumping. */
-export const groundAt = (level: LevelDef, x: number, z: number): number => level.boss && x > level.boss.x - 1 && Math.abs(z - level.boss.z) < 9.6 ? 0 : level.woods ? groundIn(level.woods, x, z) : heightAt(level, x, z) ?? KERB * clamp(0.5 - intoStreet(level, x, z) / 0.36, 0, 1);
+export const groundAt = (level: LevelDef, x: number, z: number): number => level.boss && x > level.boss.x - 1 && Math.abs(z - level.boss.z) < 9.6 ? 0 : level.sewer ? sewerHeight(level.sewer, x, z) : level.woods ? groundIn(level.woods, x, z) : heightAt(level, x, z) ?? KERB * clamp(0.5 - intoStreet(level, x, z) / 0.36, 0, 1);
 
 /** Pixels per metre of the picture that says where road paint and repairs are. */
 const PLAN = 14;

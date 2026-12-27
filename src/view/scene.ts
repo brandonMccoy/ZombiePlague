@@ -9,10 +9,11 @@ import { makeWoods, stirWoods, woodland } from '../assets/woods';
 import type { Person } from '../assets/people';
 import { nightSky, storey } from '../assets/surface';
 import { makeGarage } from '../assets/garage';
+import { makeNest, makeSewer, sewerLights, type Nest } from '../assets/sewer';
 import { clutter, makeBuilding, makeGate, makeItem, makeProp } from '../assets/props';
 import { deckAt, footingAt, slopeAt, within, type BuildingDef, type Ramp, type Rect } from '../data/level';
 import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
-import { explosive, PROPS, shocking, type ExplosiveId, type PropDef, type Surface } from '../data/props';
+import { explosive, nesting, PROPS, shocking, type ExplosiveId, type PropDef, type Surface } from '../data/props';
 import { ITEMS } from '../data/pickups';
 import { THROWABLES, THROWABLE_ORDER } from '../data/throwables';
 import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
@@ -33,6 +34,8 @@ import { Acid } from './acid';
 import { EnemyBars } from './bars';
 import { PlayerBody, ROLL_SECONDS, ZombieBody, rollShare, tumble } from './acting';
 import { Effects, MARK, Marks } from './effects';
+import { GHOUL_HEIGHT, GhoulBody } from './ghoul';
+import { GLUTTON_HEIGHT, GluttonBody } from './glutton';
 import { DOG_HEIGHT, DogBody, type BeastBody } from './hound';
 import { GATOR_HEIGHT, GatorBody } from './reptile';
 import { DEER_HEIGHT, DeerBody } from './stag';
@@ -93,6 +96,8 @@ const TORCH = 210;
 const MOON = 1.6;
 /** Brighter and bluer over the woods, where no lamp helps. */
 const WOODS_MOON = 2.7;
+/** What little there is to see by in the sewers, besides lamps. */
+const SEWER_MOON = 0.5;
 /** Metres from the foot of a ramp to where the picture is cut between its floors, and how far the cut comes to meet whoever climbs, so that it is off screen at both ends. */
 const CUT = 8.9, CUT_MOVES = 3.3;
 /** What ice and acid turn a body toward. */
@@ -101,9 +106,9 @@ const SOUR = new THREE.Color(0.55, 0.8, 0.12);
 
 interface Spot { x: number; z: number }
 /** Metres above the ground at which the bars of an enemy stand, for those of another height than a walker. */
-const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75 };
+const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35 };
 /** How high each low kind is hit. */
-const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT };
+const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT, ghoul: GHOUL_HEIGHT, glutton: GLUTTON_HEIGHT };
 interface ZombieView { model: ZombieModel; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
 interface Corpse { model: ZombieModel; hound?: BeastBody; fall?: Ragdoll; bled?: boolean; crawler: boolean; age: number; vx: number; vz: number; spin: number }
 
@@ -162,6 +167,8 @@ export class SceneView {
   private readonly wrecks: Wrecks;
   /** Whatever can explode and has not. */
   private readonly barrels = new Map<number, THREE.Object3D>();
+  /** `gone` counts the seconds since it was destroyed. */
+  private readonly nests = new Map<number, { nest: Nest; gone: number }>();
   private readonly bolts: Bolts;
   /** The bridge of a boss, and the boss. */
   private readonly boss: BossStage;
@@ -281,11 +288,15 @@ export class SceneView {
     const { level } = this.world, rng = makeRng(5), before = new Set(this.scene.children);
     const { storeys } = level;
     storey.value = storeys ? storeys.decks[1].y - storeys.decks[0].y : 0;
-    this.rain.shelter(storeys?.decks.filter((d) => !d.open) ?? []);
+    this.rain.shelter(level.sewer ? [{ x0: level.bounds.x0 - 40, z0: level.bounds.z0 - 40, x1: level.bounds.x1 + 40, z1: level.bounds.z1 + 40 }] : storeys?.decks.filter((d) => !d.open) ?? []);
+    (this.scene.background as THREE.Color).setHex(level.sewer ? 0x000000 : NIGHT); this.scene.fog!.color.copy(this.scene.background as THREE.Color);
     if (level.woods && hasModels) {
       const { objects, fires } = makeWoods(level, rng);
       this.scene.add(...objects);
       this.fires.push(...fires);
+    } else if (level.sewer) {
+      this.scene.add(...makeSewer(level, rng));
+      this.lamps.push(...sewerLights(level));
     } else this.scene.add(makeGround(level, rng), ...makeHills(level, rng, KERB));
     if (storeys) {
       this.scene.add(...makeGarage(level, rng));
@@ -301,9 +312,9 @@ export class SceneView {
       if (light) this.lamps.push({ ...light, y: this.base(light.x, light.z) + light.y });
     }
     if ('reach' in level.goal && level.goal.gate) this.scene.add(makeGate(level.goal.gate, (x, z) => this.floor(x, z)));
-    const scenery: THREE.Object3D[] = [...clutter(level, rng), ...wires(level)];
+    const scenery: THREE.Object3D[] = level.sewer ? [] : [...clutter(level, rng), ...wires(level)];
     for (const p of level.props) {
-      if (explosive(p.prop) || woodland(level, p.prop)) continue; // The first come and go, see updateObjects. The others stand in the forest already.
+      if (explosive(p.prop) || nesting(p.prop) || woodland(level, p.prop)) continue; // The first come and go, see updateObjects. The others stand in the forest already.
       const model = makeProp(p.prop, rng);
       model.position.set(p.x, this.floor(p.x, p.z), p.z);
       const lampTurn = p.rot ?? 0;
@@ -420,7 +431,7 @@ export class SceneView {
     this.throwing.clear();
     this.wrecks.clear();
     this.leaps = []; this.discharges = [];
-    this.barrels.clear();
+    this.barrels.clear(); this.nests.clear();
     this.aimed = this.swing = 0;
     this.roll = null;
     this.deadFor = this.shake = this.kick = this.pain = this.post.slow = 0;
@@ -568,6 +579,11 @@ export class SceneView {
           this.effects.wound(e.x - Math.sin(e.heading) * deep, y, e.z - Math.cos(e.heading) * deep, e.heading, e.bullet ? 0.6 : 0.2);
           break;
         }
+        case 'gutLash':
+          this.effects.dust(e.x, e.z, 1.1);
+          this.effects.splash(e.x, 0.1, e.z, 0, 3.14, 14, 3, 0x2a1a12);
+          this.shake = Math.max(this.shake, 0.22);
+          break;
         case 'zombieDied': {
           const crawler = e.kind === 'crawler', view = this.zombies.get(e.id);
           if (e.shatters) {
@@ -578,7 +594,7 @@ export class SceneView {
           if (!crawler) this.effects.label(`+${e.xp} XP`, e.x, view?.hound?.tall ?? 2.1, e.z, '#ffd84a');
           // Nothing is left to fall over. The burst that follows does the rest.
           if ((ZOMBIES[e.kind] as ZombieDef).bursts) break;
-          if (e.shatters) { if (view) { this.discard(view.model); this.zombies.delete(e.id); } break; }
+          if (e.shatters && !view?.hound?.stays) { if (view) { this.discard(view.model); this.zombies.delete(e.id); } break; }
           if (view) {
             this.zombies.delete(e.id);
             view.model.material.emissive.setScalar(0);
@@ -632,6 +648,13 @@ export class SceneView {
           else this.effects.frost(e.x, e.z, e.radius);
           this.shake = Math.max(this.shake, e.kind === 'frag' ? 0.7 : 0.28);
           break;
+        case 'nestDestroyed': {
+          const n = this.nests.get(e.id);
+          if (n) n.gone = 1e-3;
+          this.effects.dust(e.x, e.z, 1.4); this.effects.gore(e.x, e.z, 1.7, 0x5a3c18, 0x2a1a0c, [0x3a2410, 0x20140a, 0x6a4a20]);
+          this.shake = Math.max(this.shake, 0.3);
+          break;
+        }
         case 'detonated': {
           const model = this.barrels.get(e.id), near = clamp(1 - Math.hypot(e.x - player.x, e.z - player.z) / 26, 0, 1);
           if (model) { this.dynamic.remove(model); this.barrels.delete(e.id); }
@@ -898,7 +921,7 @@ export class SceneView {
     });
   }
 
-  private get moonlight(): number { return this.world.level.woods ? WOODS_MOON : MOON; }
+  private get moonlight(): number { const { woods, sewer } = this.world.level; return woods ? WOODS_MOON : sewer ? SEWER_MOON : MOON; }
 
   private lightFires(): void {
     const { x, z } = this.focus, away = (f: Spot) => Math.hypot(f.x - x, f.z - z);
@@ -1037,10 +1060,23 @@ export class SceneView {
     }
   }
 
-  private beast({ dog, gator, deer }: ZombieModel, z: Zombie): BeastBody | undefined {
+  private beast({ dog, gator, deer, ghoul, glutton }: ZombieModel, z: Zombie): BeastBody | undefined {
+    if (ghoul) return new GhoulBody(ghoul, z.id);
+    if (glutton) return new GluttonBody(glutton, z.id, (what, x, y, at, heading) => this.belly(what, x, y, at, heading));
     if (dog) return new DogBody(dog, z.id, ZOMBIES[z.kind].speed);
     if (deer) return new DeerBody(deer, z.id);
     return gator && new GatorBody(gator, z.id, (x, y) => (this.world.wet(x, y) > 0.3 ? CREEK.bed - CREEK.water : 0));
+  }
+
+  /** What a glutton's belly throws out. `y` is above the floor. */
+  private belly(what: 'seep' | 'burst' | 'drip', x: number, y: number, z: number, heading: number): void {
+    if (!this.near({ x, z }, 22, 18)) return;
+    if (what === 'drip') { this.effects.splash(x, y, z, heading, 3, 1, 0.3, 0x3a0a0c); return; }
+    if (what === 'seep') { this.effects.wound(x, y, z, heading, 0.35); return; }
+    this.effects.gush(x + Math.sin(heading) * 0.9, z + Math.cos(heading) * 0.9, 2);
+    this.effects.meatFrom(x, y, z, heading, 0.9, 46, 6.5);
+    for (let i = 0; i < 5; i++) this.effects.wound(x, y + 0.2 * (this.rng() - 0.5), z, heading + (this.rng() - 0.5) * 1.6, 1.5);
+    this.shake = Math.max(this.shake, 0.55);
   }
 
   private updateZombies(dt: number): void {
@@ -1126,6 +1162,8 @@ export class SceneView {
 
   private updateObjects(dt: number): void {
     this.wrecks.update(dt, this.effects);
+    for (const { nest, gone } of this.nests.values()) if (gone && gone < 6) nest.burst(gone / 0.8);
+    for (const n of this.nests.values()) { if (n.gone) n.gone += dt; if (n.gone < 1.2 && this.near({ x: n.nest.group.position.x, z: n.nest.group.position.z }, 24, 18)) n.nest.idle(this.time); }
     // What a boss left behind goes with its piece of the bridge.
     if (this.world.span || this.world.hauler || this.world.attendant || this.world.pumper) for (const [id, model] of this.barrels) if (!this.world.objects.some((o) => o.id === id)) { this.dynamic.remove(model); this.barrels.delete(id); }
     for (const o of this.world.objects) {
@@ -1135,6 +1173,15 @@ export class SceneView {
         model.rotation.y = o.shape.kind === 'box' ? Math.atan2(o.shape.sin, o.shape.cos) : o.id * 2.4;
         this.barrels.set(o.id, model);
         this.dynamic.add(model);
+      }
+      if (nesting(o.prop)) {
+        let n = this.nests.get(o.id);
+        if (!n) {
+          n = { nest: makeNest(o.id), gone: 0 };
+          n.nest.group.position.set(o.x, this.floor(o.x, o.z), o.z);
+          this.nests.set(o.id, n); this.dynamic.add(n.nest.group);
+        }
+        n.nest.hit(clamp(o.health / (PROPS[o.prop] as PropDef).harm!.health, 0, 1));
       }
       if (shocking(o.prop)) { const [whole, broken] = this.barrels.get(o.id)!.children; broken.visible = live(o); whole.visible = !broken.visible; }
       const { shape } = o, long = shape.kind === 'box' ? Math.max(shape.hx, shape.hz) : shape.r, tall = shape.low ? 0.6 : o.prop === 'tree' ? 2.4 : 1.3;
@@ -1381,7 +1428,7 @@ export class SceneView {
   private updateCorpses(dt: number): void {
     this.corpses = this.corpses.filter((c) => {
       c.age += dt;
-      const lasts = c.crawler ? CRAWLER_CORPSE_SECONDS : CORPSE_SECONDS;
+      const lasts = c.hound?.stays ? Infinity : c.crawler ? CRAWLER_CORPSE_SECONDS : CORPSE_SECONDS;
       if (c.age > lasts) { this.discard(c.model); return false; }
       if (c.fall) {
         c.fall.update(dt, Math.max(0, c.age - lasts + 2) * 0.3);
@@ -1389,9 +1436,9 @@ export class SceneView {
         return true;
       }
       const { root } = c.model, fall = Math.min(1, c.age * 3.2), slow = Math.exp(-4 * dt);
-      root.position.x += c.vx * dt; root.position.z += c.vz * dt;
+      if (!c.hound?.stays) { root.position.x += c.vx * dt; root.position.z += c.vz * dt; }
       c.vx *= slow; c.vz *= slow;
-      root.rotation.y += c.spin * dt * (1 - fall);
+      if (!c.hound?.stays) root.rotation.y += c.spin * dt * (1 - fall);
       if (c.hound) {
         c.hound.fall(c.age, this.floor(root.position.x, root.position.z) - Math.max(0, c.age - lasts + 2) * 0.35);
         return true;
@@ -1419,6 +1466,8 @@ export class SceneView {
     model.dog?.dispose();
     model.gator?.dispose();
     model.deer?.dispose();
+    model.ghoul?.dispose();
+    model.glutton?.dispose();
   }
 
   private updatePickups(): void {

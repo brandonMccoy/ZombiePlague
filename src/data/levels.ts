@@ -2,6 +2,7 @@ import { LEVEL, type LevelDef } from './level';
 import { FOREST } from './forest';
 import { GARAGE } from './garage';
 import { MERCY_GAP } from './mercygap';
+import { UNDERCITY } from './undercity';
 import { WAY_OUT } from './wayout';
 import type { ZombieId } from './zombies';
 
@@ -13,6 +14,7 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: 'garage', name: 'Parking Garage', def: GARAGE },
   { id: 'forest', name: 'The Burning Woods', def: FOREST },
   { id: 'town', name: 'Mercy Gap', def: MERCY_GAP },
+  { id: 'sewer', name: 'The Undercity', def: UNDERCITY },
 ];
 
 /** The endless mode. It was the first level once, so older saves may name `crossroads` as beaten, which does no harm. */

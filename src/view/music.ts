@@ -26,6 +26,7 @@ export const SCORES: Record<string, Score> = {
   garage: { files: 'garage-', loop: 96, bar: 2, verse: 32 },
   forest: { files: 'forest-', loop: 96, bar: 3, verse: 48 },
   town: { files: 'town-', loop: 96, bar: 2.4, verse: 19.2 },
+  sewer: { files: 'sewer-', loop: 96, bar: 8 / 3, verse: 32 },
 };
 export const scoreOf = (level: LevelDef): Score => SCORES[LEVELS.find((l) => l.def === level)?.id ?? ''] ?? STREET;
 
@@ -40,7 +41,7 @@ const DUCK = { from: 0.03, full: 0.16, most: 0.5 };
 const RISE = 1.2, FALL = 6;
 
 /** Bosses are not here: they have their own music. */
-const WEIGHT: Partial<Record<ZombieId, number>> = { walker: 1, runner: 1.4, brute: 3, bloater: 2, matron: 3, dog: 1.6, gator: 2.5, deer: 2, crawler: 0.5 };
+const WEIGHT: Partial<Record<ZombieId, number>> = { walker: 1, runner: 1.4, brute: 3, bloater: 2, matron: 3, dog: 1.6, gator: 2.5, deer: 2, crawler: 0.5, ghoul: 3, glutton: 2, rat: 1.2, roaches: 0.8 };
 /** Metres at which a zombie counts in full, and no longer at all. */
 const CLOSE = 6, FAR = 22;
 

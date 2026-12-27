@@ -234,6 +234,7 @@ export class Street {
         case 'carFlipped': this.impact('boss-car', e.x - ear.x, e.z - ear.z, 0); break;
         case 'carBounced': this.impact('boss-car', e.x - ear.x, e.z - ear.z, 0, 1.12, 0.7); break;
         case 'carCrushed': this.impact('boss-car', e.x - ear.x, e.z - ear.z, 0, 0.85); this.impact('boss-slam', e.x - ear.x, e.z - ear.z, 0, 1, 0.6); break;
+        case 'nestDestroyed': this.impact('wood', e.x - ear.x, e.z - ear.z, 0, 0.7, 1.3); this.impact('gore', e.x - ear.x, e.z - ear.z, 0.03, 0.75); break;
         case 'smashed': this.impact('wood', e.x - ear.x, e.z - ear.z, 0, 0.75, 1.6); break;
         case 'headBurst': this.impact('boss-burst', e.x - ear.x, e.z - ear.z, 0); this.impact('gore', e.x - ear.x, e.z - ear.z, 0.35, 0.7); break;
         case 'bossDied': this.impact('boss-dying', e.x - ear.x, e.z - ear.z, 0.3); break;

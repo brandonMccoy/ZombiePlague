@@ -5,6 +5,7 @@ import { PROPS, type PropId } from '../data/props';
 import type { Rng } from '../sim/math';
 import { composed, plainBlocker } from './blockers';
 import { garageProp } from './garage';
+import { sewerProp } from './sewer';
 import { townBuilding, townProp } from './town';
 import { Kit, shopSign, textPlane, type Paint } from './kit';
 import { groundAt } from './ground';
@@ -32,6 +33,8 @@ export function makeProp(id: PropId, rng: Rng): THREE.Group {
   if (set) return set;
   const rural = townProp(id, rng);
   if (rural) return rural;
+  const below = sewerProp(id, rng);
+  if (below) return below;
   const concrete = garageProp(id);
   if (concrete) return concrete;
   const names = variants(id);

@@ -1,6 +1,7 @@
 import type { Affinity, Elemental } from './elements';
 import { CAN_FIRE } from './pumper';
 import type { GroundDef } from './throwables';
+import type { ZombieId } from './zombies';
 
 /** What a bullet can hit besides zombies. Buildings are brick. */
 export type Surface = 'brick' | 'car' | 'metal' | 'pole' | 'wood' | 'flesh';
@@ -9,7 +10,21 @@ export type Surface = 'brick' | 'car' | 'metal' | 'pole' | 'wood' | 'flesh';
  * Street furniture. `size` is the footprint [x, z] in metres before rotation.
  * `low` props stop bodies but bullets fly over them.
  */
-export interface PropDef { size: [number, number]; round?: boolean; low?: boolean; solid?: false; /** What bullets hit. Only matters for tall props. */ surface?: Surface; /** Left out for things that no element can harm. Bullets do them no damage. */ harm?: Harm; /** It goes off when shot, caught in a blast, or once the elements have used up its health. */ /** It takes many bullets instead of one, and this is what it does once damaged. */ shocks?: Shocks; explodes?: Explosive; /** Where it burns: x, height and z from its middle, metres. It burns for good. */ fires?: [number, number, number][]; /** Police lights flash above it. */ beacon?: true }
+export interface PropDef { size: [number, number]; round?: boolean; low?: boolean; solid?: false; /** What bullets hit. Only matters for tall props. */ surface?: Surface; /** Left out for things that no element can harm. Bullets do them no damage. */ harm?: Harm; /** It goes off when shot, caught in a blast, or once the elements have used up its health. */ /** It takes many bullets instead of one, and this is what it does once damaged. */ shocks?: Shocks; explodes?: Explosive; /** Where it burns: x, height and z from its middle, metres. It burns for good. */ fires?: [number, number, number][]; /** Police lights flash above it. */ beacon?: true; /** Zombies keep coming out of it. Bullets hurt it, and it is gone once its health is. */ nests?: Nests }
+
+/** A nest and what lives in it. */
+export interface Nests {
+  kind: ZombieId;
+  /** Metres at which it notices the player. Farther away it sends nobody. */
+  near: number;
+  /** Seconds until the first comes out, and from one to the next. */
+  first: number;
+  every: number;
+  /** How many of its own can be about at a time. */
+  most: number;
+  /** What tearing it down is worth. */
+  xp: number;
+}
 
 /** What a barrel or tank does when it goes off. */
 export interface Explosive {
@@ -163,9 +178,38 @@ export const PROPS = {
   semi: { size: [16, 3.2], surface: 'car' },
   coaltruck: { size: [10, 4.5], surface: 'car' },
   polesdown: { size: [10, 2.6], surface: 'wood' },
+  // For the sewers, see src/assets/sewer.ts. The first four shut a main tunnel from wall to wall.
+  sewercave: { size: [12, 3], surface: 'brick' },
+  sewergate: { size: [12, 0.5], surface: 'metal' },
+  sewerfat: { size: [12, 3.5], surface: 'flesh' },
+  sewerpipes: { size: [12, 2], surface: 'metal' },
+  // Filth packed into a nest. Cockroaches keep coming out of it until it is shot to pieces.
+  roachnest: {
+    harm: { health: 200, tolerance: 40, affinity: { fire: 1.75, ice: 0.75 } }, size: [2, 2], round: true, surface: 'flesh',
+    nests: { kind: 'roaches', near: 15, first: 0.8, every: 6, most: 3, xp: 25 },
+  },
+  sewerpump: { size: [1.6, 1.2], surface: 'metal' },
+  toolcart: { size: [1.2, 0.7], low: true },
+  sewervalve: { size: [1, 0.8], surface: 'metal' },
+  cablereel: { size: [1.2, 1.2], round: true, low: true },
+  sewercolumn: { size: [1.1, 1.1], surface: 'brick' },
+  railing: { size: [4, 0.2], low: true },
+  sewertrash: { size: [2, 1.6], solid: false },
+  sewerbones: { size: [1.4, 1], solid: false },
+  deadrats: { size: [1.2, 0.8], solid: false },
+  hardhat: { size: [0.4, 0.4], solid: false },
+  sewercone: { size: [0.5, 0.5], solid: false },
+  // On a wall: their spot is on its face, and at 0 they look south.
+  sewerladder: { size: [0.8, 0.4], solid: false },
+  sewerpipe: { size: [1.4, 0.6], solid: false },
+  sewerlamp: { size: [0.5, 0.4], solid: false },
+  // Where the level starts and ends: under the hole at the gas station, and a great outlet to the east.
+  sewerhole: { size: [5, 5], solid: false },
+  sewerout: { size: [12, 2], solid: false },
 } satisfies Record<string, PropDef>;
 
 export type PropId = keyof typeof PROPS;
 export type ExplosiveId = 'barrel' | 'propane' | 'fueldrum' | 'powerunit' | 'gascan';
 export const explosive = (id: PropId): Explosive | undefined => (PROPS[id] as PropDef).explodes;
+export const nesting = (id: PropId): Nests | undefined => (PROPS[id] as PropDef).nests;
 export const shocking = (id: PropId): Shocks | undefined => (PROPS[id] as PropDef).shocks;

@@ -42,6 +42,8 @@ const SEIZED = stance({ rise: 0.02, back: -0.02, pitch: -0.06, neck: 0.05, head:
 export interface BeastBody {
   /** Metres per second it still slides at when it dies. */
   readonly carried: number;
+  /** Its body is never taken away. */
+  readonly stays?: boolean;
   /** How far above it its label floats. */
   readonly tall: number;
   /** Ways a current takes through it. */

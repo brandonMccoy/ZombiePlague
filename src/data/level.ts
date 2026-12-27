@@ -57,6 +57,19 @@ export interface Storeys {
 /** What beats a level: getting to a place. A boss will be another kind of goal here. `waves` never ends. */
 export type Goal = { waves: true } | { reach: Rect; /** What the place is called, as in "Reach the parking lot". */ name: string; /** Marked with lights on the ground and a sign, if nothing else shows where it is. The way in runs from +x to -x between `z0` and `z1`. */ gate?: { x: number; z0: number; z1: number; sign: string; /** Entered from the west instead. */ east?: true } }
 
+/**
+ * Tunnels under the town. Only what is listed here can be walked on, and everything else is earth behind brick walls, see src/assets/sewer.ts.
+ * All on whole metres, with 3 m of earth or more between two tunnels that do not meet.
+ */
+export interface Sewer {
+  /** Where they touch or overlap they are one. */
+  tunnels: Rect[];
+  /** Filthy water, ankle deep. It only looks deeper, and slows nobody down. */
+  channels: Rect[];
+  /** Grates in the street above, which let some light in. */
+  grates?: { x: number; z: number }[];
+}
+
 export interface LevelDef {
   goal: Goal;
   /** A boss waits at the end, on a bridge that starts at this spot and runs along +x. Its death beats the level. */
@@ -89,15 +102,36 @@ export interface LevelDef {
   buildings: BuildingDef[];
   storeys?: Storeys;
   woods?: Woods;
+  sewer?: Sewer;
+  /** What the walkers and runners did for a living, where it shows. */
+  crew?: 'sewer';
   props: PropPlacement[];
   weapons: { weapon: WeaponId; x: number; z: number }[];
   throwables: { throwable: ThrowableId; x: number; z: number }[];
   items: { item: ItemId; x: number; z: number }[];
-  zombies: { zombie: ZombieId; x: number; z: number }[];
+  zombies: { zombie: ZombieId; x: number; z: number; /** Which way it looks, in degrees. Left out, any way. */ facing?: number }[];
   spawns: { x: number; z: number }[];
 }
 
 export const within = (r: Rect, x: number, z: number): boolean => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+/** What of `all` is not open, as few rectangles as it takes. */
+export function shutIn(open: readonly Rect[], all: Rect): Rect[] {
+  const cuts = (from: number, to: number, list: number[]) => [...new Set([from, to, ...list.filter((v) => v > from && v < to)])].sort((a, b) => a - b);
+  const zs = cuts(all.z0, all.z1, open.flatMap((o) => [o.z0, o.z1])), out: Rect[] = [];
+  for (let i = 1; i < zs.length; i++) {
+    const [z0, z1] = [zs[i - 1], zs[i]], here = open.filter((o) => o.z0 < z1 && o.z1 > z0).sort((a, b) => a.x0 - b.x0);
+    let x = all.x0;
+    for (const o of [...here, { x0: all.x1, x1: all.x1 }]) {
+      const x1 = Math.min(o.x0, all.x1);
+      if (x1 - x > 0.01) {
+        const above = out.find((w) => w.z1 === z0 && w.x0 === x && w.x1 === x1);
+        if (above) above.z1 = z1; else out.push({ x0: x, z0, x1, z1 });
+      }
+      x = Math.max(x, o.x1);
+    }
+  }
+  return out;
+}
 /** What is left of a rectangle round a hole in it. */
 export function around(r: Rect, hole?: Rect): Rect[] {
   if (!hole) return [r];

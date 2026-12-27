@@ -4,7 +4,7 @@ import { HAULER } from './hauler';
 import { PUMPER } from './pumper';
 import { XP } from './upgrades';
 
-export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'colossus' | 'hauler' | 'attendant' | 'pumper';
+export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'glutton' | 'rat' | 'roaches' | 'colossus' | 'hauler' | 'attendant' | 'pumper';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -54,6 +54,15 @@ export interface Charge {
   wait: number;
 }
 
+/** Tentacles in a belly that splits open. */
+export interface Gut {
+  /** Metres from the player at which it splits, and seconds that takes. */
+  opens: number;
+  splitting: number;
+  /** Metres round the spot it lashes at. The spot is where the player stood as it drew back. */
+  radius: number;
+}
+
 export interface ZombieDef {
   name: string;
   health: number;
@@ -85,10 +94,16 @@ export interface ZombieDef {
   lurks?: Lurk;
   /** Runs the player down from afar. From closer it only stalks, until `reach`. */
   charges?: Charge;
+  /** Sits where it was put, and lashes out with what is in its belly. `windup`, `recover` and `reach` are those of a lash. */
+  gut?: Gut;
+  /** A swarm on the ground. It runs under everybody's feet and hurts whoever stands in it, this many seconds apart. */
+  swarms?: { every: number };
   /** Part of a boss, see src/sim/boss.ts. Nothing pushes it, and it follows rules of its own. */
   boss?: true;
   /** How many the director sends at a time. */
   pack?: number;
+  /** Cards against this kind work on it as well. */
+  like?: ZombieId;
   /** Never leaves an item, or a swarm would shower the player with them. */
   dropsNothing?: boolean;
 }
@@ -166,6 +181,32 @@ export const ZOMBIES = {
     charges: { from: 5, to: 10.5, stalk: 1.9, windup: 0.9, speed: 10.5, turn: 0.7, past: 3.5, damage: 22, recover: 1.1, stunned: 1.8, wait: 2.5 },
     affinity: { fire: 1.5 },
   },
+  /** White and wrinkled, all mouth. It takes the brute's place in the sewers. */
+  ghoul: {
+    name: 'Ghoul', health: 260, tolerance: 60, speed: 1.7, radius: 0.62, damage: 30, reach: 0.8,
+    windup: 0.75, recover: 1.1, xp: XP.perZombie.ghoul, pushability: 0.2, senseRadius: 14,
+    affinity: { ice: 0.6, acid: 0.6, fire: 1.5 }, like: 'brute',
+  },
+  /** Never gets up. `reach` counts from the edge of its body, so its tentacles come 6 m from its middle. */
+  glutton: {
+    name: 'Glutton', health: 420, tolerance: 80, speed: 0, radius: 1.1, damage: 24, reach: 4.5,
+    windup: 0.7, recover: 0.7, xp: XP.perZombie.glutton, pushability: 0, senseRadius: 9,
+    gut: { opens: 7.5, splitting: 1, radius: 0.9 },
+    affinity: { fire: 1.25, electric: 1.25, acid: 0.6 },
+  },
+  rat: {
+    name: 'Rat', health: 24, tolerance: 12, speed: 5.2, radius: 0.3, damage: 7, reach: 1.9,
+    windup: 0.3, recover: 0.7, xp: XP.perZombie.rat, pushability: 1.3, senseRadius: 16,
+    leaps: { speed: 8.5, seconds: 0.28 }, pack: 4,
+    affinity: { fire: 1.5, electric: 1.25 },
+  },
+  /** One of these is a whole patch of them, and its health is how many are left. */
+  roaches: {
+    name: 'Cockroaches', health: 36, tolerance: 14, speed: 3.3, radius: 0.7, damage: 4, reach: 0,
+    windup: 0, recover: 0, xp: XP.perZombie.roaches, pushability: 0.3, senseRadius: 15, dropsNothing: true,
+    swarms: { every: 0.4 },
+    affinity: { fire: 2, ice: 1.25, acid: 0.5 },
+  },
   /** One of the three heads of the alligator on the bridge. What it does, and how hard it hits, is in boss.ts. */
   colossus: {
     name: 'Colossus', health: 3000, tolerance: 110, speed: 0, radius: 1.25, long: 1.9, damage: 0, reach: 0,
@@ -227,6 +268,10 @@ export const DIRECTOR = {
     // Only where a level places them, or asks for them in `sends`.
     gator: { base: 0, perMinute: 0 },
     deer: { base: 0, perMinute: 0 },
+    ghoul: { base: 0, perMinute: 0 },
+    glutton: { base: 0, perMinute: 0 },
+    rat: { base: 0, perMinute: 0 },
+    roaches: { base: 0, perMinute: 0 },
     colossus: { base: 0, perMinute: 0 },
     hauler: { base: 0, perMinute: 0 },
     attendant: { base: 0, perMinute: 0 },

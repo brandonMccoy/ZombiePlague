@@ -658,6 +658,8 @@ def save(path, px, quality, light=False):
 def main(name='dog', **own):
     """`own` takes the place of what is up here under the same names, for another animal."""
     globals().update(own)
+    if os.environ.get('QUICK'):  # a rough look at it, in a quarter of the time
+        globals().update(BOX=(BOX[0] * 1.5, *BOX[1:]), SIZE=512, TUFTS=3)
     out = os.path.join(MODELS, name)
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)

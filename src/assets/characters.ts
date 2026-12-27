@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import type { WeaponId } from '../data/weapons';
 import type { ZombieId } from '../data/zombies';
 import type { Rng } from '../sim/math';
+import { Ghoul, ghoulReady } from './ghoul';
+import { Glutton } from './glutton';
 import { makeBody, reachFor, shapeOf, type Body } from './body';
 import { Kit, makePaint, type Paint } from './kit';
 import { hasModel, hasModels, variants } from './models';
@@ -104,7 +106,7 @@ const SHIRTS = [0x6d3f3f, 0x46586b, 0x70654a, 0x5a4a63, 0x8a8474, 0x3f5c50];
 const TROUSERS = [0x2f3440, 0x4a4238, 0x39424a];
 const BLOOD = 0x6b1212, GOWN = 0x5f7472;
 
-export interface ZombieModel extends Rig { material: Paint; /** The real human this one is, when there are any. */ person?: Person; dog?: Dog; gator?: Beast<'gator'>; deer?: Beast<'deer'>; /** How far its fat hangs back, metres. Only matrons have it. */ sway?: THREE.Vector3 }
+export interface ZombieModel extends Rig { material: Paint; /** The real human this one is, when there are any. */ person?: Person; dog?: Dog; gator?: Beast<'gator'>; deer?: Beast<'deer'>; ghoul?: Ghoul; glutton?: Glutton; /** How far its fat hangs back, metres. Only matrons have it. */ sway?: THREE.Vector3 }
 
 const LOOKS = 6;
 const looks = new Map<ZombieId, ZombieModel[]>();
@@ -130,6 +132,15 @@ export function makeZombie(kind: ZombieId, rng: Rng): ZombieModel {
   if (kind === 'dog') {
     const dog = new Dog(rng), none = new THREE.Object3D();
     return { root: dog.root, material: dog.material, dog, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
+  }
+  if (kind === 'glutton') {
+    const glutton = new Glutton(), none = new THREE.Object3D();
+    return { root: glutton.root, material: glutton.material, glutton, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
+  }
+  if (kind === 'ghoul') {
+    if (!ghoulReady()) return makeZombie('brute', rng);
+    const ghoul = new Ghoul(rng), none = new THREE.Object3D();
+    return { root: ghoul.root, material: ghoul.material, ghoul, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
   prepareZombies(rng);
   const people = hasPeople ? looksOf(kind) : [];

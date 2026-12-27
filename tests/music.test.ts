@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVELS, WAVES_ENTRY } from '../src/data/levels';
+import { ZOMBIES } from '../src/data/zombies';
 import type { World, Zombie } from '../src/sim/world';
 import { attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, pumperLayers, type PumperCue, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide } from '../src/view/music';
 
@@ -16,6 +17,10 @@ describe('threat', () => {
     expect(street({})).toBeGreaterThan(street({ x: 15 }));
     expect(street({ kind: 'brute' })).toBeGreaterThan(street({}));
     expect(street(...Array.from({ length: 60 }, () => ({})))).toBeLessThanOrEqual(1);
+  });
+  it('hears every enemy that is not a boss', () => {
+    const deaf = (Object.keys(ZOMBIES) as Zombie['kind'][]).filter((kind) => !['colossus', 'hauler', 'attendant', 'pumper'].includes(kind) && street({ kind }) === 0);
+    expect(deaf).toEqual([]);
   });
 });
 

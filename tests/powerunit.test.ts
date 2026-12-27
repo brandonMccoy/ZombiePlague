@@ -93,7 +93,8 @@ describe('power unit', () => {
 });
 
 describe('electrocution', () => {
-  it.each(KINDS)('paralyzes a %s until it wears off', (kind) => {
+  // A glutton never moves anyway.
+  it.each(KINDS.filter((k) => k !== 'glutton'))('paralyzes a %s until it wears off', (kind) => {
     const w = new World(EMPTY), z = w.addZombie(kind, 14, 0);
     z.health = 1e6;
     run(w, {}, 0.3);

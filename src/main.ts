@@ -10,6 +10,8 @@ import { loadBoss } from './assets/boss';
 import { loadHauler } from './assets/hauler';
 import { loadDog } from './assets/dog';
 import { loadModels } from './assets/models';
+import { loadGhoul } from './assets/ghoul';
+import { loadGlutton } from './assets/glutton';
 import { loadPeople } from './assets/people';
 import { Input } from './input/input';
 import { World } from './sim/world';
@@ -52,7 +54,7 @@ await flowTo(0.42, 400);
 /** Loaded this way so the game also runs without him. */
 const loadAttendant = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/attendant.ts', { eager: true, import: 'loadAttendant' }))[0];
 const loadPumper = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/pumper.ts', { eager: true, import: 'loadPumper' }))[0];
-await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadBoss(), loadHauler(), loadAttendant?.(), loadPumper?.()]);
+await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadGhoul(), loadGlutton(), loadBoss(), loadHauler(), loadAttendant?.(), loadPumper?.()]);
 await flowTo(0.58, 1700);
 const view = new SceneView(canvas, world);
 await view.warmUp(async (share) => {
@@ -338,6 +340,8 @@ function react(dt: number): void {
       case 'afflicted': if (e.who === 'player' && e.element === 'electric') input.rumble(1, 900); break;
       case 'lastStand': hud.toast('Last Stand'); sound.lastStand(); break;
       case 'burst': input.rumble(0.6, 200); break;
+      case 'nestDestroyed': input.rumble(0.6, 220); break;
+      case 'gutLash': { const near = 1 - Math.hypot(e.x - world.player.x, e.z - world.player.z) / 6; if (near > 0) input.rumble(near * 0.6, 120); break; }
       case 'playerHurt': sound.hurt(!!e.slow); hud.flashHurt(); input.rumble(e.slow ? 0.4 : 0.9, e.slow ? 90 : 180); break;
       case 'bossRoar': if (e.why === 'enter') hud.toast(world.level.boss!.name); input.rumble(0.8, 600); break;
       case 'bossStep': input.rumble(0.15 + e.force * 0.35, 90); break;

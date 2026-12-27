@@ -5,7 +5,9 @@
 
 The first level and the waves have the piece in music.py. Each level here has three layers as that one does, calm, tension and fight,
 96 seconds long and on one beat and one set of chords:
-garage is concrete, strip lights and machines, forest is low strings, wood and fire, and town is a banjo, a fiddle and the organ of an empty church.
+garage is concrete, strip lights and machines, forest is low strings, wood and fire, town is a banjo, a fiddle and the organ of an empty church,
+and sewer is slime, pipes and small feet, with three beats inside every beat.
+Nothing here may knock or ring like a cowbell, which Brandon does not like.
 """
 import sys
 from pathlib import Path
@@ -19,7 +21,7 @@ import music as m
 from music import CHORD, NOTE, SR, T, Track, band, bass, bowed_metal, braam, cello, clang, drum, guitar, hz, noise, piano, saw, strings, swell, take, tick, tones
 
 N = 96 * SR
-CHORD.update({'Fm': 'F Ab C', 'Db': 'Db F Ab', 'Gb': 'Gb Bb Db', 'Bbm': 'Bb Db F', 'Cm': 'C Eb G', 'Ab': 'Ab C Eb', 'Bm': 'B D Gb', 'Gbm': 'Gb A Db', 'D': 'D Gb A', 'E': 'E Ab B'})
+CHORD.update({'Fm': 'F Ab C', 'Db': 'Db F Ab', 'Gb': 'Gb Bb Db', 'Bbm': 'Bb Db F', 'Cm': 'C Eb G', 'Ab': 'Ab C Eb', 'Bm': 'B D Gb', 'Gbm': 'Gb A Db', 'D': 'D Gb A', 'E': 'E Ab B', 'Ebm': 'Eb Gb Bb'})
 
 
 def pick(takes): return takes[m.rng.integers(len(takes))]
@@ -305,8 +307,112 @@ def town_fight():
     return drums.hall(1, .28, 80, 5000).x + axes.hall(.7, .15).x + roll.hall(1, .2).x + bow.hall(1.5, .35).x + iron.hall(1.7, .4).x
 
 
+# ---- the sewers: G minor, 90 beats a minute and each of them in three, 36 bars in three verses
+SEWER = Song(90, 'Gm Gm Ab Gm Db Ab  Gm Ebm Gm Fm Db D  Gm Ab Gm Bbm Db D', 6)
+THIRD = 60 / 90 / 3
+
+
+def pipe(path, d):
+    """Something breathing through a drain as wide as a man. `path` is seconds and notes, and it slides between them."""
+    t = T(d); at, to = zip(*[(s, np.log2(hz(n))) for s, n in path]); w = 2 * np.pi * np.cumsum(2 ** np.interp(t, at, to) * (1 + .008 * np.sin(2 * np.pi * 3.4 * t))) / SR
+    x = sum(np.sin(w * k + k) * g for k, g in ((1, 1), (2, .15), (3, .55), (5, .34), (7, .2), (9, .1)))
+    return np.tanh(x * (.8 + .25 * np.sin(2 * np.pi * 23 * t)) + band(noise(d), 90, 700) * .5) * swell(t, .25, .45)
+
+
+def plop():
+    """A drop into something thicker than water. It slides up and never rings."""
+    d = .3; t = T(d); f = m.rng.uniform(130, 330); return np.sin(2 * np.pi * np.cumsum(f * (1 + 1.5 * (t / d) ** 1.4)) / SR) * np.exp(-t * 20) * np.minimum(1, t / .006) + band(noise(d), 300, 1800) * np.exp(-t * 70) * .3
+
+
+def squelch(d=.34, low=180, high=2600):
+    """A boot coming out of it."""
+    t = T(d); x = noise(d); k = np.clip(t / d * 1.5, 0, 1); lumps = .55 + .45 * np.sin(2 * np.pi * np.cumsum(34 + 60 * t / d) / SR)
+    return np.tanh((band(x, low, low * 4) * (1 - k) + band(x, low * 4, high) * k) * lumps * 2.4) * np.minimum(1, t / .004) * np.exp(-t * 9) * np.minimum(1, (d - t) * 20)
+
+
+def feet(n, many, runs):
+    """Roaches: `many` dry little legs in each of `runs` rushes from one side to the other."""
+    x = np.zeros((2, n)); legs = [band(noise(.012), 2600, 9500) * np.exp(-T(.012) * m.rng.uniform(320, 700)) for _ in range(14)]
+    for _ in range(runs):
+        s, d, a, z = m.rng.random() * n, m.rng.uniform(.8, 2.6) * SR, m.rng.random(), m.rng.random()
+        for u in np.sort(m.rng.beta(2, 2, many)):
+            i = (int(s + u * d) + np.arange(len(legs[0]))) % n; p = a + (z - a) * u; g = m.rng.uniform(.3, 1); leg = legs[m.rng.integers(14)]
+            x[0, i] += leg * g * (1 - p); x[1, i] += leg * g * p
+    return x
+
+
+def squeal(note, d=.7):
+    """A rat, or a bow that wishes it were."""
+    t = T(d); f = hz(note) * (1 + .09 * np.sin(np.pi * t / d) + .02 * np.sin(2 * np.pi * 27 * t)); w = np.cumsum(f) / SR
+    return band(2 * (w % 1) - 1 + noise(d) * .3, 1500, 6500) * swell(t, .05, .25)
+
+
+def sewer_calm():
+    low, pad, solo, wet = (Track(N) for _ in range(4)); t = np.arange(N) / SR
+    low.add(sum(np.sin(2 * np.pi * swings(f) * t) * g for f, g in ((49, .7), (49.3, .5), (73.4, .2))) * (.65 + .35 * np.sin(2 * np.pi * swings(.0625) * t)), 0, .28)
+    for k in (0, 1): low.add(np.roll(band(m.rng.standard_normal(N), 160, 1100) * (.6 + .4 * np.sin(2 * np.pi * swings(.11) * t + 2 * k)), k * 999), 0, .055, (-.8, .8)[k])  # It runs, slowly.
+    for i, s, c, verse, at in SEWER:
+        for n, (note, g) in enumerate(((c[0] + '2', .9), (c[2] + '2', .6), (c[1] + '3', .5))): pad.add(strings(note, 5.33 + 2.6, 50, 480, 2.4, 2.4, 5, .009), s - 1.3, .3 * g, (-.6, .6, 0)[n])
+        if at == 3: pad.add(strings(h.up(c[0] + '4', 1), 5, 200, 1300, 2.5, 2.4, 3, .008), s, .1, .7)
+    # The tune crawls up out of the pipe and slides back. Bar, beats held, seconds and notes.
+    for bar, d, path, g in ((2, 5.2, ((0, 'G2'), (1.3, 'G2'), (2, 'Db3'), (3.4, 'Db3'), (4.2, 'C3')), 1), (6, 5, ((0, 'Bb2'), (1.6, 'Bb2'), (2.2, 'Ab2'), (4, 'G2')), .9), (9, 4.8, ((0, 'F3'), (1.2, 'F3'), (2.2, 'Db3'), (4, 'Db3')), .8),
+                            (14, 5.2, ((0, 'Bb2'), (1, 'Eb3'), (2.6, 'Eb3'), (3.3, 'D3')), 1), (18, 5, ((0, 'C3'), (1.5, 'C3'), (2.2, 'Ab2')), .8), (21, 5, ((0, 'Ab2'), (1.4, 'Db3'), (3, 'D3')), .9),
+                            (24, 5.2, ((0, 'G2'), (1.3, 'G2'), (2, 'Db3'), (3.4, 'Db3'), (4.2, 'D3')), 1), (28, 5, ((0, 'D3'), (1.6, 'Db3'), (3.4, 'Bb2')), .9), (32, 6, ((0, 'Db3'), (2, 'Ab2'), (3.4, 'A2'), (5, 'Gb2')), .9)):
+        solo.add(pipe(path, d), bar * SEWER.bar, .3 * g, -.15)
+    for _ in range(60): wet.add(plop(), m.rng.random() * 96, .3 * (.25 + .75 * m.rng.random() ** 2), m.rng.uniform(-.95, .95))
+    for s in (7.4, 23.1, 38.8, 51.2, 69.9, 86.3):  # It comes up from below, a few bubbles at a time.
+        for k in range(m.rng.integers(4, 9)): wet.add(plop(), s + k * m.rng.uniform(.09, .17), .22, .3)
+    wet.add(feet(N, 60, 9), 0, .16)
+    for s, note, p in ((17.5, 'D6', .9), (45.2, 'Eb6', -.9), (74.6, 'Db6', .8)): wet.add(squeal(note), s, .035, p)
+    return low.x + pad.hall(3.5, .45).x + solo.hall(5, .55, 60, 2600).x + wet.hall(5.5, .7, 150, 4200, .6).x
+
+
+def sewer_tension():
+    low, crawl, wet, drums = (Track(N) for _ in range(4)); skins = [drum(f, .4, .8, 12, .3, 900) for f in (58, 66, 74)]; steps = [squelch(.2, 150, 1500) for _ in range(5)]
+    low.add(feet(N, 90, 46), 0, .3)
+    for i, s, c, verse, at in SEWER:
+        for step in range(24):
+            here, q = s + step * THIRD + m.rng.normal(0, .003), step % 12
+            if q in (0, 2, 3, 6, 8, 9, 11): low.add(take(bass, h.up(low_root(c), 1 if q == 11 and at % 2 else 0), THIRD * 1.5, 260 + 45 * at), here, .52 if q % 6 == 0 else .32)
+            if q in (0, 5, 6): drums.add(pick(skins), here, .62 if q == 0 else .34)
+            if q in (3, 9): wet.add(pick(steps), here, .2, (-.5, .5)[q // 6])
+            if q % 3 != 1 or verse == 2: crawl.add(take(cello, c[(0, 1, 0, 2, 1, 0)[step % 6]] + '3', .13, 1500 + 160 * at, 18), here, .17 if q % 3 else .26, (-.65, .65)[step // 3 % 2])
+        up = h.up(c[2] + '4', 1)
+        for k, p in ((0, -.7), (1, .7)): crawl.add(strings((c[2] + '4', up)[k], 5.8, 250, 1500 + 250 * at, 3.4, 1, 4, .007) * (.65 + .35 * np.sin(2 * np.pi * 4.5 * T(5.8) + k * 1.5)), s - .3, .14, p)
+        if at % 3 == 2: crawl.add(pipe(((0, c[0] + '2'), (2, c[0] + '2'), (4.6, h.up(c[0] + '2', 1))), 5), s, .2)
+        if at == 5: wet.add(squeal('Eb6', .9), s + 4 * THIRD * 3, .05, .8)
+    for _ in range(40): wet.add(plop(), m.rng.random() * 96, .2 * m.rng.random(), m.rng.uniform(-.9, .9))
+    return low.x + crawl.hall(2.2, .4).x + wet.hall(3, .45, 120, 4000).x + drums.hall(2, .35, 40, 1500).x
+
+
+def sewer_fight():
+    drums, wet, axes, bows, brass = (Track(N) for _ in range(5)); skitter = feet(N, 110, 60)
+    kick = [drum(50, .4, 1.8, 11, .9, 3000) for _ in range(3)]; snare = [np.tanh(band(noise(.4), 200, 5600) * np.exp(-T(.4) * 14) * 1.4 + drum(156, .4, .6, 15, .7)) for _ in range(4)]; slop = [squelch() for _ in range(5)]
+    tom = {f: [drum(f, .6, .9, 8) for _ in range(3)] for f in (62, 78, 98)}
+    # Where in twelve the guitars push, and how far from the root. The first drags, the second gallops, the third falls over its own feet.
+    RIFFS = ({0: 0, 3: 0, 5: 0, 6: 1, 9: 0, 11: 6}, {0: 0, 2: 0, 3: 0, 5: 0, 6: 0, 8: 0, 9: 3, 11: 1}, {0: 0, 2: 0, 4: 0, 6: 6, 8: 5, 10: 1})
+    for i, s, c, verse, at in SEWER:
+        root = low_root(c); riff = RIFFS[verse]; order = [*riff, 12]
+        for step in range(24):
+            here, q, hard = s + step * THIRD + m.rng.normal(0, .003), step % 12, .86 + .14 * m.rng.random(); fill = at % 3 == 2 and step >= 18
+            if q in ((0, 5, 9), (0, 2, 3, 8, 9), (0, 2, 4, 8, 10))[verse] and not fill: drums.add(pick(kick), here, .82 * hard)
+            if q == 6 and not fill: drums.add(pick(snare), here, .55 * hard); wet.add(pick(slop), here, .42 * hard, .2)
+            if fill: drums.add(pick(tom[(98, 78, 62)[(step - 18) // 2]]), here, (.5 + .05 * (step - 18)) * hard, .6 - .24 * (step - 18)); wet.add(pick(slop), here, .16, -.4)
+            elif q in (3, 11): wet.add(pick(slop), here, .2 * hard, (-.6, .6)[q // 11])
+            wet.add(tick(4600 if q % 3 else 3500, 85), here, .06 if q % 3 else .13, .4)
+            if q in riff: axes.add(take(guitar, h.up(root, riff[q]), round(min(3, order[order.index(q) + 1] - q) * THIRD * .97, 4), 4 if riff[q] else 9), here, .43 if riff[q] or q == 0 else .35)
+            if verse: bows.add(take(cello, c[(0, 1, 2, 1, 0, 2)[step % 6]] + '4', .14, 3000, 17), here, .24 if q % 3 == 0 else .15, -.55)
+        if at % 2 == 0: brass.add(braam(c[0] + '1', 4), s, .42); drums.add(drum(36, 1.6, 2.2, 2.6, 1.3, 1100), s, .6)
+        # The tune of the pipes, bellowed.
+        if verse != 1 or at % 2: brass.add(pipe(((0, c[0] + '3'), (1.3, c[0] + '3'), (1.9, h.up(c[0] + '3', 6)), (3.4, h.up(c[0] + '3', 6)), (4.2, h.up(c[0] + '3', 5))), 5), s, .3, .25)
+        if at == 5: bows.add(squeal('Eb6', 1.2), s + 2.7, .09, .7); bows.add(squeal('D6', 1), s + 3.1, .08, -.7)
+    wet.add(skitter, 0, .3)
+    return drums.hall(1.2, .3, 80, 4500).x + wet.hall(1.5, .3, 150, 5000).x + axes.hall(.8, .17).x + bows.hall(1.6, .35).x + brass.hall(2.6, .4, 50, 3500).x
+
+
 PARTS = {'garage-calm': garage_calm, 'garage-tension': garage_tension, 'garage-fight': garage_fight, 'forest-calm': forest_calm, 'forest-tension': forest_tension, 'forest-fight': forest_fight,
-         'town-calm': town_calm, 'town-tension': town_tension, 'town-fight': town_fight}
+         'town-calm': town_calm, 'town-tension': town_tension, 'town-fight': town_fight,
+         'sewer-calm': sewer_calm, 'sewer-tension': sewer_tension, 'sewer-fight': sewer_fight}
 
 
 def compose(name, folder):
