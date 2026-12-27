@@ -96,7 +96,7 @@ export const UNDERCITY: LevelDef = {
 
     // ---- the hall on pillars
     p('sewerpump', 2, -116.6), p('toolcart', 8, -107.6, 8), p('barrel', 12, -116.4), p('sewertrash', 15, -107.4, 30), p('sewerpipe', 6, -118), p('railing', -2, -109.4),
-    ...[27, 31.6, 40.4, 45].flatMap((x) => [-120, -104].map((z) => p('sewercolumn', x, z))), p('roachnest', 24.4, -123.6), p('roachnest', 47.4, -101.4), p('barrel', 24, -100), p('barrel', 48.4, -124), p('sewervalve', 42, -125.2), p('sewertrash', 30, -100, 0), p('sewerbones', 33, -116.6), p('sewerbones', 39.6, -117.4, 70), p('powerunit', 28, -125.1), p('cablereel', 45, -98.9),
+    ...[27, 31.6, 40.4, 45].flatMap((x) => [-120, -104].map((z) => p('sewercolumn', x, z))), p('roachnest', 24.4, -123.6), p('barrel', 24, -100), p('barrel', 48.4, -124), p('sewervalve', 42, -125.2), p('sewertrash', 30, -100, 0), p('sewerbones', 33, -116.6), p('sewerbones', 39.6, -117.4, 70), p('powerunit', 28, -125.1), p('cablereel', 45, -98.9),
     p('sewertrash', 55, -116.4), p('railing', 61, -114.6), p('deadrats', 68, -108, 30), p('barrel', 69, -116.8), p('sewerpipe', 58, -118),
     ...lampsX(-118, -8, 14, 53, 66), ...lampsX(-126, 33, 45), p('sewergate', 87, THIRD, 90),
     // The pump room.
@@ -158,7 +158,7 @@ export const UNDERCITY: LevelDef = {
     // The tunnel nobody has kept up.
     ...pack('walker', [-14, -70], [-10, -76], [-13, -88], [-10, -101]), ...pack('runner', [-9, -86], [-15, -102]), ...pack('ghoul', [-12, -92]), ...pack('gator', [-12, -106]), ...pack('glutton', [-43.6, -84, 60]), ...pack('rat', [-29, -83], [-30, -85], [-31, -84]),
     // The hall, with him in the middle of its north side.
-    ...pack('walker', [2, -112], [9, -110], [14, -113], [18, -109]), ...pack('rat', [5, -114.4], [6.4, -115], [4, -115.6], [7, -113.6]), ...pack('glutton', [36, -120.4, 0]), ...pack('walker', [27, -112], [30, -107], [42, -111], [46, -115], [43, -101]), ...pack('runner', [33, -103], [47, -119], [25, -115]), ...pack('ghoul', [40, -107]), ...pack('gator', [36, -102]),
+    ...pack('walker', [2, -112], [9, -110], [14, -113], [18, -109]), ...pack('rat', [5, -114.4], [6.4, -115], [4, -115.6], [7, -113.6]), ...pack('glutton', [36, -120.4, 0]), ...pack('walker', [27, -112], [30, -107], [42, -111], [46, -115]), ...pack('runner', [33, -103], [47, -119]), ...pack('ghoul', [40, -107]), ...pack('gator', [36, -102]),
     ...pack('walker', [56, -112], [64, -110], [70, -113]), ...pack('runner', [60, -108]), ...pack('walker', [58, -85], [63, -88]), ...pack('rat', [60, -83], [61, -84], [62, -85.4], [59.6, -86.4]),
     // The deep tunnel.
     ...pack('walker', [74, -126], [78, -133], [75, -145], [77, -156]), ...pack('runner', [78, -144], [74, -152]), ...pack('gator', [76, -140]), ...pack('rat', [77, -161], [78, -162], [79, -160.6], [77.6, -163.4]), ...pack('ghoul', [75, -159]),
