@@ -94,7 +94,8 @@ function sewage(): THREE.Material {
       float rough3(vec2 p) { return soft(p) * 0.55 + soft(p * 2.3 + 7.0) * 0.3 + soft(p * 5.1 + 3.0) * 0.15; }
       float scumAt(vec2 p) { vec2 q = p + 1.4 * vec2(rough3(p * 0.7), rough3(p * 0.7 + 9.0)); return rough3(q * vec2(1.1, 1.1)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 flow = vAt - vWay * now * 0.16; float scum = scumAt(flow * 0.9) + 0.16 * (rough3(flow * 6.0) - 0.5), skin = smoothstep(0.44, 0.6, scum), edge = smoothstep(0.47, 0.52, scum) * smoothstep(0.6, 0.54, scum);
+        // The same drift everywhere, or the scum of two channels would not meet where they cross.
+        vec2 flow = vAt - vec2(0.07, 0.04) * now; float scum = scumAt(flow * 0.9) + 0.16 * (rough3(flow * 6.0) - 0.5), skin = smoothstep(0.44, 0.6, scum), edge = smoothstep(0.47, 0.52, scum) * smoothstep(0.6, 0.54, scum);
         // Froth is made of round bubbles of many sizes.
         float foam = 0.0; for (int i = 0; i < 2; i++) { vec2 q = flow * (i == 0 ? 17.0 : 31.0), c = floor(q); float nearest = 9.0; for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) { vec2 n = c + vec2(float(a), float(b)); nearest = min(nearest, length(q - n - vec2(spot(n), spot(n + 5.3))) / (0.35 + 0.5 * spot(n + 2.1))); } foam += smoothstep(0.75, 0.95, nearest) * smoothstep(1.25, 1.0, nearest) * 0.5 + smoothstep(1.0, 0.0, nearest) * 0.18; }
         float froth = foam * edge * smoothstep(0.35, 0.7, soft(flow * 1.7 + 3.0));
@@ -135,7 +136,9 @@ export function sewerLights(level: LevelDef): { x: number; y: number; z: number;
   if (!level.sewer) return [];
   const lamps = level.props.filter((p) => p.prop === 'sewerlamp').map((p, i) => ({ x: p.x + Math.sin(rad(p.rot ?? 0)) * 1.1, y: 3.7, z: p.z + Math.cos(rad(p.rot ?? 0)) * 1.1, failing: i % 3 === 1, color: BULB, power: 52 }));
   const holes = level.props.filter((p) => p.prop === 'sewerhole').map((p) => ({ x: p.x, y: 6.5, z: p.z, failing: false, color: 0xc7b49a, power: 95 }));
-  return [...lamps, ...holes, ...(level.sewer.grates ?? []).map((g) => ({ x: g.x, y: 6, z: g.z, failing: false, color: MOON, power: 55 }))];
+  // The moon looks in at the way out.
+  const outs = level.props.filter((p) => p.prop === 'sewerout').map((p) => ({ x: p.x + (p.rot === -90 ? -4.5 : 4.5), y: 6, z: p.z, failing: false, color: MOON, power: 110 }));
+  return [...lamps, ...holes, ...outs, ...(level.sewer.grates ?? []).map((g) => ({ x: g.x, y: 6, z: g.z, failing: false, color: MOON, power: 55 }))];
 }
 
 /** Floor, water, walls and the earth round them. What stands in the tunnels are props. */
@@ -221,17 +224,21 @@ export function makeSewer(level: LevelDef, rng: Rng): THREE.Object3D[] {
     return HIGH;
   };
   const near = (x: number, z: number) => { for (let i = -far; i <= far; i++) for (let j = -far; j <= far; j++) if (floor.has(x + i, z + j)) return true; return false; };
-  const soil = (x: number, z: number): [number, number, number] => { const k = 0.004 * (1 + waves(x, z)); return [k, k * 0.8, k * 0.6]; }, black = (): [number, number, number] => [0, 0, 0];
+  const soil = (x: number, z: number): [number, number, number] => { const k = 0.012 * (1 + waves(x, z)); return [k, k * 0.8, k * 0.6]; }, black = (): [number, number, number] => [0, 0, 0];
+  /** Past the way out there is nothing but the night. */
+  const night = (x: number, z: number) => outlets.some((p) => Math.abs(z + 0.5 - p.z) < 6 && (p.rot === -90 ? p.x - x : x - p.x) > 2 && Math.abs(x - p.x) < 24);
   for (let j = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++) {
     const x = i + floor.x0, z = j + floor.z0;
     if (floor.has(x, z)) continue;
+    if (night(x, z)) { dark.quad([[x, -4, z], [x, -4, z + 1], [x + 1, -4, z + 1], [x + 1, -4, z]], [[0, 0], [0, 0], [0, 0], [0, 0]], black, 0); continue; }
     if (near(x, z)) { earth.quad([[x, top(x, z), z], [x, top(x, z + 1), z + 1], [x + 1, top(x + 1, z + 1), z + 1], [x + 1, top(x + 1, z), z]], [[0, 0], [0, 0.4], [0.4, 0.4], [0.4, 0]], soil, 28); continue; }
     let long = 1;
     while (i + long < floor.w && !floor.has(x + long, z) && !near(x + long, z)) long++;
     dark.quad([[x, HIGH, z], [x, HIGH, z + 1], [x + long, HIGH, z + 1], [x + long, HIGH, z]], [[0, 0], [0, 0], [0, 0], [0, 0]], black, 0);
     i += long - 1;
   }
-  out.push(earth.mesh(paint));
+  // No shine at all: the torch would light it brighter than the floor.
+  out.push(earth.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
   if (dark.at.length) out.push(dark.mesh(new THREE.MeshBasicMaterial({ color: 0x000000, fog: false })));
 
   for (const g of sewer.grates ?? []) { const o = daylight(2.4, MOON, 0.045, true); o.position.set(g.x, Math.max(0, height(g.x, g.z)), g.z); out.push(o); }

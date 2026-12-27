@@ -69,6 +69,7 @@ That makes `city.glb` (streets, cars, guns, the matron and the crawlers). The re
 | `art/town.py` | `town.glb` and `town/`: the homes, shops, fences, poles and yard things of the mountain town in level 4. About 3 minutes; names after `--` build only those, for a quick look, and leave the rest out of the file | The downloads |
 | `art/towncars.py` | `towncars.glb`: pickups, the car on blocks, the semi and the overturned coal truck. About 3 minutes | The downloads |
 | `art/pumps.py` | `pumps.glb`: the pumps, nozzle, gas can and doors of the gas station. Seconds. Its store and the hole into the sewer are in `art/station.py`, which `art/town.py` builds along with the town | The downloads |
+| `art/sewer.py` | `sewer.glb` and the pictures in `sewer/`: walls, floor, blockades, machines, filth and cockroach nests of the sewers. Half a minute. `src/assets/sewer.ts` puts them together, and draws the sewage. |
 | `art/bridge.py` | `bridge.glb` and `bridge/`: the pieces of the highway bridge, and the undersides of cars. About a minute | The downloads |
 | `art/surfaces.py` | `surface/`: brick, asphalt, metal and the other surfaces | The downloads |
 | `tools/moves.mjs` | `moves.json`: how people and zombies move. Run it with Node | The recordings, by `art/fetch.py mocap` |
