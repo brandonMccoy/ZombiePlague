@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { clamp } from '../sim/math';
+import { open } from './packs';
 import { clouds } from '../view/post';
 
 /** The canvas of the big top as it falls, worked out ahead of time by art/canvas_fall.py. Without it there is no film after the seventh level. */
-const files = import.meta.glob<string>('./models/bigtop/*.fall', { query: '?url&inline', import: 'default', eager: true });
+const files = import.meta.glob<string>('./models/bigtop/*.fall', { query: '?url&pack', import: 'default', eager: true });
 export type FallId = 'tent' | 'drape' | 'strip';
 const url = (id: FallId) => files[`./models/bigtop/${id}.fall`];
 export const hasCanvas = !!(url('tent') && url('drape') && url('strip'));
@@ -13,7 +14,7 @@ const tapes = new Map<FallId, Tape>();
 export async function loadCanvas(): Promise<void> {
   if (!hasCanvas || tapes.size) return;
   for (const id of ['tent', 'drape', 'strip'] as const) {
-    const buffer = await fetch(url(id)).then((r) => r.arrayBuffer()), bytes = new Uint8Array(buffer), end = bytes.indexOf(10) + 1;
+    const bytes = await open(url(id)), { buffer } = bytes, end = bytes.indexOf(10) + 1;
     tapes.set(id, { ...(JSON.parse(new TextDecoder().decode(bytes.subarray(0, end))) as Omit<Tape, 'data'>), data: new Uint16Array(buffer, end) });
   }
 }

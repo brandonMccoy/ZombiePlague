@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
 
 /** The Ringmaster's elephant made by art/elephant.py. Like the other models it is not in the repository, and without it boxes stand in, see view/ringstage.ts. */
-const pictures = import.meta.glob<string>('./models/elephant/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/elephant/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/elephant/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/elephant/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 const LEGS = ['armL', 'foreL', 'fistL', 'armR', 'foreR', 'fistR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'] as const;
 export const TRUNK = ['trunk0', 'trunk1', 'trunk2', 'trunk3', 'trunk4', 'trunk5', 'trunk6', 'trunk7'] as const;

@@ -5,10 +5,10 @@ import { within, type LevelDef } from '../data/level';
 import { LEVELS } from '../data/levels';
 import type { ZombieId } from '../data/zombies';
 import type { World } from '../sim/world';
-import { unpack } from './gunfire';
+import { open } from '../assets/packs';
 
 /** Composed by the scripts called music in art. `menu` is a piece of its own, `boss` is the Colossus, `hauler` the Long Hauler, `attendant` the one on the garage roof, `pumper` the one at the gas station, `ratking` the one in the sewers, `anchor` the one of the news, `ringmaster` the one in the big top, `wheel` the Ferris wheel that comes loose, `tent` and `rescue` belong to films that play them themselves, and the others are the layers of a level's music, see SCORES. */
-const files = import.meta.glob<string>('../assets/sounds/music/*.ogg', { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>('../assets/sounds/music/*.ogg', { query: '?url&pack', import: 'default', eager: true });
 
 /** `play` follows the fight, `held` is a pause or a choice of cards, `quiet` is the end, `menu` is the main menu with its own piece, `off` is silence. */
 export type Mood = 'play' | 'held' | 'quiet' | 'menu' | 'off';
@@ -573,8 +573,8 @@ export class Music {
   private menu?: AudioBuffer;
   private theme: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
 
-  private decode(name: string): Promise<AudioBuffer> {
-    return new OfflineAudioContext(2, 1, RATE).decodeAudioData(unpack(files[`../assets/sounds/music/${name}.ogg`]).buffer);
+  private async decode(name: string): Promise<AudioBuffer> {
+    return new OfflineAudioContext(2, 1, RATE).decodeAudioData((await open(files[`../assets/sounds/music/${name}.ogg`])).buffer);
   }
   /** The menu comes first, so its music is loaded apart. */
   async loadMenu(): Promise<void> { this.menu = await this.decode('menu'); }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { keep, open } from './packs';
 import { WRECK } from '../data/rescue';
 
 /**
@@ -7,7 +8,7 @@ import { WRECK } from '../data/rescue';
  * Like the other models they are not in the repository. Without them there is no film, and no wreck.
  * Its nose points to +z, its left is +x, its mast stands on the origin and y = 0 is the ground under its wheels.
  */
-const files = import.meta.glob<string>('./models/heli/*', { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>('./models/heli/*', { query: '?url&pack', import: 'default', eager: true });
 const file = (name: string) => files[`./models/heli/${name}`];
 export const hasHelicopter = !!file('heli.glb');
 
@@ -22,16 +23,10 @@ export const ROTOR = 8.18;
 const parts = new Map<string, THREE.BufferGeometry>();
 let skin: THREE.Texture | null = null, relief: THREE.Texture | null = null;
 
-export function bytesOf(url: string): Uint8Array<ArrayBuffer> {
-  const text = atob(url.slice(url.indexOf(',') + 1)), out = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
-  return out;
-}
-
 /** A picture as the art scripts laid it out, its alpha kept as a number of its own. */
 export async function pictureOf(url: string, space: THREE.ColorSpace, size?: number): Promise<THREE.Texture> {
-  const image = await createImageBitmap(new Blob([bytesOf(url)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(size ? { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' as const } : {}) });
-  const t = new THREE.Texture(image);
+  const image = await createImageBitmap(new Blob([await open(url)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(size ? { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' as const } : {}) });
+  const t = keep(url, new THREE.Texture(image));
   t.flipY = false; t.colorSpace = space; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true;
   return t;
 }
@@ -41,7 +36,7 @@ export const heliReady = (): boolean => parts.size > 0;
 
 export async function loadHelicopter(): Promise<void> {
   if (!hasHelicopter || parts.size) return;
-  const [{ scene }, face, bumps] = await Promise.all([new GLTFLoader().parseAsync(bytesOf(file('heli.glb')).buffer, ''), pictureOf(file('skin.webp'), THREE.SRGBColorSpace), pictureOf(file('relief.webp'), THREE.NoColorSpace, 2048)]);
+  const [{ scene }, face, bumps] = await Promise.all([new GLTFLoader().parseAsync((await open(file('heli.glb'))).buffer, ''), pictureOf(file('skin.webp'), THREE.SRGBColorSpace), pictureOf(file('relief.webp'), THREE.NoColorSpace, 2048)]);
   scene.traverse((o) => { if (o instanceof THREE.Mesh) parts.set(((o.userData.name as string | undefined) ?? o.name).replace(/[._]\d+$/, ''), o.geometry as THREE.BufferGeometry); });
   skin = face; relief = bumps;
 }

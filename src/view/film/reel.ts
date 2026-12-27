@@ -1,10 +1,10 @@
-import { crowsReady, loadCrows } from '../../assets/crows';
-import { bytesOf, heliReady, loadHelicopter } from '../../assets/helicopter';
+import { crowsReady } from '../../assets/crows';
+import { heliReady } from '../../assets/helicopter';
 import { ESCAPE_BEATS } from '../../data/escape';
 import { BEATS } from '../../data/rescue';
-import { loadCanvas, canvasReady } from '../../assets/canvas';
-import { loadCast } from './escape/cast';
+import { canvasReady } from '../../assets/canvas';
 import { Escape, hasEscape } from './escape/escape';
+import { open } from '../../assets/packs';
 import { hasRescue, Rescue } from './rescue';
 import type { Film, FilmStage } from './stage';
 
@@ -19,13 +19,13 @@ const TITLES: Record<Title, { black: number; sfx: string; score: string; make(on
   escape: { black: ESCAPE_BEATS.black, sfx: 'escape/escape-film', score: 'tent-score', make: (on) => new Escape(on) },
 };
 
-const effects = import.meta.glob<string>(['../../assets/sounds/rescue/*.ogg', '../../assets/sounds/escape/escape-film.ogg'], { query: '?inline', import: 'default', eager: true });
-const scores = import.meta.glob<string>(['../../assets/sounds/music/rescue-*.ogg', '../../assets/sounds/music/tent-score.ogg'], { query: '?inline', import: 'default', eager: true });
+const effects = import.meta.glob<string>(['../../assets/sounds/rescue/*.ogg', '../../assets/sounds/escape/escape-film.ogg'], { query: '?url&pack', import: 'default', eager: true });
+const scores = import.meta.glob<string>(['../../assets/sounds/music/rescue-*.ogg', '../../assets/sounds/music/tent-score.ogg'], { query: '?url&pack', import: 'default', eager: true });
 
 export interface Speakers { ctx: AudioContext; sfx: AudioNode; music: AudioNode }
 interface Tape { sfx: AudioBuffer | null; music: AudioBuffer | null }
 
-const decode = async (url: string | undefined): Promise<AudioBuffer | null> => (url ? new OfflineAudioContext(2, 1, 44100).decodeAudioData(bytesOf(url).buffer).catch(() => null) : null);
+const decode = async (url: string | undefined): Promise<AudioBuffer | null> => (url ? new OfflineAudioContext(2, 1, 44100).decodeAudioData((await open(url)).buffer).catch(() => null) : null);
 const tapeOf = async (sfx: string, music: string): Promise<Tape> => {
   const [a, b] = await Promise.all([decode(effects[`../../assets/sounds/${sfx}.ogg`]), decode(scores[`../../assets/sounds/music/${music}.ogg`])]);
   return { sfx: a, music: b };
@@ -34,8 +34,6 @@ const tapeOf = async (sfx: string, music: string): Promise<Tape> => {
 let film: { title: Title; tape: Promise<Tape> } | null = null, wakes: Promise<Tape> | null = null;
 const tapeFor = (title: Title): Promise<Tape> => { if (film?.title !== title) film = { title, tape: tapeOf(TITLES[title].sfx, TITLES[title].score) }; return film.tape; };
 
-export const loadRescue = async (): Promise<void> => { if (hasRescue) await Promise.all([loadHelicopter(), loadCrows()]); };
-export const loadEscape = async (): Promise<void> => { if (hasEscape) await Promise.all([loadCanvas(), loadCast()]); };
 export const escapeReady = (): boolean => hasEscape && canvasReady();
 export const rescueReady = (): boolean => hasRescue && heliReady() && crowsReady();
 

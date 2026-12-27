@@ -18,34 +18,53 @@ type Sheet = { value: THREE.DataArrayTexture | null };
 export const storey = { value: 0 };
 
 /** Colours and reliefs of every surface, and of the scanned props, which count from SCAN up. */
-export const sheets: { skins: Sheet; reliefs: Sheet; scans: Sheet; scanReliefs: Sheet } = { skins: { value: null }, reliefs: { value: null }, scans: { value: null }, scanReliefs: { value: null } };
+export const sheets: { skins: Sheet; reliefs: Sheet; scans: Sheet; scanReliefs: Sheet; /** Where each scanned picture is in the sheets that are loaded. Models keep one number for a picture, whatever else is loaded. */ slots: { value: Float32Array } } = { skins: { value: null }, reliefs: { value: null }, scans: { value: null }, scanReliefs: { value: null }, slots: { value: new Float32Array(1) } };
+/** For shaders that read the scans: `slotOf(n)` is the layer of the scanned picture `n`, counted from 0. */
+export const slotOf = (): string => `uniform float slots[${sheets.slots.value.length}]; float slotOf(float n) { return slots[int(n + 0.5)]; }`;
 export const SCAN = 64;
 /** Panes that show a room behind them, worked out in the shader: broken, glazed, or with a lamp left on inside. */
 export const ROOM = { open: 61, glazed: 62, lit: 63 };
 const { skins, reliefs } = sheets;
 
 /** Takes the pictures art/surfaces.py made, by name. */
-export async function loadSurfaces(picture: (name: string) => Uint8Array<ArrayBuffer>): Promise<void> {
+export async function loadSurfaces(picture: (name: string) => Promise<Uint8Array<ArrayBuffer>>): Promise<void> {
   const names = ORDER.map((name, i) => `${String(i).padStart(2, '0')}-${name}`);
   [skins.value, reliefs.value] = await Promise.all([
     stack(names.map(picture), SIZE, THREE.SRGBColorSpace), stack(names.map((n) => picture(`${n}-r`)), SIZE, THREE.NoColorSpace),
   ]);
 }
 
-/** Takes the pictures art/scans.py made, in order. */
-export async function loadScans(faces: Uint8Array<ArrayBuffer>[], bumps: Uint8Array<ArrayBuffer>[]): Promise<void> {
-  [sheets.scans.value, sheets.scanReliefs.value] = await Promise.all([stack(faces, SIZE, THREE.SRGBColorSpace), stack(bumps, SIZE, THREE.NoColorSpace)]);
+/** The scanned pictures that are loaded, in the order of the sheets. */
+let held: number[] = [];
+/**
+ * Gets the scanned pictures with these numbers ready, and forgets the others. The answer puts them in place, which has to happen in one go
+ * with the change of the level. Those that are here already are not read again.
+ */
+export async function loadScans(wanted: number[], picture: (n: number, relief: boolean) => Promise<Uint8Array<ArrayBuffer>>): Promise<() => void> {
+  if (wanted.length === held.length && wanted.every((n) => held.includes(n))) return () => {};
+  const { scans, scanReliefs, slots } = sheets, each = SIZE * SIZE * 4;
+  const sheet = (old: THREE.DataArrayTexture | null, relief: boolean) => stack(wanted.map((n) => {
+    const at = held.indexOf(n);
+    return at < 0 || !old ? picture(n, relief) : (old.image.data as Uint8Array).subarray(at * each, (at + 1) * each);
+  }), SIZE, relief ? THREE.NoColorSpace : THREE.SRGBColorSpace);
+  const [faces, bumps] = await Promise.all([sheet(scans.value, false), sheet(scanReliefs.value, true)]);
+  return () => {
+    scans.value?.dispose(); scanReliefs.value?.dispose();
+    scans.value = faces; scanReliefs.value = bumps; held = wanted;
+    wanted.forEach((n, i) => { slots.value[n] = i; });
+  };
 }
 
-/** Makes one array texture out of many pictures. */
-export async function stack(files: Uint8Array<ArrayBuffer>[], size: number, space: THREE.ColorSpace): Promise<THREE.DataArrayTexture> {
+/** Makes one array texture out of many pictures, each a file still being read or the pixels of one that was unpacked before. */
+export async function stack(files: (Promise<Uint8Array<ArrayBuffer>> | Uint8Array)[], size: number, space: THREE.ColorSpace): Promise<THREE.DataArrayTexture> {
   const each = size * size * 4, data = new Uint8Array(each * files.length), c = new OffscreenCanvas(size, size), g = c.getContext('2d', { willReadFrequently: true })!;
-  const images = await Promise.all(files.map((f) => createImageBitmap(new Blob([f], { type: 'image/webp' }), { colorSpaceConversion: 'none' })));
-  images.forEach((image, i) => {
+  await Promise.all(files.map(async (f, i) => {
+    if (f instanceof Uint8Array) { data.set(f, i * each); return; }
+    const image = await createImageBitmap(new Blob([await f], { type: 'image/webp' }), { colorSpaceConversion: 'none' });
     g.drawImage(image, 0, 0, size, size);
     image.close();
     data.set(g.getImageData(0, 0, size, size).data, i * each);
-  });
+  }));
   const t = new THREE.DataArrayTexture(data, size, size, files.length);
   t.colorSpace = space;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -70,7 +89,7 @@ export function makeSurface(): THREE.MeshStandardMaterial {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = layer; vTile = uv; vRest = position; vUp = normal.y; vAt = (modelMatrix * vec4(position, 1.0)).xyz; vOut = mat3(modelMatrix) * normal;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2DArray skins, reliefs, scans, scanReliefs;
+        uniform sampler2DArray skins, reliefs, scans, scanReliefs; ${slotOf()}
         flat varying float vLayer; varying vec2 vTile; varying vec3 vRest, vOut, vAt; vec3 inner = vec3(0.0);
         varying float vUp; uniform float storey; float vHigh; vec4 relief; float sheet, filth = 0.0;
         // Slow noise, about -1 to 1, read from a small copy of the plain layer so that it has no grain.
@@ -139,8 +158,9 @@ export function makeSurface(): THREE.MeshStandardMaterial {
           sheet = 60.0; relief = vec4(0.5, 0.5, 0.95, 1.0); diffuseColor.rgb *= room(vLayer);
         } else if (vLayer > 63.5) {
           sheet = floor(vLayer + 0.5);
-          relief = textureGrad(scanReliefs, vec3(vTile, sheet - 64.0), du, dv);
-          diffuseColor.rgb *= textureGrad(scans, vec3(vTile, sheet - 64.0), du, dv).rgb;
+          float slot = slotOf(sheet - 64.0);
+          relief = textureGrad(scanReliefs, vec3(vTile, slot), du, dv);
+          diffuseColor.rgb *= textureGrad(scans, vec3(vTile, slot), du, dv).rgb;
         } else {
           sheet = mod(floor(vLayer + 0.5), 32.0);
           relief = textureGrad(reliefs, vec3(vTile, sheet), du, dv);

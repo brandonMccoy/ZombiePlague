@@ -6,8 +6,8 @@ import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
  * The parking attendant made by art/attendant.py: as a man, as what he turns into, and his chest as it opens at the end.
  * Like the other models they are not in the repository, and without them the fight goes on with boxes, see view/attendantstage.ts.
  */
-const pictures = import.meta.glob<string>('./models/attendant_*/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/attendant_*/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/attendant_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/attendant_*/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 /** The files show a man of 1.8 metres. This makes the big one five metres tall on his knuckles. */
 export const ATTENDANT_SCALE = 3.3;

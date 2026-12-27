@@ -454,6 +454,10 @@ export class SceneView {
     marks.update(0);
   }
 
+  private lives(kind: ZombieId): boolean { const { sends, zombies } = this.world.level; return !!sends?.[kind] || zombies.some((z) => z.zombie === kind); }
+  /** Whether this level has some that the street behind the menu has not, so that warmUp() is worth its time. */
+  strangers(): boolean { return this.lives('gator') || this.lives('deer'); }
+
   /** Compiles every material before play, including see-through walls, so none does it mid fight. */
   async warmUp(progress: (share: number) => Promise<void>): Promise<void> {
     const material = this.buildings[0]?.material ?? makePaint();
@@ -461,8 +465,9 @@ export class SceneView {
     const matron = makeZombie('matron', this.rng);
     const dog = makeZombie('dog', this.rng); // And so do dogs.
     const crawler = makeZombie('crawler', this.rng);
-    const gator = makeZombie('gator', this.rng), deer = makeZombie('deer', this.rng); // Their pictures go to the graphics card as well.
-    const rare = [matron.root, dog.root, crawler.root, gator.root, deer.root];
+    const rare = [matron.root, dog.root, crawler.root];
+    // Their pictures go to the graphics card as well.
+    for (const kind of ['gator', 'deer'] as const) if (this.lives(kind)) rare.push(makeZombie(kind, this.rng).root);
     if (this.world?.level.crew === 'sewer') rare.push(...(['ghoul', 'glutton', 'rat'] as const).map((k) => makeZombie(k, this.rng).root));
     if (this.world?.level.crew === 'city') {
       rare.push(...(['courier', 'riot', 'mascot', 'vendor'] as const).map((k) => makeZombie(k, this.rng).root), makeZombie('dog', this.rng, 'city').root);

@@ -75,6 +75,9 @@ export interface Sewer {
   grates?: { x: number; z: number }[];
 }
 
+/** Files of models in src/assets/models that only some levels need. */
+export type SceneryId = 'forest' | 'bridge' | 'town' | 'sewer' | 'midtown' | 'funfair' | 'towncars' | 'cityvans' | 'pumps' | 'citygear';
+
 export interface LevelDef {
   goal: Goal;
   /** A boss waits at the end, on a bridge that starts at this spot and runs along +x. Its death beats the level. */

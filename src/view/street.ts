@@ -7,13 +7,12 @@ import type { Surface } from '../data/props';
 import { WHIRL } from '../data/ratwhirl';
 import { ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
 import { burns, live, type GameEvent, type World } from '../sim/world';
-import { unpack } from './gunfire';
 import { Horde, PITCH, VOICES, type Voice } from './horde';
 import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
 
 /** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/pumper_sounds.py, art/sewer_creature_sounds.py, art/ratking_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking,anchor,city,ringmaster,park,rides}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking,anchor,city,ringmaster,park,rides}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?url&pack', import: 'default', eager: true });
 
 export type Impact =
   | 'ring-steps' | 'ring-limp' | 'ring-whisper' | 'ring-shout' | 'ring-laugh' | 'ring-hurt' | 'ring-breath' | 'ring-speech' | 'ring-whip-wind' | 'ring-whip-crack' | 'ring-hoop-light' | 'ring-hoop-roll' | 'ring-hat-throw' | 'ring-hat-saw' | 'ring-hat-catch' | 'ring-box-rise' | 'ring-box-door' | 'ring-box-shuffle' | 'ring-rocket' | 'ring-firework' | 'ring-fuse' | 'ring-cannon' | 'ring-backfire' | 'ring-land' | 'ring-whistle' | 'ring-dying' | 'ring-trumpet' | 'ring-elephant-steps' | 'ring-elephant-paw' | 'ring-elephant-charge' | 'ring-stomp' | 'ring-trunk' | 'ring-elephant-hurt' | 'ring-elephant-crash' | 'ring-elephant-fall' | 'ring-pole-crack' | 'ring-canvas-fall' | 'ring-canvas-burn' | 'ring-spot' | 'ring-lights' | 'crowd-murmur' | 'crowd-cheer' | 'crowd-boo' | 'crowd-gasp' | 'crowd-wild' | 'crowd-hush'
@@ -49,9 +48,9 @@ const IMPACT_GAIN: Record<Impact, number> = {
   'pumper-kick': 0.7, 'pumper-doors': 0.95, 'pumper-nozzle': 0.55, 'pumper-cap': 0.4, 'pumper-light': 0.55, 'pumper-scream': 0.85, 'pumper-roar': 0.95, 'pumper-laugh': 0.6, 'pumper-grunt': 0.42, 'pumper-breath': 0.32, 'pumper-line': 1, 'pumper-sweep': 1, 'pumper-burst': 0.85, 'pumper-shot': 0.5, 'pumper-toss': 0.45, 'pumper-can': 0.45, 'pumper-step': 0.22, 'pumper-dying': 0.75, 'pumper-pull': 0.7, 'pumper-snap': 0.9, 'pumper-lit': 0.7, 'pumper-pump': 1.4, 'pumper-burns': 0.95, 'pumper-falls': 0.65, 'pumper-out': 0.45, 'pumper-spin': 1, 'pumper-drink': 0.6, 'pumper-gulp': 0.95, 'pumper-belch': 0.95, 'sewer-jump': 0.6,
 };
 
-/** Kind and file of every take, such as `roam` for roam3.ogg. */
-export const streetClips = (): [string, Uint8Array<ArrayBuffer>][] =>
-  Object.entries(files).map(([path, packed]) => [path.slice(path.lastIndexOf('/') + 1).replace(/\d+\.(ogg|wav)$/, ''), unpack(packed)]);
+/** Kind, file and folder of every take, such as `roam` for street/roam3.ogg. The file is for open(). */
+export const streetClips = (): [kind: string, note: string, folder: string][] =>
+  Object.entries(files).map(([path, note]) => [path.slice(path.lastIndexOf('/') + 1).replace(/\d+\.(ogg|wav)$/, ''), note, path.split('/').at(-2)!]);
 
 /** What a bullet striking this sounds like. Cars and shop fronts now and then lose some glass. */
 export const HITS: Record<Surface, { impact: Impact; ricochet: number; glass: number }> = {

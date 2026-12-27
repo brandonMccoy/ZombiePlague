@@ -18,8 +18,6 @@ const MASTER = one<{ RingmasterBody?: unknown }>(import.meta.glob('../../ringmas
 const lion = one<{ LionBody?: new () => Lion; LION_STEP?: number }>(import.meta.glob('../../lion.ts', { eager: true })), LION = lion?.LionBody;
 /** Metres the lion covers with one step. */
 export const LION_STEP = lion?.LION_STEP ?? 0.7;
-const boss = one<{ loadRingmaster?: () => Promise<unknown> }>(import.meta.glob('../../../assets/ringmaster.ts', { eager: true })), cat = one<{ loadLion?: () => Promise<unknown> }>(import.meta.glob('../../../assets/lion.ts', { eager: true }));
-export const loadCast = async (): Promise<void> => { await Promise.all([boss?.loadRingmaster?.(), cat?.loadLion?.()]); };
 
 class PlainMaster implements Master {
   readonly root = new THREE.Group();

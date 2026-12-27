@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { openText, openTexture } from './packs';
 
 /** What the bodies sculpted by art/dog.py have in common: how their files are read, and what their skin is drawn with. */
 export interface Part {
@@ -9,7 +10,7 @@ export interface Part {
 
 /** `bones` is the order the game wants them in. Those it does not know count as the first. */
 export async function readPart(folder: string, id: string, shapes: Record<string, string>, pictures: Record<string, string>, bones: readonly string[]): Promise<Part> {
-  const data = JSON.parse(shapes[`${folder}${id}.json`]) as Record<string, string>;
+  const data = JSON.parse(await openText(shapes[`${folder}${id}.json`])) as Record<string, string>;
   const raw = (key: string) => { const t = atob(data[key]), out = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i); return out.buffer; };
   const g = new THREE.BufferGeometry(), corners = Number(data.count);
   // Something with fewer than four bones lists fewer for each corner.
@@ -25,7 +26,7 @@ export async function readPart(folder: string, id: string, shapes: Record<string
   g.setAttribute('skinIndex', new THREE.BufferAttribute(joints.map((j) => order[j]), 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
   const picture = async (name: string, color: boolean) => {
-    const t = await new THREE.TextureLoader().loadAsync(pictures[`${folder}${name}.webp`]);
+    const t = await openTexture(pictures[`${folder}${name}.webp`]);
     t.flipY = false; t.anisotropy = 8;
     if (color) t.colorSpace = THREE.SRGBColorSpace;
     return t;

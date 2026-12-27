@@ -325,33 +325,33 @@ export function makeSewer(level: LevelDef, rng: Rng): THREE.Object3D[] {
 
 /** What stands in the tunnels, or null if it is none of these. */
 export function sewerProp(id: PropId, rng: Rng): THREE.Group | null {
-  const k = new Kit(), one = (name: string) => k.model(name), pick = (n: number) => 1 + Math.floor(rng() * n), has = hasModel('sewerwall1');
+  const k = new Kit(), one = (name: string) => k.model(name), pick = (n: number) => 1 + Math.floor(rng() * n), has = () => hasModel('sewerwall1');
   switch (id) {
     case 'sewerhole':
-      if (!has) return k.box(2, 0.3, 1.4, -0.6, 0.15, 0.4, 0x5a5650, STONE).build();
+      if (!has()) return k.box(2, 0.3, 1.4, -0.6, 0.15, 0.4, 0x5a5650, STONE).build();
       one('sewerfall1');
       // The pump of the gas station, on its back in the mud.
       if (hasModel('gaspump2')) k.model('gaspump2', 0.3, 0.42, -1.7, { rx: 1.42, ry: 0.5, rz: 0.2 });
       return k.build();
-    case 'sewerlamp': return (has ? one('sewerlamp1') : k.box(0.1, 0.1, 0.35, 0, 2.8, 0.16, 0x4a4640, RUST)).glowBox(0.13, 0.17, 0.13, 0, 2.63, 0.3, 0xffd9a0).build();
-    case 'sewercave': return has ? one('sewercave1').build() : k.box(12, 1.6, 3, 0, 0.8, 0, 0x5a4c3e, STONE, 0.7).build();
-    case 'sewergate': { if (has) return one('sewergate1').build(); for (let x = -5.8; x < 6; x += 0.4) k.cyl(0.04, 0.04, 3.2, x, 1.6, 0, 0x5c3a26, RUST, 6); return k.box(12, 0.12, 0.12, 0, 3, 0, 0x5c3a26, RUST).build(); }
-    case 'sewerfat': return has ? one('sewerfat1').build() : k.box(12, 2, 3.4, 0, 1, 0, 0xb0a070, {}, 0.7).build();
-    case 'sewerpipes': return has ? one('sewerpipes1').build() : k.cyl(0.46, 0.46, 12, 0, 0.46, 0.3, 0x6a4a34, { ...RUST, rz: Math.PI / 2 }, 14).cyl(0.4, 0.4, 11, 0, 1.2, 0, 0x6a4a34, { ...RUST, rz: Math.PI / 2 }, 14).build();
-    case 'sewerout': return has ? one('sewerout1').build() : k.box(0.9, 4, 1.8, 5.5, 2, 0, 0x6a655a, STONE).box(0.9, 0.5, 1.8, -5.5, 0.25, 0, 0x6a655a, STONE).build();
-    case 'sewerpump': return has ? one('sewerpump1').build() : k.box(1.6, 1.1, 1.1, 0, 0.55, 0, 0x4a5a4c, RUST).build();
-    case 'sewervalve': return has ? one('sewervalve1').build() : k.cyl(0.2, 0.2, 1.2, 0, 0.6, 0, 0x6a4a34, RUST, 12).build();
-    case 'cablereel': return has ? one('cablereel1').build() : k.cyl(0.6, 0.6, 0.76, 0, 0.38, 0, 0x7a6448, { mat: 'wood' }, 16).build();
-    case 'sewercolumn': return has ? one('sewercolumn1').build() : k.box(1.1, 2.4, 1.1, 0, 1.2, 0, 0x5a4a3c, OLD).build();
-    case 'railing': return has ? one('railing1').build() : k.box(4, 0.06, 0.06, 0, 1, 0, 0x5c3a26, RUST).box(0.06, 1, 0.06, -1.9, 0.5, 0, 0x5c3a26, RUST).box(0.06, 1, 0.06, 1.9, 0.5, 0, 0x5c3a26, RUST).build();
-    case 'toolcart': return has ? one('toolcart1').build() : k.box(1.2, 0.9, 0.7, 0, 0.5, 0, 0x8a3a24, RUST).build();
-    case 'sewertrash': return has ? one(`sewertrash${pick(2)}`).build() : k.ball(0.5, 0, 0.05, 0, 0x3a3020).build();
-    case 'sewerbones': return has ? one(`sewerbones${pick(2)}`).build() : k.box(0.4, 0.06, 0.06, 0, 0.03, 0, 0xb0a480).build();
-    case 'deadrats': return has ? one(`deadrats${pick(2)}`).build() : k.box(0.3, 0.1, 0.12, 0, 0.05, 0, 0x2a2420).build();
-    case 'hardhat': return has ? one(`hardhat${pick(2)}`).build() : k.ball(0.14, 0, 0.05, 0, 0xc08a1c, 1).build();
-    case 'sewercone': return has ? one('sewercone1').build() : k.cyl(0.03, 0.16, 0.6, 0, 0.3, 0, 0xb84a1c, {}, 10).build();
-    case 'sewerladder': { if (has) return one('sewerladder1').build(); for (let y = 0.3; y < 4; y += 0.3) k.box(0.46, 0.03, 0.03, 0, y, 0.16, 0x5c3a26, RUST); return k.build(); }
-    case 'sewerpipe': return has ? one('sewerpipe1').build() : k.cyl(0.5, 0.5, 0.6, 0, 1.3, 0.3, 0x6a4a34, { ...RUST, rx: Math.PI / 2 }, 14).build();
+    case 'sewerlamp': return (has() ? one('sewerlamp1') : k.box(0.1, 0.1, 0.35, 0, 2.8, 0.16, 0x4a4640, RUST)).glowBox(0.13, 0.17, 0.13, 0, 2.63, 0.3, 0xffd9a0).build();
+    case 'sewercave': return has() ? one('sewercave1').build() : k.box(12, 1.6, 3, 0, 0.8, 0, 0x5a4c3e, STONE, 0.7).build();
+    case 'sewergate': { if (has()) return one('sewergate1').build(); for (let x = -5.8; x < 6; x += 0.4) k.cyl(0.04, 0.04, 3.2, x, 1.6, 0, 0x5c3a26, RUST, 6); return k.box(12, 0.12, 0.12, 0, 3, 0, 0x5c3a26, RUST).build(); }
+    case 'sewerfat': return has() ? one('sewerfat1').build() : k.box(12, 2, 3.4, 0, 1, 0, 0xb0a070, {}, 0.7).build();
+    case 'sewerpipes': return has() ? one('sewerpipes1').build() : k.cyl(0.46, 0.46, 12, 0, 0.46, 0.3, 0x6a4a34, { ...RUST, rz: Math.PI / 2 }, 14).cyl(0.4, 0.4, 11, 0, 1.2, 0, 0x6a4a34, { ...RUST, rz: Math.PI / 2 }, 14).build();
+    case 'sewerout': return has() ? one('sewerout1').build() : k.box(0.9, 4, 1.8, 5.5, 2, 0, 0x6a655a, STONE).box(0.9, 0.5, 1.8, -5.5, 0.25, 0, 0x6a655a, STONE).build();
+    case 'sewerpump': return has() ? one('sewerpump1').build() : k.box(1.6, 1.1, 1.1, 0, 0.55, 0, 0x4a5a4c, RUST).build();
+    case 'sewervalve': return has() ? one('sewervalve1').build() : k.cyl(0.2, 0.2, 1.2, 0, 0.6, 0, 0x6a4a34, RUST, 12).build();
+    case 'cablereel': return has() ? one('cablereel1').build() : k.cyl(0.6, 0.6, 0.76, 0, 0.38, 0, 0x7a6448, { mat: 'wood' }, 16).build();
+    case 'sewercolumn': return has() ? one('sewercolumn1').build() : k.box(1.1, 2.4, 1.1, 0, 1.2, 0, 0x5a4a3c, OLD).build();
+    case 'railing': return has() ? one('railing1').build() : k.box(4, 0.06, 0.06, 0, 1, 0, 0x5c3a26, RUST).box(0.06, 1, 0.06, -1.9, 0.5, 0, 0x5c3a26, RUST).box(0.06, 1, 0.06, 1.9, 0.5, 0, 0x5c3a26, RUST).build();
+    case 'toolcart': return has() ? one('toolcart1').build() : k.box(1.2, 0.9, 0.7, 0, 0.5, 0, 0x8a3a24, RUST).build();
+    case 'sewertrash': return has() ? one(`sewertrash${pick(2)}`).build() : k.ball(0.5, 0, 0.05, 0, 0x3a3020).build();
+    case 'sewerbones': return has() ? one(`sewerbones${pick(2)}`).build() : k.box(0.4, 0.06, 0.06, 0, 0.03, 0, 0xb0a480).build();
+    case 'deadrats': return has() ? one(`deadrats${pick(2)}`).build() : k.box(0.3, 0.1, 0.12, 0, 0.05, 0, 0x2a2420).build();
+    case 'hardhat': return has() ? one(`hardhat${pick(2)}`).build() : k.ball(0.14, 0, 0.05, 0, 0xc08a1c, 1).build();
+    case 'sewercone': return has() ? one('sewercone1').build() : k.cyl(0.03, 0.16, 0.6, 0, 0.3, 0, 0xb84a1c, {}, 10).build();
+    case 'sewerladder': { if (has()) return one('sewerladder1').build(); for (let y = 0.3; y < 4; y += 0.3) k.box(0.46, 0.03, 0.03, 0, y, 0.16, 0x5c3a26, RUST); return k.build(); }
+    case 'sewerpipe': return has() ? one('sewerpipe1').build() : k.cyl(0.5, 0.5, 0.6, 0, 1.3, 0.3, 0x6a4a34, { ...RUST, rx: Math.PI / 2 }, 14).build();
     default: return null;
   }
 }

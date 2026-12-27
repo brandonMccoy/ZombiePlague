@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { openText, openTexture } from './packs';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** The undead dog made by art/dog.py. Like the other models it is not in the repository, and without it a plain one of boxes stands in. */
-const pictures = import.meta.glob<string>('./models/dog/*.webp', { query: '?inline', import: 'default', eager: true });
-const shape = Object.values(import.meta.glob<string>('./models/dog/dog.json', { query: '?raw', import: 'default', eager: true }))[0] as string | undefined;
+const pictures = import.meta.glob<string>('./models/dog/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shape = Object.values(import.meta.glob<string>('./models/dog/dog.json', { query: '?url&pack', import: 'default', eager: true }))[0] as string | undefined;
 export const hasDog = !!shape;
 
 /** Bone: its parent, where it turns and where it ends on the standing dog, metres. Same as in art/dog.py. */
@@ -32,7 +33,7 @@ const maps: { coats: THREE.Texture[]; relief: THREE.Texture | null } = { coats: 
 
 export async function loadDog(): Promise<void> {
   if (!hasDog || bodies.length) return;
-  const data = JSON.parse(shape!) as Record<string, string>;
+  const data = JSON.parse(await openText(shape!)) as Record<string, string>;
   const raw = (key: string) => { const text = atob(data[key]), out = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i); return out.buffer; };
   const position = new THREE.BufferAttribute(new Float32Array(raw('position')), 3), normal = new THREE.BufferAttribute(new Int16Array(raw('normal')), 3, true), uv = new THREE.BufferAttribute(new Uint16Array(raw('uv')), 2, true);
   const joints = new THREE.BufferAttribute(new Uint8Array(raw('joints')), 4), weights = new THREE.BufferAttribute(new Uint8Array(raw('weights')), 4, true), index = new THREE.BufferAttribute(new Uint16Array(raw('index')), 1);
@@ -44,7 +45,7 @@ export async function loadDog(): Promise<void> {
     bodies.push(g);
   }
   const picture = async (name: string, color: boolean) => {
-    const t = await new THREE.TextureLoader().loadAsync(pictures[`./models/dog/${name}`]);
+    const t = await openTexture(pictures[`./models/dog/${name}`]);
     t.flipY = false; t.anisotropy = 4;
     if (color) t.colorSpace = THREE.SRGBColorSpace;
     return t;

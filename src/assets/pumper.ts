@@ -6,8 +6,8 @@ import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
  * The gas station attendant made by art/pumper.py: as he comes out of his store, and what is left of him in the end.
  * Like the other models they are not in the repository, and without them the fight goes on with boxes, see view/pumperstage.ts.
  */
-const pictures = import.meta.glob<string>('./models/pumper_*/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/pumper_*/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/pumper_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/pumper_*/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 type PartId = 'body' | 'char';
 const IDS: readonly PartId[] = ['body', 'char'];

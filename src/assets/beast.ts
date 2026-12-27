@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { openText, openTexture } from './packs';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WOUNDS, hide } from './dog';
 
@@ -6,8 +7,8 @@ import { WOUNDS, hide } from './dog';
  * The undead alligator, deer and rat made by art/gator.py, art/deer.py and art/rat.py, in the same way as the dog.
  * Like the other models they are not in the repository, and without them plain ones of boxes stand in.
  */
-const pictures = import.meta.glob<string>('./models/{gator,deer,rat}/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/{gator,deer,rat}/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/{gator,deer,rat}/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/{gator,deer,rat}/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 /** Bone: its parent, where it turns, where it ends on the standing animal, and how thick it is. Metres. Same as in art/. */
 const GATOR = {
@@ -110,12 +111,10 @@ const COATS = ['coat1', 'coat2'] as const;
 interface Stock { bodies: THREE.BufferGeometry[]; coats: THREE.Texture[]; relief: THREE.Texture | null }
 const stock: Record<BeastId, Stock> = { gator: { bodies: [], coats: [], relief: null }, deer: { bodies: [], coats: [], relief: null }, rat: { bodies: [], coats: [], relief: null } };
 
-export async function loadBeasts(): Promise<void> { await Promise.all([load('gator'), load('deer'), load('rat')]); }
-
-async function load(kind: BeastId): Promise<void> {
+export async function loadBeast(kind: BeastId): Promise<void> {
   const shape = shapes[`./models/${kind}/${kind}.json`], mine = stock[kind];
   if (!shape || mine.bodies.length) return;
-  const data = JSON.parse(shape) as Record<string, string>;
+  const data = JSON.parse(await openText(shape)) as Record<string, string>;
   const raw = (key: string) => { const text = atob(data[key]), out = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i); return out.buffer; };
   const position = new THREE.BufferAttribute(new Float32Array(raw('position')), 3), normal = new THREE.BufferAttribute(new Int16Array(raw('normal')), 3, true), uv = new THREE.BufferAttribute(new Uint16Array(raw('uv')), 2, true);
   const skin = new THREE.BufferAttribute(new Uint8Array(raw('joints')), 4), weights = new THREE.BufferAttribute(new Uint8Array(raw('weights')), 4, true), index = new THREE.BufferAttribute(new Uint16Array(raw('index')), 1);
@@ -127,7 +126,7 @@ async function load(kind: BeastId): Promise<void> {
     mine.bodies.push(g);
   }
   const picture = async (name: string, color: boolean) => {
-    const t = await new THREE.TextureLoader().loadAsync(pictures[`./models/${kind}/${name}.webp`]);
+    const t = await openTexture(pictures[`./models/${kind}/${name}.webp`]);
     t.flipY = false; t.anisotropy = 4;
     if (color) t.colorSpace = THREE.SRGBColorSpace;
     return t;

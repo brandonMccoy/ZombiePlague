@@ -11,7 +11,7 @@ import { bridgeEntrance } from './bridge';
 import { wreckFires } from './helicopter';
 import { textPlane } from './kit';
 import { firstSheet, getModel, hasModel, variants } from './models';
-import { makeSurface, sheets } from './surface';
+import { makeSurface, sheets, slotOf } from './surface';
 
 /**
  * Draws a level in the woods: its ground and water, the forest that fills whatever cannot be walked on, its fires, and the bridge.
@@ -149,8 +149,8 @@ export function carpet(area: Rect, size: number, height: (x: number, z: number) 
 }
 
 /** Tools for laying scans over each other, as in ground.ts. */
-const LAYERS = /* glsl */`
-  uniform sampler2DArray skins, reliefs, scans, scanReliefs; uniform float first;
+const LAYERS = () => /* glsl */`
+  uniform sampler2DArray skins, reliefs, scans, scanReliefs; uniform float first; ${slotOf()}
   vec3 ink = vec3(0.0), rise = vec3(0.5, 0.5, 0.8);
   void put(vec3 c, vec3 bump, float turn, vec3 tint, float share) {
     float a = cos(turn), n = sin(turn); bump.xy = mat2(a, -n, n, a) * (bump.xy - 0.5) + 0.5;
@@ -160,7 +160,7 @@ const LAYERS = /* glsl */`
   void lay(int which, vec2 at, float size, float turn, vec3 tint, float share) {
     if (share <= 0.003) return;
     float a = cos(turn), n = sin(turn); vec2 uv = mat2(a, n, -n, a) * at / size;
-    if (which >= 64) { vec3 q = vec3(uv, first + float(which - 64)); put(texture(scans, q).rgb, texture(scanReliefs, q).rgb, turn, tint, share); }
+    if (which >= 64) { vec3 q = vec3(uv, slotOf(first + float(which - 64))); put(texture(scans, q).rgb, texture(scanReliefs, q).rgb, turn, tint, share); }
     else { vec3 q = vec3(uv, float(which)), c = texture(skins, q).rgb * 2.0; if (which == 28) c = mix(vec3(dot(c, vec3(0.333))), c, 0.2); put(c, texture(reliefs, q).rgb, turn, tint, share); }
   }
   void spread(int which, vec2 at, float size, vec3 tint, float share, float pick) {
@@ -174,7 +174,7 @@ function soil(): THREE.MeshStandardMaterial {
     Object.assign(s.uniforms, sheets, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vAt; float puddle = 0.0, damp = 0.0; vec3 lit = vec3(0.0);\n${LAND}\n${LAYERS}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAt; float puddle = 0.0, damp = 0.0; vec3 lit = vec3(0.0);\n${LAND}\n${LAYERS()}`)
       .replace('#include <map_fragment>', `
         vec2 w = vAt.xz; vec4 l = landAt(w);
         vec3 far = texture2D(cloud, w * 0.011).rgb, mid = texture2D(cloud, w * 0.043 + 0.37).rgb, near = texture2D(cloud, w * 0.17 + 0.71).rgb, fine = texture2D(cloud, w * 0.61 + 0.13).rgb;
@@ -245,7 +245,7 @@ function water(wild: boolean): THREE.MeshStandardMaterial {
     Object.assign(s.uniforms, sheets, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 flow; varying vec2 vFlow; varying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.0)).xyz; vFlow = flow;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vFlow; varying vec3 vAt; vec3 lit = vec3(0.0); vec2 slope = vec2(0.0); float foam = 0.0;\n${LAND}\n${LAYERS}
+      .replace('#include <common>', `#include <common>\nvarying vec2 vFlow; varying vec3 vAt; vec3 lit = vec3(0.0); vec2 slope = vec2(0.0); float foam = 0.0;\n${LAND}\n${LAYERS()}
         uniform vec4 wakeAt[${MOST_WAKES}]; uniform float wakePower[${MOST_WAKES}];
         /** How far the surface is pushed up by what swims below it. */
         float pushed(vec2 p) {
@@ -301,7 +301,7 @@ export function deckRoad(): THREE.MeshStandardMaterial {
     Object.assign(s.uniforms, sheets, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 harm; varying vec3 vAt, vHarm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.0)).xyz; vHarm = harm;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vAt, vHarm; float puddle = 0.0, damp = 0.0, bare = 0.0; vec3 lit = vec3(0.0);\n${LAND}\n${LAYERS}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAt, vHarm; float puddle = 0.0, damp = 0.0, bare = 0.0; vec3 lit = vec3(0.0);\n${LAND}\n${LAYERS()}`)
       .replace('#include <map_fragment>', `
         vec2 w = vAt.xz; float middle = (highway.y + highway.w) * 0.5, c = w.y - middle, along = w.x - highway.z, side = 9.0 - abs(c);
         vec3 far = texture2D(cloud, w * 0.013).rgb, mid = texture2D(cloud, w * 0.047 + 0.37).rgb, near = texture2D(cloud, w * 0.19 + 0.71).rgb, fine = texture2D(cloud, w * 0.67 + 0.13).rgb;
@@ -433,8 +433,8 @@ function leafShadow(): THREE.MeshDepthMaterial {
     Object.assign(s.uniforms, sheets, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float layer; flat varying float vLayer; varying vec2 vTile; uniform float now;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLayer = layer; vTile = uv; vec3 vAt = (instanceMatrix * vec4(position, 1.0)).xyz;\n${SWAY}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2DArray scanReliefs; flat varying float vLayer; varying vec2 vTile;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nif (textureLod(scanReliefs, vec3(vTile, floor(vLayer + 0.5) - 64.0), 1.0).b < 0.4) discard;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2DArray scanReliefs; flat varying float vLayer; varying vec2 vTile; ${slotOf()}`)
+      .replace('#include <map_fragment>', '#include <map_fragment>\nif (textureLod(scanReliefs, vec3(vTile, slotOf(floor(vLayer + 0.5) - 64.0)), 1.0).b < 0.4) discard;');
   };
   return m;
 }

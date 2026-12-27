@@ -1,12 +1,11 @@
 import type { WeaponId } from '../data/weapons';
-import { unpack } from './gunfire';
 
 /** Real guns being reloaded and pumped, cut to length by art/reloads.py. */
-const files = import.meta.glob<string>('../assets/sounds/reload/*.wav', { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>('../assets/sounds/reload/*.wav', { query: '?url&pack', import: 'default', eager: true });
 
-/** Name and WAV file of every clip. */
-export const clips = (): [string, Uint8Array<ArrayBuffer>][] =>
-  Object.entries(files).map(([path, packed]) => [path.slice(path.lastIndexOf('/') + 1, -4), unpack(packed)]);
+/** Name and WAV file of every clip, for open(). */
+export const clips = (): [string, string][] =>
+  Object.entries(files).map(([path, note]) => [path.slice(path.lastIndexOf('/') + 1, -4), note]);
 
 /** What is heard during each reload, and how far through it, from 0 to 1. Faster reloads close the gaps. The shotgun runs through its list once per shell. */
 export const RELOADS: Record<WeaponId, readonly (readonly [at: number, clip: string])[]> = {

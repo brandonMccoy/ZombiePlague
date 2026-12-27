@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { WEAPON_ORDER, WEAPONS } from '../src/data/weapons';
+import { open } from '../src/assets/packs';
 import { clips, dueSounds, PUMP_AT, RELOADS } from '../src/view/handling';
 
 /** Seconds of sound in a mono 16 bit WAV file. */
-const lengths = new Map(clips().map(([name, file]) => [name.replace(/\d$/, ''), (file.length - 44) / 2 / 44100]));
+const lengths = new Map(await Promise.all(clips().map(async ([name, note]) => [name.replace(/\d$/, ''), ((await open(note)).length - 44) / 2 / 44100] as const)));
 
 describe('reload sounds', () => {
   for (const id of WEAPON_ORDER) {

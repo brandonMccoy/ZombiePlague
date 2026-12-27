@@ -2,6 +2,7 @@ import { DEFAULTS, loudness, type Settings } from '../data/settings';
 import type { ItemId, PickupKind } from '../data/pickups';
 import { WEAPON_ORDER, type WeaponId } from '../data/weapons';
 import type { GameEvent, World } from '../sim/world';
+import { open } from '../assets/packs';
 import { inStreet, recordings, SAMPLE_RATE } from './gunfire';
 import { Music, type Mood } from './music';
 import { clips, dueSounds, PUMP_AT } from './handling';
@@ -23,6 +24,9 @@ const RACK: Record<WeaponId, string> = { pistol: 'pistol-slide', smg: 'smg-bolt'
 const MOTOR_GAIN = 0.42, ROAR_GAIN = 0.62;
 /** Loudness of the flamethrower as it burns, and as it catches. */
 const JET_GAIN = 0.5, LIGHT_GAIN = 0.5;
+
+/** Folders of sounds that every level needs. */
+const EVERYWHERE = ['street', 'effects', 'bloater', 'matron', 'dog', 'beasts', 'throw', 'player', 'electric'];
 
 /** The test of directions: where the zombie stands each time, and seconds from one groan to the next. */
 const TEST = { gap: 1.5, spots: [{ name: 'In front', dx: 0, dz: -3 }, { name: 'Right', dx: 3, dz: 0 }, { name: 'Behind', dx: 0, dz: 3 }, { name: 'Left', dx: -3, dz: 0 }] };
@@ -62,16 +66,13 @@ export class Sound {
     await this.score.loadMenu();
     // Decoding needs a context, and this kind works before the first click.
     const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
-    for (const [kind, file] of streetClips()) {
-      const buffer = await decoder.decodeAudioData(file.buffer);
-      this.heard.set(kind, [...(this.heard.get(kind) ?? []), buffer]);
-    }
+    await this.gather([]);
     // The first click may already have come.
     this.wind();
-    for (const [name, file] of clips()) this.handling.set(name, await decoder.decodeAudioData(file.buffer));
+    for (const [name, file] of clips()) this.handling.set(name, await decoder.decodeAudioData((await open(file)).buffer));
     for (const id of WEAPON_ORDER) {
       for (const [take, file] of recordings(id).entries()) {
-        const ears = inStreet((await decoder.decodeAudioData(file.buffer)).getChannelData(0), id, take);
+        const ears = inStreet((await decoder.decodeAudioData((await open(file)).buffer)).getChannelData(0), id, take);
         const buffer = decoder.createBuffer(2, ears[0].length, SAMPLE_RATE);
         ears.forEach((ear, i) => buffer.getChannelData(i).set(ear));
         this.takes[id].push(buffer);
@@ -80,6 +81,22 @@ export class Sound {
       }
     }
     await this.score.load();
+  }
+
+  /** The folders of sounds that are ready. */
+  private readonly here = new Set<string>();
+  /** Reads the sounds that a level needs besides those of every street, and forgets those of the last one. */
+  async gather(folders: readonly string[]): Promise<void> {
+    const wanted = new Set([...EVERYWHERE, ...folders]), clips = streetClips(), decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+    for (const [kind, , folder] of clips) if (this.here.has(folder) && !wanted.has(folder)) this.heard.delete(kind);
+    for (const folder of this.here) if (!wanted.has(folder)) this.here.delete(folder);
+    await Promise.all([...wanted].filter((f) => !this.here.has(f)).map(async (folder) => {
+      this.here.add(folder);
+      try {
+        const takes = await Promise.all(clips.filter(([, , f]) => f === folder).map(async ([kind, note]) => [kind, await decoder.decodeAudioData((await open(note)).buffer)] as const));
+        for (const [kind, buffer] of takes) this.heard.set(kind, [...(this.heard.get(kind) ?? []), buffer]);
+      } catch (error) { this.here.delete(folder); throw error; }
+    }));
   }
 
   /** Browsers keep sound off until the first click or key press. */

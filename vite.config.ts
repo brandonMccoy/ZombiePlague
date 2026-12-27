@@ -1,8 +1,9 @@
 import { defineConfig, type Plugin } from 'vite';
 import { readFileSync } from 'node:fs';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { packs } from './tools/packs.ts';
 
-/** The game is over a hundred megabytes of script. It goes below the page, or the browser would show nothing at all until it has read it. */
+/** The script goes below the page, or the browser would show nothing at all until it has read it. */
 const pageFirst: Plugin = {
   name: 'page-first',
   enforce: 'post',
@@ -15,10 +16,10 @@ const pageFirst: Plugin = {
   } },
 };
 
-// The build is one self-contained HTML file, so it can be opened with a double click.
+// The build is one page with the game's code in it, which opens with a double click, and the folder packs beside it, see tools/packs.ts.
 export default defineConfig({
   define: { __VERSION__: JSON.stringify(JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version) },
-  plugins: [viteSingleFile(), pageFirst],
+  plugins: [packs(), viteSingleFile(), pageFirst],
   assetsInclude: ['**/*.glb'],
-  build: { chunkSizeWarningLimit: 2000 },
+  build: { chunkSizeWarningLimit: 8000, emptyOutDir: false },
 });

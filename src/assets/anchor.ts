@@ -6,8 +6,8 @@ import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
  * The news anchor made by art/anchor.py: him, his hair, which outlives his head, and what is left on his collar.
  * Like the other models they are not in the repository, and without them the fight goes on with boxes, see view/anchorstage.ts.
  */
-const pictures = import.meta.glob<string>('./models/anchor_*/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/anchor_*/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/anchor_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/anchor_*/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 type PartId = 'body' | 'hair' | 'stump';
 const IDS: readonly PartId[] = ['body', 'hair', 'stump'];

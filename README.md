@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open the address it prints. `npm run build` writes the whole game to one file, `dist/index.html`, which opens with a double click.
+Open the address it prints. `npm run build` writes the game to the folder `dist`. Open `dist/index.html` with a double click. The folder `dist/packs` beside it holds the models, pictures and sounds, so move or copy `dist` as a whole.
 
 | | Controller | Keyboard and mouse |
 |---|---|---|
@@ -92,7 +92,7 @@ That makes `city.glb` (streets, cars, guns, the matron and the crawlers). The re
 
 Run `art/fetch.py` with Python, and the others with the same Blender command as `art/build.py`.
 
-Without these files the game still runs, and uses simpler models built in code. Every build packs the models into `dist/index.html`, so it opens with a double click.
+Without these files the game still runs, and uses simpler models built in code. Every build packs the models into `dist/packs`, see "The build".
 
 | File | Holds |
 |---|---|
@@ -155,6 +155,22 @@ The Ringmaster has a seventh, a circus march that is much too fast, from `art/ri
 The amusement park has more pieces from `art/level_music.py`: `wheel-bolts`, `wheel-rolls` and `wheel-end` for the runaway Ferris wheel (`WHEEL`, by the state in `world.fair.wheel`), and `park-inside` for the fun house and the dark ride (`INSIDE`).
 
 Two films have a score of their own, composed to their seconds, which they play themselves: `rescue-score` and `rescue-wakes` from `art/rescue_music.py`, by `src/data/rescue.ts`, and `tent-score` from `art/tent_music.py`, by `src/data/escape.ts`.
+
+## The build
+
+`dist/index.html` is small and holds all code. Everything heavy lies in `dist/packs`, one file for each part of the game, and a level reads only the parts it needs. So a new level makes `dist` larger, but not the start of the game or the other levels.
+
+A page opened from disk may not fetch files, but it may run scripts. So each pack is a script that hands over its files as text.
+
+- `tools/packs.ts` makes the packs. `packOf` says which file goes into which pack. A pack's name ends in a code made from its contents, so a build writes only the packs that changed, and removes the old ones.
+- `src/assets/packs.ts` reads them. Import a file with `?url&pack`, then `open` it. `npm run dev` reads the files straight from `src/assets`.
+- `src/assets/supplies.ts` says what a level needs. It works out the enemies, bosses, people and sounds from the level itself.
+- `scenery` in `src/data/levels.ts` lists the sets of scenery a level uses. If a level uses a set it does not list, the console names it.
+- A level's pictures leave the graphics card when a level without them starts. Models stay, so coming back to a level is quicker.
+
+To add a level, list its `scenery`. To add a set of scenery, put it at the end of `SETS` in `src/assets/models.ts` and its name in `SceneryId` in `src/data/level.ts`. To add a boss or creature with a file of its own, add a line to `src/assets/supplies.ts`.
+
+If a pack is missing, the game says so on the screen.
 
 ## Version
 

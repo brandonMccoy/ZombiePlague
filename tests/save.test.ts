@@ -5,7 +5,7 @@ import { bossStart, continued, EMPTY_SAVE, fromTheStart, levelAfter, newGame, pa
 import { UPGRADES } from '../src/data/upgrades';
 import { World } from '../src/sim/world';
 
-const levels: LevelEntry[] = ['a', 'b', 'c'].map((id) => ({ id, name: id, def: LEVEL }));
+const levels: LevelEntry[] = ['a', 'b', 'c'].map((id) => ({ id, name: id, def: LEVEL, scenery: [] }));
 const [a, b] = levels;
 const stored = (save: Save) => parseSave(JSON.stringify(save));
 

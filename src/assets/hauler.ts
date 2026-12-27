@@ -6,8 +6,8 @@ import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
  * The trucker made by art/hauler.py: his body, and three kinds of loose limbs that are drawn as many times as the fight needs.
  * Like the other models they are not in the repository, and without them the fight goes on with boxes, see view/haulerstage.ts.
  */
-const pictures = import.meta.glob<string>('./models/hauler_*/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/hauler_*/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/hauler_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/hauler_*/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 /** The files show a man of 1.8 metres. This makes him 4.2. */
 export const HAULER_SCALE = 4.2 / 1.8;

@@ -6,8 +6,8 @@ import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
  * The Ringmaster made by art/ringmaster.py, and his hat with its brim of saw teeth.
  * Like the other models they are not in the repository, and without them the fight goes on with boxes, see view/ringstage.ts.
  */
-const pictures = import.meta.glob<string>('./models/ringmaster_*/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/ringmaster_*/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/ringmaster_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/ringmaster_*/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 type PartId = 'body' | 'hat';
 const IDS: readonly PartId[] = ['body', 'hat'];

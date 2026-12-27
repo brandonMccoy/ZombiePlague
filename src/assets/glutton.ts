@@ -6,8 +6,8 @@ import { NOISE, readPart, type Part } from './sculpt';
  * The fat man who sits in the sewers, whole and burst open, and the tentacles that live in his belly, all made by art/glutton.py. Like the other
  * models they are not in the repository, and without them plain ones of balls and boxes stand in.
  */
-const pictures = import.meta.glob<string>('./models/{glutton_whole,glutton_burst,tentacle}/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/{glutton_whole,glutton_burst,tentacle}/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/{glutton_whole,glutton_burst,tentacle}/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/{glutton_whole,glutton_burst,tentacle}/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 /** Bone: its parent and where it turns. Same as in art/glutton.py. */
 const BONES = {

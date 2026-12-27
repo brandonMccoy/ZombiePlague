@@ -256,8 +256,9 @@ function plainProp(id: PropId): THREE.Group {
 const SPAN = 40;
 /** Slack wires from each pole to the one after it in the list. */
 export function wires(level: LevelDef): THREE.Object3D[] {
-  if (!hasModel('utilitypole1')) return [];
-  const poles = level.props.filter((p) => p.prop === 'utilitypole'), dark = new THREE.MeshBasicMaterial({ color: 0x050506 }), out: THREE.Object3D[] = [];
+  const poles = level.props.filter((p) => p.prop === 'utilitypole');
+  if (!poles.length || !hasModel('utilitypole1')) return [];
+  const dark = new THREE.MeshBasicMaterial({ color: 0x050506 }), out: THREE.Object3D[] = [];
   const heads = poles.map((p) => { const t = rad(p.rot ?? 0), c = Math.cos(t), s = Math.sin(t); return ([[-0.95, 7.05, -0.1], [0, 7.6, 0], [0.95, 7.05, -0.1]] as const).map(([x, y, z]) => new THREE.Vector3(p.x + x * c + z * s, y + groundAt(level, p.x, p.z), p.z - x * s + z * c)); });
   for (let i = 1; i < poles.length; i++) {
     const a = heads[i - 1], b = heads[i], far = a[1].distanceTo(b[1]);

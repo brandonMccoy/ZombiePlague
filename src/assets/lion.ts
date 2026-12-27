@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
 
 /** The dead lion made by art/lion.py. Like the other models it is not in the repository, and without it the film uses something plain. */
-const pictures = import.meta.glob<string>('./models/lion/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/lion/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/lion/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/lion/*.json', { query: '?url&pack', import: 'default', eager: true });
 export const LION_BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lipL', 'lipR', 'earL', 'earR', 'tail1', 'tail2', 'tail3', 'tail4',
   'scapL', 'armL', 'foreL', 'wristL', 'fingersL', 'thighL', 'shinL', 'hockL', 'toesL', 'scapR', 'armR', 'foreR', 'wristR', 'fingersR', 'thighR', 'shinR', 'hockR', 'toesR'] as const;
 export type LionBone = (typeof LION_BONES)[number];

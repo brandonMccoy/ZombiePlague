@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadAds } from './ads';
-import { loadNews } from './broadcast';
-import { ROOM, loadScans, loadSurfaces, SCAN } from './surface';
+import homes from 'virtual:model-homes';
+import type { SceneryId } from '../data/level';
+import { once, open } from './packs';
+import { ROOM, loadScans, loadSurfaces, SCAN, sheets } from './surface';
 
 /**
  * Models and textures made in Blender by art/build.py and art/surfaces.py. They are not in the repository, so they may be missing:
  * then `hasModels` is false and every model is built in code instead.
- * Vite packs the files into the page as text, because a page opened from disk may not fetch files.
+ * Each level says which of them it needs besides those that every level has, see src/data/levels.ts.
  */
-const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/town.glb', './models/sewer.glb', './models/midtown.glb', './models/funfair.glb', './models/towncars.glb', './models/cityvans.glb', './models/pumps.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge,town,sewer,midtown,funfair}/*.webp', './models/citygear.glb'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/town.glb', './models/sewer.glb', './models/midtown.glb', './models/funfair.glb', './models/towncars.glb', './models/cityvans.glb', './models/pumps.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge,town,sewer,midtown,funfair}/*.webp', './models/citygear.glb'], { query: '?url&pack', import: 'default', eager: true });
 const file = (name: string) => files[`./models/${name}`] as string | undefined;
 export const hasModels = !!(file('city.glb') && file('surface/00-plain.webp'));
 
@@ -20,61 +21,74 @@ export interface ModelPart { slot: Slot; geometry: THREE.BufferGeometry }
 const models = new Map<string, ModelPart[]>();
 const joints = new Map<string, Record<string, THREE.Vector3>>();
 
-function bytes(name: string): Uint8Array<ArrayBuffer> {
-  const packed = file(name)!, text = atob(packed.slice(packed.indexOf(',') + 1)), out = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
-  return out;
-}
+const read = (name: string): Promise<Uint8Array<ArrayBuffer>> => open(file(name)!);
+const parse = async (name: string): Promise<THREE.Object3D> => (await new GLTFLoader().parseAsync((await read(name)).buffer, '')).scene;
 
+/** What every level has: the city, the surfaces, and the guns, which have files of their own, see art/minigun.py, art/flamethrower.py and art/throwables.py. */
 export async function loadModels(): Promise<void> {
   if (!hasModels || models.size) return;
-  const [{ scene }] = await Promise.all([new GLTFLoader().parseAsync(bytes('city.glb').buffer, ''), loadSurfaces((name) => bytes(`surface/${name}.webp`))]);
-  // Newer guns have files of their own, see art/minigun.py and art/flamethrower.py. So do the throwables, see art/throwables.py.
-  const guns = await Promise.all(['minigun.glb', 'flamethrower.glb', 'throwables.glb', 'towncars.glb', 'cityvans.glb', 'pumps.glb', 'citygear.glb'].filter(file).map(async (name) => (await new GLTFLoader().parseAsync(bytes(name).buffer, '')).scene.children));
-  for (const node of [...scene.children, ...guns.flat()]) {
-    // Three.js strips dots from node names, and keeps the original here.
-    const name = (node.userData.name as string | undefined) ?? node.name, [owner, joint] = name.split('.joint.');
-    if (joint) {
-      joints.set(owner, { ...joints.get(owner), [joint]: node.position.clone() });
-      continue;
-    }
-    const parts: ModelPart[] = [];
-    node.traverse((o) => {
-      if (o instanceof THREE.Mesh) parts.push({ slot: (o.material as THREE.Material).name as Slot, geometry: unpack(o.geometry) });
-    });
-    // Fire took the paint off and left soot.
-    if (name.startsWith('burntcar')) for (const { geometry } of parts) { const c = geometry.getAttribute('color'); for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * 0.2, c.getY(i) * 0.155, c.getZ(i) * 0.13); }
-    // Candles behind curtains, not daylight.
-    if (name === 'window.lit') for (const { slot, geometry } of parts) if (slot === 'glow') { const c = geometry.getAttribute('color'), p = geometry.getAttribute('position'); for (let i = 0; i < c.count; i++) { const k = 0.34 - 0.1 * Math.abs(p.getX(i)) + 0.1 * p.getY(i); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k * 0.8, c.getZ(i) * k * 0.6); } }
-    openUp(name, parts);
-    models.set(name, parts);
-  }
-  await Promise.all([loadScanned(), loadAds(), loadNews()]);
+  await Promise.all([loadSurfaces((name) => read(`surface/${name}.webp`)), ...['city', 'minigun', 'flamethrower', 'throwables'].map(loadGear)]);
 }
 
-const SETS = ['scans', 'explosives', 'blockers', 'forest', 'bridge', 'town', 'sewer', 'midtown', 'funfair'], starts = new Map<string, number>();
+/** One file of models that wear only the surfaces of the city. */
+async function loadGear(id: string): Promise<void> {
+  if (!file(`${id}.glb`)) return;
+  await once(`gear ${id}`, async () => { for (const node of [...(await parse(`${id}.glb`)).children]) takeIn(node); });
+}
+
+function takeIn(node: THREE.Object3D): void {
+  // Three.js strips dots from node names, and keeps the original here.
+  const name = (node.userData.name as string | undefined) ?? node.name, [owner, joint] = name.split('.joint.');
+  if (joint) {
+    joints.set(owner, { ...joints.get(owner), [joint]: node.position.clone() });
+    return;
+  }
+  const parts: ModelPart[] = [];
+  node.traverse((o) => {
+    if (o instanceof THREE.Mesh) parts.push({ slot: (o.material as THREE.Material).name as Slot, geometry: unpack(o.geometry) });
+  });
+  // Fire took the paint off and left soot.
+  if (name.startsWith('burntcar')) for (const { geometry } of parts) { const c = geometry.getAttribute('color'); for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * 0.2, c.getY(i) * 0.155, c.getZ(i) * 0.13); }
+  // Candles behind curtains, not daylight.
+  if (name === 'window.lit') for (const { slot, geometry } of parts) if (slot === 'glow') { const c = geometry.getAttribute('color'), p = geometry.getAttribute('position'); for (let i = 0; i < c.count; i++) { const k = 0.34 - 0.1 * Math.abs(p.getX(i)) + 0.1 * p.getY(i); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k * 0.8, c.getZ(i) * k * 0.6); } }
+  openUp(name, parts);
+  models.set(name, parts);
+}
+
+/** Files of scanned models, each with a folder of pictures. art/scans.py, art/explosives.py, art/blockers.py, art/forest.py and art/bridge.py each make one. New ones go at the end. */
+const SETS = ['scans', 'explosives', 'blockers', 'forest', 'bridge', 'town', 'sewer', 'midtown', 'funfair'];
+/** Those that every level has. */
+const ALWAYS = ['scans', 'explosives', 'blockers', 'city', 'minigun', 'flamethrower', 'throwables'];
+/** The pictures of all sets, numbered through. The colours and the reliefs, which end in -r, run in step. */
+const pictures = SETS.map((set) => (file(`${set}.glb`) ? Object.keys(files).filter((f) => f.startsWith(`./models/${set}/`) && !f.endsWith('-r.webp')).sort().map((f) => f.slice('./models/'.length, -'.webp'.length)) : [])), numbered = pictures.flat();
+const starts = new Map(SETS.flatMap((set, i) => (pictures[i].length ? [[set, pictures.slice(0, i).flat().length] as const] : [])));
+sheets.slots.value = new Float32Array(Math.max(1, numbered.length));
 /** Which of the scanned pictures is the first of a set. */
 export const firstSheet = (set: string): number => starts.get(set) ?? 0;
 
-/** Scanned props take the place of the ones made by hand. art/scans.py, art/explosives.py, art/blockers.py, art/forest.py and art/bridge.py each make a file and a folder of pictures. */
-async function loadScanned(): Promise<void> {
-  const sets = SETS.filter((set) => file(`${set}.glb`));
-  if (!sets.length) return;
-  const pictures = sets.map((set) => Object.keys(files).filter((f) => f.startsWith(`./models/${set}/`)).sort().map((f) => f.slice('./models/'.length))), sheets = pictures.flat();
-  const [scenes] = await Promise.all([
-    Promise.all(sets.map(async (set) => (await new GLTFLoader().parseAsync(bytes(`${set}.glb`).buffer, '')).scene)),
-    loadScans(sheets.filter((f) => !f.endsWith('-r.webp')).map(bytes), sheets.filter((f) => f.endsWith('-r.webp')).map(bytes)),
+/**
+ * Reads the scenery of a level, on top of what every level has. The answer puts the pictures in place and those of the last level away. Call
+ * it right before the level is built.
+ */
+export async function loadScenery(ids: readonly SceneryId[]): Promise<() => void> {
+  if (!hasModels) return () => {};
+  const all = [...ALWAYS, ...ids], sets = SETS.filter((set) => all.includes(set) && file(`${set}.glb`));
+  const [settle] = await Promise.all([
+    loadScans(sets.flatMap((set) => pictures[SETS.indexOf(set)].map((_, i) => firstSheet(set) + i)), (n, relief) => read(`${numbered[n]}${relief ? '-r' : ''}.webp`)),
+    ...ids.filter((id) => !SETS.includes(id)).map(loadGear), ...sets.map((set) => once(`set ${set}`, () => loadSet(set))),
   ]);
-  const replaced = new Set<string>();
-  sets.forEach((set, i) => starts.set(set, pictures.slice(0, i).flat().length / 2));
-  // The pictures of one set follow those of the set before it. Each has two, for colour and relief.
-  scenes.forEach((scene, set) => scene.traverse((o) => {
+  return () => { listed = new Set(all); told.clear(); settle(); };
+}
+
+/** Scanned props take the place of the ones made by hand. */
+async function loadSet(set: string): Promise<void> {
+  const [scene] = await Promise.all([parse(`${set}.glb`), loadGear('city')]), replaced = new Set<string>(), first = SCAN + firstSheet(set);
+  scene.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
-    const first = SCAN + pictures.slice(0, set).flat().length / 2;
     const full = (o.userData.name as string | undefined) ?? o.name, name = full.replace(/\.leaf$/, ''), kind = name.replace(/\d+$/, ''), source = o.geometry as THREE.BufferGeometry;
     if (!replaced.has(kind)) {
       replaced.add(kind);
-      for (const old of variants(kind)) models.delete(old);
+      for (const old of numberedOf(kind)) models.delete(old);
     }
     const g = new THREE.BufferGeometry(), color = source.getAttribute('color'), at = source.getAttribute('uv1'), n = color.count, rgb = new Float32Array(n * 3), layer = new Float32Array(n);
     for (let i = 0; i < n; i++) { rgb[i * 3] = color.getX(i); rgb[i * 3 + 1] = color.getY(i); rgb[i * 3 + 2] = color.getZ(i); const which = Math.round(at.getX(i)); layer[i] = which >= 900 ? which - 900 : first + which; }
@@ -83,13 +97,24 @@ async function loadScanned(): Promise<void> {
     g.setAttribute('layer', new THREE.BufferAttribute(layer, 1));
     g.setIndex(source.index);
     models.set(name, [...(models.get(name) ?? []), { slot: full.endsWith('.leaf') ? 'leaf' : 'paint', geometry: g }]);
-  }));
+  });
+}
+
+/** What the level has listed as its scenery. */
+let listed = new Set<string>();
+const told = new Set<string>();
+/** A level that shows something it did not list would look different depending on what was played before. */
+function asked(name: string): void {
+  const home = homes[name.replace(/\d+$/, '')] ?? homes[name];
+  if (!home || !listed.size || listed.has(home) || told.has(home)) return;
+  told.add(home);
+  console.error(`This level uses the model ${name}, so it needs '${home}' in its scenery, see src/data/levels.ts`);
 }
 
 /** Leaves cut out of a picture, instead of modelled one by one. */
 export const seeThrough = ({ geometry }: ModelPart): boolean => geometry.getAttribute('layer').getX(0) >= SCAN + (starts.get('forest') ?? starts.get('town') ?? Infinity);
 
-export const hasModel = (name: string): boolean => models.has(name);
+export const hasModel = (name: string): boolean => { asked(name); return models.has(name); };
 
 /** Turns the flat panes of windows, shopfronts and doors into views of the rooms behind. */
 function openUp(name: string, parts: ModelPart[]): void {
@@ -134,6 +159,7 @@ function unpack(source: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 export function getModel(name: string): ModelPart[] {
+  asked(name);
   const model = models.get(name);
   if (!model) throw new Error(`No model called "${name}". Run art/build.py again.`);
   return model;
@@ -143,6 +169,10 @@ export const getJoints = (name: string): Record<string, THREE.Vector3> => joints
 
 /** Names of the numbered versions of a model, such as sedan1 and sedan2. */
 export function variants(id: string): string[] {
+  asked(id);
+  return numberedOf(id);
+}
+function numberedOf(id: string): string[] {
   const names: string[] = [];
   for (let i = 1; models.has(`${id}${i}`); i++) names.push(`${id}${i}`);
   return names;

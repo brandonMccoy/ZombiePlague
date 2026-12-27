@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { bytesOf, pictureOf } from './helicopter';
+import { pictureOf } from './helicopter';
+import { open } from './packs';
 
 /** The zombie crows of the film between level 2 and 3, made by art/crow.py: one for the close-up, and one of the hundreds that fly. */
-const files = import.meta.glob<string>('./models/crow/*', { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>('./models/crow/*', { query: '?url&pack', import: 'default', eager: true });
 const file = (name: string) => files[`./models/crow/${name}`];
 export const hasCrows = !!file('crow.glb');
 
@@ -26,7 +27,7 @@ export const crowsReady = (): boolean => !!perched;
 
 export async function loadCrows(): Promise<void> {
   if (!hasCrows || perched) return;
-  const [{ scene }, face, bumps] = await Promise.all([new GLTFLoader().parseAsync(bytesOf(file('crow.glb')).buffer, ''), pictureOf(file('skin.webp'), THREE.SRGBColorSpace), pictureOf(file('relief.webp'), THREE.NoColorSpace)]);
+  const [{ scene }, face, bumps] = await Promise.all([new GLTFLoader().parseAsync((await open(file('crow.glb'))).buffer, ''), pictureOf(file('skin.webp'), THREE.SRGBColorSpace), pictureOf(file('relief.webp'), THREE.NoColorSpace)]);
   material = feathers(); material.map = face; material.normalMap = bumps;
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {

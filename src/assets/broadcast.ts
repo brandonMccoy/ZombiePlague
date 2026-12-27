@@ -1,14 +1,15 @@
 import { NETWORK } from '../data/city';
 import { COASTS } from '../data/coasts';
 import { line } from './ads';
+import { openImage } from './packs';
 
 /** The news on the big screen in the city center: the anchor, pictures from all over the world, a map, and headlines that run along the bottom. Everything is made up. */
 type G = CanvasRenderingContext2D;
-const files = import.meta.glob<string>('./models/news/*.webp', { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>('./models/news/*.webp', { query: '?url&pack', import: 'default', eager: true });
 const photos = new Map<string, ImageBitmap>();
 /** Reads the pictures. Without them there is a stand-in for the anchor and snow for the rest. */
 export async function loadNews(): Promise<void> {
-  await Promise.all(Object.entries(files).map(async ([path, data]) => { photos.set(path.replace(/^.*\/|\.webp$/g, ''), await createImageBitmap(await (await fetch(data)).blob())); }));
+  await Promise.all(Object.entries(files).map(async ([path, data]) => { photos.set(path.replace(/^.*\/|\.webp$/g, ''), await openImage(data)); }));
 }
 
 export const RED = '#c1121f', NAVY = '#0a1130', FONT = '"Bahnschrift", "Arial Narrow", Arial, sans-serif';

@@ -3,9 +3,8 @@ import { makeRng } from '../sim/math';
 
 /**
  * Real gunshots, cut to length by art/gunshots.py. They were recorded in the open, so the echo of the street is added here.
- * Vite packs the files into the page as text, because a page opened from disk may not fetch files.
  */
-const files = import.meta.glob<string>('../assets/sounds/*.wav', { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>('../assets/sounds/*.wav', { query: '?url&pack', import: 'default', eager: true });
 
 export const SAMPLE_RATE = 44100;
 
@@ -21,12 +20,9 @@ const STREET: Record<WeaponId, { gain: number; length: number }> = {
   flamethrower: { gain: 0, length: 1 },
 };
 
-/** Turns a file Vite packed as text back into bytes. */
-export const unpack = (packed: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(packed.slice(packed.indexOf(',') + 1)), (c) => c.charCodeAt(0));
-
-/** Every recording of one gun, as WAV files. */
-export function recordings(id: WeaponId): Uint8Array<ArrayBuffer>[] {
-  return Object.keys(files).filter((path) => path.includes(`/${id}`)).sort().map((path) => unpack(files[path]));
+/** Every recording of one gun, as WAV files for open(). */
+export function recordings(id: WeaponId): string[] {
+  return Object.keys(files).filter((path) => path.includes(`/${id}`)).sort().map((path) => files[path]);
 }
 
 const TAU = Math.PI * 2;

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { openImage } from './packs';
 
 /**
  * What the LED screens and posters of the city center advertise. Every brand is made up. art/ads.py photographs the products, and the lettering is added here.
  * All screens share one material: each corner of a panel says which ads it runs through, so many panels cost one draw call.
  */
-const files = import.meta.glob<string>('./models/ads/*.webp', { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>('./models/ads/*.webp', { query: '?url&pack', import: 'default', eager: true });
 
 interface Ad { brand: string; line: string; /** The picture fades to this. */ back: string; ink: string; font: string; /** Space between letters, in letters. */ wide: number; /** Light it throws on the street. */ glow: [number, number, number] }
 const SERIF = '"Bodoni MT", "Didot", "Palatino Linotype", Georgia, serif', ROMAN = '"Castellar", "Trajan Pro", Constantia, Georgia, serif', SANS = '"Bahnschrift", "Futura", "Century Gothic", Arial, sans-serif', ITALIC = 'italic "Palatino Linotype", Georgia, serif';
@@ -30,7 +31,7 @@ const photos = new Map<string, ImageBitmap>();
 export async function loadAds(): Promise<void> {
   await Promise.all(Object.entries(files).map(async ([path, data]) => {
     const name = path.replace(/^.*\/|\.webp$/g, '');
-    if (!photos.has(name)) photos.set(name, await createImageBitmap(await (await fetch(data)).blob()));
+    if (!photos.has(name)) photos.set(name, await openImage(data));
   }));
 }
 

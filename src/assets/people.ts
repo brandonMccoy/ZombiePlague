@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { once, open } from './packs';
 import { stack } from './surface';
 
 /**
  * Real human bodies in real clothes, made by art/people.py. Like the other models they are not in the repository, and
  * without them the older figures stand in.
  */
-const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/soldiers.glb', './models/people/*.webp'], { query: '?inline', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/soldiers.glb', './models/people/*.webp'], { query: '?url&pack', import: 'default', eager: true });
 export const hasPeople = './models/people.glb' in files;
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
@@ -50,22 +51,31 @@ const noise3 = { value: lumps() };
 /** The pictures of everyone in one file. They reach the graphics card once one of them is seen, so levels without them pay nothing. */
 interface Sheets { faces: { value: THREE.DataArrayTexture | null }; bumps: { value: THREE.DataArrayTexture | null } }
 
-const bytes = (path: string): Uint8Array<ArrayBuffer> => {
-  const text = atob(files[path].slice(files[path].indexOf(',') + 1)), out = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
-  return out;
-};
+/** Files of people. `people` are the dead of every street and the player. The others are those who worked in the sewers, the dead of the city center and of the amusement park, and the crew of the helicopter, made by art/crew.py, art/citizens.py, art/park.py and art/soldiers.py. */
+export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'soldiers';
+const folks = new Map<Folk, { names: string[]; sheets: Sheets }>();
 
-export async function loadPeople(): Promise<void> {
-  if (!hasPeople || shapes.size) return;
-  // Those who worked in the sewers, the dead of the city center and of the amusement park, and the crew of the helicopter come in files of their own, made by art/crew.py, art/citizens.py, art/park.py and art/soldiers.py.
+/** Reads a file of people, and their pictures if these were put away. */
+export async function loadFolk(folk: Folk): Promise<void> {
+  const path = `./models/${folk}.glb`;
+  if (!hasPeople || !(path in files)) return;
+  await once(`folk ${folk}`, async () => { folks.set(folk, enter((await new GLTFLoader().parseAsync((await open(files[path])).buffer, '')).scene)); });
+  const { names, sheets } = folks.get(folk)!;
+  if (sheets.faces.value) return;
   // Soldiers are seen from very near, so their pictures are finer.
-  const scenes = await Promise.all(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/soldiers.glb'].filter((f) => f in files).map(async (f) => ({ scene: (await new GLTFLoader().parseAsync(bytes(f).buffer, '')).scene, size: f.includes('soldiers') ? 2048 : 1024 })));
-  await Promise.all(scenes.map(({ scene, size }) => enter(scene, size)));
+  const size = folk === 'soldiers' ? 2048 : 1024;
+  [sheets.faces.value, sheets.bumps.value] = await Promise.all([
+    stack(names.map((n) => open(files[`./models/people/${n}.webp`])), size, THREE.SRGBColorSpace), stack(names.map((n) => open(files[`./models/people/${n}-r.webp`])), size, THREE.NoColorSpace),
+  ]);
+}
+/** Forgets the pictures of a file of people, which take most of the memory. */
+export function putAwayFolk(folk: Folk): void {
+  const sheets = folks.get(folk)?.sheets;
+  for (const s of sheets ? [sheets.faces, sheets.bumps] : []) { s.value?.dispose(); s.value = null; }
 }
 
 /** Takes in everyone of one file. */
-async function enter(scene: THREE.Object3D, size: number): Promise<void> {
+function enter(scene: THREE.Object3D): { names: string[]; sheets: Sheets } {
   const names: string[] = [], rough = new Map<string, THREE.BufferGeometry>(), sheets: Sheets = { faces: { value: null }, bumps: { value: null } };
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
@@ -88,9 +98,7 @@ async function enter(scene: THREE.Object3D, size: number): Promise<void> {
     shapes.set(name, { geometry: g, at, fix, unfix, layer: names.push(name) - 1, sheets });
   });
   for (const [name, low] of rough) shapes.get(name)!.geometry = withShadow(shapes.get(name)!.geometry, low);
-  [sheets.faces.value, sheets.bumps.value] = await Promise.all([
-    stack(names.map((n) => bytes(`./models/people/${n}.webp`)), size, THREE.SRGBColorSpace), stack(names.map((n) => bytes(`./models/people/${n}-r.webp`)), size, THREE.NoColorSpace),
-  ]);
+  return { names, sheets };
 }
 
 /** Puts a rough copy behind the fine one. Only the first is normally drawn; see Person. */

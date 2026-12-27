@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WEAPON_ORDER } from '../src/data/weapons';
+import { open } from '../src/assets/packs';
 import { inStreet, recordings, SAMPLE_RATE } from '../src/view/gunfire';
 
 const rms = (s: Float32Array, from: number, to: number) => {
@@ -9,8 +10,8 @@ const rms = (s: Float32Array, from: number, to: number) => {
 
 describe('gunshots', () => {
   for (const id of WEAPON_ORDER.filter((w) => w !== 'flamethrower')) {
-    it(`${id} has several takes that hit at once, never overload, and fade to silence`, () => {
-      const takes = recordings(id);
+    it(`${id} has several takes that hit at once, never overload, and fade to silence`, async () => {
+      const takes = await Promise.all(recordings(id).map(open));
       expect(takes.length).toBeGreaterThanOrEqual(3);
       takes.forEach((file, take) => {
         // 44 bytes of header, then 16 bit samples.

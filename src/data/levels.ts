@@ -1,4 +1,4 @@
-import { LEVEL, type LevelDef } from './level';
+import { LEVEL, type LevelDef, type SceneryId } from './level';
 import { PARK } from './fairground';
 import { FOREST } from './forest';
 import { GARAGE } from './garage';
@@ -9,20 +9,24 @@ import { WAY_OUT } from './wayout';
 import type { ZombieId } from './zombies';
 
 /** A level in the order it is played. `id` goes into saves, so it must never change once released. */
-export interface LevelEntry { id: string; name: string; def: LevelDef }
+export interface LevelEntry {
+  id: string; name: string; def: LevelDef;
+  /** The files of models it needs besides those that every level has. The console tells if one is missing. Who lives here is worked out from the level itself, see src/assets/supplies.ts. */
+  scenery: readonly SceneryId[];
+}
 
 export const LEVELS: readonly LevelEntry[] = [
-  { id: 'way-out', name: 'The Way Out', def: WAY_OUT },
-  { id: 'garage', name: 'Parking Garage', def: GARAGE },
-  { id: 'forest', name: 'The Burning Woods', def: FOREST },
-  { id: 'town', name: 'Mercy Gap', def: MERCY_GAP },
-  { id: 'sewer', name: 'The Undercity', def: UNDERCITY },
-  { id: 'city', name: 'Prime Time', def: MIDTOWN },
-  { id: 'park', name: 'The Happiest Night', def: PARK },
+  { id: 'way-out', name: 'The Way Out', def: WAY_OUT, scenery: [] },
+  { id: 'garage', name: 'Parking Garage', def: GARAGE, scenery: ['forest', 'bridge'] },
+  { id: 'forest', name: 'The Burning Woods', def: FOREST, scenery: ['forest', 'bridge'] },
+  { id: 'town', name: 'Mercy Gap', def: MERCY_GAP, scenery: ['forest', 'town', 'towncars', 'pumps'] },
+  { id: 'sewer', name: 'The Undercity', def: UNDERCITY, scenery: ['sewer', 'town', 'pumps'] },
+  { id: 'city', name: 'Prime Time', def: MIDTOWN, scenery: ['midtown', 'forest', 'cityvans', 'citygear'] },
+  { id: 'park', name: 'The Happiest Night', def: PARK, scenery: ['funfair', 'forest', 'midtown'] },
 ];
 
 /** The endless mode. It was the first level once, so older saves may name `crossroads` as beaten, which does no harm. */
-export const WAVES_ENTRY: LevelEntry = { id: 'waves', name: 'Zombie Waves', def: LEVEL };
+export const WAVES_ENTRY: LevelEntry = { id: 'waves', name: 'Zombie Waves', def: LEVEL, scenery: [] };
 
 /** The picture behind the main menu, in the street of the wave mode: where the player stands, and the dead as metres behind them and to the side. */
 export const MENU_SCENE: { x: number; z: number; facing: number; dead: [kind: ZombieId, behind: number, side: number][] } = {

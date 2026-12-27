@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { openText, openTexture } from './packs';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { HeadId } from '../data/boss';
 
@@ -6,8 +7,8 @@ import type { HeadId } from '../data/boss';
  * The three headed alligator made by art/boss.py: a body with its necks, three heads and the stump a burst head leaves behind.
  * Like the other models it is not in the repository, and without it a plain one of boxes stands in.
  */
-const pictures = import.meta.glob<string>('./models/boss_*/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/boss_*/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/boss_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/boss_*/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 /** The model's files are this many times smaller. */
 const SCALE = 5;
@@ -52,7 +53,7 @@ export async function loadBoss(): Promise<void> { await Promise.all(PARTS.map(lo
 async function load(id: PartId): Promise<void> {
   const text = shapes[`./models/boss_${id}/boss_${id}.json`];
   if (!text || parts[id]?.map) return;
-  const data = JSON.parse(text) as Record<string, string>;
+  const data = JSON.parse(await openText(text)) as Record<string, string>;
   const raw = (key: string) => { const t = atob(data[key]), out = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i); return out.buffer; };
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(raw('position')).map((v) => v * SCALE), 3));
@@ -63,7 +64,7 @@ async function load(id: PartId): Promise<void> {
   g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(raw('coat1')), (v) => (v / 255) ** 2), 3));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw('index')), 1));
   const picture = async (name: string, color: boolean) => {
-    const t = await new THREE.TextureLoader().loadAsync(pictures[`./models/boss_${id}/${name}.webp`]);
+    const t = await openTexture(pictures[`./models/boss_${id}/${name}.webp`]);
     t.flipY = false; t.anisotropy = 8;
     if (color) t.colorSpace = THREE.SRGBColorSpace;
     return t;

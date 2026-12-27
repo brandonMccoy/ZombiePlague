@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { openTexture } from './packs';
 import { hide, WOUNDS } from './dog';
 import { JOINTS, PARENT, TOWARD, type Joint, type Person } from './people';
 import { readPart, type Part } from './sculpt';
@@ -7,8 +8,8 @@ import { readPart, type Part } from './sculpt';
  * The white thing of the sewers made by art/ghoul.py. Like the other models it is not in the repository, and without it a brute
  * takes its place, see makeZombie.
  */
-const pictures = import.meta.glob<string>('./models/ghoul/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/ghoul/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/ghoul/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/ghoul/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 /** It has a joint more to each finger than people have, and a jaw. */
 export type GhoulBone = Joint | 'clawL' | 'clawR' | 'jaw';
@@ -21,7 +22,7 @@ let part: Part | null = null;
 const coats: THREE.Texture[] = [];
 export async function loadGhoul(): Promise<void> {
   if (part || !('./models/ghoul/ghoul.json' in shapes)) return;
-  const second = new THREE.TextureLoader().loadAsync(pictures['./models/ghoul/coat2.webp']);
+  const second = openTexture(pictures['./models/ghoul/coat2.webp']);
   part = await readPart('./models/ghoul/', 'ghoul', shapes, pictures, GHOUL_BONES);
   const other = await second;
   other.flipY = false; other.anisotropy = 8; other.colorSpace = THREE.SRGBColorSpace;

@@ -7,21 +7,14 @@ import { bossName, floorOf, type LevelDef } from './data/level';
 import { DARK, WAKES, WRECK } from './data/rescue';
 import { loadScores, placeOf, storeScores, withScore, type Score } from './data/scores';
 import { bossStart, continued, fromTheStart, levelAfter, loadSave, newGame, reached, replayed, storeSave, waveGame, won, type Session } from './data/save';
-import { loadBeasts } from './assets/beast';
-import { loadBoss } from './assets/boss';
-import { loadHauler } from './assets/hauler';
-import { loadDog } from './assets/dog';
-import { loadModels } from './assets/models';
-import { loadGhoul } from './assets/ghoul';
-import { loadGlutton } from './assets/glutton';
-import { loadPeople } from './assets/people';
+import { gather, loadBasics, needsOf } from './assets/supplies';
 import { Input } from './input/input';
 import { Discovery } from './sim/discovery';
 import { World } from './sim/world';
 import { Sound } from './view/audio';
 import { Display } from './view/display';
 import { Hud, type Screen } from './view/hud';
-import { comingTo, escapeReady, loadEscape, loadRescue, Reel, rehearse, rescueReady, type Title, type Waking } from './view/film/reel';
+import { comingTo, escapeReady, Reel, rehearse, rescueReady, type Title, type Waking } from './view/film/reel';
 import { LevelUpScreen } from './view/levelup';
 import { flowTo } from './view/loading';
 import { MapView } from './view/map';
@@ -56,18 +49,13 @@ const map = new MapView();
 map.reset(world, found);
 document.getElementById('version')!.textContent = `v${__VERSION__} beta`;
 // How far along each step is, and about how long it takes, both as measured in Chrome.
-await flowTo(0.38, 1700);
-await loadModels();
-await flowTo(0.42, 400);
-/** Loaded this way so the game also runs without him. */
-const loadAttendant = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/attendant.ts', { eager: true, import: 'loadAttendant' }))[0];
-const loadRatKing = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/ratking.ts', { eager: true, import: 'loadRatKing' }))[0];
-const loadAnchor = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/anchor.ts', { eager: true, import: 'loadAnchor' }))[0];
-const loadPumper = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/pumper.ts', { eager: true, import: 'loadPumper' }))[0];
-const loadRingmaster = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/ringmaster.ts', { eager: true, import: 'loadRingmaster' }))[0];
-const loadElephant = Object.values(import.meta.glob<() => Promise<unknown>>('./assets/elephant.ts', { eager: true, import: 'loadElephant' }))[0];
-await Promise.all([loadPeople(), loadDog(), loadBeasts(), loadGhoul(), loadGlutton(), loadBoss(), loadHauler(), loadAttendant?.(), loadPumper?.(), loadRatKing?.(), loadAnchor?.(), loadRingmaster?.(), loadElephant?.(), loadRescue(), loadEscape()]);
-await flowTo(0.58, 1700);
+/** A pack is missing, so there is nothing to go on with. */
+const broken = (error: unknown): void => { console.error('The game cannot go on', error); document.getElementById('broken')!.hidden = false; };
+addEventListener('unhandledrejection', (e) => { if (document.body.hasAttribute('data-loading')) broken(e.reason); });
+await flowTo(0.38, 700);
+const [settle] = await Promise.all([gather(world.level), loadBasics()]);
+settle();
+await flowTo(0.58, 700);
 const view = new SceneView(canvas, world);
 await view.warmUp(async (share) => {
   if (share < 1) void flowTo(0.58 + 0.3 * share, 400);
@@ -154,18 +142,24 @@ function play(next: Session): void {
   else if ('name' in goal && !session.atBoss) hud.toast(`Reach ${goal.name}`);
 }
 
-/** Another street takes a second or two to build, and the page stands still meanwhile. So it says so first. */
-function load(level: LevelDef, then: () => void): void {
-  if (level === world.level) { then(); return; }
+/** Another street takes a few seconds to read and to build, and the page stands still meanwhile. So it says so first. */
+function load(level: LevelDef, then: () => void | Promise<void>): void {
+  if (level === world.level) { void then(); return; }
   go('loading');
   // The first of these still comes before the word is on the screen.
-  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(then)));
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => void bring(level).then(() => { void then(); }, broken))));
+}
+/** Reads what a level needs that is not here yet, and puts it in place of what the last one needed. */
+async function bring(level: LevelDef): Promise<void> {
+  const [settle] = await Promise.all([gather(level), sound.gather(needsOf(level).sounds)]);
+  settle();
 }
 /** The film that ends this level, if there is one and all that plays in it is here. */
 const filmOf = (): Title | null => (world.level.roof && rescueReady() ? 'rescue' : world.level.finale === 'escape' && escapeReady() ? 'escape' : null);
 /** The roof and the big top lead into a film, which is drawn once behind the word on the screen. */
-const begin = (next: Session) => load(next.level.def, () => {
+const begin = (next: Session) => load(next.level.def, async () => {
   play(next);
+  if (view.strangers()) { go('loading'); await view.warmUp(async () => {}); go('playing'); }
   const title = filmOf();
   if (!title) return;
   go('loading');
@@ -316,7 +310,7 @@ async function fly(title: Title): Promise<void> {
     return;
   }
   // Built in the dark, while the music dies away.
-  await rest(0.1);
+  try { await bring(next.level.def); } catch (error) { broken(error); return; }
   session = next;
   stage(new World(next.level.def, Date.now(), next.carried, false));
   const { player } = world, { start } = world.level;
@@ -538,7 +532,7 @@ function react(dt: number): void {
 }
 
 // For trying things from the browser console with `npm run dev`. Left out of builds.
-if (import.meta.env.DEV) Object.assign(window, { game: { view, world: () => world, levels: LEVELS, play: (level = LEVELS[0]) => play({ ...newGame(), level }) } });
+if (import.meta.env.DEV) Object.assign(window, { game: { view, world: () => world, levels: LEVELS, play: async (level = LEVELS[0]) => { await bring(level.def); play({ ...newGame(), level }); } } });
 
 /** What the arrow at the edge of the screen shows the way to in the endless mode: the last few zombies of a wave, or else the nearest gun. */
 function wanted(): { name: string; x: number; z: number; away: number } | null {
@@ -643,7 +637,8 @@ function frame(now: number): void {
   hud.pointer(mark?.name ?? null, mark ? view.onScreen(mark.x, mark.z) : { x: 0, y: 0 }, mark?.away ?? 0);
   const frozen = screen === 'paused' || screen === 'map' || screen === 'levelup' || ((screen === 'name' || screen === 'over') && !world.player.dead) || (screen === 'settings' && settingsFrom === 'paused');
   // The first screen and the splash film cover the street, so a few pictures a second are enough to have the menu ready beneath it.
-  if (screen !== 'splash' && screen !== 'start') view.render(frozen ? 0 : dt, input.device === 'gamepad' && screen === 'playing');
+  // While a level loads, the word on the screen covers everything.
+  if (screen === 'loading') { /* Nothing to draw. */ } else if (screen !== 'splash' && screen !== 'start') view.render(frozen ? 0 : dt, input.device === 'gamepad' && screen === 'playing');
   else if (++lateFrames % 6 === 0) view.render(dt * 6, false);
 
   // A longer gap means the tab was in the background, not that the game was slow.
@@ -660,4 +655,4 @@ go('start');
 requestAnimationFrame(frame);
 
 // Handle for browser tests and for poking at the game from the console.
-Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, levels: LEVELS, waves: () => play(waveGame()), begin: (level = LEVELS[0], beaten: string[] = []) => begin({ ...newGame(), level, beaten }), play: (level = LEVELS[0]) => play({ ...newGame(), level }) } });
+Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, levels: LEVELS, waves: async () => { await bring(WAVES_ENTRY.def); play(waveGame()); }, begin: (level = LEVELS[0], beaten: string[] = []) => begin({ ...newGame(), level, beaten }), play: async (level = LEVELS[0]) => { await bring(level.def); play({ ...newGame(), level }); } } });

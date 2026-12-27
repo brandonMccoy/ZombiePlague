@@ -7,8 +7,8 @@ import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
  * What the Rat King is made of: a herd of rats that are drawn in one go, the lump of flesh they grow out of, and cables of knotted tails.
  * Made by art/ratking.py and art/rat.py. Like the other models they are not in the repository, and without them plain ones stand in.
  */
-const pictures = import.meta.glob<string>('./models/{ratling,ratking_core,ratking_tail}/*.webp', { query: '?inline', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/{ratling,ratking_core,ratking_tail}/*.json', { query: '?raw', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/{ratling,ratking_core,ratking_tail}/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/{ratling,ratking_core,ratking_tail}/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 export const RAT_AT = joints('rat');
 export const RAT_BONES = Object.keys(RAT_AT) as RatBone[];

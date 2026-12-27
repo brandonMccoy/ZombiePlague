@@ -1,34 +1,29 @@
 import type * as THREE from 'three';
+import { open } from '../assets/packs';
 import picture from '../assets/title.webp?inline';
 
 /** The film stays out of the repository with the other models. Without it there are still the sound and the title. */
-const films = import.meta.glob<string>('../assets/models/splash.mp4', { query: '?inline', import: 'default', eager: true });
-const files = import.meta.glob<string>('../assets/sounds/splash/*.ogg', { query: '?inline', import: 'default', eager: true });
+const films = import.meta.glob<string>('../assets/models/splash.mp4', { query: '?url&pack', import: 'default', eager: true });
+const files = import.meta.glob<string>('../assets/sounds/splash/*.ogg', { query: '?url&pack', import: 'default', eager: true });
 
 // Seconds. The film goes dark over its last second and a half, and tools/splash/sound.py puts the final chord where the title comes.
 const TITLE = 8.85, FILM = 8.8, END = 11;
 
 export interface SplashHost { renderer: THREE.WebGLRenderer; audio: { ctx: AudioContext; sfx: AudioNode; music: AudioNode } | null }
 
-function bytes(url: string): Uint8Array<ArrayBuffer> {
-  const text = atob(url.slice(url.indexOf(',') + 1)), out = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
-  return out;
-}
-
 /** Decoded while the game loads, so nothing has to wait after the first press. */
 const tracks = Promise.all((['music', 'sfx'] as const).map(async (name) => {
   const file = files[`../assets/sounds/splash/${name}.ogg`];
-  return file ? { name, buffer: await new OfflineAudioContext(2, 1, 44100).decodeAudioData(bytes(file).buffer) } : null;
+  return file ? { name, buffer: await new OfflineAudioContext(2, 1, 44100).decodeAudioData((await open(file)).buffer) } : null;
 })).catch(() => []);
 
 const film = Object.values(films)[0];
 let ready: HTMLVideoElement | null = null;
 if (film) {
-  ready = document.createElement('video');
-  ready.muted = ready.playsInline = true;
-  ready.preload = 'auto';
-  ready.src = URL.createObjectURL(new Blob([bytes(film)], { type: 'video/mp4' }));
+  const video = (ready = document.createElement('video'));
+  video.muted = video.playsInline = true;
+  video.preload = 'auto';
+  open(film).then((bytes) => { video.src = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' })); }, (error) => console.error('The splash film cannot be shown', error));
 }
 
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
