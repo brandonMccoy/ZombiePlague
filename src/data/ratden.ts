@@ -36,3 +36,13 @@ export function denHeight(dx: number, dz: number, smashed: readonly boolean[]): 
   });
   return high;
 }
+
+export const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Metres over which the front of a flood climbs, and how much of the rise comes with it. The rest follows evenly. The water in src/assets/ratden.ts does the same. */
+export const FRONT = { long: 4, share: 0.55, /** Share of the time in which it gets to the wall. */ by: 0.7 };
+/** Height of rising water `d` metres from the hole it comes out of, `k` of the way from one height to the next. */
+export function floodAt(from: number, to: number, k: number, d: number): number {
+  return from + (to - from) * smooth(0, FRONT.long, (k / FRONT.by) * (RADIUS + FRONT.long) - d) * (FRONT.share + (1 - FRONT.share) * smooth(0, 1, k));
+}
+/** Metres the water lies lower in a whirlpool, `d` metres from its middle. */
+export const sag = (spin: number, d: number): number => spin * (1.5 * Math.exp(-((d / 1.7) ** 2)) + 0.4 * Math.exp(-((d / 5) ** 2)));

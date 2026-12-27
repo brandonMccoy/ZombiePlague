@@ -1,6 +1,7 @@
 import { BOSS } from '../data/boss';
 import type { RatAct } from '../data/ratking';
 import type { Surface } from '../data/props';
+import { WHIRL } from '../data/ratwhirl';
 import { ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
 import { burns, live, type GameEvent, type World } from '../sim/world';
 import { unpack } from './gunfire';
@@ -11,7 +12,7 @@ import { WRECK_FALLS } from './wrecks';
 /** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/pumper_sounds.py, art/sewer_creature_sounds.py, art/ratking_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
 const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?inline', import: 'default', eager: true });
 
-export type Impact = 'ratking-patter' | 'ratking-knot' | 'ratking-scream' | 'ratking-breath' | 'ratking-hurt' | 'ratking-snarl' | 'ratking-roll' | 'ratking-wall' | 'ratking-whip' | 'ratking-pour' | 'ratking-walls' | 'ratking-drips' | 'ratking-bursts' | 'ratking-climb' | 'ratking-rubble' | 'ratking-lands' | 'ratking-rip' | 'ratking-throw' | 'ratking-splat' | 'ratking-tail' | 'ratking-reel' | 'ratking-snap' | 'ratking-bite' | 'ratking-grate' | 'ratking-flood' | 'ratking-drain' | 'ratking-split' | 'ratking-stream' | 'ratking-joins' | 'ratking-swim' | 'ratking-splash' | 'ratking-slab' | 'ratking-slam' | 'ratking-breach' | 'ratking-current' | 'ratking-undone' | 'ratking-fights' | 'ratking-crawls' | 'ratking-last' | 'ratking-ladder' | 'player-leap' | 'player-lands' | 'player-wade' | 'player-climb'
+export type Impact = 'ratking-patter' | 'ratking-knot' | 'ratking-scream' | 'ratking-breath' | 'ratking-hurt' | 'ratking-snarl' | 'ratking-roll' | 'ratking-wall' | 'ratking-whip' | 'ratking-pour' | 'ratking-walls' | 'ratking-drips' | 'ratking-bursts' | 'ratking-climb' | 'ratking-rubble' | 'ratking-lands' | 'ratking-rip' | 'ratking-throw' | 'ratking-splat' | 'ratking-tail' | 'ratking-reel' | 'ratking-snap' | 'ratking-bite' | 'ratking-grate' | 'ratking-flood' | 'ratking-drain' | 'ratking-split' | 'ratking-stream' | 'ratking-joins' | 'ratking-swim' | 'ratking-splash' | 'ratking-slab' | 'ratking-slam' | 'ratking-breach' | 'ratking-current' | 'ratking-whirl' | 'ratking-grips' | 'ratking-pulled' | 'ratking-swirl' | 'ratking-sinks' | 'ratking-gone' | 'ratking-ladder' | 'player-leap' | 'player-lands' | 'player-wade' | 'player-climb'
   | 'glutton-split' | 'glutton-lash' | 'glutton-writhe' | 'roach-crunch' | 'roach-pour' | 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
   | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute' | 'snap' | 'hoofs' | 'splash' | 'wade' | 'gator-hiss' | 'deer-snort'
   | 'boss-roar' | 'boss-rumble' | 'boss-growl' | 'boss-lunge' | 'boss-bite' | 'boss-step' | 'boss-slam' | 'boss-retch' | 'boss-spew' | 'boss-burst' | 'boss-dying' | 'boss-fall' | 'boss-car'
@@ -19,7 +20,7 @@ export type Impact = 'ratking-patter' | 'ratking-knot' | 'ratking-scream' | 'rat
   | 'attendant-hey' | 'attendant-bitten' | 'attendant-shove' | 'attendant-skull' | 'attendant-knees' | 'attendant-grow' | 'attendant-roar' | 'attendant-breath' | 'attendant-grunt' | 'attendant-swing' | 'attendant-lift' | 'attendant-car' | 'attendant-crush' | 'attendant-step' | 'attendant-fists' | 'attendant-land' | 'attendant-roll' | 'attendant-bounce' | 'attendant-climb' | 'attendant-dying' | 'attendant-fall' | 'attendant-torn'
   | 'pumper-kick' | 'pumper-doors' | 'pumper-nozzle' | 'pumper-cap' | 'pumper-light' | 'pumper-scream' | 'pumper-roar' | 'pumper-laugh' | 'pumper-grunt' | 'pumper-breath' | 'pumper-line' | 'pumper-sweep' | 'pumper-burst' | 'pumper-shot' | 'pumper-toss' | 'pumper-can' | 'pumper-step' | 'pumper-dying' | 'pumper-pull' | 'pumper-snap' | 'pumper-lit' | 'pumper-pump' | 'pumper-burns' | 'pumper-falls' | 'pumper-out' | 'pumper-spin' | 'pumper-drink' | 'pumper-gulp' | 'pumper-belch' | 'sewer-jump';
 const IMPACT_GAIN: Record<Impact, number> = {
-  'ratking-patter': 0.6, 'ratking-knot': 0.8, 'ratking-scream': 1.3, 'ratking-breath': 1, 'ratking-hurt': 0.42, 'ratking-snarl': 0.8, 'ratking-roll': 1, 'ratking-wall': 1.15, 'ratking-whip': 0.95, 'ratking-pour': 0.75, 'ratking-walls': 0.7, 'ratking-drips': 0.5, 'ratking-bursts': 1.15, 'ratking-climb': 0.7, 'ratking-rubble': 0.4, 'ratking-lands': 1.3, 'ratking-rip': 0.75, 'ratking-throw': 0.6, 'ratking-splat': 0.6, 'ratking-tail': 0.7, 'ratking-reel': 0.7, 'ratking-snap': 0.95, 'ratking-bite': 0.85, 'ratking-grate': 1.05, 'ratking-flood': 1.05, 'ratking-drain': 0.8, 'ratking-split': 1.05, 'ratking-stream': 0.85, 'ratking-joins': 0.95, 'ratking-swim': 0.6, 'ratking-splash': 0.8, 'ratking-slab': 1.25, 'ratking-slam': 0.95, 'ratking-breach': 1.2, 'ratking-current': 0.55, 'ratking-undone': 1.2, 'ratking-fights': 0.8, 'ratking-crawls': 0.7, 'ratking-last': 0.7, 'ratking-ladder': 0.8, 'player-leap': 0.26, 'player-lands': 0.36, 'player-wade': 0.24, 'player-climb': 0.5,
+  'ratking-patter': 0.6, 'ratking-knot': 0.8, 'ratking-scream': 1.3, 'ratking-breath': 1, 'ratking-hurt': 0.42, 'ratking-snarl': 0.8, 'ratking-roll': 1, 'ratking-wall': 1.15, 'ratking-whip': 0.95, 'ratking-pour': 0.75, 'ratking-walls': 0.7, 'ratking-drips': 0.5, 'ratking-bursts': 1.15, 'ratking-climb': 0.7, 'ratking-rubble': 0.4, 'ratking-lands': 1.3, 'ratking-rip': 0.75, 'ratking-throw': 0.6, 'ratking-splat': 0.6, 'ratking-tail': 0.7, 'ratking-reel': 0.7, 'ratking-snap': 0.95, 'ratking-bite': 0.85, 'ratking-grate': 1.05, 'ratking-flood': 1.05, 'ratking-drain': 0.8, 'ratking-split': 1.05, 'ratking-stream': 0.85, 'ratking-joins': 0.95, 'ratking-swim': 0.6, 'ratking-splash': 0.8, 'ratking-slab': 1.25, 'ratking-slam': 0.95, 'ratking-breach': 1.2, 'ratking-current': 0.55, 'ratking-whirl': 1, 'ratking-grips': 0.85, 'ratking-pulled': 1.15, 'ratking-swirl': 0.85, 'ratking-sinks': 1.2, 'ratking-gone': 1.3, 'ratking-ladder': 0.8, 'player-leap': 0.26, 'player-lands': 0.36, 'player-wade': 0.24, 'player-climb': 0.5,
   'glutton-split': 0.95, 'glutton-lash': 0.6, 'glutton-writhe': 0.24, 'roach-crunch': 0.22, 'roach-pour': 0.42,
   flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
@@ -113,7 +114,7 @@ const HUGE: Partial<Record<Voice, number>> = { roam: 2.6, chase: 2.6, alert: 2.6
 /** Seconds the boss draws breath between two long growls: the least, and up to how much more. */
 const BREATH = { least: 0.9, more: 2.4 };
 /** Seconds after which a sound that goes on is played again over its own end. */
-const LOOPS: Partial<Record<Impact, number>> = { 'ratking-roll': 1.35, 'ratking-walls': 1.5, 'ratking-swim': 2.2, 'ratking-reel': 1.9 };
+const LOOPS: Partial<Record<Impact, number>> = { 'ratking-roll': 1.35, 'ratking-walls': 1.5, 'ratking-swim': 2.2, 'ratking-reel': 1.9, 'ratking-whirl': 2.3, 'ratking-swirl': 2.1 };
 /** What the Rat King lets out as it winds up. */
 const RAT_WINDUPS: Partial<Record<RatAct, Impact>> = { roll: 'ratking-snarl', whip: 'ratking-snarl', bite: 'ratking-snarl', pipe: 'ratking-pour', drop: 'ratking-climb', toss: 'ratking-rip', grab: 'ratking-snarl', tear: 'ratking-snarl', stream: 'ratking-knot', smash: 'ratking-splash', reach: 'ratking-snarl' };
 const RAT_HITS: Partial<Record<RatAct, Impact>> = { whip: 'ratking-whip', bite: 'ratking-bite', stream: 'ratking-stream', breach: 'ratking-breach' };
@@ -379,7 +380,7 @@ export class Street {
         case 'ratSlams': this.impact('ratking-slam', e.x - ear.x, e.z - ear.z, 0); break;
         case 'currentRuns': this.impact('ratking-current', e.x - ear.x, e.z - ear.z, 0); this.impact('zap', e.x - ear.x, e.z - ear.z, 0, 0.8); break;
         case 'ratDied': this.impact('ratking-snarl', e.x - ear.x, e.z - ear.z, 0, 0.85, 1.3); break;
-        case 'ratBeat': this.impact(({ undone: 'ratking-undone', fights: 'ratking-fights', drains: 'ratking-drain', crawls: 'ratking-crawls', dies: 'ratking-last' } as const)[e.beat], e.x - ear.x, e.z - ear.z, 0); break;
+        case 'ratBeat': this.impact(({ spins: 'ratking-grips', pulls: 'ratking-pulled', drains: 'ratking-drain', sinks: 'ratking-sinks', gone: 'ratking-gone' } as const)[e.beat], e.x - ear.x, e.z - ear.z, 0); break;
         case 'ladderDrops': this.impact('ratking-ladder', e.x - ear.x, e.z - ear.z, 0); break;
         case 'playerLeaps': this.impact('player-leap', 0, 0, 0); this.impact('player-lands', 0, 0, ear.roll?.leap?.seconds ?? 0.5); break;
         case 'playerClimbs': this.impact('player-climb', 0, 0, 0); break;
@@ -447,6 +448,11 @@ export class Street {
         if (b.act === 'dive') keep(`swim${i}`, 'ratking-swim', b);
       });
       if (king.holder) keep('reel', 'ratking-reel', king.holder);
+    }
+    // The whirlpool that takes it, and it, on its way round.
+    if (king?.phase === 'dying' && king.spin > 0.05) {
+      keep('whirl', 'ratking-whirl', king.den, 0.35 + king.spin * 0.65, 0.85 + king.spin * 0.25);
+      if (king.winds > WHIRL.pulls + 0.4 && king.winds < WHIRL.sinks) keep('swirl', 'ratking-swirl', king.main);
     }
     for (const [key, { playing }] of this.loops) {
       if (going.has(key)) continue;

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { CABLE, Herd, LINKS, makeCable, makeCore, RINGS, ratSkin, ratTurns, type RatTurns } from '../assets/ratking';
-import { RAT_DEATH, RAT_SCENE } from '../data/ratking';
+import { DEN, sag } from '../data/ratden';
+import { RAT_SCENE } from '../data/ratking';
+import { WHIRL, whirl } from '../data/ratwhirl';
 import { clamp, lerp } from '../sim/math';
 import { smooth } from './limb';
 import { RATKING_SIZE, type MassPose, type RatKingLook, type RatKingMoment, type RatKingPose, type Spot } from './ratkinglook';
@@ -8,7 +10,7 @@ import { RATKING_SIZE, type MassPose, type RatKingLook, type RatKingMoment, type
 /** Rats in all, more that only fly through the air, and cables of tails. */
 const RATS = 72, AIR = 9, CABLES = 9;
 const TAU = Math.PI * 2, UP = new THREE.Vector3(0, 1, 0);
-const V = () => new THREE.Vector3(), a = V(), b = V(), n = V(), t1 = V(), side = V(), up = V(), fwd = V(), at = V(), q1 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ'), m1 = new THREE.Matrix4();
+const V = () => new THREE.Vector3(), a = V(), b = V(), n = V(), t1 = V(), side = V(), up = V(), fwd = V(), at = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ'), m1 = new THREE.Matrix4();
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 /** A number of its own for each rat, 0 to 1. */
@@ -53,6 +55,8 @@ class Mass {
   readonly y: number[]; readonly z: number[]; readonly wide: number[];
   readonly root = V();
   heading = 0; size = 1; lift = 0; spin = 0; twist = 0; feet = 1; scream = 0; limp = 0; shake = 0; speed = 0;
+  /** Radians its top is turned further than its foot, when it is wrung by the water. */
+  wring = 0;
   /** How much of the lump is there, 0 to 1. */
   grown = 0;
   /** It lags behind where it goes, like the bag of meat it is. */
@@ -87,6 +91,7 @@ class Mass {
       at.set((sway + tremble + lx * up_ * up_ * loose) * s, (this.y[i] + breath * up_) * s, (this.z[i] + lz * up_ * up_ * loose) * s);
       turns[i].setFromAxisAngle(side.set(1, 0, 0), Math.atan2(dz, dy) * loose);
       if (this.spin) { at.y -= mid; at.applyQuaternion(roll); at.y += mid; turns[i].premultiply(roll); }
+      if (this.wring) { const wrung = q2.setFromAxisAngle(UP, this.wring * up_); at.applyQuaternion(wrung); turns[i].premultiply(wrung); }
       at.applyQuaternion(turn); turns[i].premultiply(turn);
       const w = this.wide[i] * (1 + breath) * s;
       rings[i].compose(at.add(this.root), turns[i], b.set(w, Math.max(0.05, long * 1.05) * s, w));
@@ -115,11 +120,13 @@ interface Rat {
   goal: Spot | null; pace: number; phase: number;
   /** Which mass it belongs to, and its place there. */
   mass: number; slot: Slot;
+  /** Seconds in the whirlpool, and on its way down the hole. */
+  whirls: number; dive: number;
   run: number; claw: number; jaw: number; jolt: number; limp: number; dead: number; side: number;
   turns: RatTurns;
 }
 
-interface Cable { u: THREE.Vector3; made: ReturnType<typeof makeCable>; root: THREE.Vector3; dir: THREE.Vector3; bend: THREE.Vector3; tip: THREE.Vector3; bendV: THREE.Vector3; tipV: THREE.Vector3; seed: number; grown: number; thick: number; points: THREE.Vector3[] }
+interface Cable { u: THREE.Vector3; made: ReturnType<typeof makeCable>; root: THREE.Vector3; dir: THREE.Vector3; bend: THREE.Vector3; tip: THREE.Vector3; bendV: THREE.Vector3; tipV: THREE.Vector3; seed: number; grown: number; /** What it holds on to. */ grip?: Spot; thick: number; points: THREE.Vector3[] }
 
 /**
  * The Rat King. Every rat of it is a rat of its own that holds on to a lump of flesh. It can let go, run, leap back on, or die, and so the lump can
@@ -153,7 +160,7 @@ export class RatKingBody implements RatKingLook {
     }
     for (let i = 0; i < RATS; i++) this.rats.push({
       i, size: (1.1 + chance(i, 8) ** 1.5 * 0.75) * (WHOLE[i].u.y > 0.1 && WHOLE[i].u.z > 0.35 ? 1.22 : 1), order: chance(i, 9), p: V(), v: V(), yaw: 0, q: new THREE.Quaternion(), state: 'on', hold: 1, from: V(), fromQ: new THREE.Quaternion(), goal: null, pace: 0, phase: chance(i, 10),
-      mass: 0, slot: WHOLE[i], run: 0, claw: 0, jaw: 0, jolt: 0, limp: 0, dead: 0, side: chance(i, 11) < 0.5 ? -1 : 1, turns: ratTurns(),
+      mass: 0, slot: WHOLE[i], whirls: 0, dive: 0, run: 0, claw: 0, jaw: 0, jolt: 0, limp: 0, dead: 0, side: chance(i, 11) < 0.5 ? -1 : 1, turns: ratTurns(),
     });
     for (let i = 0; i < CABLES; i++) {
       const w = Math.PI + ((i % 3) - 1) * 0.95 + (Math.floor(i / 3) - 1) * 0.33, y = 0.35 + (i % 2) * 0.3, r = Math.sqrt(1 - y * y), made = makeCable(this.skin);
@@ -187,7 +194,8 @@ export class RatKingBody implements RatKingLook {
   private skip(king: RatKingPose): void {
     const on = this.on; this.on = undefined;
     this.sortOut(1);
-    for (let age = 0; age < RAT_DEATH.ends; age += 1 / 30) this.pose(1 / 30, { ...king, stage: 'dying', age, water: age > 6 ? 0 : 0.6 }, age);
+    const way = whirl(king.grate, { x: king.grate.x + 5, z: king.grate.z }, { x: king.grate.x - 9, z: king.grate.z });
+    for (let age = 0; age < WHIRL.gone + 2; age += 1 / 30) { const o = way.at(age); this.pose(1 / 30, { ...king, stage: 'dying', age, water: age > WHIRL.gone ? 0 : 0.85, spin: age < WHIRL.gone ? 1 : 0, masses: [{ ...king.masses[0], x: o.x, z: o.z }], whirl: { way: way.way, turn: o.turn, sink: o.sink } }, age); }
     this.on = on;
     this.pose(1 / 30, king, 0);
   }
@@ -216,6 +224,8 @@ export class RatKingBody implements RatKingLook {
   private put(r: Rat, x: number, y: number, z: number, yaw: number): void { r.p.set(x, y, z); r.v.set(0, 0, 0); r.yaw = yaw; r.q.setFromAxisAngle(UP, yaw); }
 
   private roam(dt: number, r: Rat, water: number): void {
+    // On its way down the hole.
+    if (r.dive > 0) { r.p.y -= (1.5 + r.dive * 9) * dt; r.run = 1; r.phase += dt * 3; e1.set(0.9, r.yaw, 0); r.q.slerp(q1.setFromEuler(e1), ease(10, dt)); return; }
     const { p, v } = r, ground = this.floor(p.x, p.z), wet = water > 0.25, floor = wet ? Math.max(ground, water - 0.2 * r.size) : ground;
     if (p.y > floor + 0.03 || v.y > 0) {
       v.y -= 17 * dt; p.addScaledVector(v, dt);
@@ -268,7 +278,7 @@ export class RatKingBody implements RatKingLook {
   private draw(dt: number, r: Rat, king: RatKingPose): void {
     if (r.state === 'gone') { this.herd.hide(r.i); return; }
     const m = this.masses[r.mass];
-    if (r.state === 'free' || r.state === 'dead') this.roam(dt, r, king.water);
+    if (r.state === 'free' || r.state === 'dead') this.roam(dt, r, king.spin ? Math.max(0, king.water - sag(king.spin, Math.hypot(r.p.x - king.grate.x, r.p.z - king.grate.z))) : king.water);
     else {
       // The lump may have been far away when it was told to come back.
       const far = r.hold < 1 ? Math.hypot(r.from.x - m.root.x, r.from.z - m.root.z) : 0;
@@ -553,65 +563,81 @@ export class RatKingBody implements RatKingLook {
     if (passed(S.knot)) this.say('squelch', m.root, 1);
   }
 
-  /** The knot comes undone. They tear at each other, the water takes them, and the one that is left does not get far. */
+  /** The water takes it: it holds on, loses its grip, is carried round to the middle, wrung out and sucked down. Only its tails stay, caught on the bars. */
   private die(dt: number, king: RatKingPose): void {
-    const D = RAT_DEATH, age = king.stage === 'dead' ? 99 : king.age, m = this.masses[0], p = king.masses[0], { grate } = king, passed = (t: number) => this.last.age < t && age >= t;
-    if (this.stage !== 'die') { this.stage = 'die'; if (this.count !== 1) this.sortOut(1); for (const r of this.rats) if (r.state !== 'on') this.back(r); m.grown = 1; m.size = 1; this.last.age = 0; }
+    const W = WHIRL, done = king.stage === 'dead', age = done ? 99 : king.age, m = this.masses[0], p = king.masses[0], { grate, water } = king, { way, turn, sink } = king.whirl ?? { way: 1, turn: 0, sink: done ? 1 : 0 };
+    const passed = (t: number) => this.last.age < t && age >= t;
+    if (this.stage !== 'die') { this.stage = 'die'; if (this.count !== 1) this.sortOut(1); for (const r of this.rats) { if (r.state !== 'on') this.back(r); r.goal = null; r.dive = 0; } m.grown = 1; m.size = 1; this.last.age = -1; }
     for (const o of [this.masses[1], this.masses[2]]) o.core.mesh.visible = false;
-    if (king.stage === 'dead' && this.last.stage === 'dead') return;
-    const hero = this.rats[RATS - 1], out = clamp((age - D.crawls) / (D.dies - D.crawls), 0, 1), way = p.heading;
+    if (done && this.last.stage === 'dead') return;
+    const slips = smooth(W.pulls - 0.3, W.pulls + 0.5, age), over = smooth(W.sinks - 1.2, W.sinks, age), shout = smooth(0.1, 0.4, age) * (1 - 0.45 * smooth(W.pulls, W.pulls + 1, age)) * (1 - smooth(0.5, 0.9, sink));
+
     for (const r of this.rats) {
-      const falls = D.undone + (1 - (r.slot.u.y + 1) / 2) * 0.5 + r.order * (D.fights - D.undone + 0.3);
-      if (r === hero) {
-        if (age >= D.undone + 0.6 && r.state === 'on') { this.free(r, 0, 1, 0); r.state = 'gone'; }
-        if (age >= D.crawls && r.state === 'gone' && age < 90) { r.state = 'free'; r.size = 2.0; this.put(r, p.x - Math.sin(way) * 0.3, 0, p.z - Math.cos(way) * 0.3, way); }
-        if (r.state === 'free' && age < D.dies) {
-          // Two steps, a rest, two steps.
-          const pull = 0.35 + 0.65 * Math.max(0, Math.sin(age * 3.4)), slow = 1 - smooth(0.75, 1, out) * 0.8;
-          r.goal = { x: r.p.x + Math.sin(way) * 2, z: r.p.z + Math.cos(way) * 2 }; r.pace = 2.1 * pull * slow;
-        } else if (r.state === 'free') { r.state = 'dead'; r.goal = null; this.say('last', r.p, 1); }
+      const tears = W.pulls + 0.7 + r.order * (W.sinks - W.pulls - 0.2), stays = r.i % 9 === 4;
+      // Two of three are torn off on the way round. The rest goes down with it.
+      if (r.state === 'on' && r.i % 3 && age >= tears && sink < 0.3) {
+        m.on(r.slot.u, at, n); const w = Math.atan2(at.x - grate.x, at.z - grate.z) + (way * Math.PI) / 2;
+        this.free(r, Math.sin(w) * 5 + n.x * 3, 2.5 + r.order * 2, Math.cos(w) * 5 + n.z * 3); r.whirls = 0;
+        if (r.i % 5 === 0) this.say('gore', r.p, 0.4);
+      }
+      if (r.state !== 'free') continue;
+      // They swim for their lives, and it does not help.
+      const dx = r.p.x - grate.x, dz = r.p.z - grate.z, far = Math.hypot(dx, dz) || 0.01, w = Math.atan2(dx, dz);
+      r.whirls += dt;
+      if (r.dive > 0 || (far < (stays ? 2.5 : 1.5) && r.whirls > 0.4)) {
+        if (!r.dive) this.say('squelch', r.p, 0.25);
+        r.dive += dt; r.goal = null;
+        const a_ = w + way * 6 * dt, near = Math.max(0.3, far - 0.9 * dt); r.p.x = grate.x + Math.sin(a_) * near; r.p.z = grate.z + Math.cos(a_) * near; r.v.set(0, 0, 0); r.yaw = a_ + (way * Math.PI) / 2;
+        if (r.dive > 0.7) r.state = 'gone';
         continue;
       }
-      if (r.state === 'on' && age >= falls) {
-        m.on(r.slot.u, at, n); this.free(r, n.x * (2 + r.order * 2.5), 2 + r.order * 2, n.z * (2 + r.order * 2.5));
-        r.pace = 5 + r.order * 3; if (r.i % 9 === 0) this.say('gore', r.p, 0.4);
-      }
-      if (r.state === 'free') {
-        const dies = D.fights + 0.3 + chance(r.i, 40) * (D.drains - D.fights + 1.1), foe = this.rats[r.i ^ 1];
-        if (age >= dies) { r.state = 'dead'; r.goal = null; if (r.i % 3 === 0) this.say('gore', r.p, 0.35); }
-        else if (age > D.fights && foe && foe !== hero && foe.state !== 'gone' && foe.state !== 'on') {
-          // At each other's throats, round and round.
-          const w = age * 7 + r.i * 1.3 + (r.i & 1) * Math.PI, cx = (r.p.x + foe.p.x) / 2, cz = (r.p.z + foe.p.z) / 2; r.goal = { x: cx + Math.sin(w) * 0.45, z: cz + Math.cos(w) * 0.45 }; r.pace = 6; r.jaw = 0.8;
-        } else { const w = r.i * 2.4 + age * 1.6; r.goal = { x: p.x + Math.sin(w) * (2.2 + r.order * 3), z: p.z + Math.cos(w) * (2.2 + r.order * 3) }; }
-      }
-      if (r.state === 'dead' && age > D.drains + 0.4 && age < 90) {
-        // The current takes them to the hole in the floor, round it once, and down. Some stay caught in the knot.
-        const dx = grate.x - r.p.x, dz = grate.z - r.p.z, far = Math.hypot(dx, dz) || 1, stays = r.i % 5 === 0, near = stays ? 1.3 + chance(r.i, 41) * 1.1 : 0.4, k = smooth(D.drains + 0.4, D.drains + 1.6, age) * (age < D.drained + 0.5 ? 1 : 0), pull = far > near ? k : 0;
-        const vx = (dx / far) * 2.6 + (dz / far) * 1.9, vz = (dz / far) * 2.6 - (dx / far) * 1.9;
-        r.v.x += (vx * pull - r.v.x) * ease(3, dt); r.v.z += (vz * pull - r.v.z) * ease(3, dt); r.p.x += r.v.x * dt; r.p.z += r.v.z * dt; r.yaw += pull * dt * 1.5;
-        if (!stays && far < 1.0) r.state = 'gone';
-      }
+      // Some are caught where the bars are bent, and drown there.
+      if (stays && far > 2.5 && far < 3.1 && age > W.sinks - 1) { r.state = 'dead'; r.goal = null; r.v.set(0, 0, 0); continue; }
+      const ahead = w + way * 0.7, next = Math.max(stays ? 2.9 : 0.6, far - 0.75 - r.whirls * 0.35);
+      r.goal = { x: grate.x + Math.sin(ahead) * next, z: grate.z + Math.cos(ahead) * next }; r.pace = 6 + 4 / Math.max(1, far); r.jaw = 0.8;
+      if (age > W.gone + 1.4) r.state = stays && far > 2.5 ? 'dead' : 'gone';
     }
-    const left = this.rats.filter((r) => r.state === 'on').length / RATS, shout = smooth(0.1, 0.4, age) * (1 - smooth(D.undone, D.fights, age));
-    // What is left of the lump sinks onto the grate as a rag of tails.
-    const k = smooth(D.undone + 0.3, D.drains, age);
-    m.grown = lerp(1, 0.72, k);
-    m.place(dt, { shape: age < D.undone ? 'rear' : left > 0.35 ? 'slump' : 'rag', rate: age < D.undone ? 5 : 3.2, lift: 0, scream: shout, feet: age < D.undone ? 1 : 0, limp: k, shake: shout * 1.2 }, lerp(p.x, grate.x, k), 0.02, lerp(p.z, grate.z, k), p.heading, this.clock * (1 - k));
-    if (passed(0.35)) this.say('scream', m.root, 1);
-    if (passed(D.undone)) { this.say('tear', m.root, 1); this.say('gore', m.root, 1); }
-    const drag = age >= D.crawls;
+
+    // Afloat, it sits as deep as the water lets it. Over the hole it stands up on end and goes.
+    const ground = this.floor(p.x, p.z), base = Math.max(Math.hypot(p.x - grate.x, p.z - grate.z) < DEN.grate.r ? -2 : ground, (water - sag(king.spin ?? 0, Math.hypot(p.x - grate.x, p.z - grate.z)) - 0.75) * slips), down = sink * sink * 5.2;
+    this.afloat += (base - this.afloat) * (age < 0.05 ? 1 : ease(9, dt));
+    m.size = 1 - 0.42 * smooth(0, 0.8, sink); m.twist = turn;
+    m.wring = way * (0.7 * slips + 1.9 * over);
+    m.place(dt, { shape: age < W.pulls ? 'low' : sink > 0 || over > 0.5 ? 'fall' : 'crawl', rate: age < W.pulls ? 4 : 2.6, lift: Math.sin(age * 5.3) * 0.12 * slips * (1 - sink) - down, scream: shout, feet: 1 - slips, limp: 0.35 * smooth(0.4, 1, sink), shake: (1 - slips) * smooth(0, 0.5, age) * 0.9 + 0.25 }, p.x, this.afloat, p.z, p.heading, this.clock);
+    if (sink >= 1) { m.core.mesh.visible = false; for (const r of this.rats) if (r.state === 'on') r.state = 'gone'; }
+
+    if (passed(0.2)) this.say('scream', m.root, 1);
+    if (passed(W.pulls)) { this.say('tear', m.root, 1); this.say('splash', m.root, 1); }
+    if (passed(W.sinks)) this.say('scream', m.root, 0.8);
+    if (passed(W.gone)) { this.say('splash', at.set(grate.x, water, grate.z), 1); this.say('last', at, 1); }
+
     for (const [c, o] of this.cables.entries()) {
-      m.on(o.u, o.root, o.dir); o.made.mesh.visible = true; o.grown += (1 - o.grown) * ease(4, dt);
-      const w = Math.atan2(o.dir.x, o.dir.z) + Math.sin(o.seed) * 0.8, life = 1 - smooth(D.undone, D.drains, age), r = 2.2 + (c % 3) * 0.5, whip = Math.sin(age * 17 + o.seed) * life;
-      a.set(m.root.x + Math.sin(w + whip * 0.3) * r * 0.6, lerp(0.14, 3.4, life), m.root.z + Math.cos(w + whip * 0.3) * r * 0.6); b.set(m.root.x + Math.sin(w + 0.4 + whip * 0.5) * r, lerp(0.12, 3 + whip, life), m.root.z + Math.cos(w + 0.4 + whip * 0.5) * r);
-      if (drag && c < 4) {
-        // These four are tied to the last of them.
-        const f = hero.yaw, back = 0.62 * hero.size; b.set(hero.p.x - Math.sin(f) * back + (c - 1.5) * 0.06, 0.32 - hero.dead * 0.12, hero.p.z - Math.cos(f) * back); a.lerpVectors(m.root, b, 0.55); a.x += Math.sin(o.seed) * 0.35 * (1 - out); a.y = 0.13;
-        this.spring(dt, o, 700, 45);
-      } else this.spring(dt, o, 60, 10);
-      this.lay(o, o.seed * 3 + age * 2 * life, 0.05 + 0.12 * life, 1.1, 0.09);
+      const w0 = Math.atan2(o.dir.x, o.dir.z), lets = W.pulls - 0.2 + c * 0.09, last = c % 2 === 0;
+      if (sink < 1) m.on(o.u, o.root, o.dir); else { o.root.set(grate.x, m.root.y + 2.6, grate.z); o.dir.set(0, 1, 0); }
+      o.made.mesh.visible = true; o.grown += (1 - o.grown) * ease(4, dt);
+      const rim = (c / this.cables.length) * TAU, edge = DEN.grate.r + 1.5 + chance(c, 50) * 1.1;
+      if (age < lets) {
+        // Dug in. The harder the water pulls, the tauter they get.
+        if (!o.grip || age < 0.05) { const w = w0 + (chance(c, 51) - 0.5) * 0.6, far = 3.1 + chance(c, 52) * 1.2; o.grip = { x: m.root.x + Math.sin(w) * far, z: m.root.z + Math.cos(w) * far }; }
+        b.set(o.grip.x, this.floor(o.grip.x, o.grip.z) + 0.1, o.grip.z); a.lerpVectors(o.root, b, 0.5); a.y += 1.3 * (1 - age / lets) + Math.sin(age * 31 + o.seed) * 0.07;
+        this.spring(dt, o, 160, 13); this.lay(o, age * 5, 0.05, 1.2, 0.05);
+      } else if (last && (sink > 0.12 || sink >= 1)) {
+        // The last hold it has: over the edge of the hole. They stay there when the rest is gone.
+        const limp = smooth(0.9, 1, sink), out = edge * (1 - 0.12 * limp);
+        b.set(grate.x + Math.sin(rim) * out, 0.1, grate.z + Math.cos(rim) * out); a.set(lerp(grate.x, b.x, 0.68), 0.34 + (1 - limp) * 0.5 + Math.sin(age * 37 + c) * 0.06 * (1 - limp), lerp(grate.z, b.z, 0.68));
+        this.spring(dt, o, 240, 17); this.lay(o, o.seed * 3, 0.03, 1.15, -9);
+      } else if (sink >= 1) o.made.mesh.visible = false;
+      else {
+        // They trail behind it as it spins, and stream upward as it goes down.
+        const w = w0 - way * (0.5 + 0.7 * over), far = 2.3 + (c % 3) * 0.5, lash = Math.sin(age * 9 + o.seed) * 0.5;
+        a.set(o.root.x + Math.sin(w0 - way * 0.3) * far * 0.6, o.root.y + 0.5 + lash * 0.5 + sink * 1.4, o.root.z + Math.cos(w0 - way * 0.3) * far * 0.6);
+        b.set(o.root.x + Math.sin(w) * far * (1 - 0.5 * sink), o.root.y + 0.2 + lash + sink * 3, o.root.z + Math.cos(w) * far * (1 - 0.5 * sink));
+        this.spring(dt, o, 75, 9); this.lay(o, age * 4, 0.12, 1.15, sink > 0 ? -9 : 0.09);
+      }
     }
   }
+  /** Height it floats at while the water has it. */
+  private afloat = 0;
 
   // ---- what the fight asks
 

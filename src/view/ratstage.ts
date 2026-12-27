@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Kit } from '../assets/kit';
 import { makeDen, type Den as DenModel } from '../assets/ratden';
-import { DEN, denHeight, SLAB } from '../data/ratden';
+import { DEN, denHeight, FRONT, sag, SLAB } from '../data/ratden';
 import { RATKING, RAT_ATTACKS, RAT_DEATH, RAT_SCENE } from '../data/ratking';
 import { clamp, lerp } from '../sim/math';
 import { RatKing, type RatBody } from '../sim/ratking';
@@ -10,7 +10,7 @@ import type { Effects } from './effects';
 import { RATKING_SIZE, type MassPose, type RatKingLook, type RatKingPose } from './ratkinglook';
 
 /** Metres the view is away: on the wet floor, as three, in deep water, in the opening and at its end, and how far the middle of the picture may be from the player. */
-const VIEW = { near: [23, 26, 28], far: [30, 31, 31], scene: 21, reared: 15.5, end: 18, ladder: 21, wide: 8.5, deep: 4.4, /** Seconds it stays on what is left, and then on the way out. */ lingers: 0.3, shows: 2 };
+const VIEW = { near: [23, 26, 28], far: [30, 31, 31], scene: 21, reared: 15.5, end: 18, /** While the whirlpool has it. */ whirl: 25, ladder: 21, wide: 8.5, deep: 4.4, /** Seconds it stays on what is left, and then on the way out. */ lingers: 0.3, shows: 2 };
 /** Metres it sinks where it swims over the hole. */
 const DIP = 0.4;
 /** Seconds the gate takes to come down, the grate to come out and a slab to go to pieces. */
@@ -46,17 +46,17 @@ function shore(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
-/** Water that turns over the hole and goes down into it: dark in the middle, with arms of foam. */
-function maelstrom(): THREE.CanvasTexture {
+/** The hole under the water: dark, with a broken rim of foam. It turns only once the whirlpool begins. */
+function pit(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d')!, dark = g.createRadialGradient(128, 128, 0, 128, 128, 126);
   for (const [at, a] of [[0, 1], [0.55, 0.94], [0.82, 0.72], [0.95, 0.3], [1, 0]]) dark.addColorStop(at, `rgba(4,6,3,${a})`);
   g.fillStyle = dark; g.fillRect(0, 0, 256, 256);
   g.lineCap = 'round';
-  for (let arm = 0; arm < 9; arm++) for (let i = 0; i < 26; i++) {
-    const k = i / 26, r = 116 * (1 - k * 0.72), a = arm * 0.698 + k * 2.6, b = a + 0.12;
-    g.strokeStyle = `rgba(176,186,142,${0.5 * (1 - k) * (arm % 3 ? 0.55 : 1)})`; g.lineWidth = 5 * (1 - k) + 0.8;
-    g.beginPath(); g.moveTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); g.lineTo(128 + Math.cos(b) * (r - 3), 128 + Math.sin(b) * (r - 3)); g.stroke();
+  const luck = (i: number) => { const v = Math.sin(i * 91.7) * 43758.5; return v - Math.floor(v); };
+  for (let i = 0; i < 150; i++) {
+    const a = luck(i) * 6.283, r = 114 + (luck(i + 0.3) - 0.5) * 16, patch = 0.5 + 0.5 * Math.sin(a * 3 + 1) * Math.cos(a * 2);
+    g.fillStyle = `rgba(176,186,142,${0.4 * patch})`; g.beginPath(); g.arc(128 + Math.cos(a) * r, 128 + Math.sin(a) * r, 1.5 + luck(i + 0.6) * 5, 0, 7); g.fill();
   }
   return new THREE.CanvasTexture(c);
 }
@@ -77,6 +77,8 @@ export class RatStage {
   private readonly swirl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0 }));
   /** How low it swims over the hole. */
   private readonly dips = new Map<number, number>();
+  /** How far the whirlpool has turned. */
+  private wound = 0;
   private shutWay = 0;
   private torn = 0;
   private readonly broken: number[] = DEN.slabs.map(() => 0);
@@ -94,11 +96,13 @@ export class RatStage {
 
   constructor(scene: THREE.Scene, private readonly effects: Effects, private readonly make: () => RatKingLook) {
     scene.add(this.group);
-    this.crest.map = wave(); this.foam.map = shore(); this.swirl.material.map = maelstrom();
+    this.crest.map = wave(); this.foam.map = shore(); this.swirl.material.map = pit();
   }
 
   /** Height of whatever is underfoot, water or stone. */
-  private top(x: number, z: number): number { return Math.max(denLift(this.world, x, z), this.world.ratking?.water ?? DEN.water.wet); }
+  private top(x: number, z: number): number { return Math.max(denLift(this.world, x, z), this.level(x, z)); }
+  /** Height of the water there, with the hollow of the whirlpool. */
+  private level(x: number, z: number): number { const r = this.world.ratking; if (!r) return DEN.water.wet; const d = Math.hypot(x - r.den.x, z - r.den.z); return r.level(d) - sag(r.spin, d); }
 
   reset(world: World): void {
     this.world = world;
@@ -106,7 +110,7 @@ export class RatStage {
     this.group.clear();
     this.body = null; this.den = null;
     this.rings.length = this.waves.length = this.shores.length = 0;
-    this.torn = this.flash = this.watched = this.apart = this.shake = this.heave = this.trail = this.drip = this.dripping = 0;
+    this.torn = this.wound = this.flash = this.watched = this.apart = this.shake = this.heave = this.trail = this.drip = this.dripping = 0;
     this.heaved = this.shocked = 9;
     this.broken.fill(0);
     const at = world.level.den;
@@ -181,7 +185,7 @@ export class RatStage {
   }
   /** Something breaks the surface. */
   private splash(x: number, z: number, size: number): void {
-    const { effects } = this, y = this.world.ratking?.water ?? 0;
+    const { effects } = this, y = this.level(x, z);
     if (y < 0.15) { effects.dust(x, z, size); return; }
     effects.water(x, y, z, size);
     effects.splash(x, y, z, 0, 3.14, Math.round(16 * size), 3.4 * size ** 0.5, 0x2c3018);
@@ -252,7 +256,11 @@ export class RatStage {
         break;
       }
       case 'ratDied': effects.label(`+${e.xp} XP`, e.x, 3.6, e.z, '#ffd84a'); this.jolt(0.6); break;
-      case 'ratBeat': if (e.beat === 'undone') { this.jolt(0.5); effects.gore(e.x, e.z, 3, SPLAT, 0x2e0705, FUR); } break;
+      case 'ratBeat':
+        if (e.beat === 'pulls') { this.jolt(0.5); this.splash(r!.x, r!.z, 1.2); }
+        if (e.beat === 'sinks') this.jolt(0.3);
+        if (e.beat === 'gone') { this.jolt(0.7); effects.water(e.x, r!.level(0) - 0.4, e.z, 2.4); effects.splash(e.x, r!.level(0) - 0.4, e.z, 0, 3.14, 60, 7, 0x2c3018); }
+        break;
       case 'ladderDrops': this.jolt(0.12); break;
       case 'ladderDown': this.jolt(0.3); effects.dust(e.x, e.z, 1.1); effects.scrape(e.x, 0.15, e.z, 0.5, 8); break;
     }
@@ -276,16 +284,19 @@ export class RatStage {
     this.watched = clamp(this.watched + (seen ? dt * (r?.phase === 'enter' ? 1.1 : 0.8) : -dt * 0.6), 0, 1);
     this.swell(dt);
     if (!r) return;
-    den.water(r.water);
+    den.water(r.water, r.flooding);
+    this.wound += dt * 3.2 * r.spin;
+    den.whirl(r.spin, this.wound, r.whirl?.way ?? 1);
     this.foam.opacity = 0.5 * clamp((r.water - 0.3) / 0.5, 0, 1);
     this.shores.forEach((m, i) => { m.visible = this.foam.opacity > 0.01 && !r.smashed[i]; });
     if (this.torn > 0 && this.torn < 1) this.torn = Math.min(1, this.torn + dt / TEARS);
     // Whoever comes back to a fight that is under way finds it as it was.
     if (r.anger > 0 && !this.torn) this.torn = 1;
     den.tear(this.torn);
-    this.swirl.material.opacity = this.torn * clamp((r.water - 0.08) / 0.25, 0, 1);
+    const middle = r.level(0);
+    this.swirl.material.opacity = 0.85 * this.torn * clamp((middle - 0.08) / 0.25, 0, 1) * clamp((r.risen - 0.8) / 0.2, 0, 1) * (1 - clamp(r.spin * 4, 0, 1));
     this.swirl.visible = this.swirl.material.opacity > 0.01;
-    this.swirl.position.y = r.water + 0.02; this.swirl.rotation.y += dt * 1.5;
+    this.swirl.position.y = middle + 0.02; this.swirl.rotation.y += dt * 0.12;
     for (const b of r.bodies) {
       const over = r.phase === 'fight' && !r.change && r.anger > 0 ? clamp((DEN.grate.r + 0.4 - Math.hypot(b.x - r.den.x, b.z - r.den.z)) / 1.4, 0, 1) : 0, was = this.dips.get(b.zombie.id) ?? 0;
       this.dips.set(b.zombie.id, was + (over * DIP - was) * (1 - Math.exp(-6 * dt)));
@@ -309,10 +320,13 @@ export class RatStage {
     const dying = phase === 'dying' && r.winds >= 0, north = DEN.pipes[1];
     return {
       stage: phase === 'enter' ? 'enter' : phase === 'dead' ? 'dead' : dying ? 'dying' : 'fight', age: phase === 'enter' ? r.time : Math.max(0, r.winds),
-      masses: r.bodies.map((b) => this.mass(r, b)), joins: r.joins, health: r.share, hurt: this.flash, frozen: any('ice'), electric: any('electric'), burning: any('fire'), water: r.water,
+      masses: r.bodies.map((b) => this.mass(r, b)), joins: r.joins, health: r.share, hurt: this.flash, frozen: any('ice'), electric: any('electric'), burning: any('fire'), water: r.water, spin: r.spin,
+      whirl: r.whirl && !r.alive ? { way: r.whirl.way, ...this.taken(r) } : undefined,
       pipe: { x: den.x + north.x, z: den.z + north.z }, grate: { x: den.x, z: den.z }, player: { x: p.x, z: p.z },
     };
   }
+
+  private taken(r: RatKing): { turn: number; sink: number } { const { turn, sink } = r.whirl!.at(r.winds); return { turn, sink }; }
 
   private mass(r: RatKing, b: RatBody): MassPose {
     const { act, phase } = b, m: MassPose = { x: b.x, z: b.z, heading: b.heading, speed: b.speed, act, phase, t: RatKing.t(b), from: b.from, ground: denLift(this.world, b.x, b.z) - (this.dips.get(b.zombie.id) ?? 0) };
@@ -365,13 +379,25 @@ export class RatStage {
     this.trail += dt;
     if (this.trail < 0.13) return;
     this.trail = 0;
-    if (r.water < 0.15) return;
+    if (r.water < 0.15 && !r.flooding) return;
+    const b0 = r.main, flood = r.flooding, { den } = r;
+    if (flood) for (let i = 0; i < 5; i++) {
+      const a = Math.random() * 6.283, d = i ? (flood.k / FRONT.by) * (DEN.radius + FRONT.long) - 1.2 : Math.random() * 1.5, x = den.x + Math.sin(a) * d, z = den.z + Math.cos(a) * d;
+      if (d < 0 || d > DEN.radius - 0.4 || (!i && flood.k > 0.8)) continue;
+      effects.splash(x, Math.max(this.level(x, z), denLift(this.world, x, z)) + 0.1, z, a, i ? 0.8 : 3.14, i ? 7 : 14, i ? 2.6 : 4.6, 0x4a4c2c);
+      if (!i) effects.water(x, this.level(x, z) + 0.3, z, 1.1);
+    }
+    // Dragged round, it throws up water in front of it.
+    if (!r.alive && r.winds < RAT_DEATH.sinks + 0.8 && b0.speed > 1) {
+      const way = Math.atan2(b0.x - r.den.x, b0.z - r.den.z) + (r.whirl!.way * Math.PI) / 2, x = b0.x + Math.sin(way) * 1.9, z = b0.z + Math.cos(way) * 1.9, y = this.level(x, z);
+      effects.water(x, y, z, 0.8); effects.splash(x, y, z, way, 1.2, 9, 3.4, 0x2c3018);
+    }
     for (const b of r.bodies) {
       const race = b.act === 'dive' && b.wants === 'smash' && !!b.lasts, under = b.act === 'dive';
       if (!r.alive || r.height(b) > 0.5 || (!under && b.speed < 0.6)) continue;
       const fast = clamp(b.speed / RATKING.speed.swim, 0.25, 1), wide = RATKING_SIZE[b.form === 'whole' ? 'whole' : 'part'].radius;
       this.ripple(b.x, b.z, wide * (race ? 3.4 : 2.6), race ? 0.9 : 0.8, race ? 0.95 : 0.12 + fast * 0.16, wide * 0.7);
-      if (race) { effects.water(b.x, r.water, b.z, 0.8); effects.splash(b.x, r.water, b.z, b.heading + Math.PI, 1, 8, 3, 0x2c3018); }
+      if (race) { effects.water(b.x, this.level(b.x, b.z), b.z, 0.8); effects.splash(b.x, this.level(b.x, b.z), b.z, b.heading + Math.PI, 1, 8, 3, 0x2c3018); }
       else if (under && Math.random() < 0.3) effects.splash(b.x, r.water, b.z, b.heading, 0.6, 3, 1.4, 0x2c3018);
     }
     // Before it breaches, the water swells there.
@@ -381,12 +407,11 @@ export class RatStage {
   }
 
   private swell(dt: number): void {
-    const y = (this.world.ratking?.water ?? 0) + 0.025;
     for (const [i, w] of this.waves.entries()) {
       w.mesh.visible = (w.age += dt) < w.life;
       if (!w.mesh.visible) continue;
       const t = w.age / w.life;
-      w.mesh.position.y = y + i * 0.0004;
+      w.mesh.position.y = this.level(w.mesh.position.x, w.mesh.position.z) + 0.025 + i * 0.0004;
       w.mesh.scale.setScalar(lerp(w.from, w.to, 1 - (1 - t) ** 1.7) * 2);
       (w.mesh.material as THREE.MeshBasicMaterial).opacity = w.strength * (1 - t) * Math.min(1, t * 8) * 0.6;
     }
@@ -402,7 +427,7 @@ export class RatStage {
     if (!r || this.watched <= 0) return usual;
     let want = lerp(VIEW.near[r.anger], VIEW.far[r.anger], this.apart);
     if (r.phase === 'enter') want = lerp(lerp(VIEW.scene, VIEW.reared, clamp((r.time - RAT_SCENE.pile) / 3, 0, 1)), want, clamp((r.time - RAT_SCENE.whole + 0.4) / 1.2, 0, 1));
-    else if (!r.alive) want = r.winds < 0 ? want : lerp(lerp(want, VIEW.end, clamp(r.winds / 1.5, 0, 1)), VIEW.ladder, this.leaves(r));
+    else if (!r.alive) want = r.winds < 0 ? want : lerp(lerp(VIEW.whirl, VIEW.end, clamp((r.winds - RAT_DEATH.sinks + 1) / 2.5, 0, 1)), VIEW.ladder, this.leaves(r));
     this.held += (want - this.held) * 0.06;
     return lerp(usual, this.held, this.eased);
   }

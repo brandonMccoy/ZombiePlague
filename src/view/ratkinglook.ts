@@ -55,6 +55,9 @@ export interface RatKingPose {
   /** Where the rats of the entrance come from, and the middle of the floor grate. */
   pipe: Spot; grate: Spot;
   player: Spot;
+  /** While it dies: `spin` is how strong the whirlpool is, 0 to 1. Then which way the water turns, how far it has turned with it, and how far it has gone down the hole. See src/data/ratwhirl.ts. */
+  spin?: number;
+  whirl?: { way: 1 | -1; turn: number; sink: number };
 }
 
 /** Metres. `radius` is what bullets and the player meet, `tall` the top of it. Rolling it is a ball of `ball`. */

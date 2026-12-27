@@ -384,7 +384,7 @@ export type GameEvent =
   | { type: 'currentRuns'; x: number; z: number }
   /** The level counts as beaten from here on. */
   | { type: 'ratDied'; x: number; z: number; xp: number }
-  | { type: 'ratBeat'; beat: 'undone' | 'fights' | 'drains' | 'crawls' | 'dies'; x: number; z: number }
+  | { type: 'ratBeat'; beat: 'spins' | 'pulls' | 'drains' | 'sinks' | 'gone'; x: number; z: number }
   | { type: 'ladderDrops' | 'ladderDown'; x: number; z: number }
   | { type: 'playerLeaps'; x: number; z: number; x1: number; z1: number }
   | { type: 'playerClimbs'; x: number; z: number };
@@ -740,7 +740,7 @@ export class World {
     const { ratking } = this;
     if (!ratking) return 0;
     const dx = x - ratking.den.x, dz = z - ratking.den.z;
-    return Math.hypot(dx, dz) > DEN.radius + 0.5 ? 0 : Math.max(0, ratking.water - denHeight(dx, dz, ratking.smashed));
+    return Math.hypot(dx, dz) > DEN.radius + 0.5 ? 0 : Math.max(0, ratking.level(Math.hypot(dx, dz)) - denHeight(dx, dz, ratking.smashed));
   }
   /** Share of the player's speed that the water leaves. */
   private get wade(): number {

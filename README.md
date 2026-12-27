@@ -135,7 +135,7 @@ The attendant on the garage roof has a third, from `art/attendant_music.py`. The
 
 The one at the gas station has a fourth, a western showdown from `art/pumper_music.py`. After `pumper-scene`, `pumper-duel`, `pumper-gallop` and `pumper-inferno` stack up as he gets angrier. `pumper-draw` plays alone during his warnings, `pumper-ignite` as the flame catches, `pumper-blaze` while it is out and `pumper-end` as the hose winds round him. It follows `world.pumper`, and `PUMPER` sets the balance.
 
-The Rat King has a fifth, a rotten court dance from `art/ratking_music.py`. After `ratking-scene` come `ratking-court` and `ratking-flood`, then `ratking-canon` once it has split in three, and `ratking-deep` when it swims. `ratking-head` marks each of these changes. `ratking-pipes` plays alone while it is out of sight, `ratking-burst` as it strikes and `ratking-end` as the knot comes undone. It follows `world.ratking`, and `RAT_KING` sets the balance.
+The Rat King has a fifth, a rotten court dance from `art/ratking_music.py`. After `ratking-scene` come `ratking-court` and `ratking-flood`, then `ratking-canon` once it has split in three, and `ratking-deep` when it swims. `ratking-head` marks each of these changes. `ratking-pipes` plays alone while it is out of sight, `ratking-burst` as it strikes and `ratking-end` as the whirlpool takes it. It follows `world.ratking`, and `RAT_KING` sets the balance.
 
 ## Version
 
@@ -242,10 +242,11 @@ The boss of the sewers, in a round chamber behind the last tunnel. He is hundred
 - `src/data/ratking.ts` holds his numbers and the seconds of his opening and his death. The music (`art/ratking_music.py`) is recorded to those seconds. `src/data/ratden.ts` holds the chamber's sizes.
 - `src/sim/ratking.ts` holds his rules. Whole on the wet floor; from 65% as three masses with one health in water to the knees, where loose rats fall off him; from 30% whole again in deep water, where he smashes the slabs one by one, but never the last.
 - Water only slows. A dodge at the edge of a slab becomes a leap to the next slab, as long as that one still stands (`leapFrom` in `src/sim/world.ts`). Electricity hurts everybody who stands in the water, the player too: from electric guns, or from the three power units on the wall, which mend after a while.
+- A flood comes out of the hole: `floodAt` in `src/data/ratden.ts` gives its height at every distance from it, `level` in `src/sim/ratking.ts` uses it for the rules, and `tide` in `src/assets/ratden.ts` draws the same. The whirlpool of his death is in the same two files (`sag`, `spin`).
 - The grate he tears out at 65% leaves a hole (`hole` in `src/sim/world.ts`) that nobody can walk over any more, also after the fight. Only he swims over it.
 - `src/view/ratstage.ts` draws the fight: camera, water, rings, the ladder. `src/view/ratking.ts` draws his body (what it is asked to do is in `ratkinglook.ts`), `src/view/wading.ts` the player's leap, wading and climb.
 - His death saves the level as beaten. The ladder comes down after it, and climbing it leaves the level.
-- His body is 72 real rats, drawn in one go (`src/assets/ratking.ts`). Each holds on to a spot of the lump, or runs, falls or leaps on its own. Without the models stand-ins take their place.
+- His body is 72 real rats, drawn in one go (`src/assets/ratking.ts`). Each holds on to a spot of the lump, or runs, falls or leaps on its own. Without the models stand-ins take their place. In his death the whirlpool carries him (`src/data/ratwhirl.ts` has his way round to the hole, clear of the player, and the seconds).
 - His sounds are played by `src/view/street.ts` from the events of the fight. `LOOPS` there are the ones that go on for as long as he rolls, swims, is inside the walls or drags the player.
 - `tests/ratkingbody.test.ts` checks the body and the sounds. `tests/ratfight.ts` plays the fight with simulated players of any skill, `tests/ratking.test.ts` checks each rule.
 

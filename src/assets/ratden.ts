@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DEN, PIPE, RADIUS } from '../data/ratden';
+import { DEN, FRONT, PIPE, RADIUS } from '../data/ratden';
 import { clamp, rad } from '../sim/math';
 import { Kit, mergeModels, paint, spill } from './kit';
 import { hasModel } from './models';
@@ -11,8 +11,10 @@ export interface Den {
   group: THREE.Group;
   /** The sluice behind the player, from 0 out of sight to 1 shut. */
   gate(k: number): void;
-  /** Height of the water, see DEN.water. */
-  water(height: number): void;
+  /** Height of the water, see DEN.water. While it rises, `flood` is where from, where to, and how far, 0 to 1: then it runs out from the hole. */
+  water(height: number, flood?: { from: number; to: number; k: number } | null): void;
+  /** The whirlpool over the hole: how strong, 0 to 1, how far it has turned, and which way, 1 or -1. */
+  whirl(spin: number, turned: number, way: number): void;
   /** The grate in the middle, from 0 whole to 1 torn open. */
   tear(k: number): void;
   /** A slab goes to pieces, from 0 whole to 1 rubble. */
@@ -23,6 +25,53 @@ export interface Den {
   ladder(k: number): void;
   /** Everything as it was at the start. */
   reset(): void;
+}
+
+/** The sewage of the chamber: it runs out from the hole as it rises, and turns and sinks as a whirlpool. The same sums as floodAt() and sag() in src/data/ratden.ts. */
+function tide(): { stuff: THREE.MeshStandardMaterial; flood: THREE.Vector4; whirl: THREE.Vector4 } {
+  const stuff = sewage() as THREE.MeshStandardMaterial, base = stuff.onBeforeCompile, flood = new THREE.Vector4(0, 0, 1, 0), turn = new THREE.Vector4(0, 0, 1, 0);
+  stuff.opacity = 1;
+  stuff.onBeforeCompile = (s, renderer) => {
+    base.call(stuff, s, renderer);
+    // Heights from and to, how far between them. Then how strong the whirlpool is, how far it has turned, and which way.
+    s.uniforms.rise = { value: flood }; s.uniforms.whirl = { value: turn };
+    const float = (n: number) => n.toFixed(3);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+      uniform vec4 rise, whirl; varying vec2 vFrom; varying float vHigh, vFront;
+      float sagAt(float d) { return whirl.x * (1.5 * exp(-d * d / 2.89) + 0.4 * exp(-d * d / 25.0)); }
+      float edgeAt(float d) { return rise.z / ${float(FRONT.by)} * ${float(RADIUS + FRONT.long)} - d; }
+      float highAt(float d) {
+        float e = edgeAt(d), up = rise.z < 1.0 ? 1.0 - smoothstep(0.75, 1.0, rise.z) : 0.0;
+        // A swell runs in front, and over the hole it wells up.
+        return mix(rise.x, rise.y, smoothstep(0.0, ${float(FRONT.long)}, e) * (${float(FRONT.share)} + ${float(1 - FRONT.share)} * smoothstep(0.0, 1.0, rise.z)))
+          + up * (0.16 * exp(-(e - 1.6) * (e - 1.6)) + 0.4 * exp(-d * d / 3.0) * smoothstep(0.0, 0.08, rise.z)) - sagAt(d);
+      }`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        { float d = length(position.xz), slope = (highAt(d + 0.1) - highAt(max(0.0, d - 0.1))) / 0.2; vec2 out2 = d > 0.01 ? position.xz / d : vec2(0.0); objectNormal = normalize(vec3(-out2.x * slope, 1.0, -out2.y * slope)); }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        { float d = length(position.xz); transformed.y += highAt(d); vHigh = highAt(d) + sagAt(d); vFront = edgeAt(d); vFrom = position.xz; }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 rise, whirl; varying vec2 vFrom; varying float vHigh, vFront;')
+      .replace('float scum = scumAt(flow * 0.9)', `float far = length(vFrom), tight = 14.0 * tanh(whirl.y / 14.0), wound = -whirl.z * (tight / (1.0 + far / 3.0) + 0.22 * whirl.y), ws = sin(wound), wc = cos(wound);
+        // What drifts on it is wound up into a spiral. An angle here is atan(x, z), as headings are.
+        if (whirl.y > 0.0) flow += vec2(vFrom.x * wc + vFrom.y * ws, vFrom.y * wc - vFrom.x * ws) * (1.0 + 0.06 * tight) - vFrom;
+        float scum = scumAt(flow * 0.9)`)
+      .replace('vec2 cell = floor(vAt * 2.2)', `if (whirl.x > 0.001) {
+          float turnedTo = atan(vFrom.x, vFrom.y) - whirl.z * whirl.y * 0.8, twist = whirl.z * 2.4 * log(far + 0.6), grain = rough3(flow * 1.4);
+          float arms = pow(0.5 + 0.5 * cos(5.0 * turnedTo + 2.0 * twist + 3.0 * grain), 5.0) * smoothstep(0.32, 0.6, rough3(flow * 3.1 + 4.0)) * smoothstep(8.5 * whirl.x + 0.5, 2.5 * whirl.x, far);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.27, 0.18), arms * 0.85 * whirl.x);
+          diffuseColor.rgb *= 1.0 - 0.93 * whirl.x * smoothstep(2.7, 0.7, far);
+        }
+        if (rise.z < 1.0) {
+          // Foam on the front, and where it wells up.
+          float torn = rough3(vAt * 2.6 + now * 0.6), front = smoothstep(-0.1, 0.5, vFront + (torn - 0.5) * 1.6) * smoothstep(3.4, 0.6, vFront + (torn - 0.5) * 2.0);
+          float boil = smoothstep(3.6, 1.0, far) * (1.0 - smoothstep(0.7, 1.0, rise.z));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.33, 0.22), clamp(front * 0.8 * smoothstep(0.38, 0.6, torn) + boil * smoothstep(0.45, 0.62, rough3(vAt * 3.0 - now * vec2(0.9, 1.3))) * 0.8, 0.0, 1.0));
+        }
+        // A film of it is seen through, and deep water is not.
+        diffuseColor.a = 0.93 * clamp((vHigh - ${float(DEN.water.wet)}) / 0.16, 0.0, 1.0);
+        vec2 cell = floor(vAt * 2.2)`);
+  };
+  return { stuff, flood, whirl: turn };
 }
 
 const HIGH = 4, NEAR = 1, MOON = 0x9fc0d8, BULB = 0xffb45a;
@@ -115,6 +164,10 @@ export function makeDen(): Den {
   const plain = (w: number, h: number, d: number) => () => new Kit().box(w, h, d, 0, h / 2, 0, 0x6a6258);
   const sluice = live('dengate1', DEN.gate.x, 0, 90, plain(8, 4.2, 0.2));
   const whole = live('dengrate1', 0, 0, 0, plain(5, 0.04, 5)), torn = live('dengrate2', 0, 0, 0, plain(5, 0.02, 5));
+  // Darkness in the shaft, thicker the deeper one looks.
+  const gloom = new THREE.MeshBasicMaterial({ color: 0x020302, transparent: true, opacity: 0.42, depthWrite: false, fog: false }), deep = new THREE.Group(), end = new THREE.Mesh(new THREE.CircleGeometry(DEN.grate.r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x010201, fog: false })); end.position.y = -2.2; deep.add(end);
+  for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.CircleGeometry(DEN.grate.r - 0.04, 40).rotateX(-Math.PI / 2), gloom); m.position.y = -0.12 - i * 0.14; m.renderOrder = 0.4 + (5 - i) * -0.01; deep.add(m); }
+  group.add(deep);
   const slabs = DEN.slabs.map((s) => ({ s, up: live('denslab1', s.x, s.z, s.turn, plain(3.6, 1, 3)), down: live('denslab2', s.x, s.z, s.turn, plain(5, 0.3, 4.4)), broken: 0, cracked: false }));
   // Filth on the tops, which goes down with them.
   for (const { up } of slabs) {
@@ -127,22 +180,22 @@ export function makeDen(): Den {
   const shine = new THREE.Group(); shine.add(beam, pool); shine.position.set(DEN.ladder.x, 0, DEN.ladder.z); group.add(shine);
 
   // ---- water, which also stands in the pipes
-  const sheets = [new THREE.CircleGeometry(RADIUS + 0.2, 64).rotateX(-Math.PI / 2), ...DEN.pipes.map((p) => { const { x, z } = at(p.angle, RADIUS + PIPE.deep / 2); return new THREE.PlaneGeometry(PIPE.deep, PIPE.r * 2 - 0.1).rotateX(-Math.PI / 2).rotateY(rad(p.angle)).translate(x, 0, z); })];
+  const sheets = [new THREE.RingGeometry(0.01, RADIUS + 0.2, 72, 44).rotateX(-Math.PI / 2), ...DEN.pipes.map((p) => { const { x, z } = at(p.angle, RADIUS + PIPE.deep / 2); return new THREE.PlaneGeometry(PIPE.deep, PIPE.r * 2 - 0.1).rotateX(-Math.PI / 2).rotateY(rad(p.angle)).translate(x, 0, z); })];
   const flood = mergeGeometries(sheets), count = flood.getAttribute('position').count, drift = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) { drift[i * 2] = 0.6; drift[i * 2 + 1] = 0.35; }
   flood.setAttribute('way', new THREE.BufferAttribute(drift, 2));
-  const stuff = sewage() as THREE.MeshStandardMaterial, pond = new THREE.Mesh(flood, stuff); pond.receiveShadow = true; pond.renderOrder = 1; group.add(pond);
+  const { stuff, flood: rise, whirl } = tide(), pond = new THREE.Mesh(flood, stuff); pond.receiveShadow = true; pond.renderOrder = 1; group.add(pond);
 
   const den: Den = {
     group,
     gate(k) { sluice.visible = k > 0; sluice.position.y = (1 - clamp(k, 0, 1)) * 9; },
-    water(height) {
-      pond.position.y = height; pond.visible = height > DEN.water.wet + 0.005; slick.visible = height < 0.25;
-      // A film of it is seen through, and deep water is not.
-      stuff.opacity = 0.93 * clamp((height - DEN.water.wet) / 0.16, 0, 1);
+    water(height, over = null) {
+      if (over) rise.set(over.from, over.to, over.k, 0); else rise.set(height, height, 1, 0);
+      pond.visible = height > DEN.water.wet + 0.005; slick.visible = height < 0.25;
     },
+    whirl(spin, turned, way) { whirl.set(spin, turned, way, 0); },
     tear(k) {
-      whole.visible = k < 0.4; torn.visible = !whole.visible;
+      whole.visible = k < 0.4; torn.visible = !whole.visible; deep.visible = torn.visible;
       whole.position.y = whole.visible ? 0.3 * k * Math.abs(Math.sin(k * 40)) + k * 0.3 : 0; whole.rotation.z = whole.visible ? k * 0.12 * Math.sin(k * 31) : 0;
       torn.scale.y = 0.5 + 0.5 * clamp((k - 0.4) / 0.6, 0, 1);
     },
@@ -154,7 +207,7 @@ export function makeDen(): Den {
     },
     crack(i) { slabs[i].cracked = true; if (slabs[i].broken === 0) den.smash(i, 0); },
     ladder(k) { rungs.visible = shine.visible = k > 0; rungs.position.y = (1 - clamp(k, 0, 1)) * 13; },
-    reset() { den.gate(0); den.water(DEN.water.wet); den.tear(0); den.ladder(0); slabs.forEach((s, i) => { s.cracked = false; den.smash(i, 0); }); },
+    reset() { den.gate(0); den.water(DEN.water.wet); den.whirl(0, 0, 1); den.tear(0); den.ladder(0); slabs.forEach((s, i) => { s.cracked = false; den.smash(i, 0); }); },
   };
   den.reset();
   return den;

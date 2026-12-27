@@ -100,11 +100,18 @@ SOUNDS = {
     'ratking-breach': (18, 2.3, (.8, 7000), [([scream(2, 2, .46), *choir(1, .5, .58, .9, 0, 11)], [splash(1, .45, 1.2), splash(2, .5, 1, .05), boom(0, .4, 1), deep(6, 2.6, .5, 1)])]),
     'ratking-current': (60, 1.6, None, [([], [*choir(8, .5, .75, .5, .05, 8), (380769, 0, 1.0, .9, .8, 0), splash(0, 1.0, .4)])]),
     # ---- how it goes
-    'ratking-undone': (22, 2.0, (.9, 6500), [([scream(0, 2.4, .4), scream(3, 1.9, .42, .9, .1), *choir(2, 1.2, .5, .9, 0, 14)], [*[pick(TEAR, i, .7, .5 + i * .17) for i in range(8)], *[pick(SQUELCH, i, .7, .6 + i * .2) for i in range(7)], boom(1, .4, .9), deep(1, 3.6, .5, .9)])]),
-    'ratking-fights': (60, 1.6, None, [([], [*choir(3, 2.6, .85, 1, 0, 26), *[pick(TEAR, i, .35, .2 + i * .33) for i in range(7)], *[pick(CRACK, i, .4, .3 + i * .37) for i in range(6)]])]),
-    # One rat, and the weight it pulls.
-    'ratking-crawls': (45, 1.3, None, [([], [(217767, 10.8, .9, .45, 1, .1), (288941, .1, 1.3, .42, .8, 1.3), (463789, 20.4, 1.7, .5, .8, 2.3), *[(435896, 2 + i * 5, 1.0, .6, .8, i * .92) for i in range(4)], *[pick(SQUELCH, i, .35, .3 + i * .92) for i in range(4)]])]),
-    'ratking-last': (40, 1.4, None, [([], [(288941, .1, 1.3, .4, 1, 0), (728086, 6.0, 2.0, .4, .7, .6), (500555, 34.4, 1.6, .7, .35, 1.6), pick(SQUELCH, 2, .6, 1.5, .7), boom(2, .8, .35, 1.5)])]),
+    # The water begins to turn, round and round into a hole. Runs into itself, louder as it grows.
+    'ratking-whirl': (20, 1.8, None, [([], [(161717, 3.0 + n * 3, 2.6, .6, .8, 0), (381418, 10 + n * 9, 3.4, .75, .9, 0), (621964, 2 + n * 3, 3.2, .7, .9, .1), deep(n + 2, 2.4, .5, 1.3), *[bubbles(i + n, .5, .4 + i * .8, .45) for i in range(5)]]) for n in range(2)]),
+    # It digs in with everything it has.
+    'ratking-grips': (26, 1.7, (.8, 6500), [([*choir(2, 1.0, .55, .9, 0, 12), scream(3, 1.9, .45, .6, .1)], [(177194, .3, 1.4, .5, .5, .1), (574751, .8, .7, .45, .8, .3), (574751, 2.0, .7, .45, .8, .8), *[pick(CRACK, i, .5, .3 + i * .22) for i in range(6)], deep(4, 1.8, .6, .8)])]),
+    # One tail after another gives, and the water has it.
+    'ratking-pulled': (22, 2.2, (.8, 7000), [([scream(0, 2.4, .42), *choir(5, .7, .62, .9, .1, 14)], [*[pick(TEAR, i, .8, i * .09) for i in range(8)], *[pick(CRACK, i, .7, .03 + i * .09) for i in range(6)], (651505, 0, .25, .55, .8, .05), (651505, 3.2, .3, .5, .8, .3), boom(1, .38, 1, .1), splash(1, .5, 1.1, .3), splash(2, .45, 1, .5), deep(1, 2.2, .5, .9)])]),
+    # Seventy rats that drown, on their way round.
+    'ratking-swirl': (40, 1.6, (.6, 6500), [([*choir(n * 3 + 1, 2.2, .62, .9, 0, 20), scream(n, 2, .46, .5, .3)], [(563555, 16 + n * 11, 2.4, .8, .8, 0), splash(n, .8, .5, .4), splash(n + 1, .7, .5, 1.3), *[pick(SQUELCH, i, .35, .3 + i * .5) for i in range(5)]]) for n in range(3)]),
+    # Wrung out like a rag over the hole.
+    'ratking-sinks': (22, 2.0, (.9, 6500), [([scream(2, 1.9, .4), scream(3, 1.9, .36, .9, .2), *choir(4, 1.2, .5, .9, 0, 14)], [*[pick(CRACK, i, .7, .1 + i * .13) for i in range(12)], *[pick(TEAR, i, .6, .15 + i * .2) for i in range(8)], (435896, 2.0, 1.8, .5, 1, 0), (435896, 11.0, 1.8, .45, 1, .5), *[bubbles(i, .7, .5 + i * .3, .5 - i * .03) for i in range(6)], deep(6, 2.0, .5, 1)])]),
+    # The hole swallows, and belches.
+    'ratking-gone': (16, 2.6, None, [([], [boom(0, .3, 1.3), boom(1, .36, 1.1, .03), (211621, 11.0, 1.2, .45, 1, .02), *[bubbles(i, 1.1, .05 + i * .17, .36 + i * .02) for i in range(7)], splash(0, .4, 1, .05), (435896, 24.0, 1.2, .4, .9, 0), (500555, 34.4, 1.6, .34, .7, .9), deep(3, 2.2, .45, 1.2)])]),
     'ratking-ladder': (36, 2.0, None, [([], [(177194, .2, 1.8, .8, .5, 0), (269693, 1.6, 1.0, .8, 1, .8), (269693, 6.0, 1.0, .7, .9, 1.05), (269693, .2, .8, .75, .8, 1.35), boom(0, .7, .8, .82), (767343, 2, .4, .8, .4, 1.6)])]),
     # ---- the player
     'player-leap': (70, 1.3, None, [([], [(351373, 0, .33, .75, 1, 0), (166150, .1, .4, 1., .3, 0)])]),
@@ -112,7 +119,7 @@ SOUNDS = {
     'player-wade': (70, 1.2, None, [([], [(342932, at, .75, .95, 1, 0)]) for at in (.2, 4.75, 7.2, 12.4)]),
     'player-climb': (60, 1.3, None, [([], [(767343, .3, 3.4, 1.05, 1, 0)])]),
 }
-SHARP = {'ratking-wall', 'ratking-lands', 'ratking-slab', 'ratking-slam', 'ratking-splat', 'ratking-bursts', 'ratking-splash', 'ratking-bite', 'ratking-snap', 'player-lands'}
+SHARP = {'ratking-wall', 'ratking-lands', 'ratking-slab', 'ratking-slam', 'ratking-gone', 'ratking-splat', 'ratking-bursts', 'ratking-splash', 'ratking-bite', 'ratking-snap', 'player-lands'}
 
 if __name__ == '__main__':
     mixed(Path(sys.argv[1]), OUT, SOUNDS, SHARP)

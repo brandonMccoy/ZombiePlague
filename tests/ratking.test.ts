@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bossName, hasBoss } from '../src/data/level';
 import { DEN } from '../src/data/ratden';
-import { CLIMB, CURRENT, LOOSE, RATKING, RAT_ATTACKS, RAT_DEATH, RAT_SCENE, type RatAct } from '../src/data/ratking';
+import { CLIMB, CURRENT, FLOOD, LOOSE, RATKING, RAT_ATTACKS, RAT_DEATH, RAT_SCENE, type RatAct } from '../src/data/ratking';
 import { UNDERCITY } from '../src/data/undercity';
 import { RatKing } from '../src/sim/ratking';
 import { NO_INPUT, World, type GameEvent, type PlayerInput } from '../src/sim/world';
@@ -290,11 +290,35 @@ describe('the boss of the sewers', () => {
     slay(w);
     expect(r.alive).toBe(false);
     expect(w.zombies.filter((z) => z.kind === 'rat')).toEqual([]);
+    expect(w.drainEvents().some((e) => e.type === 'ratBeat' && e.beat === 'spins')).toBe(true);
     const seen = until(w, () => r.phase === 'dead', 20);
-    expect(seen.flatMap((e) => (e.type === 'ratBeat' ? [e.beat] : []))).toEqual(['undone', 'fights', 'drains', 'crawls', 'dies']);
+    expect(seen.flatMap((e) => (e.type === 'ratBeat' ? [e.beat] : []))).toEqual(['pulls', 'drains', 'sinks', 'gone']);
     expect(r.winds).toBeGreaterThanOrEqual(RAT_DEATH.ends);
     expect(Math.hypot(r.x - at.x, r.z - at.z)).toBeLessThan(0.6);
     expect(r.water).toBeLessThan(0.1);
+  });
+
+  it('is carried round the hole and into it by the whirlpool, wherever it was beaten', () => {
+    for (const [x, z] of [[10, 2], [-6, 9], [1, 1]] as const) {
+      const w = meet(2), r = w.ratking!; Object.assign(r.main, { x: at.x + x, z: at.z + z }); place(w, 0, 3.2);
+      slay(w);
+      let round = 0, last = Math.atan2(r.x - at.x, r.z - at.z), hop = 0, was = { x: r.x, z: r.z };
+      until(w, () => r.winds >= RAT_DEATH.sinks, 10, () => {
+        const a = Math.atan2(r.x - at.x, r.z - at.z), d = Math.hypot(r.x - at.x, r.z - at.z);
+        if (d > 0.3) round += Math.atan2(Math.sin(a - last), Math.cos(a - last)); last = a;
+        hop = Math.max(hop, Math.hypot(r.x - was.x, r.z - was.z)); was = { x: r.x, z: r.z };
+      });
+      expect(Math.abs(round)).toBeGreaterThan(Math.PI * 2.7); expect(Math.sign(round)).toBe(r.whirl!.way); expect(hop).toBeLessThan(0.35);
+      expect(Math.hypot(r.x - at.x, r.z - at.z)).toBeLessThan(0.4); expect(r.spin).toBeGreaterThan(0.9); expect(r.water).toBeGreaterThan(0.7);
+      expect(Math.hypot(w.player.x - at.x, w.player.z - at.z)).toBeGreaterThan(RAT_DEATH.keeps - 0.1);
+    }
+  });
+
+  it('has water that rises from the hole outward, over seconds, and never jumps', () => {
+    const w = meet(0), r = w.ratking!; strike(w, 1e6); until(w, () => !!r.flooding, 20);
+    let near = r.level(3), far = r.level(14), step = 0, t = 0, apartMost = 0;
+    until(w, () => !r.flooding, 12, () => { t += STEP; step = Math.max(step, r.level(3) - near, r.level(14) - far); near = r.level(3); far = r.level(14); apartMost = Math.max(apartMost, near - far); });
+    expect(t).toBeGreaterThan(FLOOD.rises - 0.3); expect(step).toBeLessThan(0.01); expect(apartMost).toBeGreaterThan(0.15); expect(far).toBeCloseTo(DEN.water.knee, 1);
   });
 
   it('lets a ladder down after that, which is the way out: up it, out of sight, and the level is beaten', () => {
@@ -315,8 +339,8 @@ describe('the boss of the sewers', () => {
   });
 
   it('can be beaten by somebody who heeds what it shows, and not by somebody who does not', () => {
-    const good = [1, 2, 3].map((s) => bout(s, 'smg', 0.98)), poor = [1, 2, 3].map((s) => bout(s, 'smg', 0.2));
-    expect(good.filter((b) => b.won).length).toBeGreaterThanOrEqual(2);
+    const good = [1, 2, 3, 4, 5, 6, 7, 8].map((s) => bout(s, 'smg', 0.98)), poor = [1, 2, 3].map((s) => bout(s, 'smg', 0.2));
+    expect(good.filter((b) => b.won).length).toBeGreaterThanOrEqual(4);
     expect(poor.filter((b) => b.won).length).toBeLessThanOrEqual(1);
     expect(RatKing.t(meet(0).ratking!.main)).toBeLessThanOrEqual(1);
   }, 60000);

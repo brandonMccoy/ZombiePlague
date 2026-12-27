@@ -1,5 +1,7 @@
 import { describe, expect, it, test } from 'vitest';
-import { RAT_DEATH, RAT_SCENE } from '../src/data/ratking';
+import { RAT_SCENE } from '../src/data/ratking';
+import { DEN } from '../src/data/ratden';
+import { WHIRL, whirl } from '../src/data/ratwhirl';
 import { NO_INPUT, World } from '../src/sim/world';
 import { RatKingBody } from '../src/view/ratking';
 import type { MassPose, RatKingMoment, RatKingPose } from '../src/view/ratkinglook';
@@ -69,12 +71,40 @@ describe('the body of the Rat King', () => {
     expect(Math.hypot(tip.x, tip.z - 8)).toBeLessThan(1);
   });
 
-  it('dies through every beat, and never loses a number on the way', () => {
-    const body = new RatKingBody(), said = new Set<RatKingMoment>();
-    play(body, 1, () => king());
+  it('is swept round and down the hole, and only its tails and a few rats are left', () => {
+    const body = new RatKingBody(), said = new Set<RatKingMoment>(), way = whirl({ x: 0, z: 0 }, { x: 11, z: 2 }, { x: -8, z: 0 });
+    play(body, 1, () => king({ masses: [at(11, 2)], water: 0.85 }));
     body.on = (what, x, y, z) => { said.add(what); expect(Number.isFinite(x + y + z)).toBe(true); };
-    play(body, RAT_DEATH.ends, (age) => king({ stage: 'dying', age, health: 0 }));
-    play(body, 1, (age) => king({ stage: 'dead', age, health: 0 }));
+    const states = () => ((body as any).rats as { state: string }[]).map((r) => r.state), core = () => (body as any).masses[0].core.mesh.visible as boolean;
+    play(body, WHIRL.gone + 2, (age) => { const o = way.at(age); return king({ stage: 'dying', age, health: 0, water: 0.85, spin: age < WHIRL.gone ? 1 : 0, masses: [at(o.x, o.z)], whirl: { way: way.way, turn: o.turn, sink: o.sink } }); });
     expect(said).toContain('last');
+    expect(core()).toBe(false);
+    expect(states().filter((s) => s === 'on' || s === 'free')).toEqual([]);
+    expect(states().filter((s) => s === 'dead').length).toBeGreaterThan(2);
+    play(body, 1, (age) => king({ stage: 'dead', age, health: 0 }));
+    expect(core()).toBe(false);
+  });
+});
+
+describe('the whirlpool', () => {
+  it('carries it round at least once and a half, from anywhere, and ends over the hole', () => {
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2, r = [0, 4.4, 8.5, 12.1][k % 4], from = { x: Math.sin(a) * r, z: Math.cos(a) * r }, slab = DEN.slabs[k % 6], w = whirl({ x: 0, z: 0 }, from, slab), begins = w.at(0);
+      expect(Math.hypot(begins.x - from.x, begins.z - from.z)).toBeLessThan(0.3);
+      let round = 0, last = Math.atan2(begins.x, begins.z), near = 99, fastest = 0, was = begins;
+      for (let t = 0; t < WHIRL.sinks; t += 1 / 60) {
+        const o = w.at(t), now = Math.atan2(o.x, o.z);
+        if (Math.hypot(o.x, o.z) > 0.5) round += Math.atan2(Math.sin(now - last), Math.cos(now - last));
+        last = now; fastest = Math.max(fastest, Math.hypot(o.x - was.x, o.z - was.z) * 60); was = o;
+        near = Math.min(near, Math.hypot(o.x - slab.x, o.z - slab.z));
+      }
+      expect(round * w.way, `from ${k}`).toBeGreaterThan(Math.PI * 3);
+      expect(fastest).toBeLessThan(13);
+      const end = w.at(WHIRL.gone);
+      expect(Math.hypot(end.x, end.z)).toBeLessThan(0.2);
+      expect(end.sink).toBe(1);
+      // Unless it was beaten right beside the player, it stays clear of them.
+      if (Math.hypot(from.x - slab.x, from.z - slab.z) > 5.5) expect(near, `from ${k}`).toBeGreaterThan(2.6);
+    }
   });
 });

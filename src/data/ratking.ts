@@ -1,3 +1,4 @@
+import { WHIRL } from './ratwhirl';
 import { DEN } from './ratden';
 
 /** The Rat King of the Undercity: hundreds of rats knotted together by their tails. All in metres, seconds and points of health. */
@@ -97,7 +98,7 @@ export interface Den {
 export const den = (name: string, x: number, z: number): Den => ({ name, x, z, way: { x: x + DEN.gate.x, z0: z + DEN.gate.z0, z1: z + DEN.gate.z1 }, start: { x: x - 12.4, z } });
 
 /** Metres of water, over the seconds in `rises`. `slows` is the share of speed left at the knees and at the waist. */
-export const FLOOD = { rises: 3.4, falls: 4.2, slows: { knee: 0.72, waist: 0.5 }, /** Shallower than this it slows nobody. */ least: 0.12, /** Too deep to roll in. */ deep: 0.6 };
+export const FLOOD = { rises: 6.5, slows: { knee: 0.72, waist: 0.5 }, /** Shallower than this it slows nobody. */ least: 0.12, /** Too deep to roll in. */ deep: 0.6 };
 /** From the edge of a slab to the next one. */
 export const LEAP = { seconds: 0.62, high: 0.9, /** Metres at most, from where the player stands. */ far: 9.6, /** Metres past the edge it lands. */ inside: 0.6, /** Radians the stick may be off. */ wide: 0.9, /** Metres of water from which on a dodge on a slab is a leap. */ water: 0.3 };
 
@@ -107,13 +108,13 @@ export const LEAP = { seconds: 0.62, high: 0.9, /** Metres at most, from where t
  */
 export const RAT_SCENE = { first: 0.6, few: 2.2, flood: 3.6, pile: 4.6, knot: 6.6, rears: 7.6, scream: 8.2, whole: 10, ends: 10.2, /** Seconds from the gate shutting until it begins. */ waits: 1 };
 /**
- * Seconds from when it lies in the middle: a last scream, the knot comes undone, the rats go for each other, the water drains and takes most of them along,
- * one crawls out with the knot of tails behind it, and dies. Then the ladder comes down.
+ * Seconds from the moment it is beaten: a last scream as the whirlpool starts over the hole, the current tears it loose and carries it round, tighter and
+ * faster, it is sucked down, and the hole swallows it while the water drains. Then the ladder comes down. src/data/ratwhirl.ts has the way it goes.
  */
 export const RAT_DEATH = {
-  undone: 1.4, fights: 2.6, drains: 4.2, drained: 8.2, crawls: 6.4, dies: 10.2, ends: 11.6, ladder: 12, /** The ladder hangs still. */ down: 13.6,
-  /** Seconds at most before all that, in which it drags itself to the middle. */
-  drags: 2.6,
+  ...WHIRL, drains: 6, drained: 11, ends: 11.2, ladder: 11.6, /** The ladder hangs still. */ down: 13.2,
+  /** Seconds until the whirlpool is as strong as it gets, and metres it keeps the player from the hole. */
+  grown: 3, keeps: 5,
 };
 /** Up the ladder and out of sight: seconds, metres, and how near to its foot it starts. */
 export const CLIMB = { seconds: 3.2, high: 9, near: 0.95 };

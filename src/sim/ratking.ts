@@ -1,6 +1,7 @@
 import { PLAYER } from '../data/player';
-import { DEN } from '../data/ratden';
+import { DEN, floodAt, smooth } from '../data/ratden';
 import { FLOOD, LOOSE, RATKING, RAT_ACTS, RAT_ATTACKS, RAT_DEATH, RAT_SCENE, type Den, type RatAct, type RatForm, type RatPhase } from '../data/ratking';
+import { whirl } from '../data/ratwhirl';
 import { angleDelta, clamp, headingOf, lerp, turnToward } from './math';
 import type { World, Zombie } from './world';
 
@@ -68,6 +69,8 @@ export class RatKing {
   deadFor = -1; winds = -1;
   bodies: RatBody[] = [];
   flying: FlyingRat[] = [];
+  /** The way the whirlpool takes it, once it is beaten. */
+  whirl: ReturnType<typeof whirl> | null = null;
   /** Slabs in pieces, in the order of DEN.slabs. */
   readonly smashed: boolean[] = DEN.slabs.map(() => false);
   /** Metres of water, and where it is going. */
@@ -264,6 +267,13 @@ export class RatKing {
     this.floodFrom = this.water; this.floodTo = to; this.rises = seconds;
     this.world.events.push({ type: to > this.water ? 'floodRises' : 'floodFalls', to, x: this.den.x, z: this.den.z });
   }
+  /** Height of the water `d` metres from the hole. It rises there first, and runs out from there. A whirlpool is not in it. */
+  level(d: number): number { const { floodFrom: from, floodTo: to } = this; return to > from ? floodAt(from, to, this.risen, d) : this.water; }
+  /** 0 to 1, how much of a flood has come. */
+  get risen(): number { const { floodFrom: from, floodTo: to } = this; return to > from ? clamp((this.water - from) / (to - from), 0, 1) : 1; }
+  get flooding(): { from: number; to: number; k: number } | null { return this.floodTo > this.floodFrom && this.risen < 1 ? { from: this.floodFrom, to: this.floodTo, k: this.risen } : null; }
+  /** 0 to 1, how strong the whirlpool is that takes it. */
+  get spin(): number { const w = this.winds, { grown, drained } = RAT_DEATH; return w < 0 ? 0 : smooth(0, grown, w) * (1 - smooth(drained - 0.8, drained, w)); }
   private flood(dt: number): void {
     const step = (Math.abs(this.floodTo - this.floodFrom) / Math.max(0.1, this.rises)) * dt;
     this.water += clamp(this.floodTo - this.water, -step, step);
@@ -816,23 +826,24 @@ export class RatKing {
     this.letGo();
     this.phase = 'dying'; this.deadFor = 0; this.flying = [];
     const b = this.main;
-    b.act = 'drag'; b.phase = 'windup'; b.time = 0; b.zombie.under = false;
-    this.world.events.push({ type: 'ratDied', x: b.x, z: b.z, xp });
+    b.act = 'drag'; b.phase = 'windup'; b.time = b.speed = 0; b.zombie.under = false;
+    this.winds = 0;
+    this.whirl = whirl(this.den, b, this.world.player);
+    this.world.events.push({ type: 'ratDied', x: b.x, z: b.z, xp }, { type: 'ratRoar', why: 'die', x: b.x, z: b.z }, { type: 'ratBeat', beat: 'spins', x: this.den.x, z: this.den.z });
   }
 
   private die(dt: number): void {
     const { world, den } = this, b = this.main;
     this.deadFor += dt;
-    if (this.winds < 0) {
-      if (this.goTo(b, dt, den, Math.max(4, (apart(b, den) / Math.max(0.1, RAT_DEATH.drags - this.deadFor)) * 1.1)) > 0.35 && this.deadFor < RAT_DEATH.drags) { this.touch(); return; }
-      this.winds = 0; b.speed = 0;
-      world.events.push({ type: 'ratRoar', why: 'die', x: b.x, z: b.z });
-      return;
-    }
-    const was = this.winds, now = (this.winds += dt), at = (t: number) => was < t && now >= t;
-    for (const beat of ['undone', 'fights', 'drains', 'crawls', 'dies'] as const) if (at(RAT_DEATH[beat])) world.events.push({ type: 'ratBeat', beat, x: den.x, z: den.z });
-    if (at(RAT_DEATH.drains)) this.pour(DEN.water.wet, RAT_DEATH.drained - RAT_DEATH.drains);
-    if (now < RAT_DEATH.fights) this.touch();
+    const was = this.winds, now = (this.winds += dt), at = (t: number) => was < t && now >= t, to = this.whirl!.at(now), p = world.player;
+    for (const beat of ['pulls', 'drains', 'sinks', 'gone'] as const) if (at(RAT_DEATH[beat])) world.events.push({ type: 'ratBeat', beat, x: den.x, z: den.z });
+    if (at(RAT_DEATH.drains)) { this.pour(DEN.water.wet, 1); this.rises = Infinity; }
+    // Slowly at first, so that there is enough of it until it has taken the last of them down.
+    if (now >= RAT_DEATH.drains) this.water = lerp(this.floodFrom, DEN.water.wet, clamp((now - RAT_DEATH.drains) / (RAT_DEATH.drained - RAT_DEATH.drains), 0, 1) ** 2);
+    b.speed = dt > 0 ? Math.hypot(to.x - b.x, to.z - b.z) / dt : 0; b.x = to.x; b.z = to.z;
+    // Whoever stands in the water is swept out of its way.
+    const x = p.x - den.x, z = p.z - den.z, d = Math.hypot(x, z) || 1;
+    if (now < RAT_DEATH.gone && d < RAT_DEATH.keeps) { const out = Math.min(RAT_DEATH.keeps, d + 3.5 * this.spin * dt); p.x = den.x + (x / d) * out; p.z = den.z + (z / d) * out; world.unstick(p); }
     if (at(RAT_DEATH.ends)) this.phase = 'dead';
     const foot = this.at(DEN.ladder);
     if (at(RAT_DEATH.ladder)) world.events.push({ type: 'ladderDrops', ...foot });

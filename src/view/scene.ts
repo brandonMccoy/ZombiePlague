@@ -1353,7 +1353,7 @@ export class SceneView {
 
   private poseZombie(z: Zombie, view: ZombieView, dt: number): void {
     const { model: m } = view, def: ZombieDef = ZOMBIES[z.kind], t = this.time + z.id;
-    m.root.position.set(z.x, Math.max(this.floor(z.x, z.z), z.kind === 'rat' && this.world.ratking ? this.world.ratking.water - 0.14 : -Infinity), z.z); // Rats swim.
+    m.root.position.set(z.x, Math.max(this.floor(z.x, z.z), z.kind === 'rat' && this.world.ratking ? this.world.ratking.level(Math.hypot(z.x - this.world.ratking.den.x, z.z - this.world.ratking.den.z)) - 0.14 : -Infinity), z.z); // Rats swim.
     m.root.rotation.set(0, z.heading, 0, 'YXZ');
     const flat = z.state === 'down' ? floored(z) : 0;
     if (flat && !view.hound && z.kind !== 'crawler') layDown(m.root, flat, z.heading);

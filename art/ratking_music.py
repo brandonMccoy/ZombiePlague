@@ -208,44 +208,45 @@ def scene():
 
 
 def end():
-    """Counted from its last scream, `winds` in the fight."""
-    x = Track(19 * SR)
-    x.add(screams(1.4, 40), 0, .75); x.add(drum(32, 2.6, 2.6, 2, 1.8, 2000), 0, 1.3); x.add(braam('A1', 3), 0, .6); x.add(guitar('A1', 1.4, 1.5), 0, .35)
-    # The knot lets go: the wheel runs down, one string after the other.
-    d = FIGHTS - UNDONE + 1
-    for k, (n, z) in enumerate((('A3', 'A1'), ('E3', 'Bb1'), ('C4', 'Eb2'))): x.add(crank(((0, n), (.2 + .3 * k, n), (d, z)), d, 1.4), UNDONE, .32, (-.6, .6, 0)[k])
-    x.add(drum(46, .8, 1.6, 7, 1.2, 1600), UNDONE, .8)
-    # The dance once more, and everybody plays another one.
-    d = DRAINS - FIGHTS + 1.6
-    for k, (octave, pan) in enumerate((('A5', -.8), ('Bb4', .8), ('Eb4', 0), ('A3', .3))):
-        s, j = FIGHTS + .13 * k, 0
-        while s < FIGHTS + d:
-            _, half, held = DANCE[k % 3][j % len(DANCE[k % 3])]; e = held * E8 * (1 + .5 * (s - FIGHTS) / d) * m.rng.uniform(.8, 1.2); x.add((fife if k % 2 == 0 else wheel)(h.up(octave, half + int(m.rng.integers(-1, 2))), e), s, .24 * (1 - .75 * (s - FIGHTS) / d), pan); s += e; j += 1
-    x.add(screams(d, 34) * np.linspace(1, .1, len(T(d))), FIGHTS, .5)
-    for _ in range(6): x.add(l.feet(round(1.6 * SR), 130, 1), FIGHTS + m.rng.uniform(0, 1.4), .6)
-    s = FIGHTS
-    while s < DRAINS: x.add(drum(m.rng.uniform(56, 100), .5, .9, 9, .9), s, .5, m.rng.uniform(-.6, .6)); s += E8 * m.rng.choice([1, 1, 2])
-    # The water takes them, round and round and down.
-    d = DRAINED - DRAINS + .6; t = T(d); u = t / d; turn = 2 * np.pi * np.cumsum(.7 + 3.2 * u ** 2) / SR; y = band(noise(d), 130, 2400) * swell(t, 1, .9)
-    x.add(np.array([y * (.6 + .4 * np.sin(turn)), y * (.6 - .4 * np.sin(turn))]), DRAINS, .55)
-    x.add(np.sin(2 * np.pi * np.cumsum(150 * .3 ** u * (1 + .12 * np.sin(turn * 2))) / SR) * swell(t, .8, .5), DRAINS, .3)
-    for k in range(14): x.add(l.plop(), DRAINED + .1 + m.rng.exponential(.5), .4, m.rng.uniform(-.5, .5))
-    x.add(voices('A3', 4.6, (480, 860), 1.5, 2), DRAINS, .26, -.4); x.add(voices('F3', 4.6, (480, 860), 1.5, 2), DRAINS, .26, .4)
-    # One is left. It still knows the tune, but not how it ends.
-    s = CRAWLS + .3
-    for half, held in ((0, .5), (2, .25), (3, .6), (2, .3), (0, .75), (7, .4), (6, .9)): x.add(fife(h.up('A4', half), held), s, .3 * (1 - .06 * (s - CRAWLS)), .1); s += held + .06
-    x.add(l.feet(round(3.4 * SR), 26, 1), CRAWLS, .5)
-    x.add(fife('Eb4', 1.3) * np.linspace(1, .2, len(T(1.3))), DIES, .3, .1); x.add(drum(42, 1.6, 1.6, 4, 1, 1100), DIES, .75); x.add(l.squeal('A5', .5), DIES, .07)
-    x.add(strings('A2', 7, 40, 420, 1.2, 3.5), DIES + .5, .3, -.3); x.add(strings('E3', 7, 40, 500, 1.6, 3.5), DIES + .5, .2, .3)
+    """Counted from the moment it is beaten, `winds` in the fight. The whirlpool dances with him, and it leads."""
+    n = 19 * SR; x = Track(n); t = np.arange(n) / SR
+    x.add(screams(1.5, 40), 0, .75); x.add(drum(32, 2.6, 2.6, 2, 1.8, 2000), 0, 1.3); x.add(braam('A1', 3), 0, .55); x.add(guitar('A1', 1.4, 1.5), 0, .35)
+    # Rounds a second: slow as it takes hold of him, and faster the nearer he comes to the hole.
+    rate = np.interp(t, (0, DRAGS, SPINS, SWALLOWED, SWALLOWED + .5), (.22, .3, 1.1, 4.2, 4.2)); turn = 2 * np.pi * np.cumsum(rate) / SR
+    near = np.clip((t - DRAGS) / (SWALLOWED - DRAGS), 0, 1); left, right = np.sqrt(.5 - .42 * np.sin(turn)), np.sqrt(.5 + .42 * np.sin(turn))
+    def round_(y, s, g):
+        i = int(s * SR); y = y[:n - i]; x.add(np.array([y * left[i:i + len(y)], y * right[i:i + len(y)]]), s, g)
+    shut = np.interp(t, (0, WHOLE, SPINS, SWALLOWED, SWALLOWED + .15), (0, .75, .85, 1, 0)); white = m.rng.standard_normal(n)
+    round_((band(white, 60, 420) * (1 - .6 * near) * 1.5 + band(white, 420, 3200) * (.35 + .65 * near)) * shut, 0, .62)
+    down = np.interp(t, (0, SPINS, SWALLOWED), (92, 104, 36)); round_(np.sin(np.cumsum(2 * np.pi * down * (1 + .1 * np.sin(turn))) / SR) * shut, 0, .4)
+    # The dance, once round with every turn. It gets faster because it has to, and slides down with him at the end.
+    s, j = DRAGS, 0
+    while s < SWALLOWED - .1:
+        _, half, held = DANCE[0][j % len(DANCE[0])]; i = int(s * SR); e = held * E8 * float(np.interp(s, (DRAGS, SPINS, SWALLOWED), (1.45, .8, .42))); sink = float(np.interp(s, (SPINS, SWALLOWED), (0, -17)))
+        note = h.up('A4', half + round(sink)); lower = h.up(note, -1 if s < SPINS else -2)
+        round_(crank(((0, h.up(note, -12)), (e, h.up(lower, -12) if s > SPINS else h.up(note, -12))), e + .03, 1.3), s, .42); round_(fife(note, e + .02), s, .3 * (1 - .5 * near[i]))
+        if j % 2 == 0: x.add(drum(78 - 26 * near[i], .5, 1, 9, .8), s, .3 + .35 * near[i], float(.7 * np.sin(turn[i])))
+        s += e; j += 1
+    for k in range(9): s = DRAGS + .4 + k * .8; round_(l.squeal(h.up('C6', -k), .5), s, .16 * (1 - k / 14)); x.add(l.feet(round(1.1 * SR), 60, 1), s, .3 * (1 - k / 10))
+    x.add(voices('A3', SPINS - .6, (480, 860), 3, .8), 1, .24, -.4); x.add(voices('Eb4', SPINS - .6, (480, 860), 3.4, .8), 1, .2, .4)
+    x.add(screams(SWALLOWED - SPINS, 26) * np.linspace(.4, 1, len(T(SWALLOWED - SPINS))) * swell(T(SWALLOWED - SPINS), .3, .1), SPINS, .5)
+    # Gone, in one gulp. What is left of the water goes after him.
+    gulp = T(1.1); x.add(np.sin(2 * np.pi * np.cumsum(38 + 120 * np.exp(-gulp * 9)) / SR) * np.exp(-gulp * 4) * np.minimum(1, gulp / .01), SWALLOWED, 1.1); x.add(drum(34, 2.4, 2.4, 2.4, 1.6, 1300), SWALLOWED, 1)
+    d = DRAINED - SWALLOWED + .3; u = T(d); x.add(band(noise(d), 200, 1500) * (.5 + .5 * np.sin(2 * np.pi * np.cumsum(9 - 4 * u / d) / SR)) * np.clip(1 - u / d, 0, 1), SWALLOWED + .1, .3)
+    for k in range(12): x.add(l.plop(), SWALLOWED + .4 + m.rng.exponential(.7), .36, m.rng.uniform(-.5, .5))
+    # Far down the pipe somebody still knows how it began.
+    s = SWALLOWED + .5
+    for half, held in ((0, .3), (2, .16), (3, .34), (2, .18), (0, .6)): x.add(band(fife(h.up('A4', half), held), 300, 1100), s, .16, .1); s += held + .03
+    x.add(strings('A2', 6.6, 40, 420, 1.2, 3.2), DRAINED - .4, .3, -.3); x.add(strings('E3', 6.6, 40, 500, 1.6, 3.2), DRAINED - .4, .2, .3)
     # The way out: the first major chord in this place.
-    for n, p, g in (('A3', -.4, 1), ('E4', .4, .8), ('Db4', 0, .9), ('A4', .2, .5)): x.add(voices(n, 5.2, (560, 1000), 1.4, 2.6), LADDER, .3 * g, p)
+    for note, p, g in (('A3', -.4, 1), ('E4', .4, .8), ('Db4', 0, .9), ('A4', .2, .5)): x.add(voices(note, 5.4, (560, 1000), 1.4, 2.6), LADDER, .3 * g, p)
     x.add(drum(40, 2, 1.8, 3, 1, 1000), DOWN, .6); x.add(fife('Db5', 1.6), DOWN, .13, -.2)
-    return x.hall(3, .42, 50, 4500).x * np.clip((19 - T(19)) / 2, 0, 1)
+    return x.hall(3, .4, 50, 4500).x * np.clip((19 - t[None]) / 2, 0, 1)
 
 
 # Seconds of the entrance and of the death. They must be those of RAT_SCENE and RAT_DEATH in src/data/ratking.ts.
 FIRST, FEW, FLOOD, PILE, KNOT, REARS, SCREAM, STARTS = .6, 2.2, 3.6, 4.6, 6.6, 7.6, 8.2, 10.2
-UNDONE, FIGHTS, DRAINS, CRAWLS, DRAINED, DIES, LADDER, DOWN = 1.4, 2.6, 4.2, 6.4, 8.2, 10.2, 12., 13.6
+WHOLE, DRAGS, SPINS, SWALLOWED, DRAINED, LADDER, DOWN = 3., 1.7, 7.6, 9.8, 11., 11.6, 13.2
 LOOPS = {'ratking-court': court, 'ratking-flood': flood, 'ratking-canon': canon, 'ratking-deep': deep, 'ratking-pipes': pipes}
 PARTS = {**LOOPS, 'ratking-burst': burst, 'ratking-head': head, 'ratking-scene': scene, 'ratking-end': end}
 
