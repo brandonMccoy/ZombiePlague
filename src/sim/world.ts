@@ -1105,10 +1105,10 @@ export class World {
   /** A gun the player already has is never offered. */
   private owns(kind: PickupKind): boolean { return 'weapon' in kind && this.player.weapons.some((w) => w.id === kind.weapon); }
 
-  /** What lies in place of such a gun: the item that is farthest from the next one of its kind. */
+  /** What lies in place of such a gun: ammo or a medkit, whichever is farther from the next one of its kind. Armor stays rare. */
   private supplies(x: number, z: number): PickupKind {
     const away = (item: ItemId) => Math.min(...this.pickups.map((o) => ('item' in o.kind && o.kind.item === item ? Math.hypot(o.x - x, o.z - z) : Infinity)));
-    return { item: (['ammo', 'medkit', 'armor'] as const).reduce((a, b) => (away(b) > away(a) ? b : a)) };
+    return { item: away('medkit') > away('ammo') ? 'medkit' : 'ammo' };
   }
 
   /** Guns that still lie around when the player gets the same one turn into supplies, as something new for the picture. */

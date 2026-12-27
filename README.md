@@ -164,6 +164,7 @@ While the game loads, blood flows along a bar. `src/main.ts` says how far each s
 - `src/data/save.ts` is the save, which the browser keeps. It is written when a level is beaten and when a boss is reached, and holds weapons, ammo, throwables, armor, XP and upgrades. Continue starts the first level the saved game has not beaten, at its boss if the player got that far.
 - Every level with a `boss` has a checkpoint right before it. `World` sends `checkpoint` when the player gets there, `new World(level, seed, carried, true)` starts there, and dying to the boss or level selection leads back to it.
 - Replaying a level uses the saved gear and changes nothing in the save.
+- A gun the player already has is never offered. `addPickup` puts ammo or a medkit where it would lie, and `swapOwned` does the same with guns still lying around when the player gets the same one elsewhere.
 
 ## Zombie Waves
 
