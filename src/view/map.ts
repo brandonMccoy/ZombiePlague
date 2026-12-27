@@ -16,7 +16,7 @@ const FINE = 2;
 /** Share of the light's radius that is fully lit. The rest fades out. */
 const FULL = 0.9;
 /** Metres across the minimap. */
-const ACROSS = 62;
+const ACROSS = 100;
 /** Pixels for each metre on the large map, on a window 1080 pixels high. */
 const ZOOM = { start: 9, least: 2.5, most: 26 };
 /** Pixels a second the large map moves at full stick, and how many times larger it gets in a second. */
