@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MERCY_GAP, ROUTE } from '../src/data/mercygap';
 import { PLAYER } from '../src/data/player';
 import { explosive, PROPS } from '../src/data/props';
-import { ZOMBIES, type ZombieId } from '../src/data/zombies';
+import { PUDDLE, ZOMBIES, type ZombieId } from '../src/data/zombies';
 import { buildColliders, distanceTo, propCollider } from '../src/sim/collision';
 import { NavGrid } from '../src/sim/navgrid';
 import { NO_INPUT, World } from '../src/sim/world';
@@ -74,10 +74,23 @@ describe('the poor town', () => {
     expect(bad).toEqual([]);
   });
 
-  it('sends no alligators, deer or bloaters', () => {
+  it('has no alligators or deer, and sends no bloaters beyond those that are placed', () => {
     const kinds = new Set(MERCY_GAP.zombies.map((z) => z.zombie));
-    for (const kind of ['gator', 'deer', 'bloater'] as const) { expect(kinds.has(kind)).toBe(false); expect(MERCY_GAP.without).toContain(kind); }
+    for (const kind of ['gator', 'deer'] as const) { expect(kinds.has(kind)).toBe(false); expect(MERCY_GAP.without).toContain(kind); }
+    expect(MERCY_GAP.without).toContain('bloater');
   });
+
+  it('leaves a way round the acid of every bloater, also when it burst a few steps from where it stood', () => {
+    const goal = ROUTE.at(-1)!, shut: string[] = [], bloaters = MERCY_GAP.zombies.filter((z) => z.zombie === 'bloater');
+    expect(bloaters.length).toBeGreaterThan(4);
+    for (const b of bloaters) for (const [dx, dz] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]]) {
+      const x = b.x + dx, z = b.z + dz, half = PUDDLE.radius;
+      if (walk(x, z) === Infinity) continue;
+      const acid = { kind: 'box' as const, x, z, hx: half, hz: half, cos: 1, sin: 0, low: false, surface: 'brick' as const };
+      if (new NavGrid(MERCY_GAP.bounds, [...solid, acid]).distancesTo(goal[0], goal[1])(start.x, start.z) === Infinity) shut.push(`${x}, ${z}`);
+    }
+    expect(shut).toEqual([]);
+  }, 60_000);
 
   it('is not beaten by walking into the gas station, which holds a boss', () => {
     const v = new World(EMPTY);
@@ -89,7 +102,7 @@ describe('the poor town', () => {
     expect(v.pumper).toBeTruthy();
   });
 
-  it.each(['walker', 'runner', 'brute', 'matron', 'dog'] as const)('lets a %s walk from every spawn to the nearest corner', (kind) => {
+  it.each(['walker', 'runner', 'brute', 'bloater', 'matron', 'dog'] as const)('lets a %s walk from every spawn to the nearest corner', (kind) => {
     const stuck: string[] = [], far = (v: World, z: { x: number; z: number }) => { const d = v.nav.distanceAt(z.x, z.z); return d > 10 && d < 110; };
     // The long streets count their middle as a corner too.
     const corners = ROUTE.slice(1, -1).flatMap((c, i) => [[(c[0] + ROUTE[i][0]) / 2, (c[1] + ROUTE[i][1]) / 2], c]);

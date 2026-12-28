@@ -329,11 +329,11 @@ Both live in the forest level. Their numbers are under `gator` and `deer` in `sr
 
 ## Bloaters
 
-A bloater walks up, spasms, bursts and leaves acid. It bursts the same way when shot dead, so distance is the answer. `BURST` and `PUDDLE` in `src/data/zombies.ts` hold the numbers. `src/view/acid.ts` draws each puddle exactly as wide as it is dangerous.
+A bloater walks up, spasms, bursts and leaves acid. It bursts the same way when shot dead, so distance is the answer. `BURST` and `PUDDLE` in `src/data/zombies.ts` hold the numbers. `src/view/acid.ts` draws each puddle exactly as wide as it is dangerous. The first two levels have none, and Mercy Gap has only those that are placed, where there is room to walk round the acid.
 
 ## Matrons and crawlers
 
-A matron bursts about 4 metres short of the player, or wherever she is shot dead, and throws out a brood of crawlers. They die to one bullet, and nothing can hurt them until they land. Her numbers are in `ZOMBIES.matron` and `BROOD` in `src/data/zombies.ts`, which also limits how many crawlers are out at once. `gush` in `src/view/effects.ts` is the blood.
+A matron bursts about 4 metres short of the player, or wherever she is shot dead, and throws out a brood of crawlers. They die to one bullet, and nothing can hurt them until they land. Her numbers are in `ZOMBIES.matron` and `BROOD` in `src/data/zombies.ts`, which also limits how many crawlers are out at once. The first two levels have none of them, see `without` in their files. `gush` in `src/view/effects.ts` is the blood.
 
 ## Elemental damage
 

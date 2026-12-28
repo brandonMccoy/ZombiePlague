@@ -113,6 +113,11 @@ describe('the parking garage', () => {
     expect(floors).toContain(1);
   });
 
+  it('keeps matrons out', () => {
+    expect(GARAGE.zombies.some((z) => z.zombie === 'matron')).toBe(false);
+    expect(GARAGE.without).toContain('matron');
+  });
+
   it('leaves nothing on the ground that shuts an aisle', () => {
     expect(GARAGE.zombies.some((z) => z.zombie === 'bloater')).toBe(false);
     expect([...GARAGE.props, ...storeys.below].filter((o) => (PROPS[o.prop] as PropDef).fires || (PROPS[o.prop] as PropDef).explodes?.ground)).toEqual([]);
@@ -120,6 +125,7 @@ describe('the parking garage', () => {
     for (let t = 0; t < 240; t += 1 / 20) { v.player.health = 100; v.step(NO_INPUT, 1 / 20); for (const z of v.zombies) kinds.add(z.kind); if (v.zombies.length > 12) v.zombies = []; }
     expect(kinds.size).toBeGreaterThan(3);
     expect(kinds).not.toContain('bloater');
+    expect(kinds).not.toContain('matron');
   }, 60_000);
 
   it('leaves every pickup, zombie and spawn in the open, and within reach', () => {

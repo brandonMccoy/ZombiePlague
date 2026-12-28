@@ -15,6 +15,16 @@ describe('the way out', () => {
   const w = new World(EMPTY);
   const walk = w.nav.distancesTo(start.x, start.z);
 
+  it('keeps matrons and bloaters out, placed or sent', () => {
+    expect(WAY_OUT.zombies.some((z) => z.zombie === 'matron' || z.zombie === 'bloater')).toBe(false);
+    const v = new World({ ...WAY_OUT, zombies: [], headStart: 900 }), kinds = new Set<string>();
+    for (let t = 0; t < 240; t += 1 / 20) { v.player.health = 100; v.step(NO_INPUT, 1 / 20); for (const z of v.zombies) kinds.add(z.kind); if (v.zombies.length > 12) v.zombies = []; }
+    expect(kinds.size).toBeGreaterThan(3);
+    expect(kinds).not.toContain('matron');
+    expect(kinds).not.toContain('bloater');
+    expect(kinds).not.toContain('crawler');
+  }, 60_000);
+
   it('has one way through, with no shortcut past a corner', () => {
     expect(length).toBeGreaterThan(500);
     // Corners can be cut a little, never a street.
