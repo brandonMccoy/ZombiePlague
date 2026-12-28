@@ -9,7 +9,7 @@ import { stack } from './surface';
  * Real human bodies in real clothes, made by art/people.py. Like the other models they are not in the repository, and
  * without them the older figures stand in.
  */
-const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/zoofolk.glb', './models/soldiers.glb', './models/hero.glb', './models/gasbag.glb', './models/townsman.glb', './models/mother.glb', './models/people/*.webp', './models/{hero,gasbag,townsman,mother}/*.webp'], { query: '?url&pack', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/zoofolk.glb', './models/soldiers.glb', './models/hero.glb', './models/gasbag.glb', './models/townsman.glb', './models/mother.glb', './models/townswoman.glb', './models/marathoner.glb', './models/people/*.webp', './models/{hero,gasbag,townsman,mother,townswoman,marathoner}/*.webp'], { query: '?url&pack', import: 'default', eager: true });
 export const hasPeople = './models/people.glb' in files;
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
@@ -57,9 +57,9 @@ const noise3 = { value: lumps() };
 interface Sheets { faces: { value: THREE.DataArrayTexture | null }; bumps: { value: THREE.DataArrayTexture | null } }
 
 /** Files of people. `people` are the dead of every street and the player. The others are those who worked in the sewers, the dead of the city center and of the amusement park, and the crew of the helicopter, made by art/crew.py, art/citizens.py, art/park.py, art/zoofolk.py and art/soldiers.py. The hero, by art/hero, takes the place of the player among the people. */
-export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'zoofolk' | 'soldiers' | 'hero' | 'gasbag' | 'townsman' | 'mother';
-/** Made by Brandon in Tripo3D and brought in by art/tripo.py: the bloater, the matron, and the walker of the first two levels. One sheet each, painted with all their dirt, blood and rot, so the shader only adds wounds. */
-const PAINTED: Partial<Record<Folk, number>> = { hero: 4096, gasbag: 2048, townsman: 2048, mother: 2048 };
+export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'zoofolk' | 'soldiers' | 'hero' | 'gasbag' | 'townsman' | 'mother' | 'townswoman' | 'marathoner';
+/** Made by Brandon in Tripo3D and brought in by art/tripo.py: the bloater, the matron, the two walkers of the first two levels, and a runner. One sheet each, painted with all their dirt, blood and rot, so the shader only adds wounds. */
+const PAINTED: Partial<Record<Folk, number>> = { hero: 4096, gasbag: 2048, townsman: 2048, mother: 2048, townswoman: 2048, marathoner: 2048 };
 const folks = new Map<Folk, { names: string[]; sheets: Sheets }>();
 
 /** Reads a file of people, and their pictures if these were put away. */
@@ -203,7 +203,7 @@ function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], 
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, alphaTest: 0.42, side: shape.fine ? THREE.DoubleSide : THREE.FrontSide }), { at } = shape;
   const chance = (n: number) => { const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
   // Clothes come in few colours, so each wearer gets a slightly different one.
-  const dye = new THREE.Color().setHSL(chance(1), 0.35 * chance(2), 0.5).multiplyScalar(2);
+  const dye = new THREE.Color().setHSL(chance(1), (own ? 0.2 : 0.35) * chance(2), 0.5).multiplyScalar(2);
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shape.sheets, {
       noise3,

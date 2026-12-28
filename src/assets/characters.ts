@@ -135,7 +135,9 @@ function localsOf(kind: ZombieId, crew: LevelDef['crew']): string[] {
   if (kind === 'jumper') return ['ciwalker4', 'ciwalker5', 'ciwalker6'].filter((n) => looksOf('ciwalker').includes(n));
   if (kind === 'bloater') return folkReady('gasbag') ? looksOf('gasbag') : [];
   if (kind === 'matron') return folkReady('mother') ? looksOf('mother') : [];
-  if (crew === 'town') return kind === 'walker' && folkReady('townsman') ? looksOf('townsman') : [];
+  // Every other runner without a trade ran the marathon.
+  if (kind === 'runner' && (!crew || crew === 'town')) { const men = looksOf('runner'); return folkReady('marathoner') ? [...men, ...men.map(() => 'marathoner')] : []; }
+  if (crew === 'town') return kind === 'walker' ? (['townsman', 'townswoman'] as const).filter(folkReady).flatMap((n) => looksOf(n)) : [];
   // The double wears what the player wears.
   if (kind === 'double') return looksOf('player');
   if (['strongman', 'clown', 'stilts', 'knives', 'balloons', 'folded'].includes(kind)) return looksOf(`pa${kind}`);
