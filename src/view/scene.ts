@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { AXIS, makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
+import { makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
+import { PORTS } from '../assets/casings';
+import { actionAt, ejectsAfter } from '../assets/guns';
 import { groundAt, groundTime, KERB, makeGround } from '../assets/ground';
 import { setNews, skyline, updateCity } from '../assets/city';
 import { OPENING } from '../data/midtown';
@@ -52,6 +54,7 @@ import { burns, live, parts, patchRadius, type GameEvent, type Pickup, type Stre
 import { Acid } from './acid';
 import { EnemyBars } from './bars';
 import { PlayerBody, ROLL_SECONDS, ZombieBody, rollShare, tumble } from './acting';
+import { TIP } from './holds';
 import { Effects, MARK, Marks } from './effects';
 import { GHOUL_HEIGHT, GhoulBody } from './ghoul';
 import { Roaches } from './roaches';
@@ -241,6 +244,10 @@ export class SceneView {
   private pain = 0;
   private shake = 0;
   private kick = 0;
+  /** Seconds since the last shot. */
+  private since = 9;
+  /** Empty cases that are still in the gun. */
+  private spent = 0;
   private stride = 0;
   private legTurn = 0;
   private deadFor = 0;
@@ -655,7 +662,7 @@ export class SceneView {
       switch (e.type) {
         case 'floor': this.changeFloors(e.from, e.dx); break;
         case 'shot': {
-          const gun = this.weapons[e.weapon], muzzle = gun.hold + gun.muzzle, side = gun.carry ? gun.carry.x - 0.1 : gun.bore?.x ?? 0, up = GUN_HEIGHT + (gun.carry ? gun.carry.y + AXIS + 0.05 : gun.bore?.y ?? 0);
+          const gun = this.weapons[e.weapon], muzzle = gun.hold + gun.muzzle, long = e.weapon !== 'pistol', side = (long ? -0.1 : -0.03) + (gun.carry?.x ?? 0), up = GUN_HEIGHT + (long ? 0.05 : 0.02) + (gun.carry?.y ?? 0) + gun.up;
           const mx = e.x + Math.sin(e.heading) * muzzle + Math.cos(e.heading) * side, mz = e.z + Math.cos(e.heading) * muzzle - Math.sin(e.heading) * side;
           if (e.weapon === 'flamethrower') {
             const reach = Math.max(...e.rays.map((r) => r.length)) - muzzle;
@@ -670,7 +677,7 @@ export class SceneView {
             if (r.surface) this.strike(ex, ez, r.heading, r.surface);
           }
           this.effects.muzzle(mx, up, mz, e.heading, e.weapon);
-          this.kick = 1;
+          this.kick = 1; this.since = 0; this.spent = Math.min(3, this.spent + 1);
           this.shake = Math.max(this.shake, WEAPONS[e.weapon].kick * 0.32);
           break;
         }
@@ -1117,8 +1124,9 @@ export class SceneView {
     m.root.rotation.y = this.bodyHeading();
     const speed = Math.hypot(p.vx, p.vz), top = this.world.progression.stats.moveSpeed, { barrels } = this.weapons[this.world.weapon.id];
     // Six barrels take turns, so a full turn is six shots.
+    this.since += dt;
     if (barrels) barrels.rotation.z -= p.spin * dt * (WEAPONS.minigun.fireRate / 6) * Math.PI * 2;
-    if (this.hero) { this.actPlayer(dt, this.hero); this.lightPlayer(showLaser); return; }
+    if (this.hero) { this.actPlayer(dt, this.hero); this.eject(); this.lightPlayer(showLaser); return; }
     if (p.plunge) this.plunge(p.plunge);
     // The body faces the aim while the legs step the way the player walks, forward or backward.
     let walk = speed > 0.3 ? angleDelta(p.heading, Math.atan2(p.vx, p.vz)) : 0, way = 1;
@@ -1151,6 +1159,7 @@ export class SceneView {
     if (p.dead) m.root.position.y += Math.min(1, this.deadFor * 2.4) * 0.22;
     else if (this.roll) tumble(m.root, this.roll.age);
 
+    this.eject();
     this.lightPlayer(showLaser);
   }
 
@@ -1182,6 +1191,15 @@ export class SceneView {
     const { heading, roll: jump } = this.world.player, { roll } = this;
     if (jump?.leap) return Math.atan2(jump.leap.x1 - jump.leap.x0, jump.leap.z1 - jump.leap.z0);
     return roll ? heading + angleDelta(heading, roll.heading) * rollShare(roll.age).turn : heading;
+  }
+
+  /** Call once the gun is where it is drawn. The shotgun keeps its case until the pump comes back. */
+  private eject(): void {
+    const gun = this.world.weapon.id, p = this.world.player, port = new THREE.Vector3();
+    if (!this.spent || gun === 'flamethrower') { this.spent = 0; return; }
+    if (this.since < ejectsAfter(gun, 1 / (WEAPONS[gun].fireRate * this.world.progression.stats.fireRate))) return;
+    this.player.hand.updateWorldMatrix(true, false);
+    for (; this.spent > 0; this.spent--) this.effects.eject(port.copy(PORTS[gun]).applyMatrix4(this.player.hand.matrixWorld), p.heading, gun, p.vx, p.vz);
   }
 
   private lightPlayer(showLaser: boolean): void {
@@ -1216,15 +1234,17 @@ export class SceneView {
     m.root.position.set(p.x, this.heroStands(), p.z);
     m.root.rotation.set(0, this.bodyHeading(), 0);
     this.kick = Math.max(0, this.kick - dt * 9);
-    const reload = p.reloading > 0 ? Math.sin(this.world.reloadProgress * Math.PI) : 0;
+    const reload = p.reloading > 0 ? Math.sin(this.world.reloadProgress * Math.PI) : 0, { action } = this.weapons[gun];
+    const slid = action ? actionAt(gun, this.since, 1 / (WEAPONS[gun].fireRate * this.world.progression.stats.fireRate), this.world.weapon.mag === 0) : 0;
+    if (action) action.position.z = -slid;
     // Loading shell by shell, the gun stays tilted while the left hand goes back and forth.
     const { shells }: WeaponDef = WEAPONS[gun], tilt = shells ? Number(p.reloading > 0) : reload;
     this.tilt += (tilt - this.tilt) * (1 - Math.exp(-16 * dt));
     m.hand.position.set((long ? -0.1 : -0.03) + (carry?.x ?? 0), GUN_HEIGHT + (long ? 0.05 : 0.02) + (carry?.y ?? 0) + this.kick * 0.012, this.weapons[gun].hold - this.kick * (long ? 0.05 : 0.075));
-    m.hand.rotation.set(-this.kick * (long ? 0.05 : 0.16) + this.tilt * 0.5, 0, this.tilt * 0.5);
+    m.hand.rotation.set(-this.kick * (long ? 0.05 : 0.16) + this.tilt * TIP[gun][0], 0, this.tilt * TIP[gun][1]);
     this.showAilments(p.ailing, p.x, p.z, 0.3, 1.3, 0.75, dt, p.vx, p.vz);
     this.tint(hero.person.material, p.ailing);
-    if (!p.ailing.active.ice) hero.pose(dt, { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, top: this.world.progression.stats.moveSpeed, weapon: gun, reload, kick: this.kick, time: this.time, aim: this.aimed, swing: this.swing > 0 ? Math.sin((1 - this.swing / SWING) ** 0.6 * Math.PI) ** 0.7 : 0 }, m.hand);
+    if (!p.ailing.active.ice) hero.pose(dt, { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, top: this.world.progression.stats.moveSpeed, weapon: gun, reload, kick: this.kick, slid, time: this.time, aim: this.aimed, swing: this.swing > 0 ? Math.sin((1 - this.swing / SWING) ** 0.6 * Math.PI) ** 0.7 : 0 }, m.hand);
     if (this.roll) hero.roll(this.roll.age, m.hand);
     const { ratking } = this.world, holder = ratking?.holder, deep = this.world.depthAt(p.x, p.z);
     if (p.climb) { m.hand.visible = false; m.root.position.y -= p.climb.up; climbLadder(m.root, hero.person, p.climb.up); }
@@ -1747,9 +1767,10 @@ export class SceneView {
     const group = new THREE.Group(), weapon = 'weapon' in p.kind;
     const color = 'weapon' in p.kind ? 0xffb43c : 'throwable' in p.kind ? new THREE.Color(THROWABLES[p.kind.throwable].color).getHex() : { medkit: 0xff5a4e, armor: 0x5aa8ff, ammo: 0xd8e05a }['ammo' in p.kind ? 'ammo' : p.kind.item];
     const model = 'weapon' in p.kind ? makeWeapon(p.kind.weapon).root : 'throwable' in p.kind ? makeThrowable(p.kind.throwable) : 'ammo' in p.kind ? makeAmmo(p.kind.ammo) : makeItem(p.kind.item);
-    // So long that it would swing round its grip, outside the ring.
-    if ('weapon' in p.kind && p.kind.weapon === 'minigun') for (const part of model.children) part.position.z -= 0.35;
-    model.scale.setScalar(weapon ? 1.7 : 'throwable' in p.kind ? 2.2 : 1);
+    // Turns about its middle, not its grip, and the longest are shown smaller to stay near the ring.
+    let long = 1;
+    if (weapon) { const box = new THREE.Box3().setFromObject(model); long = box.max.z - box.min.z; for (const part of model.children) part.position.z -= (box.max.z + box.min.z) / 2; }
+    model.scale.setScalar(weapon ? THREE.MathUtils.clamp(1.45 / long, 1.2, 1.7) : 'throwable' in p.kind ? 2.2 : 1);
     if (weapon) model.rotation.z = 0.25;
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.66, 0.7, 48).rotateX(-Math.PI / 2),

@@ -101,6 +101,7 @@ export class Legs {
   }
 }
 
+const ONE = new THREE.Vector3(1, 1, 1);
 const shoulder = V(), chestTurn = Q(), chestAt = V(), wrist = V(), elbow = V(), reach = V();
 
 /** Where the chest is and how it is turned, in the space of the root. Call after the spine is posed. */
@@ -112,15 +113,24 @@ export function chestOf(p: Person): void {
   m.decompose(chestAt, chestTurn, reach);
 }
 
+/** Where a place on the chest is, in the space of the root. Needs chestOf() first. */
+export const onChest = (place: THREE.Vector3): THREE.Vector3 => place.applyQuaternion(chestTurn).add(chestAt);
+
+export const chestFrame = (out: THREE.Matrix4): THREE.Matrix4 => out.compose(chestAt, chestTurn, ONE);
+
 /** Bends an arm to put its wrist at a spot, the hand turned as told. All in the space of the root; needs chestOf() first. */
-export function armTo(p: Person, S: Side, target: THREE.Vector3, elbowWay: THREE.Vector3, hand: THREE.Quaternion, curl: number): void {
+export function armTo(p: Person, S: Side, target: THREE.Vector3, elbowWay: THREE.Vector3, hand: THREE.Quaternion, curl: number, stretch = 0): void {
   const { at } = p, arm = `arm${S}` as const, fore = `fore${S}` as const, out = S === 'L' ? 1 : -1;
   // The shoulder blade follows a far reach.
-  bend(q4, 0, out * -0.16, out * 0.05);
-  p.turn(`clav${S}`, q4);
-  shoulder.copy(at[arm]).sub(at[`clav${S}`]).applyQuaternion(q4).add(at[`clav${S}`]).sub(at.chest).applyQuaternion(chestTurn).add(chestAt);
   const upper = at[arm].distanceTo(at[fore]), lower = at[fore].distanceTo(at[`hand${S}`]);
-  reach.copy(target).sub(shoulder);
+  const blade = (far: number) => {
+    bend(q4, 0, out * (-0.16 - far), out * 0.05);
+    shoulder.copy(at[arm]).sub(at[`clav${S}`]).applyQuaternion(q4).add(at[`clav${S}`]).sub(at.chest).applyQuaternion(chestTurn).add(chestAt);
+    return reach.copy(target).sub(shoulder).length();
+  };
+  const need = blade(0) - (upper + lower) * 0.95;
+  if (stretch && need > 0) blade(Math.min(stretch, need * 7));
+  p.turn(`clav${S}`, q4);
   const d = clamp(reach.length(), 0.12, (upper + lower) * 0.995);
   reach.normalize();
   const x = (upper * upper - lower * lower + d * d) / (2 * d);

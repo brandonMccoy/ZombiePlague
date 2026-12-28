@@ -594,7 +594,10 @@ def main():
     size = next((int(a) for a in args if a.isdigit()), 2048)
     views = [a for a in args[1:] if a != 'clay' and not a.isdigit()]
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    o = join(slide() + dots() + barrel() + frame() + grips() + controls())
+    # What slides back when it fires, and the rest.
+    halves = [join(slide() + dots()), join(barrel() + frame() + grips() + controls())]
+    for i, h in enumerate(halves): h.data.attributes.new('part', 'INT', 'FACE').data.foreach_set('value', [i] * len(h.data.polygons))
+    o = join(halves)
     o.name = o.data.name = 'pistol'
     told('modelled')
     # To Blender's axes, z up.
@@ -647,6 +650,16 @@ def main():
     kept = [f.material_index for f in o.data.polygons]
     for f in o.data.polygons: f.material_index = 0
     o.data.materials.clear(); o.data.materials.append(bpy.data.materials.new('gun'))
+    part = np.zeros(len(o.data.polygons), int); o.data.attributes['part'].data.foreach_get('value', part)
+    bpy.ops.object.select_all(action='DESELECT')
+    for i, name in enumerate(('action', 'gun')):
+        q = o.copy(); q.data = o.data.copy(); q.name = q.data.name = name + '.out'
+        bpy.context.scene.collection.objects.link(q)
+        bm = bmesh.new(); bm.from_mesh(q.data); bm.faces.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[bm.faces[j] for j in np.flatnonzero(part != i)], context='FACES')
+        bm.to_mesh(q.data); bm.free()
+        q.data.attributes.remove(q.data.attributes['part'])
+        q.hide_render = True; q.select_set(True)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'pistol.glb'), export_format='GLB', use_selection=True, export_yup=True, export_texcoords=True, export_normals=True,
                               export_animations=False, export_skins=False, export_morph=False, export_extras=False, export_cameras=False, export_lights=False)
     print('pistol.glb', os.path.getsize(os.path.join(OUT, 'pistol.glb')) // 1024, 'KB')

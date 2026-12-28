@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CASINGS, type Fires, type Spent } from '../assets/casings';
 import { textPlane } from '../assets/kit';
 import { within, type Rect } from '../data/level';
 import type { Surface } from '../data/props';
@@ -8,7 +9,7 @@ import { makeRng } from '../sim/math';
 import type { AirLight } from './post';
 import { CELL, sheet, Sprites } from './sprites';
 
-const MAX_BITS = 700, MAX_CASES = 220, MAX_MARKS = 260;
+const MAX_BITS = 700, MAX_MARKS = 260;
 /** Height of the ground under a spot. */
 export type Floor = (x: number, z: number) => number;
 const LEVEL: Floor = () => 0;
@@ -22,12 +23,12 @@ export const MARK = { splat: [0, 1, 5], spray: [2, 8], pool: [3, 4], hole: [6, 7
 const BLOOD = 0x3d0503, DARK = 0x240302;
 
 /** How each gun flashes: length in metres, brightness, and how much smoke follows. */
-const FLASH: Record<Exclude<WeaponId, 'flamethrower'>, { long: number; heat: number; smoke: number; shell: number; brass: number }> = {
-  pistol: { long: 0.85, heat: 1, smoke: 1, shell: 1, brass: 0xc79a4a },
-  smg: { long: 0.8, heat: 0.9, smoke: 1, shell: 1, brass: 0xc79a4a },
-  rifle: { long: 1.5, heat: 1.25, smoke: 2, shell: 1.5, brass: 0xc79a4a },
-  minigun: { long: 1.25, heat: 1.1, smoke: 1, shell: 1.5, brass: 0xc79a4a },
-  shotgun: { long: 1.22, heat: 1.7, smoke: 4, shell: 1.9, brass: 0x7a1410 },
+const FLASH: Record<Exclude<WeaponId, 'flamethrower'>, { long: number; heat: number; smoke: number }> = {
+  pistol: { long: 0.85, heat: 1, smoke: 1 },
+  smg: { long: 0.8, heat: 0.9, smoke: 1 },
+  rifle: { long: 1.5, heat: 1.25, smoke: 2 },
+  minigun: { long: 1.25, heat: 1.1, smoke: 1 },
+  shotgun: { long: 1.22, heat: 1.7, smoke: 4 },
 };
 /** What flies off each surface. */
 const HIT: Record<Surface, { dust: number; chips: number; count: number; sparks: number; puff: number }> = {
@@ -57,7 +58,7 @@ class Scraps {
   private readonly scale = new THREE.Vector3();
   private readonly color = new THREE.Color();
 
-  constructor(scene: THREE.Scene, geometry: THREE.BufferGeometry, material: THREE.Material, private readonly max: number, private readonly floor: Floor, private readonly landed: (b: Bit) => void) {
+  constructor(scene: THREE.Scene, geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], private readonly max: number, private readonly floor: Floor, private readonly landed: (b: Bit) => void, /** Long things, which come to rest on their side. */ private readonly long = false) {
     this.mesh = new THREE.InstancedMesh(geometry, material, max);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = false; this.mesh.receiveShadow = true;
@@ -72,10 +73,11 @@ class Scraps {
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  add(b: Omit<Bit, 'turn' | 'spin' | 'rest'>, color: number): void {
+  add(b: Omit<Bit, 'turn' | 'spin' | 'rest'>, color: number, turn = new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6), spin = new THREE.Vector3(r() * 18, r() * 18, r() * 18)): void {
     const i = this.next;
     this.next = (i + 1) % this.max;
-    this.bits[i] = { ...b, y: b.y + this.ground, turn: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6), spin: new THREE.Vector3(r() * 18, r() * 18, r() * 18), rest: false };
+    this.bits[i] = { ...b, y: b.y + this.ground, turn, spin, rest: false };
+    this.mesh.visible = true;
     this.mesh.setColorAt(i, this.color.setHex(color));
     this.mesh.instanceColor!.needsUpdate = true;
   }
@@ -87,8 +89,11 @@ class Scraps {
   move(from: Rect, dx: number): void { for (const b of this.bits) if (b && within(from, b.x, b.z)) { b.x += dx; if (b.rest) { b.rest = false; b.vx = b.vy = b.vz = 0; } } }
 
   update(dt: number): void {
+    if (!this.mesh.visible) return;
+    let any = false;
     this.bits.forEach((b, i) => {
       if (b.life <= 0) return;
+      any = true;
       b.life -= dt;
       if (b.life <= 0) { this.mesh.setMatrixAt(i, HIDDEN); return; }
       if (!b.rest) {
@@ -100,7 +105,7 @@ class Scraps {
           b.y = floor;
           this.landed(b);
           b.vy *= -b.bounce; b.vx *= 0.55; b.vz *= 0.55; b.spin.multiplyScalar(0.55);
-          if (Math.abs(b.vy) < 0.7) { b.rest = true; b.turn.x = Math.round(b.turn.x / Math.PI) * Math.PI; }
+          if (Math.abs(b.vy) < 0.7) { b.rest = true; b.turn.x = Math.round(b.turn.x / Math.PI) * Math.PI; if (this.long) b.turn.z = 0; }
         }
       } else if (b.life > 0.6) return;
       // Sinks out of sight at the end.
@@ -108,6 +113,7 @@ class Scraps {
       this.mesh.setMatrixAt(i, this.m.compose(this.at.set(b.x, b.y, b.z), this.q.setFromEuler(b.turn), this.scale.setScalar(s)));
     });
     this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.visible = any;
   }
 }
 
@@ -228,7 +234,7 @@ function shard(): THREE.BufferGeometry {
 export class Effects {
   private readonly sprites: Sprites;
   private readonly scraps: Scraps;
-  private readonly cases: Scraps;
+  private readonly cases: Record<Spent, Scraps>;
   private readonly marks: Marks;
   private labels: Label[] = [];
   private readonly flash = new THREE.PointLight(0xffa850, 0, 10, 1.9);
@@ -243,14 +249,14 @@ export class Effects {
       if (b.bleeds && this.meat++ % 3 === 0) this.marks.add(MARK.splat[this.meat % 3], b.x, 0, b.z, 0.12 + Math.random() * 0.14, Math.random() * 6);
       b.bleeds = false;
     });
-    const brass = new THREE.CylinderGeometry(0.3, 0.3, 1.5, 8).rotateZ(Math.PI / 2);
-    this.cases = new Scraps(scene, brass, new THREE.MeshStandardMaterial({ roughness: 0.28, metalness: 0.85, envMapIntensity: 3 }), MAX_CASES, floor, () => {});
+    const spent = (what: Spent) => { const { geometry, material } = CASINGS[what].make(); return new Scraps(scene, geometry, material, CASINGS[what].most, floor, () => {}, true); };
+    this.cases = { pistol: spent('pistol'), smg: spent('smg'), rifle: spent('rifle'), minigun: spent('minigun'), link: spent('link'), shotgun: spent('shotgun') };
     scene.add(this.flash, this.fire);
     this.clear();
   }
 
   clear(): void {
-    this.sprites.clear(); this.scraps.clear(); this.cases.clear(); this.marks.clear();
+    this.sprites.clear(); this.scraps.clear(); for (const o of Object.values(this.cases)) o.clear(); this.marks.clear();
     for (const l of this.labels) this.dropLabel(l);
     this.labels = [];
     this.flash.intensity = this.fire.intensity = 0;
@@ -258,15 +264,15 @@ export class Effects {
 
   /** Whatever is added next stands on the ground at this spot. */
   /** The ground gives way: scraps on it fall, and marks on it are gone. */
-  hollow(over: Over): void { for (const o of [this.scraps, this.cases, this.marks]) o.drop(over); }
+  hollow(over: Over): void { for (const o of [this.scraps, ...Object.values(this.cases), this.marks]) o.drop(over); }
 
   /** The player changed floors on a ramp: whatever is on it goes along, see Ramp. */
   move(from: Rect, dx: number): void {
-    for (const o of [this.sprites, this.scraps, this.cases, this.marks]) o.move(from, dx);
+    for (const o of [this.sprites, this.scraps, ...Object.values(this.cases), this.marks]) o.move(from, dx);
     for (const l of this.labels) if (within(from, l.mesh.position.x, l.mesh.position.z)) l.mesh.position.x += dx;
   }
 
-  private stand(x: number, z: number): number { return (this.sprites.ground = this.scraps.ground = this.cases.ground = this.base(x, z)); }
+  private stand(x: number, z: number): number { const y = this.base(x, z); for (const o of Object.values(this.cases)) o.ground = y; return (this.sprites.ground = this.scraps.ground = y); }
 
   /** What the mist should glow with. */
   /** Moves the flashes, for a picture of a ramp's other floor. */
@@ -282,10 +288,10 @@ export class Effects {
 
   // ---- guns
 
-  /** Burning gas, a lit cloud and a spent case, at the end of a barrel. */
+  /** Burning gas and a lit cloud at the end of a barrel. */
   muzzle(x: number, y: number, z: number, heading: number, weapon: keyof typeof FLASH): void {
     this.stand(x, z);
-    const { long, heat, smoke, shell, brass } = FLASH[weapon], dx = Math.sin(heading), dz = Math.cos(heading), s = this.sprites;
+    const { long, heat, smoke } = FLASH[weapon], dx = Math.sin(heading), dz = Math.cos(heading), s = this.sprites;
     const l = long * (0.8 + Math.random() * 0.4);
     s.add({ look: 'bits', cell: CELL.flash + Math.floor(Math.random() * 4), x: x + dx * l * 0.44, y, z: z + dz * l * 0.44, size: l, life: 0.045, along: { x: dx, y: 0, z: dz }, wide: 0.75, color: 0xffb060, heat: 9 * heat, glows: true, hold: 0.7 });
     s.add({ look: 'bits', cell: CELL.star + Math.floor(Math.random() * 2), x: x + dx * 0.05, y, z: z + dz * 0.05, size: l * 0.75, life: 0.035, turn: Math.random() * 6, color: 0xffa550, heat: 6 * heat, glows: true });
@@ -295,14 +301,21 @@ export class Effects {
       s.add({ look: 'puff', cell: 3, last: 34, x: x + dx * 0.15, y, z: z + dz * 0.15, vx: dx * v + r() * 0.4, vy: 0.3 + Math.random() * 0.4, vz: dz * v + r() * 0.4, size: 0.12, end: 1 + Math.random() * 0.6, life: 0.6 + Math.random() * 0.6, turn: Math.random() * 6, spin: r() * 0.8, drag: 4, color: 0x7a766e, alpha: 0.2, hold: 0 });
     }
     for (let i = 0; i < 3 * heat; i++) this.spark(x, y, z, dx * 9 + r() * 2.5, 0.5 + r() * 2, dz * 9 + r() * 2.5, 0.14, 0xffa040);
-    // Cases leave to the right of the gun and a little backward.
-    if (weapon !== 'shotgun' || Math.random() < 1) {
-      const v = 1.8 + Math.random() * 1.2, back = weapon === 'pistol' ? 0.25 : 0.55;
-      this.cases.add({ x: x - dx * back, y: y + 0.03, z: z - dz * back, vx: -dz * v - dx * 0.5 + r() * 0.3, vy: 2.4 + Math.random(), vz: dx * v - dz * 0.5 + r() * 0.3, life: 14, size: 0.032 * shell, bounce: 0.42 }, brass);
-    }
     this.flash.position.set(x + dx * 0.6, y + 0.3 + this.base(x, z), z + dz * 0.6);
     // No two shots burn alike.
     this.flash.intensity = 46 * heat ** 0.6 * (0.65 + Math.random() * 0.7);
+  }
+
+  /** An empty case leaves the gun through its port at `at`, in the world, and keeps the speed of whoever shoots. */
+  eject(at: THREE.Vector3, heading: number, weapon: Fires, vx = 0, vz = 0): void {
+    const y = at.y - this.stand(at.x, at.z), dx = Math.sin(heading), dz = Math.cos(heading), along = Math.atan2(-dz, dx);
+    const fly = (what: Spent, right: number, up: number, back: number) => this.cases[what].add({
+      x: at.x, y, z: at.z, vx: vx - dz * right - dx * back + r() * 0.3, vy: up, vz: vz + dx * right - dz * back + r() * 0.3, life: 14, size: CASINGS[what].radius / 0.4, bounce: 0.42,
+    }, 0xffffff, new THREE.Euler(0, along, 0), new THREE.Vector3(r() * 5, (14 + Math.random() * 14) * (Math.random() < 0.8 ? 1 : -1), r() * 5));
+    // The minigun lets them fall, with the links of its belt.
+    if (weapon === 'minigun') { fly('minigun', 0.7 + Math.random() * 0.6, -0.4, 0.1); fly('link', 1.1 + Math.random() * 0.7, 0.3, -0.2); return; }
+    const slow = weapon === 'shotgun' ? 0.75 : 1;
+    fly(weapon, (1.8 + Math.random() * 1.2) * slow, (2 + Math.random()) * slow, 0.5);
   }
 
   private spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: number): void {
@@ -704,7 +717,7 @@ export class Effects {
   update(dt: number, camera: THREE.Camera): void {
     this.sprites.update(dt);
     this.scraps.update(dt);
-    this.cases.update(dt);
+    for (const o of Object.values(this.cases)) o.update(dt);
     this.marks.update(dt);
     this.flash.intensity *= Math.exp(-30 * dt);
     this.fire.intensity *= Math.exp(-4.5 * dt);

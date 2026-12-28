@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { WEAPON_ORDER, WEAPONS, type WeaponDef, type WeaponId } from '../../data/weapons';
 import { makeRng } from '../../sim/math';
 import { ROLL_SECONDS } from '../acting';
+import { PORTS } from '../../assets/casings';
+import { actionAt, ejectsAfter } from '../../assets/guns';
+import { TIP } from '../holds';
 import type { FilmStage } from '../film/stage';
 import { Ragdoll } from '../motion';
 import { makeThrowable } from '../throwing';
@@ -16,7 +19,7 @@ export class HeroShown implements Shown {
   readonly moves = MOVES;
   x = 0; z = 0; heading = 0;
   private move: (typeof MOVES)[number] = 'Stand';
-  private age = 0; private kick = 0; private tilt = 0; private aim = 0; private shots = 0; private fall: Ragdoll | null = null;
+  private age = 0; private kick = 0; private since = 9; private spent = false; private tilt = 0; private aim = 0; private shots = 0; private fall: Ragdoll | null = null;
   private readonly frag = makeThrowable('frag');
   private readonly rng = makeRng(5);
 
@@ -43,7 +46,9 @@ export class HeroShown implements Shown {
     this.heading += (speed * dt) / ROUND;
     const { heading: h } = this, vx = Math.sin(h) * speed, vz = Math.cos(h) * speed;
     this.x += vx * dt; this.z += vz * dt;
-    this.kick = Math.max(0, this.kick - dt * 9);
+    this.kick = Math.max(0, this.kick - dt * 9); this.since += dt;
+    const slid = own.action ? actionAt(gun, this.since, 1 / def.fireRate) : 0;
+    if (own.action) own.action.position.z = -slid;
 
     let reload = 0;
     if (move === 'Reload') { const lasts = Math.max(1.2, def.reloadTime); if (this.age > lasts + 0.8) this.age = 0; reload = Math.sin(Math.min(1, this.age / lasts) * Math.PI); }
@@ -58,14 +63,19 @@ export class HeroShown implements Shown {
     m.hand.visible = true;
     for (const id of WEAPON_ORDER) weapons[id].root.visible = id === gun && this.aim < 0.5;
     m.hand.position.set((long ? -0.1 : -0.03) + (carry?.x ?? 0), UP + (long ? 0.05 : 0.02) + (carry?.y ?? 0) + this.kick * 0.012, own.hold - this.kick * (long ? 0.05 : 0.075));
-    m.hand.rotation.set(-this.kick * (long ? 0.05 : 0.16) + this.tilt * 0.5, 0, this.tilt * 0.5);
+    m.hand.rotation.set(-this.kick * (long ? 0.05 : 0.16) + this.tilt * TIP[gun][0], 0, this.tilt * TIP[gun][1]);
     if (hero) {
-      hero.pose(dt, { x: this.x, z: this.z, heading: h, vx, vz, top: TOP, weapon: gun, reload, kick: this.kick, time, aim: this.aim, swing }, m.hand);
+      hero.pose(dt, { x: this.x, z: this.z, heading: h, vx, vz, top: TOP, weapon: gun, reload, kick: this.kick, slid, time, aim: this.aim, swing }, m.hand);
       if (rolls) hero.roll(this.age, m.hand);
       this.frag.visible = throws && swing === 0 && this.aim > 0.3;
       if (this.frag.visible) { hero.person.bones.gripR.getWorldPosition(this.frag.position); this.frag.position.y += 0.05; this.frag.rotation.set(-0.3, h, 0); }
     }
     m.root.updateMatrixWorld(true);
+    if (this.spent && gun !== 'flamethrower' && this.since >= ejectsAfter(gun, 1 / def.fireRate)) {
+      this.spent = false;
+      m.hand.updateWorldMatrix(true, false);
+      effects.eject(new THREE.Vector3().copy(PORTS[gun]).applyMatrix4(m.hand.matrixWorld), h, gun, vx, vz);
+    }
     if (move !== 'Shoot') return;
     // Bursts of a second, with a breath between them.
     const beat = this.age % 2.2, due = beat < 1.1 ? Math.floor(beat * def.fireRate) + 1 : 0;
@@ -74,10 +84,10 @@ export class HeroShown implements Shown {
     if (due <= this.shots) return;
     this.shots = due;
     m.hand.updateWorldMatrix(true, false);
-    const at = new THREE.Vector3(own.bore?.x ?? 0, own.bore?.y ?? 0.03, own.muzzle).applyMatrix4(m.hand.matrixWorld);
+    const at = new THREE.Vector3(0, own.up, own.muzzle).applyMatrix4(m.hand.matrixWorld);
     if (gun === 'flamethrower') { effects.jet(at.x, at.y, at.z, h, 4); this.kick = 0.25; return; }
     effects.muzzle(at.x, at.y, at.z, h, gun);
-    this.kick = 1;
+    this.kick = 1; this.since = 0; this.spent = true;
   }
 
   remove(): void { this.frag.removeFromParent(); this.on.player.hand.visible = true; }

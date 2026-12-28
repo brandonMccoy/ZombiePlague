@@ -8,7 +8,7 @@ import type { Rng } from '../sim/math';
 import { Ghoul, ghoulReady } from './ghoul';
 import { Glutton } from './glutton';
 import { Fingers } from './fingers';
-import { makePistol, PISTOL_MUZZLE, pistolReady } from './pistol';
+import { GUN_ENDS, gunReady, makeGun } from './guns';
 import { makeBody, reachFor, shapeOf, type Body } from './body';
 import { Kit, makePaint, type Paint } from './kit';
 import { hasModel, hasModels, variants } from './models';
@@ -267,17 +267,17 @@ function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
   return { ...rig, material };
 }
 
-export interface WeaponModel { /** How far in front of the chest it is held. */ hold: number; root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number; /** Where the bore lies, across from the aim and above the usual height of a shot. */ bore?: { x: number; y: number }; /** The part that turns when it fires. */ barrels?: THREE.Object3D; /** Metres to the side and up from where other guns are held. */ carry?: { x: number; y: number } }
+export interface WeaponModel { /** How far in front of the chest it is held. */ hold: number; root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number; /** Metres from the grip up to the middle of the barrel. */ up: number; /** The part that turns when it fires. */ barrels?: THREE.Object3D; /** The part that slides back when it fires, see `actionAt`. */ action?: THREE.Object3D; /** Metres to the side and up from where other guns are held. */ carry?: { x: number; y: number } }
 
 /** Matches where each Blender barrel ends. */
 const MUZZLE: Record<WeaponId, number> = { pistol: 0.32, shotgun: 0.84, smg: 0.52, rifle: 0.8, minigun: 0.92, flamethrower: 0.76 };
 /** Height of the axis the minigun's barrels turn about, over the grip. */
-export const AXIS = 0.06;
+const AXIS = 0.06;
 /** Long guns sit back against the shoulder. */
 const HOLD: Record<WeaponId, number> = { pistol: 0.5, shotgun: 0.36, smg: 0.4, rifle: 0.36, minigun: 0.22, flamethrower: 0.26 };
 
 /** Carried at the hip. */
-function makeMinigun(): WeaponModel {
+function makeMinigun(): Omit<WeaponModel, 'up'> & { up: number } {
   const modelled = hasModel('minigun'), k = new Kit(), b = new Kit();
   if (modelled) { k.model('minigun'); b.model('minigun.barrels'); } else {
     k.cyl(0.08, 0.08, 0.22, 0, AXIS, 0.16, 0x3a4048, { rx: Math.PI / 2 }).box(0.15, 0.2, 0.25, 0.13, -0.13, 0.17, 0x4d5638).box(0.05, 0.17, 0.06, 0, -0.08, -0.01, 0x22262b).box(0.03, 0.03, 0.24, 0, AXIS + 0.17, 0.23, 0x22262b);
@@ -286,12 +286,23 @@ function makeMinigun(): WeaponModel {
   const root = k.build(), barrels = b.build();
   barrels.position.y = AXIS;
   root.add(barrels);
-  return { root, barrels, muzzle: MUZZLE.minigun, hold: HOLD.minigun, carry: { x: -0.06, y: -0.3 } };
+  return { root, barrels, muzzle: MUZZLE.minigun, hold: HOLD.minigun, up: AXIS, carry: { x: -0.06, y: -0.3 } };
 }
 
+/** Where the modelled guns are held: in front of the chest, to the side and up. The stocks of the long ones rest against the shoulder. */
+const HELD: Record<WeaponId, { hold: number; carry?: { x: number; y: number } }> = {
+  pistol: { hold: HOLD.pistol }, shotgun: { hold: 0.432, carry: { x: -0.06, y: 0.08 } }, smg: { hold: 0.47, carry: { x: -0.05, y: -0.03 } }, rifle: { hold: 0.483, carry: { x: -0.06, y: 0 } },
+  flamethrower: { hold: 0.367, carry: { x: -0.05, y: -0.03 } }, minigun: { hold: 0.155, carry: { x: -0.1, y: -0.3 } },
+};
+
 export function makeWeapon(id: WeaponId): WeaponModel {
+  if (gunReady(id)) { const { muzzle, up } = GUN_ENDS[id]; return { ...makeGun(id), ...HELD[id], muzzle, up }; }
+  return { up: 0.03, ...oldWeapon(id) };
+}
+
+/** Plainer guns for when the files of the good ones are missing. */
+function oldWeapon(id: WeaponId): Omit<WeaponModel, 'up'> & { up?: number } {
   if (id === 'minigun') return makeMinigun();
-  if (id === 'pistol' && pistolReady()) return { root: makePistol(), muzzle: PISTOL_MUZZLE, hold: HOLD.pistol, bore: { x: -0.03, y: 0.054 } };
   if (hasModels && hasModel(id)) return { root: new Kit().model(id).build(), muzzle: MUZZLE[id], hold: HOLD[id] };
   const hold = 0.5;
   const steel = 0x3a4048, black = 0x22262b, wood = 0x7a4a28;
