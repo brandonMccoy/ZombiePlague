@@ -80,6 +80,7 @@ export class Fingers {
     }
     const { skeleton } = mesh, inverses = spots.map((v) => new THREE.Matrix4().makeTranslation(-v.x, -v.y, -v.z));
     mesh.bind(new THREE.Skeleton([...skeleton.bones, ...this.bones.L, ...this.bones.R], [...skeleton.boneInverses, ...inverses]), new THREE.Matrix4());
+    for (const o of Object.values(person.worn)) o.bind(mesh.skeleton, new THREE.Matrix4());
   }
 
   /** Straightens them to how they were made, which is slightly bent. */

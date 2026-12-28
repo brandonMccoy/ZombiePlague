@@ -58,6 +58,7 @@ That makes `city.glb` (streets, cars, guns, the matron and the crawlers). The re
 |---|---|---|
 | `art/fetch.py` | Nothing itself. It downloads the CC0 scans from Poly Haven and ambientCG into `art/library` | Internet |
 | `art/people.py` | `people.glb` and `people/`: the player, walkers, runners, brutes and bloaters | The MPFB add-on for Blender and its CC0 asset packs in `art/library/humans` |
+| `art/hero/`: `body`, `gear -- boots`, `cloth -- shirt`, `cloth -- jeans`, `gear`, `details`, `hair`, `assemble`, `paint`, `export`, in this order | `hero.glb` and `hero/`: the player, with his bandolier and sunglasses as models of their own. `show.py` takes pictures of him. Without these files the older player of `art/people.py` stands in. About ten minutes | The same as `art/people.py` |
 | `art/crew.py` | `crew.glb` and `people/se*`: the sewer maintenance crew, which stands in for walkers and runners in a level with `crew: 'sewer'`. Uses `art/people.py`. About a minute | The same as `art/people.py` |
 | `art/gator.py`, `art/deer.py` | `gator/` and `deer/`: the same for the alligator and the deer, with the tools in `art/dog.py`. About a minute each | Only Blender |
 | `art/rat.py`, `art/ghoul.py`, `art/glutton.py` | `rat/`, `ghoul/`, `glutton_whole/`, `glutton_burst/` and `tentacle/`: the creatures of the sewers, with the tools in `art/dog.py`. `PART=whole`, `burst` or `tentacle` picks the part of the glutton. One to two minutes each, and `QUICK=1` makes a rough one | Only Blender |

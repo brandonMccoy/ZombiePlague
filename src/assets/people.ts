@@ -9,7 +9,7 @@ import { stack } from './surface';
  * Real human bodies in real clothes, made by art/people.py. Like the other models they are not in the repository, and
  * without them the older figures stand in.
  */
-const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/zoofolk.glb', './models/soldiers.glb', './models/people/*.webp'], { query: '?url&pack', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/zoofolk.glb', './models/soldiers.glb', './models/hero.glb', './models/people/*.webp', './models/hero/*.webp'], { query: '?url&pack', import: 'default', eager: true });
 export const hasPeople = './models/people.glb' in files;
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
@@ -35,6 +35,10 @@ export interface Shape {
   unfix: Record<Joint, THREE.Quaternion>;
   layer: number;
   sheets: Sheets;
+  /** Things worn that are models of their own, by name. Only the hero has them: his bandolier and his sunglasses. */
+  worn: Map<string, THREE.BufferGeometry>;
+  /** Painted for close looks, so it needs no wear from the shader. */
+  fine: boolean;
 }
 const shapes = new Map<string, Shape>();
 /** Smooth random lumps, one to a texel, so the skin needs one lookup where it would mix eight random numbers. */
@@ -52,17 +56,22 @@ const noise3 = { value: lumps() };
 /** The pictures of everyone in one file. They reach the graphics card once one of them is seen, so levels without them pay nothing. */
 interface Sheets { faces: { value: THREE.DataArrayTexture | null }; bumps: { value: THREE.DataArrayTexture | null } }
 
-/** Files of people. `people` are the dead of every street and the player. The others are those who worked in the sewers, the dead of the city center and of the amusement park, and the crew of the helicopter, made by art/crew.py, art/citizens.py, art/park.py, art/zoofolk.py and art/soldiers.py. */
-export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'zoofolk' | 'soldiers';
+/** Files of people. `people` are the dead of every street and the player. The others are those who worked in the sewers, the dead of the city center and of the amusement park, and the crew of the helicopter, made by art/crew.py, art/citizens.py, art/park.py, art/zoofolk.py and art/soldiers.py. The hero, by art/hero, takes the place of the player among the people. */
+export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'zoofolk' | 'soldiers' | 'hero';
 const folks = new Map<Folk, { names: string[]; sheets: Sheets }>();
 
 /** Reads a file of people, and their pictures if these were put away. */
 export async function loadFolk(folk: Folk): Promise<void> {
   const path = `./models/${folk}.glb`;
   if (!hasPeople || !(path in files)) return;
-  await once(`folk ${folk}`, async () => { folks.set(folk, enter((await new GLTFLoader().parseAsync((await open(files[path])).buffer, '')).scene)); });
+  await once(`folk ${folk}`, async () => { folks.set(folk, enter((await new GLTFLoader().parseAsync((await open(files[path])).buffer, '')).scene, folk === 'hero')); });
   const { names, sheets } = folks.get(folk)!;
   if (sheets.faces.value) return;
+  if (folk === 'hero') {
+    // One large sheet each. The card has its own copy, so ours can go.
+    [sheets.faces.value, sheets.bumps.value] = await Promise.all([stack([open(files['./models/hero/color.webp'])], 4096, THREE.SRGBColorSpace), stack([open(files['./models/hero/relief.webp'])], 4096, THREE.NoColorSpace)]);
+    return;
+  }
   // Soldiers are seen from very near, so their pictures are finer.
   const size = folk === 'soldiers' ? 2048 : 1024;
   [sheets.faces.value, sheets.bumps.value] = await Promise.all([
@@ -76,8 +85,8 @@ export function putAwayFolk(folk: Folk): void {
 }
 
 /** Takes in everyone of one file. */
-function enter(scene: THREE.Object3D): { names: string[]; sheets: Sheets } {
-  const names: string[] = [], rough = new Map<string, THREE.BufferGeometry>(), sheets: Sheets = { faces: { value: null }, bumps: { value: null } };
+function enter(scene: THREE.Object3D, fine = false): { names: string[]; sheets: Sheets } {
+  const names: string[] = [], rough = new Map<string, THREE.BufferGeometry>(), worn = new Map<string, THREE.BufferGeometry>(), sheets: Sheets = { faces: { value: null }, bumps: { value: null } };
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
@@ -96,7 +105,8 @@ function enter(scene: THREE.Object3D): { names: string[]; sheets: Sheets } {
     const full = (o.userData.name as string | undefined) ?? o.name;
     if (full.endsWith('.low')) { rough.set(full.slice(0, -4), g); return; }
     const name = full.replace(/[._]\d+$/, '');
-    shapes.set(name, { geometry: g, at, fix, unfix, layer: names.push(name) - 1, sheets });
+    if (fine && name.includes('.')) { worn.set(name.split('.')[1], g); return; }
+    shapes.set(name, { geometry: g, at, fix, unfix, layer: names.push(name) - 1, sheets, worn, fine });
   });
   for (const [name, low] of rough) shapes.get(name)!.geometry = withShadow(shapes.get(name)!.geometry, low);
   return { names, sheets };
@@ -122,6 +132,8 @@ export class Person {
   readonly at: Shape['at'];
   readonly mesh: THREE.SkinnedMesh;
   readonly material: THREE.MeshStandardMaterial;
+  /** What he wears that is a model of its own, by name. Each may be hidden. */
+  readonly worn: Record<string, THREE.SkinnedMesh> = {};
   private readonly shape: Shape;
   private readonly wounds = Array.from({ length: WOUNDS }, () => new THREE.Vector4(0, 0, 0, 0));
   private nextWound = 0;
@@ -150,6 +162,14 @@ export class Person {
     this.root.add(this.mesh);
     const inverses = JOINTS.map((j) => new THREE.Matrix4().makeTranslation(-at[j].x, -at[j].y, -at[j].z));
     this.mesh.bind(new THREE.Skeleton(JOINTS.map((j) => this.bones[j]), inverses), new THREE.Matrix4());
+    for (const [thing, g] of shape.worn) {
+      // Dark lenses let a little through, so there are eyes behind them. Light on him, such as a hit, falls on them too.
+      const glass = thing === 'shades', m = glass ? skin(shape, rot, seed, this.wounds, null) : this.material, o = (this.worn[thing] = new THREE.SkinnedMesh(g, m));
+      if (glass) { m.transparent = true; m.alphaTest = 0; m.emissive = this.material.emissive; }
+      o.name = thing; o.receiveShadow = true; o.boundingSphere = this.mesh.boundingSphere;
+      o.bind(this.mesh.skeleton, new THREE.Matrix4());
+      this.root.add(o);
+    }
   }
 
   /** Only the player has them. Whoever turns the whole grip gets them straight, and may bend them after that. */
@@ -168,19 +188,19 @@ export class Person {
     this.wounds[this.nextWound++ % WOUNDS].set(x, y, z, size);
   }
 
-  dispose(): void { this.material.dispose(); this.mesh.skeleton.dispose(); }
+  dispose(): void { this.material.dispose(); this.worn.shades?.material && (this.worn.shades.material as THREE.Material).dispose(); this.mesh.skeleton.dispose(); }
 }
 
 /** Skin, cloth and hair, and what death, dirt and bullets did to them. */
 function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], swell: { value: number } | null): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, alphaTest: 0.42 }), { at } = shape;
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, alphaTest: 0.42, side: shape.fine ? THREE.DoubleSide : THREE.FrontSide }), { at } = shape;
   const chance = (n: number) => { const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
   // Clothes come in few colours, so each wearer gets a slightly different one.
   const dye = new THREE.Color().setHSL(chance(1), 0.35 * chance(2), 0.5).multiplyScalar(2);
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shape.sheets, {
       noise3,
-      look: { value: shape.layer }, rot: { value: rot }, seed: { value: chance(3) * 40 }, dye: { value: dye }, wounds: { value: wounds },
+      look: { value: shape.layer }, fine: { value: Number(shape.fine) }, rot: { value: rot }, seed: { value: chance(3) * 40 }, dye: { value: dye }, wounds: { value: wounds },
       mouth: { value: at.head.clone().add(new THREE.Vector3(0, 0.035, 0.1)) }, hand: { value: at.gripL }, mess: { value: rot * (0.35 + chance(4) * 0.65) },
       swell: swell ?? { value: 0 }, belly: { value: new THREE.Vector4(0, at.chest.y * 0.5 + at.hips.y * 0.5, at.hips.z + 0.36, swell ? 1 : 0) },
     });
@@ -188,7 +208,7 @@ function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], 
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = uv; vRest = position; vRestNormal = normal;\nif (swell > 0.0) transformed += normal * swell * (0.025 + 0.13 * exp(-dot(position - belly.xyz, position - belly.xyz) * 9.0));');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2DArray faces, bumps; uniform highp sampler3D noise3; uniform float look, rot, seed, mess, swell; uniform vec4 belly; float boil = 0.0, bilious = 0.0; uniform vec3 dye, mouth, hand; uniform vec4 wounds[${WOUNDS}];
+        uniform sampler2DArray faces, bumps; uniform highp sampler3D noise3; uniform float look, rot, seed, mess, swell; uniform float fine; uniform vec4 belly; float boil = 0.0, bilious = 0.0; uniform vec3 dye, mouth, hand; uniform vec4 wounds[${WOUNDS}];
         varying vec2 vSpot; varying vec3 vRest, vRestNormal; vec3 relief; float wet = 0.0, open = 0.0, pit = 0.0;
         float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float lump(vec3 p) {
@@ -210,17 +230,17 @@ function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], 
             dead *= mix(1.0, 0.4, smoothstep(0.55, 0.72, small));
             float vein = 1.0 - smoothstep(0.0, 0.035, abs(big - 0.5)); dead = mix(dead, dead * vec3(0.6, 0.55, 0.72), vein * 0.7);
             float sore = smoothstep(0.62, 0.72, rough3(p * 8.0 + 31.0)); dead = mix(dead, vec3(0.13, 0.022, 0.016) * (0.5 + small), sore * 0.9); wet += sore * 0.7 * rot;
-            c = mix(c * 0.72, dead * 0.5, rot);
+            c = mix(c * mix(0.72, 0.74, fine), dead * 0.5, rot);
           } else if (kind < 2.5) {
-            vec3 worn = mix(vec3(l), c, mix(0.85, 0.72, rot)) * mix(vec3(1.0), dye, rot * 0.8);
+            vec3 worn = mix(vec3(l), c, mix(mix(0.85, 1.0, fine), 0.72, rot)) * mix(vec3(1.0), dye, rot * 0.8);
             float hem = smoothstep(0.75, 0.05, vRest.y), dirt = smoothstep(0.38, 0.68, big * 0.6 + small * 0.4 + hem * 0.22);
-            worn = mix(worn, vec3(0.05, 0.04, 0.028), dirt * mix(0.4, 0.68, rot));
-            c = worn * mix(0.75, 0.62, rot);
+            worn = mix(worn, vec3(0.05, 0.04, 0.028), dirt * mix(0.4 - 0.32 * fine, 0.68, rot));
+            c = worn * mix(mix(0.75, 0.62, fine), 0.62, rot);
             // Torn to the skin.
             float tear = kind < 1.5 ? smoothstep(0.7, 0.712, rough3(p * vec3(6.0, 9.0, 6.0) + 17.0)) * rot : 0.0;
             float frayed = kind < 1.5 ? smoothstep(0.665, 0.705, rough3(p * vec3(6.0, 9.0, 6.0) + 17.0)) * rot : 0.0;
             c = mix(c * (1.0 - 0.55 * frayed), mix(vec3(0.17, 0.15, 0.11), vec3(0.09, 0.012, 0.01), smoothstep(0.4, 0.6, small)), tear); wet += tear * 0.4; pit = frayed;
-          } else if (kind < 3.5) c *= mix(0.8, 0.32 + 0.3 * small, rot);
+          } else if (kind < 3.5) c *= mix(mix(0.8, 0.55 - 0.41 * vColor.g, fine), 0.32 + 0.3 * small, rot);
           else {
             // Clouded eyes.
             c = mix(c, vec3(0.62, 0.6, 0.45), rot * 0.85); wet = 1.0;
@@ -272,6 +292,7 @@ function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], 
           diffuseColor.rgb = c / (1.0 + rot * 1.6 * max(0.0, max(c.r, max(c.g, c.b)) - 0.12));
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(relief.b, 0.1, 1.0), 0.24, clamp(wet, 0.0, 1.0));')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness + fine * vColor.b * (1.0 - clamp(wet, 0.0, 1.0));')
       .replace('#include <normal_fragment_maps>', `{
           vec2 tip = relief.xy * 2.0 - 1.0;
           vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 st0 = dFdx(vSpot), st1 = dFdy(vSpot);

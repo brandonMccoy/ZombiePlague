@@ -70,7 +70,7 @@ export function needsOf(level: LevelDef): Needs {
 }
 
 /** What every level has. */
-export const loadBasics = (): Promise<unknown> => Promise.all([loadModels(), loadFolk('people'), loadDog()]);
+export const loadBasics = (): Promise<unknown> => Promise.all([loadModels(), loadFolk('people').then(() => loadFolk('hero')), loadDog()]);
 
 let last: Needs = { supplies: [], folks: [], sounds: [] };
 /**
