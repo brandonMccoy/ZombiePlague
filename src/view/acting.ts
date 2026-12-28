@@ -16,7 +16,7 @@ const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 /** The nearest way to face for hips that walk toward `way`, forward or backward. */
 const fold = (way: number) => (Math.abs(way) > Math.PI / 2 + 0.1 ? angleDelta(Math.PI, way) : way);
 
-const main = new Pose(), other = new Pose();
+const main = new Pose(), other = new Pose(), was = new THREE.Quaternion(), spot = new THREE.Vector3();
 const toss = new THREE.Vector3(), elbowOut = new THREE.Vector3(), spun = new THREE.Quaternion();
 
 // ---- the player
@@ -222,7 +222,7 @@ export class ZombieBody {
   private blowAt = 0;
 
   constructor(readonly person: Person, private readonly kind: ZombieId, private readonly id: number, speed: number) {
-    const r = (n: number) => { const v = Math.sin(id * 91.7 + n * 47.3) * 43758.5453; return v - Math.floor(v); }, slow = kind === 'walker';
+    const r = (n: number) => { const v = Math.sin(id * 91.7 + n * 47.3) * 43758.5453; return v - Math.floor(v); }, slow = kind === 'walker' || kind === 'tarman';
     this.step = r(0);
     this.habit = {
       lame: slow ? Math.max(0, r(1) * 1.5 - 0.5) : 0, side: r(2) < 0.5 ? 'L' : 'R', hunch: (slow ? 0.12 : 0.05) + r(3) * 0.28, tilt: (r(4) - 0.5) * (slow ? 0.34 : 0.14),
@@ -230,7 +230,7 @@ export class ZombieBody {
     };
     const one = (sort: string, n: number) => { const l = movesOf(sort); return l[Math.floor(r(n) * l.length)]; };
     // Matrons walk the way bloaters do.
-    const gait = kind === 'matron' ? 'bloater' : kind;
+    const gait = kind === 'matron' ? 'bloater' : kind === 'tarman' ? 'walker' : kind;
     if (hasMoves && movesOf(gait).length) {
       const walk = one(gait, 10), { travel, seconds } = clip(walk), size = legOf(person) * person.root.scale.y;
       // Too slow a recording is made up for half by quicker steps and half by longer ones.
@@ -293,12 +293,33 @@ export class ZombieBody {
   pose(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number, flat = 0): void {
     if (this.takes) this.act(dt, z, def, moved, time, this.takes); else this.sums(dt, z, def, moved, time);
     seizePerson(this.person, this.grip.update(dt, !!z.ailing.active.electric), time, this.id);
+    if (z.state === 'kneel') this.kneel(z, def.kneels!, time);
     if (!flat) return;
     // Arms fly out and knees come up. It curls forward to get back on its feet.
     const { bones: b } = this.person, curl = Math.sin(flat * Math.PI) * (z.timer < 0.7 ? 1 : 0.25), kick = Math.sin(time * 9 + this.id) * 0.12 * flat;
     b.spine.rotateX(curl * 0.5); b.chest.rotateX(curl * 0.4); b.neck.rotateX(curl * 0.3 + flat * 0.15);
     b.thighL.rotateX(-0.45 * flat - curl * 0.9 + kick); b.thighR.rotateX(-0.12 * flat - curl * 0.6 - kick); b.calfL.rotateX(0.8 * flat + curl * 0.9); b.calfR.rotateX(0.25 * flat + curl * 0.8);
     b.armL.rotateZ(0.7 * flat); b.armR.rotateZ(-0.55 * flat);
+  }
+
+  /** Down on the right knee, the left foot in front, the head hanging. It lifts its head first and then pushes itself up. */
+  private kneel(z: Zombie, { seconds, rises }: NonNullable<ZombieDef['kneels']>, time: number): void {
+    const { person: p } = this, { at, bones: b } = p, age = seconds + rises - z.timer, falls = clamp(age / 0.55, 0, 1);
+    // It drops faster and faster, and the knee jolts as it hits the ground.
+    const down = Math.min(falls * falls, smooth(z.timer / rises)), hit = age > 0.55 ? Math.exp(-(age - 0.55) * 7) * Math.sin((age - 0.55) * 22) : 0;
+    const wakes = smooth((age - seconds + 2.2) / 1.6), heave = Math.sin(time * 2.6 + this.id), shiver = Math.sin(time * 31) * 0.05 * wakes * down;
+    const thigh = at.thighL.distanceTo(at.calfL), calf = at.calfL.distanceTo(at.footL), ankle = at.footL.y;
+    // The thigh behind stands upright on its knee, and the shin in front upright on its foot.
+    const hip = thigh * Math.cos(0.12) + 0.075, front = Math.acos(clamp((hip - calf - ankle) / thigh, -1, 1)), drop = at.hips.y - at.thighL.y;
+    const set = (j: Joint, x: number, y = 0, tilt = 0) => { was.copy(b[j].quaternion); p.turn(j, turn(q, x, y, tilt)); b[j].quaternion.slerpQuaternions(was, look.copy(b[j].quaternion), down); };
+    const back = 0.16 + heave * 0.03 - wakes * 0.1 + hit * 0.12, nod = 0.62 - wakes * 0.85 + heave * 0.04 + hit * 0.2;
+    b.hips.position.lerp(spot.set(at.hips.x, hip + drop + hit * 0.012, at.hips.z), down);
+    set('hips', 0.06); set('thighL', -front, 0.1, 0.12); set('calfL', front, 0, -0.06); set('footL', 0);
+    set('thighR', 0.12, 0, -0.1); set('calfR', 1.36); set('footR', 0.25);
+    set('spine', back); set('chest', back * 1.2, shiver, 0.05); set('neck', nod * 0.45, 0, shiver); set('head', nod * 0.55, 0, shiver * 2 + 0.08);
+    // One hand on the knee in front, the other hangs to the ground.
+    set('armL', -0.95 + heave * 0.03, 0, 0.22); set('foreL', -0.5, 0, -0.15); set('handL', 0.35);
+    set('armR', -0.3 - heave * 0.04, 0, -0.18); set('foreR', -0.25 - wakes * 0.3); set('handR', 0.1 + wakes * 0.3);
   }
 
   /** Moves without any recording. */

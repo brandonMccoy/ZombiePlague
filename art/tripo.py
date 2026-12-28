@@ -1,6 +1,6 @@
 """Brings the dead that Brandon made in Tripo3D into the game.
 
-    blender --background --python art/tripo.py -- gasbag townsman mother townswoman marathoner
+    blender --background --python art/tripo.py -- gasbag townsman mother townswoman marathoner tarman
 
 Reads art/library/<from>/tripo/model.glb: one closed skin with three pictures and no bones. Gives it the skeleton of the game where it stands,
 since the game knows for each body which way its limbs were made, and works out what each bone moves. Writes src/assets/models/<name>.glb with
@@ -33,6 +33,9 @@ WHO = {
     # She was running a marathon. One of the runners of the town, the forest edge and Zombie Waves.
     'marathoner': dict(src='runnerwoman', tall=1.72, hips=(0, .012, .515), spine=(0, .02, .575), chest=(0, .02, .655), neck=(0, .015, .835), head=(0, .0, .875), top=(0, .0, 1.0),
                        clav=(.02, .815), arm=(.090, .795), fore=(.175, .655), hand=(.240, .540), grip=(.262, .495), tip=(.275, .450), thigh=(.055, .485), calf=(.095, .285), foot=(.138, .065), toe=(.160, -.075, .015), legs=.425),
+    # He cannot be killed. Tar runs down him, and his skirt of it hangs between his legs.
+    'tarman': dict(src='tarman', tall=1.88, hips=(0, .050, .530), spine=(0, .060, .590), chest=(0, .045, .665), neck=(0, -.005, .845), head=(0, -.035, .885), top=(0, -.04, 1.0),
+                   clav=(.025, .825), arm=(.125, .812), fore=(.179, .695), hand=(.242, .566), grip=(.263, .516), tip=(.271, .449), thigh=(.078, .495), calf=(.181, .325), foot=(.222, .069), toe=(.246, -.120, .015)),
     # The matron of every level that has any.
     'mother': dict(src='matron', tall=1.84, hips=(0, .055, .335), spine=(0, .06, .41), chest=(0, .055, .50), neck=(0, .035, .685), head=(0, .01, .725), top=(0, .0, .84),
                    clav=(.03, .675), arm=(.150, .672), fore=(.268, .628), hand=(.390, .615), grip=(.431, .600), tip=(.480, .572), thigh=(.085, .305), calf=(.138, .200), foot=(.150, .062), toe=(.165, -.085, .02), belly=(.300, .360)),

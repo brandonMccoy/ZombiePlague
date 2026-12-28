@@ -98,6 +98,7 @@ export function movesOf(kind: ZombieId): Move[] {
     case 'deer': return [still, walk, strike('Charge', [{ state: 'charge', seconds: 1.4, speed: 9 }]), die];
     case 'courier': return [still, { ...walk, name: 'Ride' }, die];
     case 'mascot': return [still, walk, die];
+    case 'tarman': return [still, { ...walk, name: 'Stalk' }, strike('Attack'), { name: 'Drop to a knee', steps: [{ state: 'kneel', seconds: def.kneels!.seconds + def.kneels!.rises }, { state: 'idle', seconds: IDLE }] }];
     case 'crawler': return [still, { ...walk, name: 'Crawl' }, strike('Attack'), die];
     // Knocked over, they would let go of what they carry.
     case 'riot': case 'vendor': case 'strongman': case 'stilts': case 'balloons': return [still, walk, strike('Attack'), die];

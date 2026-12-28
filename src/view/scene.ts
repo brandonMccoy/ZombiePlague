@@ -155,6 +155,8 @@ const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: D
 interface ZombieView { model: ZombieModel; /** What the dead of the city center do besides, and what they carry. */ city?: Citizen | Carny; /** Made for one that rides the carousel. */ rides?: boolean; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
 interface Corpse { model: ZombieModel; hound?: BeastBody; fall?: Ragdoll; bled?: boolean; crawler: boolean; age: number; vx: number; vz: number; spin: number }
 
+/** What the tar man bleeds. */
+const TAR = 0x08080a;
 /** Seconds it takes to hit the ground, and to get up again at the end. */
 const FALLS = 0.28, RISES = 0.6;
 /** How flat a zombie lies that was knocked down: 0 on its feet, 1 on its back. */
@@ -718,10 +720,11 @@ export class SceneView {
           view?.body?.struck(e.heading, force);
           view?.hound?.struck(e.heading, force);
           if (e.bullet) view?.hound?.pierce(e.heading, this.rng);
-          if (view && e.bullet) this.pierce(view.model, e.heading, y);
+          // Tar closes over a hole.
+          if (view && e.bullet && e.kind !== 'tarman') this.pierce(view.model, e.heading, y);
           // On the side of him that the bullet came from.
           const deep = e.kind === 'hauler' ? 0.8 : e.kind === 'attendant' ? 1.2 : 0;
-          this.effects.wound(e.x - Math.sin(e.heading) * deep, y, e.z - Math.cos(e.heading) * deep, e.heading, e.bullet ? 0.6 : 0.2);
+          this.effects.wound(e.x - Math.sin(e.heading) * deep, y, e.z - Math.cos(e.heading) * deep, e.heading, e.bullet ? 0.6 : 0.2, e.kind === 'tarman' ? TAR : undefined);
           break;
         }
         case 'gutLash':
@@ -729,6 +732,13 @@ export class SceneView {
           this.effects.splash(e.x, 0.1, e.z, 0, 3.14, 14, 3, 0x2a1a12);
           this.shake = Math.max(this.shake, 0.22);
           break;
+        case 'zombieKneels':
+          if (e.xp) this.effects.label(`+${e.xp} XP`, e.x, 2.1, e.z, '#ffd84a');
+          this.effects.splash(e.x, 1.1, e.z, e.heading, 2.2, 22, 2.6, TAR);
+          this.effects.dust(e.x, e.z, 0.8);
+          this.shake = Math.max(this.shake, 0.12);
+          break;
+        case 'zombieRises': this.effects.splash(e.x, 0.3, e.z, e.heading, 3.14, 14, 1.8, TAR); break;
         case 'zombieDied': {
           if (e.kind === 'roaches') {
             this.effects.label(`+${e.xp} XP`, e.x, 0.7, e.z, '#ffd84a');
@@ -975,7 +985,7 @@ export class SceneView {
       if ((z.climb ?? 1) < 0.6) continue;
       // Under water and in the air there is nothing to hit yet, and a bar would give a lurker away.
       if (z.under || z.state === 'thrown' || !this.near(z, 24, 20)) continue;
-      const tall = TALL[z.kind] ?? 2.05, flat = z.state === 'down' ? floored(z) : 0;
+      const tall = TALL[z.kind] ?? 2.05, flat = z.state === 'down' ? floored(z) : z.state === 'kneel' ? 0.35 : 0;
       this.bars.add(z.x, this.floor(z.x, z.z) + lerp(tall, Math.min(tall, 0.7), flat), z.z, 26 + ZOMBIES[z.kind].radius * 42, z.health / z.fullHealth, z.ailing);
     }
     this.bars.draw();

@@ -258,6 +258,8 @@ export class Street {
           if (z && Math.random() < 0.55) this.voice(z.id, z.kind, 'pain', dx, dz);
           break;
         }
+        case 'zombieKneels': this.voice(e.id, 'tarman', 'die', e.x - ear.x, e.z - ear.z); this.impact('gore', e.x - ear.x, e.z - ear.z, 0.03, 0.7); this.impact('fall', e.x - ear.x, e.z - ear.z, 0.5, 0.8); break;
+        case 'zombieRises': this.impact('gore', e.x - ear.x, e.z - ear.z, 0, 0.6); this.voice(e.id, 'tarman', 'alert', e.x - ear.x, e.z - ear.z); break;
         case 'zombieDied': {
           const dx = e.x - ear.x, dz = e.z - ear.z;
           if (e.kind === 'colossus') { this.hush(e.id); break; } // Heard as a bursting head.

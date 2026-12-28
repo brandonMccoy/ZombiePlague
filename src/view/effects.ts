@@ -356,7 +356,7 @@ export class Effects {
     s.add({ look: 'blood', cell: CELL.burst + Math.floor(Math.random() * 4), x: x - dx * 0.5, y, z: z - dz * 0.5, vx: -dx, vz: -dz, size: 0.3, end: 0.55, life: 0.16, along: { x: -dx, y: 0.2, z: -dz }, wide: 0.8, color });
     for (let i = 0; i < 3; i++) s.add({ look: 'blood', cell: CELL.mist, x: x + dx * 0.1, y, z: z + dz * 0.1, vx: dx * (1 + Math.random() * 2) + r() * 0.4, vy: r() * 0.4, vz: dz * (1 + Math.random() * 2) + r() * 0.4, size: 0.3, end: 0.9 + force * 0.3, life: 0.35 + Math.random() * 0.25, turn: Math.random() * 6, drag: 3, color, alpha: 0.75, hold: 0 });
     for (let i = 0; i < 8 + force * 6; i++) this.drop(x, y, z, dx * (1.5 + Math.random() * 4.5) + r() * 1.1, 0.6 + Math.random() * 2.4, dz * (1.5 + Math.random() * 4.5) + r() * 1.1, color);
-    if (Math.random() < 0.3 + force * 0.3) {
+    if (color === BLOOD && Math.random() < 0.3 + force * 0.3) {
       const d = 0.9 + Math.random() * 1.1;
       this.marks.add(MARK.spray[Math.floor(Math.random() * 2)], x + dx * d, 0, z + dz * d, 0.2 + force * 0.14 + Math.random() * 0.14, heading - Math.PI / 2);
     }

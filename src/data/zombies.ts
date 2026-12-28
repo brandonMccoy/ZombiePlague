@@ -8,7 +8,7 @@ import { BEAR } from './polar';
 import { RATKING, RAT_ATTACKS } from './ratking';
 import { XP } from './upgrades';
 
-export type ZombieId = 'polar' | 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'glutton' | 'rat' | 'roaches' | 'courier' | 'riot' | 'mascot' | 'jumper' | 'vendor' | 'strongman' | 'clowncar' | 'clown' | 'stilts' | 'knives' | 'balloons' | 'double' | 'folded' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ringmaster' | 'elephant' | 'ringgear' | 'ratking' | 'ratmass' | 'rattail' | 'anchor' | 'newsgear' | 'lion' | 'hyena' | 'chimp' | 'rhino' | 'python' | 'vulture' | 'penguin';
+export type ZombieId = 'polar' | 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'tarman' | 'glutton' | 'rat' | 'roaches' | 'courier' | 'riot' | 'mascot' | 'jumper' | 'vendor' | 'strongman' | 'clowncar' | 'clown' | 'stilts' | 'knives' | 'balloons' | 'double' | 'folded' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ringmaster' | 'elephant' | 'ringgear' | 'ratking' | 'ratmass' | 'rattail' | 'anchor' | 'newsgear' | 'lion' | 'hyena' | 'chimp' | 'rhino' | 'python' | 'vulture' | 'penguin';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -114,6 +114,8 @@ export interface ZombieDef {
   soaks?: number;
   /** Cards against this kind work on it as well. */
   like?: ZombieId;
+  /** Cannot be killed. Out of health it is down on one knee for `seconds`, where nothing hurts it, and takes `rises` more to stand up. */
+  kneels?: { seconds: number; rises: number };
   /** Never leaves an item, or a swarm would shower the player with them. */
   dropsNothing?: boolean;
 }
@@ -261,6 +263,12 @@ export const ZOMBIES = {
     name: 'Ghoul', health: 260, tolerance: 60, speed: 1.7, radius: 0.62, damage: 30, reach: 0.8,
     windup: 0.75, recover: 1.1, xp: XP.perZombie.ghoul, pushability: 0.2, senseRadius: 14,
     affinity: { ice: 0.6, acid: 0.6, fire: 1.5 }, like: 'brute',
+  },
+  /** A stalker. Nothing kills him: when his health is gone he drops to one knee, and gets up again with all of it. He never loses the player's trail. */
+  tarman: {
+    name: 'Tar Man', health: 260, tolerance: 60, speed: 1.9, radius: 0.45, damage: 20, reach: 0.6,
+    windup: 0.55, recover: 0.8, xp: XP.perZombie.tarman, pushability: 0.35, senseRadius: 18,
+    kneels: { seconds: 10, rises: 1.2 },
   },
   /** Never gets up. `reach` counts from the edge of its body, so its tentacles come 6 m from its middle. */
   glutton: {
@@ -507,6 +515,7 @@ export const DIRECTOR = {
     gator: { base: 0, perMinute: 0 },
     deer: { base: 0, perMinute: 0 },
     ghoul: { base: 0, perMinute: 0 },
+    tarman: { base: 0, perMinute: 0 },
     glutton: { base: 0, perMinute: 0 },
     rat: { base: 0, perMinute: 0 },
     roaches: { base: 0, perMinute: 0 },

@@ -122,7 +122,7 @@ export interface Player {
 }
 
 /** `thrown` is a crawler still in the air, `leap` a dog springing at the player, `charge` a deer running at them, `surface` an alligator coming up, `down` one knocked off its feet, `climb` one coming over the wall of the roof, `hug` a mascot that holds the player, `crash` a courier flying off his bike, `stunned` one lying beside it, `rides` one on the carousel. */
-export type ZombieState = 'idle' | 'chase' | 'windup' | 'leap' | 'charge' | 'surface' | 'recover' | 'thrown' | 'down' | 'climb' | 'hug' | 'crash' | 'stunned' | 'rides'
+export type ZombieState = 'idle' | 'chase' | 'kneel' | 'windup' | 'leap' | 'charge' | 'surface' | 'recover' | 'thrown' | 'down' | 'climb' | 'hug' | 'crash' | 'stunned' | 'rides'
   /** Those of the zoo, see zoobeasts.ts. */
   | 'roar' | 'flee' | 'perch' | 'drop' | 'strike' | 'hold' | 'circle' | 'dive' | 'rise';
 
@@ -158,6 +158,8 @@ export interface Zombie {
   open?: number;
   /** On its way down from a building: seconds since it jumped, how many it takes, and from how high. */
   fall?: { t: number; seconds: number; high: number };
+  /** One that cannot be killed has been brought down before. Only the first time earns points. */
+  humbled?: boolean;
   /** Broke its legs, and only drags itself along. */
   crawls?: boolean;
   /** What is left of the tank on a vendor's cart, 1 to 0. Gone without his cart. */
@@ -199,7 +201,7 @@ export interface Zombie {
 interface Shot { weapon: WeaponId; damage: number; elemental: Elemental; pierce: number; knockback: number; range: number; ignites: boolean; chills: boolean; arcs: boolean; /** Who it has chilled. The pellets of a shotgun count as one. */ chilled: Set<Zombie>; /** What upgrades and crits multiply it by. */ power: number; flames: boolean }
 
 /** Whether anything can touch it. Not in the air, and not under water. */
-const reachable = (z: Zombie): boolean => z.health > 0 && z.penned === undefined && z.state !== 'hold' && z.state !== 'thrown' && !z.under && !z.fall && (z.climb ?? 1) >= SWARM.exposed;
+const reachable = (z: Zombie): boolean => z.health > 0 && z.penned === undefined && z.state !== 'hold' && z.state !== 'kneel' && z.state !== 'thrown' && !z.under && !z.fall && (z.climb ?? 1) >= SWARM.exposed;
 
 /** Whether his shield stops a bullet that flies along `heading`. */
 export const shielded = (z: Zombie, heading: number): boolean => z.kind === 'riot' && !(z.open! > 0) && !z.ailing.active.electric && !z.ailing.active.ice && Math.abs(angleDelta(z.heading + Math.PI, heading)) < rad(SHIELD.arc);
@@ -297,6 +299,7 @@ export type GameEvent =
   /** Thrown away because it is empty. */
   | { type: 'discard'; weapon: WeaponId }
   | { type: 'zombieHit'; id: number; kind: ZombieId; x: number; z: number; heading: number; damage: number; /** False for fire and explosions. */ bullet: boolean }
+  | { type: 'zombieKneels' | 'zombieRises'; id: number; x: number; z: number; heading: number; /** Points, the first time. */ xp: number }
   | { type: 'zombieDied'; id: number; kind: ZombieId; x: number; z: number; heading: number; push: number; xp: number; /** Metres the ice flies when a frozen body shatters. 0 for any other death. */ shatters: number }
   | { type: 'zombieAlert'; id: number; x: number; z: number }
   | { type: 'zombieSwing'; id: number }
@@ -1627,7 +1630,7 @@ export class World {
       this.damageZombie(z, ball.damage, headingOf(dx, dz), BOWL_KNOCKBACK, null);
       this.events.push({ type: 'bowled', id: z.id, x: z.x, z: z.z });
       // Nothing stops a body that is about to burst.
-      if (z.riding) { if (z.health > 0) this.unseat(z); } else if (z.health > 0 && !def.gut && !def.swarms && !(def.bursts && z.state === 'windup')) { z.state = 'down'; z.timer = KNOCKED_DOWN; }
+      if (z.riding) { if (z.health > 0) this.unseat(z); } else if (z.health > 0 && reachable(z) && !def.gut && !def.swarms && !(def.bursts && z.state === 'windup')) { z.state = 'down'; z.timer = KNOCKED_DOWN; }
     }
   }
 
@@ -1976,7 +1979,7 @@ export class World {
     let best = p.heading, bestOff = rad(PLAYER.stickAimAssistDegrees);
     for (const z of this.zombies) {
       const dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz);
-      if (z.under || z.penned !== undefined || z.state === 'hold' || d > range || d < 0.01) continue;
+      if (z.under || z.penned !== undefined || z.state === 'hold' || z.state === 'kneel' || d > range || d < 0.01) continue;
       const heading = headingOf(dx, dz), off = Math.abs(angleDelta(p.heading, heading));
       if (off < bestOff && raycast(this.colliders, p.x, p.z, dx / d, dz / d, d) >= d) {
         best = heading; bestOff = off;
@@ -2180,6 +2183,7 @@ export class World {
     z.kz += Math.cos(heading) * knockback * def.pushability;
     if (z.state === 'idle') this.alert(z);
     this.events.push({ type: 'zombieHit', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, damage, bullet: weapon !== null && !(WEAPONS[weapon] as WeaponDef).flames });
+    if (z.health <= 0 && def.kneels) { this.kneel(z, def, def.kneels, heading); return; }
     if (z.health > 0) {
       if (power > 0) for (const id of buildUp(z.ailing, scaleElemental(elemental, buildup), def.affinity, def.tolerance, power)) this.afflicted(z, id);
       if (z.riding && z.health <= z.fullHealth * COURIER.falls) this.unseat(z);
@@ -2215,6 +2219,14 @@ export class World {
       if (this.inBlast(z, o, ice.radius + ZOMBIES[o.kind].radius)) this.damageZombie(o, ice.damage, headingOf(o.x - z.x, o.z - z.z), 3, null, { ice: ice.ice });
     }
     this.afterKill(z, weapon);
+  }
+
+  /** Brings down one that cannot be killed. Whatever ailed it is over. */
+  private kneel(z: Zombie, def: ZombieDef, { seconds, rises }: NonNullable<ZombieDef['kneels']>, heading: number): void {
+    const xp = z.humbled ? 0 : Math.round(def.xp * this.progression.stats.xpGain);
+    z.health = z.fullHealth * 0.001; z.state = 'kneel'; z.timer = seconds + rises; z.ailing = healthy(); z.slowed = 0; z.charging = false; z.humbled = true;
+    this.events.push({ type: 'zombieKneels', id: z.id, x: z.x, z: z.z, heading, xp });
+    if (xp && this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
   }
 
   /** Points for something other than a kill. */
@@ -2325,7 +2337,7 @@ export class World {
 
   /** Brings on an ailment at once, without any buildup. */
   private inflictZombie(z: Zombie, id: ElementId, perSecond: number, seconds: number): void {
-    if ((ZOMBIES[z.kind] as ZombieDef).affinity?.[id] === 0) return;
+    if ((ZOMBIES[z.kind] as ZombieDef).affinity?.[id] === 0 || z.state === 'kneel') return;
     if (inflict(z.ailing, id, perSecond, seconds)) this.afflicted(z, id);
   }
 
@@ -2492,6 +2504,12 @@ export class World {
         // The same for an animal of the zoo.
       } else if (def.gut && z.gut) {
         this.lash(z, def, def.gut, z.gut, d, gap);
+      } else if (z.state === 'kneel') {
+        // Its strength comes back while it is down there.
+        const { seconds, rises } = def.kneels!, was = z.timer + own;
+        z.health = z.fullHealth * clamp(1 - (z.timer - rises) / seconds, 0.001, 1);
+        if (was > rises && z.timer <= rises) this.events.push({ type: 'zombieRises', id: z.id, x: z.x, z: z.z, heading: z.heading, xp: 0 });
+        if (z.timer <= 0) { z.health = z.fullHealth; z.state = 'chase'; }
       } else if (z.state === 'down') {
         if (z.timer <= 0) { z.state = 'chase'; if (z.kind === 'jumper' && !z.crawls) z.kind = 'walker'; }
       } else if (z.state === 'crash') {
@@ -2594,6 +2612,9 @@ export class World {
     const { span } = this;
     for (const z of this.zombies) {
       if ((ZOMBIES[z.kind] as ZombieDef).boss || z.gut || z.state === 'rides' || z.state === 'thrown' || z.state === 'flee' || z.state === 'hold' || z.state === 'drop' || high(z)) continue;
+      // The fight behind the gate starts once all in there are dead, so whoever cannot die stays out.
+      const { den } = this.level;
+      if (den && (ZOMBIES[z.kind] as ZombieDef).kneels && z.x > den.way.x - 1.4 && Math.hypot(z.x - den.x, z.z - den.z) < DEN.radius + 6) z.x = den.way.x - 1.4;
       // They will not follow onto the bridge. Something worse is out there.
       if (span && this.onSpan && z.x > span.x - 1.5 && z.x < span.x + 0.3) z.x = span.x - 1.5;
       // A long body is pushed about by its ends as well, all in one piece.
@@ -2973,8 +2994,8 @@ export class World {
     this.spawnTimer = DIRECTOR.spawnInterval;
     const p = this.player;
     // Hunters left far behind go away, so the pressure stays near the player.
-    this.zombies = this.zombies.filter((z) => z.state === 'idle' || z.gut || z.penned !== undefined || z.kind === 'lion' || Math.hypot(z.x - p.x, z.z - p.z) < 60);
-    const hunters = this.zombies.filter((z) => z.state !== 'idle' && z.penned === undefined && z.kind !== 'lion' && z.kind !== 'penguin' && z.state !== 'rides' && !z.gut && z.nest === undefined && z.kind !== 'clown' && !(z.kind === 'clowncar' && !z.clowns)).length;
+    this.zombies = this.zombies.filter((z) => z.state === 'idle' || z.gut || z.penned !== undefined || z.kind === 'lion' || !!(ZOMBIES[z.kind] as ZombieDef).kneels || Math.hypot(z.x - p.x, z.z - p.z) < 60);
+    const hunters = this.zombies.filter((z) => z.state !== 'idle' && z.kind !== 'tarman' && z.penned === undefined && z.kind !== 'lion' && z.kind !== 'penguin' && z.state !== 'rides' && !z.gut && z.nest === undefined && z.kind !== 'clown' && !(z.kind === 'clowncar' && !z.clowns)).length;
     const allowed = DIRECTOR.baseHunters + Math.floor((this.time + (this.level.headStart ?? 0) - DIRECTOR.graceTime) / DIRECTOR.secondsPerExtraHunter);
     if (hunters >= allowed || this.zombies.length >= DIRECTOR.maxAlive) return;
 

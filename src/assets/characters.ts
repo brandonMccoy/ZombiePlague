@@ -169,6 +169,7 @@ export function makeZombie(kind: ZombieId, rng: Rng, crew?: LevelDef['crew']): Z
     const ghoul = new Ghoul(rng), none = new THREE.Object3D();
     return { root: ghoul.root, material: ghoul.material, ghoul, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
+  if (kind === 'tarman' && !(hasPeople && folkReady('tarman'))) return makeZombie('walker', rng, crew);
   prepareZombies(rng);
   const dressed = hasPeople ? localsOf(kind, crew) : [], people = dressed.length ? dressed : hasPeople ? looksOf(kind) : [];
   if (people.length) {
