@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WOUNDS, hide } from './dog';
-import { LION_BONES, LION_SIZE, lionPart, loadLion } from './lion';
+import { LION_BONES, LION_SIZE, lionPart, lionShine, loadLion } from './lion';
 import { readPart, type Part } from './sculpt';
 
 /**
@@ -64,6 +64,8 @@ export class ZooBeast {
     for (const b of names) this.at[b] = new THREE.Vector3(...made[b].at);
     this.material = hide(part.map, part.relief, this.wounds);
     this.material.color.setHSL(0.09, 0.06, 0.62 + rng() * 0.2);
+    const shine = kind === 'lion' ? lionShine() : undefined;
+    if (shine) { this.material.emissiveMap = shine; this.material.emissive.set(EYES.lion.glow); this.material.emissiveIntensity = EYES.lion.bright; }
     this.mesh = new THREE.SkinnedMesh(part.shape, this.material);
     for (const b of names) {
       const { parent } = made[b], bone = (this.bones[b] ??= new THREE.Bone());
@@ -76,6 +78,7 @@ export class ZooBeast {
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 2.4);
     this.root.add(this.mesh);
     this.mesh.bind(new THREE.Skeleton(names.map((b) => this.bones[b]), names.map((b) => new THREE.Matrix4().makeTranslation(-this.at[b].x, -this.at[b].y, -this.at[b].z))), new THREE.Matrix4());
+    if (shine) return;
     const eyes = eyesOf(kind); eyes.position.copy(this.at.head).negate(); this.bones.head.add(eyes);
   }
 

@@ -229,8 +229,10 @@ export class ZombieBody {
       loll: (r(5) - 0.5) * 0.9, raise: r(6), droop: r(7), wide: 0.9 + r(8) * 0.5, rush: 0.92 + r(9) * 0.16,
     };
     const one = (sort: string, n: number) => { const l = movesOf(sort); return l[Math.floor(r(n) * l.length)]; };
-    if (hasMoves && movesOf(kind).length) {
-      const walk = one(kind, 10), { travel, seconds } = clip(walk), size = legOf(person) * person.root.scale.y;
+    // Matrons walk the way bloaters do.
+    const gait = kind === 'matron' ? 'bloater' : kind;
+    if (hasMoves && movesOf(gait).length) {
+      const walk = one(gait, 10), { travel, seconds } = clip(walk), size = legOf(person) * person.root.scale.y;
       // Too slow a recording is made up for half by quicker steps and half by longer ones.
       const warp = clamp(Math.sqrt((speed * seconds) / (travel * size)), 0.9, kind === 'runner' ? 1.35 : 1.28);
       this.takes = { walk, stand: one('stand', 11), blow: one(kind === 'brute' ? 'slam' : 'swipe', 12), arms: kind === 'runner' ? 0.25 + r(6) * 0.5 : slow && r(6) > 0.5 ? r(7) * 0.9 : 0, warp, stride: travel * size * warp };
@@ -264,7 +266,7 @@ export class ZombieBody {
     let lean = runner ? 0.12 : kind === 'walker' ? h.hunch * 0.6 : 0, twist = 0, nod = 0;
     // The whole weight goes in behind a slam.
     if (kind === 'brute') lean += 0.5 * this.striking * Math.exp(-(((this.blowAt - hit - 0.06) / 0.17) ** 2));
-    if (kind === 'bloater') {
+    if (def.bursts) {
       // The arms ride on top of the belly. Before it bursts, fits run through the whole body.
       let out = 0.28;
       if (z.state === 'windup') {
@@ -327,7 +329,7 @@ export class ZombieBody {
       const k = clamp(z.timer / def.recover, 0, 1);
       raiseL = lerp(0.8, 0.55, k); raiseR = lerp(0.7, 0.35, k); bendL = bendR = lerp(0.6, 0.12, k); lean = lerp(0.2, 0.72, k * k); twist = -0.45 * k; nod = -0.4 * k; quick = 26; grab = 1.3; drop = k * 0.06;
     }
-    if (kind === 'bloater') {
+    if (def.bursts) {
       // The belly leads, the arms ride on top of it. Before it bursts, fits run through the whole body.
       spreadL = spreadR = 0.42; lean = Math.min(lean, 0.1) - 0.1;
       if (z.state === 'windup') {
@@ -344,7 +346,7 @@ export class ZombieBody {
     const j = this.jolt.now;
     legs.pose(p, {
       way: 0, face: 0, step: this.step, going: m.going, stride, ground: runner ? 0.4 : brute ? 0.62 : 0.66, lift: runner ? 0.3 : brute ? 0.13 : 0.075, crouch: (runner ? 0.075 : brute ? 0.06 : 0.035 + h.hunch * 0.09) + this.lunge + Math.abs(j.x) * 0.05,
-      lean: m.lean * 0.6 + j.x * 0.3, wide: (brute ? 1.5 : kind === 'bloater' ? 1.6 : 1) * h.wide, lame: h.lame, lameSide: h.side, sway: runner ? 0.6 : 1.5 + fast * 0.4, bow: brute ? 0.25 : 0.04,
+      lean: m.lean * 0.6 + j.x * 0.3, wide: (brute ? 1.5 : def.bursts ? 1.6 : 1) * h.wide, lame: h.lame, lameSide: h.side, sway: runner ? 0.6 : 1.5 + fast * 0.4, bow: brute ? 0.25 : 0.04,
     });
     const idle = Math.sin(t * 0.8) * 0.05, counter = -swing * (runner ? 0.32 : 0.12) * m.going;
     spine(p, m.lean * 0.9 + idle + j.x, m.twist + counter + j.y, h.tilt + Math.sin(t * 0.6) * 0.04 + j.z);

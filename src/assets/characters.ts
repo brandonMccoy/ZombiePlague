@@ -134,6 +134,7 @@ const LAMP = new THREE.SphereGeometry(0.02, 8, 6), LIT = new THREE.MeshBasicMate
 function localsOf(kind: ZombieId, crew: LevelDef['crew']): string[] {
   if (kind === 'jumper') return ['ciwalker4', 'ciwalker5', 'ciwalker6'].filter((n) => looksOf('ciwalker').includes(n));
   if (kind === 'bloater') return folkReady('gasbag') ? looksOf('gasbag') : [];
+  if (kind === 'matron') return folkReady('mother') ? looksOf('mother') : [];
   if (crew === 'town') return kind === 'walker' && folkReady('townsman') ? looksOf('townsman') : [];
   // The double wears what the player wears.
   if (kind === 'double') return looksOf('player');

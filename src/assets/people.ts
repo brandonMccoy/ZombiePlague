@@ -9,7 +9,7 @@ import { stack } from './surface';
  * Real human bodies in real clothes, made by art/people.py. Like the other models they are not in the repository, and
  * without them the older figures stand in.
  */
-const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/zoofolk.glb', './models/soldiers.glb', './models/hero.glb', './models/gasbag.glb', './models/townsman.glb', './models/people/*.webp', './models/{hero,gasbag,townsman}/*.webp'], { query: '?url&pack', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/zoofolk.glb', './models/soldiers.glb', './models/hero.glb', './models/gasbag.glb', './models/townsman.glb', './models/mother.glb', './models/people/*.webp', './models/{hero,gasbag,townsman,mother}/*.webp'], { query: '?url&pack', import: 'default', eager: true });
 export const hasPeople = './models/people.glb' in files;
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
@@ -57,9 +57,9 @@ const noise3 = { value: lumps() };
 interface Sheets { faces: { value: THREE.DataArrayTexture | null }; bumps: { value: THREE.DataArrayTexture | null } }
 
 /** Files of people. `people` are the dead of every street and the player. The others are those who worked in the sewers, the dead of the city center and of the amusement park, and the crew of the helicopter, made by art/crew.py, art/citizens.py, art/park.py, art/zoofolk.py and art/soldiers.py. The hero, by art/hero, takes the place of the player among the people. */
-export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'zoofolk' | 'soldiers' | 'hero' | 'gasbag' | 'townsman';
-/** Made by Brandon in Tripo3D and brought in by art/tripo.py: the bloater, and the walker of the first two levels. One sheet each, painted with all their dirt, blood and rot, so the shader only adds wounds. */
-const PAINTED: Partial<Record<Folk, number>> = { hero: 4096, gasbag: 2048, townsman: 2048 };
+export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'zoofolk' | 'soldiers' | 'hero' | 'gasbag' | 'townsman' | 'mother';
+/** Made by Brandon in Tripo3D and brought in by art/tripo.py: the bloater, the matron, and the walker of the first two levels. One sheet each, painted with all their dirt, blood and rot, so the shader only adds wounds. */
+const PAINTED: Partial<Record<Folk, number>> = { hero: 4096, gasbag: 2048, townsman: 2048, mother: 2048 };
 const folks = new Map<Folk, { names: string[]; sheets: Sheets }>();
 
 /** Reads a file of people, and their pictures if these were put away. */
@@ -154,7 +154,7 @@ export class Person {
       b.position.copy(at[j]);
       if (parent) { b.position.sub(at[parent]); this.bones[parent].add(b); }
     }
-    this.material = skin(shape, rot, seed, this.wounds, /^(bloater|gasbag)/.test(name) ? this.swell : null);
+    this.material = skin(shape, rot, seed, this.wounds, /^(bloater|gasbag|mother)/.test(name) ? this.swell : null, !name.startsWith('mother'));
     this.mesh = new THREE.SkinnedMesh(shape.geometry, this.material);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     const { geometry } = shape, fine = geometry.userData.fine as number | undefined;
@@ -197,7 +197,7 @@ export class Person {
 }
 
 /** Skin, cloth and hair, and what death, dirt and bullets did to them. */
-function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], swell: { value: number } | null): THREE.MeshStandardMaterial {
+function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], swell: { value: number } | null, lit = true): THREE.MeshStandardMaterial {
   const own = shape.fine && rot > 0; // One of the dead with all its rot painted on.
   if (own) rot = 0;
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, alphaTest: 0.42, side: shape.fine ? THREE.DoubleSide : THREE.FrontSide }), { at } = shape;
@@ -209,7 +209,7 @@ function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], 
       noise3,
       look: { value: shape.layer }, fine: { value: Number(shape.fine) }, own: { value: Number(own) }, rot: { value: rot }, seed: { value: chance(3) * 40 }, dye: { value: dye }, wounds: { value: wounds },
       mouth: { value: at.head.clone().add(new THREE.Vector3(0, 0.035, 0.1)) }, hand: { value: at.gripL }, mess: { value: rot * (0.35 + chance(4) * 0.65) },
-      swell: swell ?? { value: 0 }, belly: { value: new THREE.Vector4(0, at.chest.y * 0.5 + at.hips.y * 0.5, at.hips.z + 0.36, swell && !own ? 1 : 0) },
+      swell: swell ?? { value: 0 }, belly: { value: new THREE.Vector4(0, at.chest.y * 0.5 + at.hips.y * 0.5, at.hips.z + 0.36, !lit ? -1 : swell && !own ? 1 : 0) },
     });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float swell, own; uniform vec4 belly; varying vec2 vSpot; varying vec3 vRest, vRestNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = uv; vRest = position; vRestNormal = normal;\nif (swell > 0.0) transformed += (own > 0.5 ? normalize(position - vec3(0.0, belly.y, belly.z - 0.42)) : normal) * swell * (0.025 + 0.13 * exp(-dot(position - belly.xyz, position - belly.xyz) * 9.0));');
@@ -275,7 +275,7 @@ function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], 
             c *= mix(kind < 1.5 ? 0.22 : 0.6, 1.0, bare); float soak = smoothstep(0.62, 0.3, away + (small - 0.5) * 0.2) * (1.0 - bare) * step(kind, 2.5); c = mix(c, c * 0.4 + vec3(0.012, 0.016, 0.004), soak); wet = max(wet, soak * 0.6);
           }
           // Light shines through a painted belly that is about to burst.
-          if (own > 0.5) bilious = kind < 0.5 ? smoothstep(0.5, 0.1, distance(vRest, belly.xyz)) * (0.4 + small) : 0.0;
+          if (own > 0.5) bilious = kind < 0.5 && belly.w > -0.5 ? smoothstep(0.5, 0.1, distance(vRest, belly.xyz)) * (0.4 + small) : 0.0;
           // What it has eaten: down the chin and the chest, and on both hands.
           vec3 v = vRest - mouth; v.y *= v.y < 0.0 ? 0.34 : 2.6; v.x *= 1.25; v.z = min(0.0, v.z + 0.06) * 3.0;
           float fed = smoothstep(0.2 + 0.12 * mess, 0.02, length(v) - (small - 0.5) * 0.13 - (rough3(vec3(p.x * 26.0, p.y * 2.5, p.z * 9.0)) - 0.5) * 0.22);

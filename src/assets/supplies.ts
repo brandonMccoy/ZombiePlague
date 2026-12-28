@@ -53,6 +53,7 @@ export function needsOf(level: LevelDef): Needs {
   };
   bring(level.crew === 'town', [], [], ['townsman']);
   bring(kinds.has('bloater') || !level.without?.includes('bloater'), [], [], ['gasbag']);
+  bring(kinds.has('matron') || !level.without?.includes('matron'), [], [], ['mother']);
   bring(level.crew === 'sewer', [], ['sewerfolk'], ['crew']);
   bring(level.crew === 'city', ['ads', 'news'], ['city'], ['citizens']);
   bring(level.crew === 'park', [], ['park', 'rides'], ['park']);
@@ -85,7 +86,7 @@ const FOLK: Record<NonNullable<LevelDef['crew']>, Folk> = { town: 'townsman', se
 /** The same for a single character of the gallery, dressed for one kind of level. Bosses go by their own names here, except the first one there was. */
 export function gatherFor(who: ZombieId | 'player', crew?: LevelDef['crew']): Promise<() => void> {
   const supply = who === 'colossus' ? 'boss' : who;
-  return fetchNeeds({ supplies: supply in SUPPLIES ? [supply as Supply] : [], folks: who === 'bloater' ? ['gasbag'] : crew ? [FOLK[crew]] : [], sounds: [] }, crew === 'city' ? ['citygear'] : crew === 'park' ? ['funfair'] : []);
+  return fetchNeeds({ supplies: supply in SUPPLIES ? [supply as Supply] : [], folks: who === 'bloater' ? ['gasbag'] : who === 'matron' ? ['mother'] : crew ? [FOLK[crew]] : [], sounds: [] }, crew === 'city' ? ['citygear'] : crew === 'park' ? ['funfair'] : []);
 }
 
 async function fetchNeeds(needs: Needs, scenery: LevelEntry['scenery']): Promise<() => void> {

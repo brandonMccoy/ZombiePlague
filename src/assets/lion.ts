@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { openTexture } from './packs';
 import { MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
 
-/** The dead lion made by art/lion.py. Like the other models it is not in the repository, and without it the film uses something plain. */
+/** The dead lion Brandon made in Tripo3D, brought in by art/tripo_lion.py, or else the one made by art/lion.py. Like the other models it is not in the repository, and without it the film uses something plain. */
 const pictures = import.meta.glob<string>('./models/lion/*.webp', { query: '?url&pack', import: 'default', eager: true });
 const shapes = import.meta.glob<string>('./models/lion/*.json', { query: '?url&pack', import: 'default', eager: true });
 export const LION_BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lipL', 'lipR', 'earL', 'earR', 'tail1', 'tail2', 'tail3', 'tail4',
@@ -10,19 +11,28 @@ export type LionBone = (typeof LION_BONES)[number];
 /** The model is this many times smaller than the beast. */
 export const LION_SIZE = 1.85;
 
-let part: Part | undefined;
-export async function loadLion(): Promise<void> { if ('./models/lion/lion.json' in shapes) part ??= await readPart('./models/lion/', 'lion', shapes, pictures, LION_BONES); }
+let part: Part | undefined, shine: THREE.Texture | undefined;
+export async function loadLion(): Promise<void> {
+  if (part || !('./models/lion/lion.json' in shapes)) return;
+  const glow = pictures['./models/lion/glow.webp'], [read, eyes] = await Promise.all([readPart('./models/lion/', 'lion', shapes, pictures, LION_BONES), glow ? openTexture(glow) : undefined]);
+  if (eyes) eyes.flipY = false;
+  part ??= read; shine ??= eyes;
+}
+/** Where its eyes are painted on its skin, if they are. Otherwise it needs a pair of its own. */
+export const lionShine = (): THREE.Texture | undefined => shine;
 export const lionReady = (): boolean => !!part;
 /** The same mesh and pictures, for the one that hunts in the zoo. */
 export const lionPart = (): Part | undefined => part;
 
-function material({ map, relief }: Part): THREE.MeshStandardMaterial {
+function material({ map, relief }: Part, glow: { value: number }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map, normalMap: relief, side: THREE.DoubleSide, alphaTest: 0.38 });
+  if (shine) { m.emissiveMap = shine; m.emissive.setRGB(0.5, 0.68, 0.3); }
   m.normalScale.set(1.1, -1.1);
   m.onBeforeCompile = (s) => {
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${NOISE}`)
+    s.uniforms.glow = glow;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow;${NOISE}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * pow(clamp(texture2D(normalMap, vNormalMapUv).b, 0.05, 1.0), 0.8);')
-      .replace('#include <normal_fragment_maps>', RELIEF).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${MOON}`);
+      .replace('#include <normal_fragment_maps>', RELIEF).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= glow;${MOON}`);
   };
   m.customProgramCacheKey = () => 'lion';
   return m;
@@ -54,17 +64,18 @@ export class LionModel {
   readonly bones = {} as Record<LionBone, THREE.Bone>;
   readonly at = {} as Record<LionBone, THREE.Vector3>;
   readonly parent = {} as Record<LionBone, LionBone | null>;
-  readonly eyes: THREE.Mesh[];
+  readonly eyes: THREE.Object3D[];
   readonly glow = { value: 0 };
   readonly mesh: THREE.SkinnedMesh;
   constructor() {
     const made = part!.data.bones as Record<LionBone, { parent: LionBone | null; at: number[] }>;
     for (const b of LION_BONES) this.at[b] = new THREE.Vector3(...made[b].at);
     for (const b of LION_BONES) { const { parent } = made[b], bone = (this.bones[b] = new THREE.Bone()); this.parent[b] = parent; bone.position.copy(this.at[b]); bone.rotation.order = 'YXZ'; if (parent) { bone.position.sub(this.at[parent]); this.bones[parent].add(bone); } }
-    this.mesh = new THREE.SkinnedMesh(part!.shape, material(part!)); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
+    this.mesh = new THREE.SkinnedMesh(part!.shape, material(part!, this.glow)); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
     this.root.add(this.bones.hips, this.mesh);
     this.mesh.bind(new THREE.Skeleton(LION_BONES.map((b) => this.bones[b]), LION_BONES.map((b) => new THREE.Matrix4().makeTranslation(-this.at[b].x, -this.at[b].y, -this.at[b].z))), new THREE.Matrix4());
-    this.eyes = [1, -1].map((m) => { const e = eyeball(this.glow); e.position.set(m * 0.0665, 1.246, 1.050).divideScalar(LION_SIZE).sub(this.at.head); this.bones.head.add(e); return e; });
+    const painted = part!.data.eyes as unknown as [number, number, number][] | undefined;
+    this.eyes = [1, -1].map((m, i) => { const e = painted ? new THREE.Object3D() : eyeball(this.glow); if (painted) e.position.set(...painted[i]).sub(this.at.head); else e.position.set(m * 0.0665, 1.246, 1.050).divideScalar(LION_SIZE).sub(this.at.head); this.bones.head.add(e); return e; });
     this.root.scale.setScalar(LION_SIZE);
   }
   dispose(): void { (this.mesh.material as THREE.Material).dispose(); this.mesh.skeleton.dispose(); }

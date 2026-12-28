@@ -1,6 +1,6 @@
 """Brings the dead that Brandon made in Tripo3D into the game.
 
-    blender --background --python art/tripo.py -- gasbag townsman
+    blender --background --python art/tripo.py -- gasbag townsman mother
 
 Reads art/library/<from>/tripo/model.glb: one closed skin with three pictures and no bones. Gives it the skeleton of the game where it stands,
 since the game knows for each body which way its limbs were made, and works out what each bone moves. Writes src/assets/models/<name>.glb with
@@ -27,6 +27,9 @@ WHO = {
     # The walker of the first two levels.
     'townsman': dict(src='walker', tall=1.78, hips=(0, .012, .515), spine=(0, .02, .575), chest=(0, .02, .655), neck=(0, .015, .835), head=(0, .0, .880), top=(0, .0, 1.0),
                      clav=(.02, .815), arm=(.095, .800), fore=(.180, .675), hand=(.243, .562), grip=(.262, .515), tip=(.277, .455), thigh=(.052, .495), calf=(.105, .290), foot=(.148, .062), toe=(.165, -.075, .015)),
+    # The matron of every level that has any.
+    'mother': dict(src='matron', tall=1.84, hips=(0, .055, .335), spine=(0, .06, .41), chest=(0, .055, .50), neck=(0, .035, .685), head=(0, .01, .725), top=(0, .0, .84),
+                   clav=(.03, .675), arm=(.150, .672), fore=(.268, .628), hand=(.390, .615), grip=(.431, .600), tip=(.480, .572), thigh=(.085, .305), calf=(.138, .200), foot=(.150, .062), toe=(.165, -.085, .02), belly=(.300, .360)),
 }
 
 
