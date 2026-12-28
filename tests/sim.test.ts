@@ -182,8 +182,10 @@ describe('progression', () => {
 describe('resolution governor', () => {
   const settle = (cost: (scale: number) => number) => {
     const g = new ResolutionGovernor();
-    for (let i = 0; i < 3000; i++) { const ms = cost(g.scale); g.update(ms, ms / 1000); }
-    return g.scale;
+    // The usual one, as now and then it tries another.
+    const scales: number[] = [];
+    for (let i = 0; i < 3000; i++) { const ms = cost(g.scale); g.update(ms, ms / 1000); scales.push(g.scale); }
+    return scales.sort((a, b) => a - b)[1500];
   };
   it('leaves a fast machine alone', () => expect(settle(() => 16.7)).toBe(1));
   it('lowers the resolution until the graphics card keeps up', () => {
@@ -192,6 +194,44 @@ describe('resolution governor', () => {
     expect(30 * scale * scale).toBeLessThan(18.5);
   });
   it('restores the picture when resolution is not the limit', () => expect(settle(() => 33)).toBeCloseTo(1));
+
+  /** Plays for `seconds` and returns the scale of every frame. */
+  const play = (g: ResolutionGovernor, seconds: number, cost: (scale: number, t: number) => number) => {
+    const scales: number[] = [];
+    for (let t = 0; t < seconds;) { const ms = cost(g.scale, t); g.update(ms, ms / 1000); t += ms / 1000; scales.push(g.scale); }
+    return scales;
+  };
+  const changes = (scales: number[]) => scales.filter((s, i) => i && s !== scales[i - 1]).length;
+
+  it('takes no notice of a slow start or of single hitches', () => {
+    let n = 0;
+    const scales = play(new ResolutionGovernor(), 120, (_, t) => t < 2.5 ? 60 : ++n % 40 === 0 ? 350 : 16.7);
+    expect(Math.min(...scales)).toBe(1);
+  });
+  it.each([4, 4.2, 4.4, 4.6, 4.8])('lowers the resolution without a detour when the hard part begins at %s seconds', (from) => {
+    const g = new ResolutionGovernor(), scales = play(g, 13, (s, t) => t < from ? 6 : Math.max(6, 41 * s * s));
+    expect([changes(scales), g.scale]).toEqual([2, 0.8 ** 2]);
+  });
+  it('gets sharp again after a hard moment', () => {
+    const g = new ResolutionGovernor(), hard = play(g, 20, (s) => Math.max(16.7, 40 * s * s));
+    expect(Math.min(...hard)).toBeLessThan(0.7);
+    play(g, 60, () => 16.7);
+    expect(g.scale).toBe(1);
+  });
+  it('gets sharp again within ten seconds of the next level', () => {
+    const g = new ResolutionGovernor();
+    play(g, 200, (s) => Math.max(16.7, 40 * s * s));
+    expect(g.scale).toBeLessThan(0.7);
+    g.start();
+    play(g, 10, () => 16.7);
+    expect(g.scale).toBe(1);
+  });
+  it('does not keep changing the picture on a slow card', () => {
+    const scales = play(new ResolutionGovernor(), 600, (s) => Math.max(16.7, 30 * s * s));
+    expect(changes(scales)).toBeLessThan(20);
+    expect(scales.filter((s) => 30 * s * s >= 18.5).length / scales.length).toBeLessThan(0.05);
+  });
+  it('seldom tries a lower resolution when that does not help', () => expect(changes(play(new ResolutionGovernor(), 600, () => 33))).toBeLessThan(12));
 });
 
 describe('street level', () => {

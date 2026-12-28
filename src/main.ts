@@ -133,6 +133,7 @@ function stage(next: World): void {
   found = new Discovery(world.level);
   map.reset(world, found);
   view.reset(world);
+  governor.start();
   sound.clear();
   deadFor = 0;
   flight = null;

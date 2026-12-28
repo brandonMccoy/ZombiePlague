@@ -5,6 +5,7 @@ import { CREEK, creekAt, groundIn, insideWoods, RIVER, type Woods } from '../dat
 import { clamp, rad, type Rng } from '../sim/math';
 import { clouds } from '../view/post';
 import { wakes } from '../view/water';
+import { asPlants } from '../view/plants';
 import { SECTION } from '../data/bridge';
 import { searedAt } from '../data/rescue';
 import { bridgeEntrance } from './bridge';
@@ -467,7 +468,7 @@ export class Stand {
         mesh.castShadow = !/^(grass|fern|bush|thicket|deadwood|rock)/.test(name);
         if (leaf) mesh.customDepthMaterial = stuff!.shadow;
         mesh.computeBoundingSphere();
-        out.push(mesh);
+        out.push(asPlants(mesh));
       }
     }
     return out;

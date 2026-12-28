@@ -24,35 +24,92 @@ export class FrameStats {
   get slowest(): number { return Math.max(0, ...this.times); }
 }
 
+/** 60 fps is 16.7 ms. The rest is slack for uneven frames. */
+const TOO_SLOW = 18.5;
+/** Frames in one measurement, and how many of its slowest do not count: a hitch says nothing about the resolution. */
+const FRAMES = 60, HITCHES = 6;
+const STEP = 0.8, MOST_STEPS = 3;
+
 /**
- * Lowers the drawing resolution when the graphics card cannot keep up, one step at a time.
- * A step that does not help is undone, because then something else is the limit.
+ * Lowers the drawing resolution when the graphics card cannot keep up, one step at a time, and raises it again when it can.
+ * A step down that does not help is undone, because then something else is the limit. A step up that makes the game slow is undone too.
+ * Either one is tried again later, each time after a longer pause.
  */
 export class ResolutionGovernor {
-  scale = 1;
+  private steps = 0;
   private readonly recent = new FrameStats();
-  private wait = 1.5;
+  private clock = 0;
+  /** Seconds before it measures again. */
+  private wait = 0;
+  /** The step being tried out, and the frame time before it. */
+  private trial: 'down' | 'up' | null = null;
   private before = 0;
-  private settled = false;
+  private raised = false;
+  /** The last measurement was slow too. */
+  private slowBefore = false;
+  private downFrom = 0;
+  private upFrom = 0;
+  private downPause = 0;
+  private upPause = 0;
+
+  constructor() { this.start(); }
+
+  /** The part of the full resolution to draw at, each way. */
+  get scale(): number { return STEP ** this.steps; }
+
+  /** A level begins. Its first seconds are uneven while the graphics card gets its pictures, so they do not count. */
+  start(): void {
+    this.recent.clear();
+    this.trial = null;
+    this.raised = this.slowBefore = false;
+    this.wait = 3;
+    this.downFrom = this.upFrom = this.clock;
+    this.downPause = 30;
+    this.upPause = 10;
+  }
 
   /** Returns true when `scale` changed. */
   update(ms: number, dt: number): boolean {
-    if (this.settled) return false;
+    this.clock += dt;
     if ((this.wait -= dt) > 0) return false;
     this.recent.add(ms);
-    if (this.recent.times.length < 60) return false;
-    const average = this.recent.average;
+    if (this.recent.times.length < FRAMES) return false;
+    const usual = this.recent.times.sort((a, b) => a - b).slice(0, FRAMES - HITCHES).reduce((a, b) => a + b, 0) / (FRAMES - HITCHES);
     this.recent.clear();
-    if (this.before && average > this.before * 0.93) {
-      this.scale /= 0.8;
-      this.settled = true;
-      return true;
+    const { trial, slowBefore } = this, slow = usual >= TOO_SLOW;
+    this.trial = null;
+    this.slowBefore = slow;
+    if (trial === 'down') {
+      if (usual > this.before * 0.93) {
+        this.downFrom = this.clock + this.downPause;
+        this.downPause *= 2;
+        return this.move(-1);
+      }
+      this.upFrom = this.clock + this.upPause;
     }
-    this.before = 0;
-    // 60 fps is 16.7 ms. Leave some slack for uneven frames.
-    if (average < 18.5 || this.scale < 0.55) return false;
-    this.before = average;
-    this.scale *= 0.8;
+    if (trial === 'up' && slow) {
+      this.upFrom = this.clock + this.upPause;
+      this.upPause *= 2;
+      return this.move(1);
+    }
+    if (slow) {
+      // A slow stretch can begin in the middle of a measurement, which is then no good to compare the next one with.
+      if (!slowBefore || this.steps >= MOST_STEPS || this.clock < this.downFrom) return false;
+      // It was raised in a quiet moment, so the next quiet moment has to last longer.
+      if (this.raised) this.upPause *= 2;
+      this.raised = false;
+      this.trial = 'down';
+      this.before = usual;
+      return this.move(1);
+    }
+    if (!this.steps || this.clock < this.upFrom) return false;
+    this.trial = 'up';
+    this.raised = true;
+    return this.move(-1);
+  }
+
+  private move(steps: number): true {
+    this.steps += steps;
     this.wait = 0.4;
     return true;
   }

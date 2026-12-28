@@ -9,6 +9,7 @@ import { line } from './ads';
 import { Kit, mergeModels } from './kit';
 import { hasModel, variants } from './models';
 import { Iceberg } from './rink';
+import { asPlants } from '../view/plants';
 
 /** The zoo of level 8, put together from the models of art/zooground.py: walls of its houses, fences, cages, the track, the dome, signs and tall grass. src/view/zoostage.ts moves what moves. */
 const SERIF = '"Rockwell", "Bookman Old Style", Georgia, serif', HAND = '"Segoe Print", "Comic Sans MS", cursive';
@@ -214,7 +215,7 @@ export function tallGrass(level: LevelDef, floor: (x: number, z: number) => numb
       if (edge < rng() * 0.9 || solid.some((o) => Math.hypot(o.x - x, o.z - z) < 1) || Math.sin(x * 0.7 + Math.sin(z * 0.5) * 2) + Math.sin(z * 0.8) < -1.45) continue;
       const s = 0.75 + rng() * 0.4; lists[i % 3].push(new THREE.Matrix4().compose(new THREE.Vector3(x, floor(x, z), z), q.clone().setFromAxisAngle(up, rng() * 6.3), new THREE.Vector3(s, s * (0.85 + rng() * 0.3), s)));
     }
-    lists.forEach((list, k) => { const m = new THREE.InstancedMesh(kinds[k], strawMaterial(), list.length); list.forEach((o, i) => { m.setMatrixAt(i, o); m.setColorAt(i, tint.setHSL(0.115 + rng() * 0.03, 0.35 + rng() * 0.2, 0.55 + rng() * 0.3)); }); m.receiveShadow = true; m.computeBoundingSphere(); out.push(m); });
+    lists.forEach((list, k) => { const m = new THREE.InstancedMesh(kinds[k], strawMaterial(), list.length); list.forEach((o, i) => { m.setMatrixAt(i, o); m.setColorAt(i, tint.setHSL(0.115 + rng() * 0.03, 0.35 + rng() * 0.2, 0.55 + rng() * 0.3)); }); m.receiveShadow = true; m.computeBoundingSphere(); out.push(asPlants(m)); });
   }
   return out;
 }

@@ -72,6 +72,7 @@ import { wakes } from './water';
 import { CREEK } from '../data/woods';
 import { WAKES, WRECK } from '../data/rescue';
 import { Ragdoll } from './motion';
+import { joinPlants, type Plants } from './plants';
 import { Post, type Join } from './post';
 import { Rain } from './sprites';
 import { makeThrowable, Throwing } from './throwing';
@@ -283,6 +284,7 @@ export class SceneView {
     this.moon.shadow.bias = -0.0008;
     this.moon.shadow.normalBias = 0.04;
     this.scene.add(this.moon, this.moon.target, this.torch, this.torch.target);
+    this.scene.onBeforeRender = (_renderer, _scene, camera) => this.showPlants(camera);
 
     this.post = new Post(this.renderer, this.torch);
     this.bars = new EnemyBars(this.renderer, this.camera);
@@ -441,6 +443,7 @@ export class SceneView {
       this.scene.add(light, light.target);
     }
     this.oldBlood(rng);
+    this.joinPlants();
     // The street never changes, so skip recomputing its matrices.
     this.scene.updateMatrixWorld();
     this.street = this.scene.children.filter((o) => !before.has(o));
@@ -449,6 +452,21 @@ export class SceneView {
     if (storeys) for (const o of this.street) o.traverse((c) => { if (c instanceof THREE.Mesh && c.frustumCulled) this.unsent.push(c); });
     const west = new Map(this.unsent.map((m) => [m, new THREE.Box3().setFromObject(m).min.x]));
     this.unsent.sort((a, b) => west.get(b)! - west.get(a)!);
+  }
+
+  private plants: Plants[] = [];
+  /** Everything that grows in the level is drawn in a few large groups, see plants.ts. */
+  private joinPlants(): void {
+    const old = this.plants;
+    this.plants = [...old.filter((p) => p.within(this.scene)), ...joinPlants(this.scene)];
+    for (const p of old) if (!this.plants.includes(p)) p.dispose();
+  }
+  /** Called for every picture that is taken of the street, when its camera is in place. */
+  private showPlants(camera: THREE.Camera): void {
+    if (!this.plants.length) return;
+    const { moon, torch } = this;
+    moon.shadow.updateMatrices(moon); torch.shadow.updateMatrices(torch);
+    for (const p of this.plants) p.show(camera, [moon, torch]);
   }
 
   /** What the graphics card may not have yet of a level with floors, the lowest last. The next floor comes into sight all at once, so it is sent ahead, one thing a frame. */
@@ -552,6 +570,8 @@ export class SceneView {
     this.fair.reset(world);
     this.zoo.reset(world);
     this.polar.reset(world);
+    // The zoo brings its own.
+    this.joinPlants();
     for (const t of this.anchor.towers()) this.lamps.push({ ...t, failing: false });
     this.readyBoss();
     this.lean = 0;
