@@ -4,7 +4,7 @@ import homes from 'virtual:model-homes';
 import type { SceneryId } from '../data/level';
 import { once, open } from './packs';
 import { loadFingers } from './fingers';
-import { loadPistol } from './pistol';
+import { loadGuns } from './guns';
 import { ROOM, loadScans, loadSurfaces, SCAN, sheets } from './surface';
 
 /**
@@ -29,7 +29,7 @@ const parse = async (name: string): Promise<THREE.Object3D> => (await new GLTFLo
 /** What every level has: the city, the surfaces, and the guns, which have files of their own, see art/minigun.py, art/flamethrower.py and art/throwables.py. */
 export async function loadModels(): Promise<void> {
   if (!hasModels || models.size) return;
-  await Promise.all([loadPistol(), loadFingers(), loadSurfaces((name) => read(`surface/${name}.webp`)), ...['city', 'minigun', 'flamethrower', 'throwables'].map(loadGear)]);
+  await Promise.all([loadGuns(), loadFingers(), loadSurfaces((name) => read(`surface/${name}.webp`)), ...['city', 'minigun', 'flamethrower', 'throwables'].map(loadGear)]);
 }
 
 /** One file of models that wear only the surfaces of the city. */

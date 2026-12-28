@@ -98,7 +98,7 @@ export class Hero {
     m.hand.rotation.set(-this.kick * (long ? 0.05 : 0.16) + low * 0.75, low * 0.35, 0);
     if (!hero) return;
     hero.jolt.now.set(...this.bow);
-    hero.pose(dt, { x: this.x, z: this.z, heading: this.heading, vx: this.vx, vz: this.vz, top: 5.2, weapon: this.weapon, reload: 0, kick: this.kick, time, aim: 0, swing: 0 }, m.hand);
+    hero.pose(dt, { x: this.x, z: this.z, heading: this.heading, vx: this.vx, vz: this.vz, top: 5.2, weapon: this.weapon, reload: 0, kick: this.kick, slid: 0, time, aim: 0, swing: 0 }, m.hand);
     if (this.eyes) head(hero.person, ...this.eyes);
     m.root.updateMatrixWorld(true);
   }

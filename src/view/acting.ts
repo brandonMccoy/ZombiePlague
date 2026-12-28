@@ -6,8 +6,8 @@ import type { WeaponId } from '../data/weapons';
 import type { ZombieDef, ZombieId } from '../data/zombies';
 import { angleDelta, clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
-import { ASIDE, HOLDS, lettingGo } from './holds';
-import { armAt, armTo, chestOf, chestTo, head, Jolt, Legs, spine, type Stance } from './motion';
+import { ACROSS, ASIDE, HOLDS, lettingGo, REST, TWIST } from './holds';
+import { armAt, armTo, chestFrame, chestOf, chestTo, head, Jolt, Legs, onChest, spine, type Stance } from './motion';
 import { Grip, seizePerson } from './seizure';
 
 const legs = new Legs(), q = new THREE.Quaternion(), look = new THREE.Quaternion(), at = new THREE.Vector3(), euler = new THREE.Euler();
@@ -55,7 +55,7 @@ function rightAt(x: number, y: number, z: number, fingers: THREE.Vector3, palm: 
 const DRAWN = rightAt(-0.36, 1.6, -0.16, new THREE.Vector3(-0.1, 1, -0.25), new THREE.Vector3(0.15, 0.1, 1)), FLUNG = rightAt(-0.08, 1.42, 0.56, new THREE.Vector3(0.1, -0.25, 1), new THREE.Vector3(0.2, -1, -0.2));
 const POINT = holdAt(0.16, 1.4, 0.62, new THREE.Vector3(-0.1, 0.05, 1), new THREE.Vector3(0, -1, 0), 0.35), BEHIND = new THREE.Vector3(-1, -0.5, -0.5);
 
-export interface PlayerActs { x: number; z: number; heading: number; vx: number; vz: number; top: number; weapon: WeaponId; /** 0 to 1 and back while a magazine is changed. */ reload: number; kick: number; time: number; /** Share of the way from holding a gun to being ready to throw, and how far the arm has swung, 0 to 1. */ aim: number; swing: number }
+export interface PlayerActs { x: number; z: number; heading: number; vx: number; vz: number; top: number; weapon: WeaponId; /** 0 to 1 and back while a magazine is changed. */ reload: number; kick: number; /** Metres the gun's action is back. The left hand works the pump of the shotgun. */ slid: number; time: number; /** Share of the way from holding a gun to being ready to throw, and how far the arm has swung, 0 to 1. */ aim: number; swing: number }
 
 // ---- the dodge roll
 
@@ -81,6 +81,7 @@ export class PlayerBody {
   private bend = 0;
   private round = 0;
   private face = 0;
+  private weapon: WeaponId = 'pistol';
   readonly jolt = new Jolt();
   readonly grip = new Grip();
   constructor(readonly person: Person) {}
@@ -111,7 +112,9 @@ export class PlayerBody {
     if (!hasMove(ROLL)) { tumble(p.root, age); return; }
     const inRoot = (out: THREE.Matrix4) => { p.bones.hips.updateWorldMatrix(true, true); return out.copy(p.root.matrixWorld).invert().multiply(p.bones.handR.matrixWorld); };
     gun.updateMatrix();
-    held.copy(inRoot(palm).invert()).multiply(gun.matrix);
+    // A long gun stays in both hands and close to the chest all the way round.
+    const long = p.fingers && this.weapon !== 'pistol' ? HOLDS[this.weapon] : undefined;
+    if (long) { chestOf(p); held.copy(chestFrame(palm).invert()).multiply(gun.matrix); } else held.copy(inRoot(palm).invert()).multiply(gun.matrix);
     JOINTS.forEach((j, i) => upright[i].copy(p.bones[j].quaternion));
     at.copy(p.bones.hips.position);
     main.sample(ROLL, done, false).apply(p);
@@ -122,6 +125,17 @@ export class PlayerBody {
     let sunk = 0;
     for (const j of JOINTS) sunk = Math.max(sunk, (THICK[j] ?? 0.06) - (at.setFromMatrixPosition(p.bones[j].matrixWorld).y - p.root.position.y));
     p.bones.hips.position.y += sunk * body;
+    if (long) {
+      chestOf(p);
+      held.decompose(at, look, toss);
+      palm.compose(at.lerp(ACROSS.at, body), look.slerp(ACROSS.turn, body), one).premultiply(chestFrame(held)).decompose(gun.position, gun.quaternion, one);
+      gun.updateMatrix();
+      held.decompose(toss, spun, one);
+      armTo(p, 'R', at.copy(long.R.wrist).applyMatrix4(gun.matrix), elbowOut.copy(RIGHT).applyQuaternion(spun), look.copy(gun.quaternion).multiply(long.R.turn), 0);
+      armTo(p, 'L', at.copy(long.L.wrist).applyMatrix4(gun.matrix), elbowOut.copy(LEFT).applyQuaternion(spun), look.copy(gun.quaternion).multiply(long.L.turn), 0, 0.4);
+      p.fingers!.close('R', long.R.fingers, 1); p.fingers!.close('L', long.L.fingers, 1);
+      return;
+    }
     inRoot(palm).multiply(held).decompose(gun.position, gun.quaternion, one);
   }
 
@@ -153,7 +167,7 @@ export class PlayerBody {
     this.jolt.update(dt);
     const j = this.jolt.now, long = s.weapon !== 'pistol', breath = Math.sin(s.time * 1.9) * 0.012;
     // Side on to throw, and round with the arm.
-    this.bend += (lerp(long ? -0.5 : -0.18, lerp(-0.6, 0.35, s.swing), s.aim) - this.bend) * ease(s.aim > 0.5 ? 22 : 10, dt);
+    this.bend += (lerp(TWIST[s.weapon], lerp(-0.6, 0.35, s.swing), s.aim) - this.bend) * ease(s.aim > 0.5 ? 22 : 10, dt);
     turn(q, 0.16 + 0.1 * go + breath - s.kick * 0.05 + j.x, this.bend + j.y - s.kick * 0.05, Math.sin(this.step * Math.PI * 2) * 0.03 * go + j.z);
     chestTo(p, legs.turn, q);
     // The eyes stay on the sights.
@@ -161,15 +175,18 @@ export class PlayerBody {
     euler.setFromQuaternion(q, 'YXZ');
     head(p, euler.x, euler.y, euler.z);
     chestOf(p);
+    const lean = p.fingers ? REST[s.weapon] : undefined;
+    if (lean) { gun.position.addScaledVector(onChest(at.copy(lean.on)).sub(lean.still).clampLength(0, 0.07), 1 - s.aim); gun.position.z += s.kick * 0.045; }
     gun.updateMatrix();
     q.setFromRotationMatrix(gun.matrix);
     const flung = s.swing * s.swing * (3 - 2 * s.swing);
     const hold = p.fingers ? HOLDS[s.weapon] : undefined, right = hold?.R ?? GRIP, fore = hold?.L ?? FORE[s.weapon];
     // Fingers bent one by one take over from the whole hand closing, as far as the hand is on the gun.
-    const heldR = hold ? 1 - s.aim : 0, off = hold && lettingGo(s.reload), heldL = off ? (1 - s.aim) * off.held : 0;
+    const heldR = hold ? 1 - s.aim : 0, off = hold && lettingGo(s.reload, s.weapon === 'shotgun' || s.weapon === 'smg' || s.weapon === 'rifle'), heldL = off ? (1 - s.aim) * off.held : 0;
     armTo(p, 'R', at.copy(right.wrist).applyMatrix4(gun.matrix).lerp(toss.copy(DRAWN.wrist).lerp(FLUNG.wrist, flung), s.aim), elbowOut.copy(RIGHT).lerp(BEHIND, s.aim), look.copy(q).multiply(right.turn).slerp(spun.copy(DRAWN.turn).slerp(FLUNG.turn, flung), s.aim), lerp(2.25, s.swing > 0.3 ? 0.4 : 1.5, s.aim) * (1 - heldR));
     if (hold) p.fingers!.close('R', hold.R.fingers, heldR);
-    armTo(p, 'L', (off ? at.copy(fore.wrist).addScaledVector(ASIDE, off.aside) : at.copy(fore.wrist)).applyMatrix4(gun.matrix).lerp(POUCH, off ? off.away : s.reload).lerp(toss.copy(POINT.wrist).setZ(POINT.wrist.z - flung * 0.3), s.aim), LEFT, look.copy(q).multiply(fore.turn).slerp(POINT.turn, s.aim), lerp(FORE[s.weapon].curl * (off ? off.fist : 1), POINT.curl, s.aim));
+    armTo(p, 'L', (off ? at.copy(fore.wrist).addScaledVector(ASIDE[s.weapon], off.aside) : at.copy(fore.wrist)).setZ(at.z - (s.weapon === 'shotgun' ? s.slid : 0)).applyMatrix4(gun.matrix).lerp(POUCH, off ? off.away : s.reload).lerp(toss.copy(POINT.wrist).setZ(POINT.wrist.z - flung * 0.3), s.aim), LEFT, look.copy(q).multiply(fore.turn).slerp(POINT.turn, s.aim), lerp(FORE[s.weapon].curl * (off ? off.fist : 1), POINT.curl, s.aim), hold && s.aim < 0.5 ? 0.4 : 0);
+    this.weapon = s.weapon;
     if (hold) p.fingers!.close('L', hold.L.fingers, heldL, (1 - s.aim) * off!.thumb);
   }
 }

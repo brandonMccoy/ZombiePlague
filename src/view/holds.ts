@@ -14,23 +14,67 @@ export function handAt(side: Side, wrist: [number, number, number], fingers: [nu
   return { wrist: new THREE.Vector3(...wrist), turn: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y))), fingers: bends };
 }
 
-/** Guns that are held finger by finger. The others are still held by hands that close as a whole, see acting.ts. */
-export const HOLDS: Partial<Record<WeaponId, Record<Side, Hold>>> = {
+/** How each gun is held, finger by finger. A player without finger joints holds them with hands that close as a whole, see acting.ts. */
+export const HOLDS: Record<WeaponId, Record<Side, Hold>> = {
   pistol: {
     // Web of the hand under the tang, one finger on the trigger, three round the front, and the thumb forward along the left.
     R: handAt('R', [-0.0151, -0.0172, -0.1107], [-0.31, -0.248, 1], [1, 0.173, 0.675], [[0.28, 0.3, 0.03, -0.21], [0, 0.37, 0.17, 0.34], [-0.17, 0.54, 0.68, 0.69], [-0.23, 0.65, 0.43, 0.64], [-0.42, 0.1, 0.74, 0.21]]),
     // The palm fills the left side, the fingers go over those of the right hand under the trigger guard.
     L: handAt('L', [0.0432, -0.0468, -0.1012], [0.051, -0.119, 1], [-1, 0.264, -0.122], [[0.22, -0.53, -0.21, 0.2], [0.37, 0.19, 0.57, 0.54], [-0.09, 0.46, 0.75, 0.28], [-0.4, 0.6, 0.4, 0.51], [-0.47, 0.5, 0.02, 0.7]]),
   },
+  shotgun: {
+    // The wrist of the stock, and the wood of the pump from below.
+    R: handAt('R', [-0.0442, 0.0527, -0.0816], [-0.124, -0.728, 0.783], [1.132, -0.199, 0.406], [[0.1, 0.3, -0.03, -0.12], [-0.47, 0.43, -0.02, 0.15], [-0.09, 0.78, 0.65, 0.52], [-0.09, 0.87, 0.53, 0.38], [-0.21, 0.78, 0.62, -0.14]]),
+    L: handAt('L', [0.0732, -0.043, 0.3264], [-0.846, 0.009, 0.532], [0.046, 0.997, 0.057], [[0.22, 0.1, 0.21, -0.02], [0.1, 0.01, 1.06, 0.88], [-0.2, 1.22, 0.45, 0.53], [-0.26, 1.28, 0.68, -0.12], [-0.06, 1.79, 0.72, 0.61]]),
+  },
+  smg: {
+    // The grip, and the handguard from below.
+    R: handAt('R', [-0.0156, 0.0325, -0.1138], [-0.307, -0.483, 0.911], [1, 0.011, 0.697], [[0.28, 0.31, -0.02, -0.11], [-0.37, 0.53, -0.02, -0.14], [-0.16, 0.54, 0.68, 0.65], [-0.21, 0.57, 0.43, 0.59], [-0.38, 0.13, 0.67, 0.2]]),
+    L: handAt('L', [0.0762, 0.0513, 0.2337], [-0.835, 0.024, 0.549], [0.016, 1, -0.019], [[0.15, 0, 0.2, -0.16], [-0.01, -0.16, 1, 0.89], [-0.22, 0.88, 0.95, 0.28], [-0.28, 1.39, 0.33, 0.28], [0, 1.78, 0.62, 0.53]]),
+  },
+  rifle: {
+    // The grip, and the handguard from below, ahead of the magazine.
+    R: handAt('R', [-0.0151, 0.018, -0.1132], [-0.31, -0.334, 0.975], [1, 0.114, 0.688], [[0.28, 0.31, -0.02, -0.11], [-0.35, 0.54, -0.06, 0.2], [-0.15, 0.58, 0.83, 0.67], [-0.2, 0.59, 0.78, 0.47], [-0.38, -0.01, 1.04, 0.38]]),
+    L: handAt('L', [0.0736, 0.0357, 0.2453], [-0.824, 0.126, 0.553], [0.103, 0.992, -0.072], [[0.21, 0.04, 0.26, 0.08], [0.17, 0.17, 0.94, 0.7], [-0.19, 1.08, 0.58, 0.2], [-0.21, 1.47, 0.21, -0.01], [0, 1.86, 0.55, 0.43]]),
+  },
+  flamethrower: {
+    // The grip, and the upright handle in front with the arm to the left of the bottle.
+    R: handAt('R', [-0.0144, 0.0269, -0.1015], [-0.339, -0.484, 0.899], [0.956, 0.064, 0.753], [[0.3, 0.24, 0.17, -0.07], [-0.62, 0.69, -0.08, -0.16], [-0.1, 0.66, 0.62, 0.76], [-0.46, 0.59, 0.62, 0.7], [-0.36, 0.06, 0.89, 0.26]]),
+    L: handAt('L', [0.0913, -0.0273, 0.2678], [-0.708, 0.055, 0.808], [-1.034, 0.363, -0.533], [[0.17, 0.1, 0.12, -0.16], [-0.23, 1.17, 0.6, 0.81], [-0.13, 1.21, 0.74, 0.76], [-0.13, 1.29, 0.44, 0.76], [-0.05, 1.18, 0.3, 0.42]]),
+  },
+  minigun: {
+    // The upright handle behind, and the one on top from above.
+    R: handAt('R', [-0.0151, -0.0133, -0.0967], [-0.318, 0.055, 1.026], [0.995, 0.363, 0.603], [[0.27, 0.29, 0.01, -0.11], [0.32, 0.18, 1.41, 0.11], [-0.11, 0.66, 1.28, 0.27], [-0.09, 0.72, 1.25, 0.1], [-0.33, 0.09, 1.78, 0.01]]),
+    L: handAt('L', [0.084, 0.2193, 0.1608], [-0.906, -0.133, 0.402], [0.07, -0.983, -0.168], [[0.66, 0.28, -0.13, -0.2], [0.13, 1.03, 0.63, 0.83], [0.01, 0.84, 0.81, 0.7], [0.16, 0.83, 0.16, 0.75], [-0.13, 0.69, 1.22, 0.66]]),
+  },
 };
+
+/** How far the chest turns side on, right shoulder back, so that the left hand reaches the front of a gun whose stock is at the right shoulder. */
+export const TWIST: Record<WeaponId, number> = { pistol: -0.18, shotgun: -0.75, smg: -0.6, rifle: -0.7, flamethrower: -0.6, minigun: -0.5 };
 
 const ease = (a: number, b: number, t: number) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 /**
  * How the left hand lets go of a gun for a new magazine and comes back, by `reload`, which runs 0 to 1 and back. It opens, moves out to the
- * side, and only then goes down, so that no finger passes through the gun. The thumb lies along the gun, so it opens last. `fist` is how far the whole hand closes, around the magazine.
+ * side, and only then goes down, so that no finger passes through the gun. The thumb lies along a pistol, so there it opens last. A hand under a long gun opens all the way first. `fist` is how far the whole hand closes, around the magazine.
  */
-export const lettingGo = (reload: number): { held: number; thumb: number; aside: number; away: number; fist: number } => ({
-  held: 1 - ease(0, 0.2, reload), thumb: 1 - ease(0.25, 0.5, reload), aside: ease(0.05, 0.3, reload) * (1 - ease(0.45, 0.95, reload)), away: ease(0.22, 1, reload), fist: ease(0.4, 0.8, reload),
+export const lettingGo = (reload: number, under = false): { held: number; thumb: number; aside: number; away: number; fist: number } => ({
+  held: 1 - ease(0, 0.14, reload), thumb: 1 - (under ? ease(0, 0.12, reload) : ease(0.25, 0.5, reload)), aside: (under ? ease(0.1, 0.32, reload) : ease(0.05, 0.3, reload)) * (1 - ease(0.45, 0.95, reload)), away: ease(0.22, 1, reload), fist: ease(0.4, 0.8, reload),
 });
-/** Where `aside` is, from the hold. */
-export const ASIDE = new THREE.Vector3(0.11, -0.05, -0.02);
+/** Where `aside` is, from the hold: out to the left, down from under a gun, or up from the handle on top. The magazine of the SMG is right behind the hand, so there it goes out to the front. */
+const UNDER = new THREE.Vector3(0.022, -0.15, -0.02), LEFT = new THREE.Vector3(0.11, -0.05, -0.02);
+export const ASIDE: Record<WeaponId, THREE.Vector3> = { pistol: LEFT, shotgun: UNDER, smg: new THREE.Vector3(0.12, -0.06, 0.08), rifle: UNDER, flamethrower: LEFT, minigun: new THREE.Vector3(0.09, 0.09, -0.02) };
+/** How far a gun tips forward and to the side while it is loaded. Stocks would hit the face, and the box of the minigun the legs. */
+export const TIP: Record<WeaponId, readonly [number, number]> = { pistol: [0.5, 0.5], shotgun: [0, 0.12], smg: [0.08, 0.4], rifle: [0.06, 0.35], flamethrower: [0.1, 0.25], minigun: [0.1, 0.1] };
+/** Long guns are held across the chest in a dodge roll: where the grip is from the chest, and how the gun is turned there, pointing up and to the left. */
+export const ACROSS = { at: new THREE.Vector3(-0.14, 0.19, 0.39), turn: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0.72, 0.6, 0.22), new THREE.Vector3(), new THREE.Vector3(-0.55, 0.75, 0.3))) };
+/**
+ * What a gun leans on: a place on the chest, and where that place is while the player stands still. The gun moves along with it, or the stock
+ * would sink into the shoulder at every step.
+ */
+export const REST: Partial<Record<WeaponId, { on: THREE.Vector3; still: THREE.Vector3 }>> = {
+  shotgun: { on: new THREE.Vector3(0.001, 0.304, 0.165), still: new THREE.Vector3(-0.160, 1.360, 0.148) },
+  smg: { on: new THREE.Vector3(-0.028, 0.302, 0.150), still: new THREE.Vector3(-0.150, 1.360, 0.139) },
+  rifle: { on: new THREE.Vector3(-0.020, 0.302, 0.153), still: new THREE.Vector3(-0.160, 1.360, 0.132) },
+  flamethrower: { on: new THREE.Vector3(-0.033, 0.301, 0.144), still: new THREE.Vector3(-0.150, 1.360, 0.131) },
+  minigun: { on: new THREE.Vector3(-0.094, -0.021, 0.219), still: new THREE.Vector3(-0.200, 1.030, 0.135) },
+};

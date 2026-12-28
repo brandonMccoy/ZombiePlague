@@ -321,15 +321,51 @@ def model(name, m):
     return ob
 
 
+def modelled(name):
+    """The gun of the game, made by art/pistol.py or art/guns.py, or the plain one of art/weapons.py when that is missing."""
+    folder = os.path.abspath(os.path.join(HERE, '..', 'src', 'assets', 'models', 'pistol' if name == 'pistol' else f'gun-{name}'))
+    file, key = os.path.join(folder, 'pistol.glb' if name == 'pistol' else 'gun.glb'), name + ' modelled'
+    if key in bpy.data.objects: return bpy.data.objects[key]
+    if not os.path.exists(file): return bpy.data.objects[name]
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=file)
+    parts = [o for o in bpy.data.objects if o not in before and o.type == 'MESH']
+    for o in parts:
+        o.data.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts: o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1: bpy.ops.object.join()
+    ob = parts[0]; ob.name = key; ob.hide_render = True
+    # As src/assets/guns.ts reads them: the lack of metal in the alpha of the colours, and two slopes and the roughness in the relief.
+    m = bpy.data.materials.new(key); m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    def picture(file, space):
+        t = n.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(os.path.join(folder, file))
+        t.image.alpha_mode, t.image.colorspace_settings.name = 'CHANNEL_PACKED', space
+        return t
+    skin, relief, rgb, xyz, bump, metal = picture('skin.webp', 'sRGB'), picture('relief.webp', 'Non-Color'), n.new('ShaderNodeSeparateColor'), n.new('ShaderNodeCombineColor'), n.new('ShaderNodeNormalMap'), n.new('ShaderNodeMath')
+    face = next(q for q in n if q.type == 'BSDF_PRINCIPLED')
+    metal.operation, metal.use_clamp = 'MULTIPLY_ADD', True
+    metal.inputs[1].default_value, metal.inputs[2].default_value = -2, 2
+    l.new(skin.outputs['Color'], face.inputs['Base Color']); l.new(skin.outputs['Alpha'], metal.inputs[0]); l.new(metal.outputs[0], face.inputs['Metallic'])
+    l.new(relief.outputs['Color'], rgb.inputs[0]); l.new(rgb.outputs[2], face.inputs['Roughness'])
+    flip = n.new('ShaderNodeMath'); flip.operation = 'SUBTRACT'; flip.inputs[0].default_value = 1
+    l.new(rgb.outputs[0], xyz.inputs[0]); l.new(rgb.outputs[1], flip.inputs[1]); l.new(flip.outputs[0], xyz.inputs[1]); xyz.inputs[2].default_value = 1
+    l.new(xyz.outputs[0], bump.inputs['Color']); l.new(bump.outputs[0], face.inputs['Normal'])
+    ob.data.materials.clear(); ob.data.materials.append(m)
+    return ob
+
+
 def gun(name, size, turn=0.0, x=0.0, y=0.0, z=.16, roll=0.0):
     """A gun lying on its side with the barrel to the right."""
-    ob = bpy.data.objects[name]
+    ob = modelled(name)
     spots = [TO_BLENDER.inverted() @ v.co for v in ob.data.vertices]
     lo, hi = [min(v[a] for v in spots) for a in range(3)], [max(v[a] for v in spots) for a in range(3)]
     s = size / (hi[2] - lo[2])
     middle = Matrix.Translation(-Vector([(a + b) / 2 for a, b in zip(lo, hi)]))
     side = Matrix(((0, 0, 1), (0, 1, 0), (-1, 0, 0))).to_4x4()  # forward becomes right
-    return model(name, Matrix.Translation((x, y, z)) @ rot(roll, 0, turn).to_4x4() @ Matrix.Scale(s, 4) @ side @ middle)
+    return model(ob.name, Matrix.Translation((x, y, z)) @ rot(roll, 0, turn).to_4x4() @ Matrix.Scale(s, 4) @ side @ middle)
 
 
 def magazine(m, rounds=2, height=1.2):

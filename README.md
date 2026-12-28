@@ -100,10 +100,12 @@ Without these files the game still runs, and uses simpler models built in code. 
 | File | Holds |
 |---|---|
 | `art/characters.py` | The player, 6 walkers, 3 runners, 3 brutes, 3 bloaters, 2 matrons and 3 crawlers, each one mesh with joints that `src/assets/body.ts` bends |
-| `art/weapons.py` | The shotgun, SMG and rifle, and a plain pistol for when `pistol/` is missing |
-| `art/pistol.py` | `pistol/`: the pistol, after the 92FS, with its own textures. `CARD=none` renders on the processor, `KEEP=file.npz` reuses the slow step. Drawn by `src/assets/pistol.ts` |
-| `art/fingers.py` | `player/fingers.json`: the joints of the player's fingers. `src/view/holds.ts` says how the hands close on each gun, and `tools/clip.js` measures how far they reach into it |
-| `art/minigun.py` | The minigun, with barrels that turn. Makes `minigun.glb` by itself |
+| `art/weapons.py` | Plain guns for when `pistol/` or `gun-*/` are missing |
+| `art/pistol.py` | `pistol/`: the pistol, after the 92FS, with its own textures. `CARD=none` renders on the processor, `KEEP=file.npz` reuses the slow step. Drawn by `src/assets/guns.ts` |
+| `src/assets/casings.ts` | Not a script: draws the empty case each gun throws out, and says where the ejection ports are |
+| `art/guns.py` | `gun-shotgun/`, `gun-smg/`, `gun-rifle/`, `gun-minigun/` and `gun-flamethrower/`: the other guns, after a Remington 870, MP5, SCAR 20S, M134 and a gas torch, each with its own textures. Name one gun at a time. The word `clay` shows only the shape, and `shape` exports it again in another size without painting. The tools are in `art/gunsmith.py`. Drawn by `src/assets/guns.ts`, which needs the numbers the script prints and says how far slides, bolts and the pump travel at a shot. `action` in a glb is the part that slides |
+| `art/fingers.py` | `player/fingers.json`: the joints of the player's fingers. `src/view/holds.ts` says how the hands close on each gun, where stocks lean and how guns are held in a roll, and `tools/clip.js` measures how far they reach into it |
+| `art/minigun.py` | The older minigun, a stand-in, with barrels that turn. Makes `minigun.glb` by itself |
 | `art/flamethrower.py` | The flamethrower. Makes `flamethrower.glb` by itself |
 | `art/throwables.py` | Frag grenade, molotov and ice grenade. Makes `throwables.glb` by itself |
 | `art/vehicles.py` | Cars, ambulance, bus and shipping container, lofted from cross-sections |
