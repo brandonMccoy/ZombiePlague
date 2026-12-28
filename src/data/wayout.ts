@@ -74,6 +74,7 @@ export const WAY_OUT: LevelDef = {
   bounds: BOUNDS,
   start: { x: -32, z: 1, facing: 90 },
   wake: 28,
+  crew: 'town',
   without: ['matron', 'bloater'],
   roads, sidewalks,
   // The parking lot, and one behind the shops of the second street.

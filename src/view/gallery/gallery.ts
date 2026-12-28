@@ -26,7 +26,7 @@ const NOTES: Record<Page, { pad: string; keys: string }> = {
 /** Seconds a name has to stay chosen before its model is read, so that going through the list is quick. */
 const RESTS = 0.35;
 const BARS = 56;
-const WORN: Record<string, string> = { sewer: 'Undercity', city: 'City center', park: 'Amusement park', zoo: 'Zoo' };
+const WORN: Record<string, string> = { town: 'First levels', sewer: 'Undercity', city: 'City center', park: 'Amusement park', zoo: 'Zoo' };
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 

@@ -12,7 +12,7 @@ import { makePistol, PISTOL_MUZZLE, pistolReady } from './pistol';
 import { makeBody, reachFor, shapeOf, type Body } from './body';
 import { Kit, makePaint, type Paint } from './kit';
 import { hasModel, hasModels, variants } from './models';
-import { hasPeople, looksOf, Person } from './people';
+import { folkReady, hasPeople, looksOf, Person } from './people';
 import { makeFlesh } from './surface';
 import { isZoo, ZooBeast, zooReady } from './zooanimals';
 
@@ -133,6 +133,8 @@ const LAMP = new THREE.SphereGeometry(0.02, 8, 6), LIT = new THREE.MeshBasicMate
 /** What the dead of a place wear there. Whoever falls out of a building was at work in it. */
 function localsOf(kind: ZombieId, crew: LevelDef['crew']): string[] {
   if (kind === 'jumper') return ['ciwalker4', 'ciwalker5', 'ciwalker6'].filter((n) => looksOf('ciwalker').includes(n));
+  if (kind === 'bloater') return folkReady('gasbag') ? looksOf('gasbag') : [];
+  if (crew === 'town') return kind === 'walker' && folkReady('townsman') ? looksOf('townsman') : [];
   // The double wears what the player wears.
   if (kind === 'double') return looksOf('player');
   if (['strongman', 'clown', 'stilts', 'knives', 'balloons', 'folded'].includes(kind)) return looksOf(`pa${kind}`);

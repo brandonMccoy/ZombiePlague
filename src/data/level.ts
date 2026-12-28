@@ -139,7 +139,7 @@ export interface LevelDef {
   woods?: Woods;
   sewer?: Sewer;
   /** What the walkers and runners did for a living, where it shows. */
-  crew?: 'sewer' | 'city' | 'park' | 'zoo';
+  crew?: 'town' | 'sewer' | 'city' | 'park' | 'zoo';
   /** Walls inside of the haunted house and the fun house. */
   partitions?: Partition[];
   props: PropPlacement[];
