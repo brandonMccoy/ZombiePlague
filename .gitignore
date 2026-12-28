@@ -9,6 +9,9 @@ dist/
 *.gltf
 art/renders/
 src/assets/models/
+# Concept art stays here as well. Its README says how to hang a picture.
+src/assets/concept-art/*
+!src/assets/concept-art/README.md
 # Downloaded CC0 scans, listed in art/fetch.py.
 art/library/
 __pycache__/

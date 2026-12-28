@@ -96,7 +96,7 @@ describe('electrocution', () => {
   // A glutton never moves anyway.
   it.each(KINDS.filter((k) => k !== 'glutton'))('paralyzes a %s until it wears off', (kind) => {
     const w = new World(EMPTY), z = w.addZombie(kind, 14, 0);
-    z.health = 1e6;
+    z.health = 1e6; if (kind === 'chimp') z.height = 0; // Down from where it sits, or it would wait for the player there.
     run(w, {}, 0.3);
     w['damageZombie'](z, 0, 0, 0, null, { electric: 1000 });
     const { x, heading } = z;
@@ -106,8 +106,8 @@ describe('electrocution', () => {
     w['damageZombie'](z, 0, 0, 0, null, { electric: 1000 });
     // A courier has tipped over with his bike, and has to get up first.
     run(w, {}, kind === 'courier' ? 3.5 : 0.6);
-    // Those who throw stay where they are, the clown car stops to let its clowns out, and so much current brings a stilt walker down.
-    if (['strongman', 'knives', 'balloons', 'clowncar', 'stilts'].includes(kind)) { const look = () => [z.x, z.z, z.state, z.clowns].join(), was = look(); let acts = false; for (let t = 0; t < 6; t += 0.1) { run(w, {}, 0.1); acts ||= look() !== was; } expect(acts).toBe(true); return; }
+    // Those who throw stay where they are, the clown car stops to let its clowns out, a rhino turns before it runs, and so much current brings a stilt walker down.
+    if (['strongman', 'knives', 'balloons', 'clowncar', 'stilts', 'rhino'].includes(kind)) { const look = () => [z.x, z.z, z.state, z.clowns].join(), was = look(); let acts = false; for (let t = 0; t < 6; t += 0.1) { run(w, {}, 0.1); acts ||= look() !== was; } expect(acts).toBe(true); return; }
     expect(z.x).toBeLessThan(x);
   });
 

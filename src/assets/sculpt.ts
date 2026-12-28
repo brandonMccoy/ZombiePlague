@@ -8,8 +8,8 @@ export interface Part {
   joints: Uint8Array; weights: Uint8Array;
 }
 
-/** `bones` is the order the game wants them in. Those it does not know count as the first. */
-export async function readPart(folder: string, id: string, shapes: Record<string, string>, pictures: Record<string, string>, bones: readonly string[]): Promise<Part> {
+/** `bones` is the order the game wants them in. Those it does not know count as the first. Without it they stay in the order of the file. */
+export async function readPart(folder: string, id: string, shapes: Record<string, string>, pictures: Record<string, string>, bones?: readonly string[]): Promise<Part> {
   const data = JSON.parse(await openText(shapes[`${folder}${id}.json`])) as Record<string, string>;
   const raw = (key: string) => { const t = atob(data[key]), out = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i); return out.buffer; };
   const g = new THREE.BufferGeometry(), corners = Number(data.count);
@@ -22,7 +22,7 @@ export async function readPart(folder: string, id: string, shapes: Record<string
   g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(raw('coat1')), (v) => (v / 255) ** 2), 3));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw('index')), 1));
   // The file lists the bones in an order of its own.
-  const order = Object.keys(data.bones).map((b) => Math.max(0, bones.indexOf(b)));
+  const order = Object.keys(data.bones).map((b, i) => (bones ? Math.max(0, bones.indexOf(b)) : i));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(joints.map((j) => order[j]), 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
   const picture = async (name: string, color: boolean) => {

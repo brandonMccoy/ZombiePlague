@@ -32,4 +32,6 @@ export function fair(look: FairId, x: number, z: number, facing: Facing = 0, pai
 }
 
 /** A wall inside the haunted house, or a row of mirrors in the fun house. */
-export interface Partition extends Rect { h: number; look: 'haunt' | 'mirror' }
+export interface Partition extends Rect { h: number; look: 'haunt' | 'mirror' | ZooLook }
+/** The same in the zoo: painted blocks, false adobe, glass in a frame, and bars. */
+export type ZooLook = 'block' | 'adobe' | 'glass' | 'bars';

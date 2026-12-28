@@ -86,6 +86,8 @@ That makes `city.glb` (streets, cars, guns, the matron and the crawlers). The re
 | `art/park.py` | `park.glb`: the dead of the amusement park in level 7: families in face paint, ride operators, the strongman, clowns, the stilt walker, the knife thrower, the balloon seller and the contortionist. What they hold is built by `src/assets/parkgear.ts` | MakeHuman, see `art/people.py` |
 | `art/ringmaster_base.py`, `art/ringmaster.py` | `ringmaster_body/` and `ringmaster_hat/` (`PART=body` or `hat`): the boss of level 7, with the small face in his crown. The first script makes the bare man once. About 15 minutes | MakeHuman, see `art/people.py` |
 | `art/elephant.py`, `art/lion.py` | `elephant/` and `lion/`: the Ringmaster's elephant, and the lion that waits in the zoo. 5 to 10 minutes each | Only Blender |
+| `art/zoo.py` | `hyena/`, `chimp/`, `rhino/`, `python/`, `vulture/` and `penguin/`: the dead animals of level 8. `KIND=rhino` picks one, and `QUICK=1` makes a rough one. 2 to 6 minutes each. Their eyes are set in by `src/assets/zooanimals.ts` | Only Blender |
+| `art/zoofolk.py` | `zoofolk.glb`: the dead people of the zoo: keepers, visitors, field trip chaperones and animal handlers in padding | MakeHuman, see `art/people.py` |
 | `art/bridge.py` | `bridge.glb` and `bridge/`: the pieces of the highway bridge, and the undersides of cars. About a minute | The downloads |
 | `art/surfaces.py` | `surface/`: brick, asphalt, metal and the other surfaces | The downloads |
 | `tools/moves.mjs` | `moves.json`: how people and zombies move. Run it with Node | The recordings, by `art/fetch.py mocap` |
@@ -97,7 +99,9 @@ Without these files the game still runs, and uses simpler models built in code. 
 | File | Holds |
 |---|---|
 | `art/characters.py` | The player, 6 walkers, 3 runners, 3 brutes, 3 bloaters, 2 matrons and 3 crawlers, each one mesh with joints that `src/assets/body.ts` bends |
-| `art/weapons.py` | The pistol, shotgun, SMG and rifle |
+| `art/weapons.py` | The shotgun, SMG and rifle, and a plain pistol for when `pistol/` is missing |
+| `art/pistol.py` | `pistol/`: the pistol, after the 92FS, with its own textures. `CARD=none` renders on the processor, `KEEP=file.npz` reuses the slow step. Drawn by `src/assets/pistol.ts` |
+| `art/fingers.py` | `player/fingers.json`: the joints of the player's fingers. `src/view/holds.ts` says how the hands close on each gun, and `tools/clip.js` measures how far they reach into it |
 | `art/minigun.py` | The minigun, with barrels that turn. Makes `minigun.glb` by itself |
 | `art/flamethrower.py` | The flamethrower. Makes `flamethrower.glb` by itself |
 | `art/throwables.py` | Frag grenade, molotov and ice grenade. Makes `throwables.glb` by itself |
@@ -136,7 +140,7 @@ The music is written for this game by `art/music.py`, so it needs no licence. It
 
 The main menu has a piece of its own, `menu`, also two minutes long. `python art/music.py "folder" menu` composes only that one.
 
-Each level has its own music. The piece above belongs to the first level and to the waves. `art/level_music.py` composes the others, also as `calm`, `tension` and `fight`, for the levels named in their files: `garage-`, `forest-`, `town-`, `sewer-`, `city-` and `park-`. `SCORES` in `src/view/music.ts` finds them by the `id` of the level and holds their tempo. A level without an entry there plays the first piece, and a test fails if two levels share one.
+Each level has its own music. The piece above belongs to the first level and to the waves. `art/level_music.py` composes the others, also as `calm`, `tension` and `fight`, for the levels named in their files: `garage-`, `forest-`, `town-`, `sewer-`, `city-`, `park-` and `zoo-`. `SCORES` in `src/view/music.ts` finds them by the `id` of the level and holds their tempo. A level without an entry there plays the first piece, and a test fails if two levels share one.
 
 Boss fights have their own piece from `art/boss_music.py`, run the same way. `boss-stalk` plays when the boss appears, `boss-hunt` joins for the fight, and `boss-rage` joins when a head dies or it charges. `boss-head` plays once for each lost head and `boss-end` for the last one. The music reads all of that from `world.boss`; `COLOSSUS` in `src/view/music.ts` sets the balance.
 
@@ -153,6 +157,10 @@ The news anchor has a sixth, from `art/anchor_music.py`: the theme of a news pro
 The Ringmaster has a seventh, a circus march that is much too fast, from `art/ringmaster_music.py`. `ringmaster-parade` is always there, and each act has its own band on top: `ringmaster-whip`, `ringmaster-cannon`, `ringmaster-elephant`, and `ringmaster-mad` once he fights on alone. `ringmaster-roll` plays alone while he sits in the cannon or in a box, and `ringmaster-boom` as he comes out. It follows `world.ringmaster`, and `RINGMASTER` sets the balance.
 
 The amusement park has more pieces from `art/level_music.py`: `wheel-bolts`, `wheel-rolls` and `wheel-end` for the runaway Ferris wheel (`WHEEL`, by the state in `world.fair.wheel`), and `park-inside` for the fun house and the dark ride (`INSIDE`).
+
+The polar bear has an eighth, a lullaby in C sharp minor blown by very low brass, from `art/polar_music.py`: `polar-hunt` on solid ice, `polar-broken` between the slabs, `polar-rage` with `polar-heart` at the end, and `polar-under` while he glides below, until `polar-burst`. `polar-train` comes nearer until `polar-head`, the crash. It follows `world.bear`, and `POLAR` sets the balance.
+
+The zoo has more pieces from `art/level_music.py`: `lion-stalks` joins the level's own music while the lion is near, `lion-hunts` takes its place when he attacks, and `lion-end` sees him off (`STALKS` and `LION`, by `world.zoo.lion.mood`). `zoo-reptiles` is for the reptile house (`REPTILES`).
 
 Two films have a score of their own, composed to their seconds, which they play themselves: `rescue-score` and `rescue-wakes` from `art/rescue_music.py`, by `src/data/rescue.ts`, and `tent-score` from `art/tent_music.py`, by `src/data/escape.ts`.
 
@@ -209,6 +217,16 @@ While the game loads, blood flows along a bar. `src/main.ts` says how far each s
 - Changing guns skips those without ammo.
 - A gun the player already has is never offered. `addPickup` puts ammo or a medkit where it would lie, and `swapOwned` does the same with guns still lying around when the player gets the same one elsewhere.
 
+## Gallery
+
+The Gallery in the main menu has every character to look at from all sides, all the music, and concept art. `src/view/gallery/gallery.ts` is the page, and `src/data/gallery.ts` works out from the levels who and what is in it and when it opens. A level's dead and music open once the player gets into that level, a boss once it is met, and a film's music once the film was reached. The dead of the wave mode are always open. `index.html#all-levels` opens everything.
+
+- **Concept art:** put pictures (PNG, JPG, WebP or AVIF) in `src/assets/concept-art` and build. Nothing has to be listed. The README in there says how names become titles. Git ignores the pictures.
+- **Characters:** `viewer.ts` draws them with the street's own scene, lights and picture while the street is hidden. `dead.ts`, `bosses.ts` and `hero.ts` move them by the same states as in the game. A new kind of zombie appears by itself with the usual moves, and `movesOf` in `src/data/gallery.ts` gives it others. A new boss needs a line in `BOSSES` there and a row in `KEEPERS` in `bosses.ts`.
+- **Music:** `tracks.ts` lists it and `jukebox.ts` plays it, mixed by the same rules as in the game. A new level's music appears by itself. A new boss needs a line in `FIGHTS`, and any other piece one in `tracks`.
+
+`npm test` names a character or a piece of music that the Gallery leaves out.
+
 ## Zombie Waves
 
 The endless mode is played in the street of `src/data/level.ts`, starts with a pistol every time and never touches the save.
@@ -228,6 +246,19 @@ The minimap and the large map are drawn by `src/view/map.ts` as outlines of the 
 `src/sim/discovery.ts` remembers where the player's light has been: a circle of `LIGHT` metres round them, 20 in the open and 16 in tunnels, which passes through walls. Nothing outside it is ever drawn. It is made anew in `stage()` in `src/main.ts` with every start and is not saved. On a level with floors each floor is a map of its own. The green mark is the way out, once it has been discovered.
 
 `src/view/spatial.ts` decides how distance and direction change a sound. Speakers only place it left or right. Headphones place it all around: up the screen is ahead of the player and down the screen is behind. `AHEAD`, `BEHIND`, `MUFFLED` and `ECHOES` there set how strong that is.
+
+## The zoo
+
+Level 8, `zoo`, starts where the film after level 7 ends: in front of the lion, in his enclosure. `src/data/zoolevel.ts` says what lies where, `src/data/zoogear.ts` holds everything that does something, `src/data/zootrack.ts` the railway and `src/data/zoobeasts.ts` the numbers of the animals. The rules are in `src/sim/zoo.ts` and `src/sim/zoobeasts.ts`, and `tests/zoo.test.ts` checks them.
+
+- The lion comes three times (`VISITS`). Enough damage drives him off, and he never dies here.
+- Cages (`PENS`) open when their switch box is shot. What was inside goes for whoever is nearest, the dead as well as the player.
+- Live fences (`FENCES`) strike whoever touches them. The dead walk straight into one to reach a player behind it. After 12 strikes a fence rests for 11 seconds. Shooting the generator sends everything through all of them at once.
+- A rhino runs in a straight line and breaks the two cracked walls (`WEAK`) if one is in the way. Supplies lie behind them.
+- The train goes round all night and runs over whatever is on the track. `trackAt(metres)` gives the place of the rails, `CROSSINGS` where the player crosses them.
+- A python holds the player for a moment, and nobody else can hurt them meanwhile. Pushing the stick back and forth shakes it off.
+
+Everything that stands about is built by `blender --background --python art/zooground.py`. `src/assets/zooworld.ts` puts walls, fences, track, dome and signs together and grows the tall grass, which bends round whoever is in it. `src/view/zoostage.ts` moves the train, gates and sparks. `blender --background --python art/zoopark_sounds.py` makes the sounds of the train, fences, gates and grass, mostly from noise and tones.
 
 ## The Pump Jockey
 
@@ -320,6 +351,8 @@ The boss of the sewers, in a round chamber behind the last tunnel. He is hundred
 - `art/sewer_creature_sounds.py` mixes their sounds into `src/assets/sounds/sewerfolk`. `tests/sewercreatures.test.ts` checks the reach of the tentacles, the swarms and the sounds.
 - `art/anchor_sounds.py` and `art/city_sounds.py` mix the sounds of the news anchor and of the special zombies around him. `tests/citysounds.test.ts` checks that none is missing.
 - `art/park_sounds.py` mixes the sounds of the dead of level 7, `art/ringmaster_sounds.py` those of the Ringmaster, his elephant and his crowd. His lines are read by Windows' own speech (`art/ringmaster_voice.ps1`), and `art/ringmaster_voice.py` turns them into two voices: his own, and the whisper of the small face, which says everything first. `tests/parksounds.test.ts` checks that no sound is missing.
+- `art/zoo_sounds.py` mixes the sounds of the animals of level 8, into `src/assets/sounds/zoo`. `src/view/street.ts` plays them. `src/view/zoo.ts` moves the animals.
+- The boss of level 8 is Snowflake, a polar bear. `art/polar.py` builds and poses him in Blender (not in this repository, like all models), and `art/polar_sounds.py` mixes his sounds out of CC0 recordings from freesound.org, each listed there. `src/sim/polar.ts` is the fight, `src/data/polar.ts` its numbers and `src/data/rink.ts` the ice, slab by slab. `src/view/polarstage.ts` and `src/assets/rink.ts` draw it all.
 
 ## Alligators and deer
 

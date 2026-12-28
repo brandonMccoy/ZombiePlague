@@ -6,6 +6,7 @@ import { MERCY_GAP } from './mercygap';
 import { MIDTOWN } from './midtown';
 import { UNDERCITY } from './undercity';
 import { WAY_OUT } from './wayout';
+import { ZOO } from './zoolevel';
 import type { WeaponId } from './weapons';
 import type { ZombieId } from './zombies';
 
@@ -30,6 +31,7 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: 'sewer', name: 'The Undercity', def: UNDERCITY, scenery: ['sewer', 'town', 'pumps'] },
   { id: 'city', name: 'Prime Time', def: MIDTOWN, scenery: ['midtown', 'forest', 'cityvans', 'citygear'] },
   { id: 'park', name: 'The Happiest Night', def: PARK, scenery: ['funfair', 'forest', 'midtown'] },
+  { id: 'zoo', name: 'Feeding Time', def: ZOO, scenery: ['zoo', 'forest'] },
 ];
 
 /** The endless mode. It was the first level once, so older saves may name `crossroads` as beaten, which does no harm. */

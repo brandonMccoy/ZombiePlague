@@ -1,5 +1,5 @@
 import type { LevelDef } from '../data/level';
-import { LEVELS, WAVES_ENTRY } from '../data/levels';
+import { LEVELS, WAVES_ENTRY, type LevelEntry } from '../data/levels';
 import type { ZombieId } from '../data/zombies';
 import { loadAds } from './ads';
 import { loadAnchor } from './anchor';
@@ -21,7 +21,9 @@ import { once, putAway } from './packs';
 import { loadFolk, putAwayFolk, type Folk } from './people';
 import { loadPumper } from './pumper';
 import { loadRatKing } from './ratking';
+import { loadPolar } from './polar';
 import { loadRingmaster } from './ringmaster';
+import { loadZoo } from './zooanimals';
 
 /**
  * Everything that only some levels need, and how each is read. A level brings in what it needs as it loads, see gather(). So the start of
@@ -29,8 +31,8 @@ import { loadRingmaster } from './ringmaster';
  */
 const SUPPLIES = {
   gator: () => loadBeast('gator'), deer: () => loadBeast('deer'), rat: () => loadBeast('rat'), ghoul: loadGhoul, glutton: loadGlutton,
-  boss: loadBoss, hauler: loadHauler, attendant: loadAttendant, pumper: loadPumper, ratking: loadRatKing, anchor: loadAnchor, ringmaster: loadRingmaster, elephant: loadElephant,
-  heli: loadHelicopter, crow: loadCrows, canvas: loadCanvas, lion: loadLion, ads: loadAds, news: loadNews,
+  boss: loadBoss, hauler: loadHauler, attendant: loadAttendant, pumper: loadPumper, ratking: loadRatKing, anchor: loadAnchor, ringmaster: loadRingmaster, polar: loadPolar, elephant: loadElephant,
+  heli: loadHelicopter, crow: loadCrows, canvas: loadCanvas, lion: loadLion, hyena: () => loadZoo('hyena'), chimp: () => loadZoo('chimp'), rhino: () => loadZoo('rhino'), python: () => loadZoo('python'), vulture: () => loadZoo('vulture'), penguin: () => loadZoo('penguin'), ads: loadAds, news: loadNews,
 } satisfies Record<string, () => Promise<unknown>>;
 type Supply = keyof typeof SUPPLIES;
 /** Names of the pictures that go with a supply, where they differ from it. */
@@ -42,7 +44,7 @@ interface Needs { supplies: Supply[]; folks: Folk[]; /** Folders of src/assets/s
 export function needsOf(level: LevelDef): Needs {
   const supplies = new Set<Supply>(), folks = new Set<Folk>(), sounds = new Set<string>();
   const kinds = new Set<ZombieId>([...level.zombies.map((z) => z.zombie), ...Object.keys(level.sends ?? {}) as ZombieId[]]);
-  for (const kind of ['gator', 'deer', 'rat', 'ghoul', 'glutton'] as const) if (kinds.has(kind)) supplies.add(kind);
+  for (const kind of ['gator', 'deer', 'rat', 'ghoul', 'glutton', 'hyena', 'chimp', 'rhino', 'python', 'vulture', 'penguin'] as const) if (kinds.has(kind)) supplies.add(kind);
   const bring = (here: unknown, things: Supply[], heard: string[] = [], who: Folk[] = []) => {
     if (!here) return;
     for (const s of things) supplies.add(s);
@@ -52,6 +54,7 @@ export function needsOf(level: LevelDef): Needs {
   bring(level.crew === 'sewer', [], ['sewerfolk'], ['crew']);
   bring(level.crew === 'city', ['ads', 'news'], ['city'], ['citizens']);
   bring(level.crew === 'park', [], ['park', 'rides'], ['park']);
+  bring(level.crew === 'zoo', ['lion', 'hyena', 'chimp', 'rhino', 'python', 'vulture', 'penguin'], ['zoo', 'zoopark', 'rides'], ['zoofolk']);
   bring(level.boss, ['boss'], ['boss']);
   bring(level.lot, ['hauler'], ['hauler']);
   // The film with the helicopter starts on this roof.
@@ -61,6 +64,7 @@ export function needsOf(level: LevelDef): Needs {
   bring(level.den, ['ratking', 'rat'], ['ratking']);
   bring(level.plaza, ['anchor', 'ads', 'news'], ['anchor']);
   bring(level.ring, ['ringmaster', 'elephant'], ['ringmaster']);
+  bring(level.rink, ['polar', 'lion'], ['polar']);
   bring(level.finale === 'escape', ['ringmaster', 'canvas', 'lion']);
   return { supplies: [...supplies], folks: [...folks], sounds: [...sounds] };
 }
@@ -73,9 +77,17 @@ let last: Needs = { supplies: [], folks: [], sounds: [] };
  * Reads what a level needs. The answer puts it in place and what only the last level needed away, so call it right before the level is
  * built, with no picture drawn in between.
  */
-export async function gather(level: LevelDef): Promise<() => void> {
-  const needs = needsOf(level), entry = [WAVES_ENTRY, ...LEVELS].find((l) => l.def === level);
-  const [settle] = await Promise.all([loadScenery(entry?.scenery ?? []), ...needs.supplies.map((s) => once(s, SUPPLIES[s])), ...needs.folks.map(loadFolk)]);
+export const gather = (level: LevelDef): Promise<() => void> => fetchNeeds(needsOf(level), [WAVES_ENTRY, ...LEVELS].find((l) => l.def === level)?.scenery ?? []);
+
+const FOLK: Record<NonNullable<LevelDef['crew']>, Folk> = { sewer: 'crew', city: 'citizens', park: 'park', zoo: 'zoofolk' };
+/** The same for a single character of the gallery, dressed for one kind of level. Bosses go by their own names here, except the first one there was. */
+export function gatherFor(who: ZombieId | 'player', crew?: LevelDef['crew']): Promise<() => void> {
+  const supply = who === 'colossus' ? 'boss' : who;
+  return fetchNeeds({ supplies: supply in SUPPLIES ? [supply as Supply] : [], folks: crew ? [FOLK[crew]] : [], sounds: [] }, crew === 'city' ? ['citygear'] : crew === 'park' ? ['funfair'] : []);
+}
+
+async function fetchNeeds(needs: Needs, scenery: LevelEntry['scenery']): Promise<() => void> {
+  const [settle] = await Promise.all([loadScenery(scenery), ...needs.supplies.map((s) => once(s, SUPPLIES[s])), ...needs.folks.map(loadFolk)]);
   return () => {
     settle();
     for (const s of last.supplies) if (!needs.supplies.includes(s)) for (const p of PICTURES[s] ?? [s]) putAway(p);

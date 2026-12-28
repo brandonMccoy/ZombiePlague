@@ -9,6 +9,7 @@ import type { Station } from './pumper';
 import type { PropId } from './props';
 import type { Den } from './ratking';
 import type { BigTop } from './ringmaster';
+import type { Rink } from './rink';
 import type { ThrowableId } from './throwables';
 import type { WeaponId } from './weapons';
 import type { Woods } from './woods';
@@ -76,7 +77,7 @@ export interface Sewer {
 }
 
 /** Files of models in src/assets/models that only some levels need. */
-export type SceneryId = 'forest' | 'bridge' | 'town' | 'sewer' | 'midtown' | 'funfair' | 'towncars' | 'cityvans' | 'pumps' | 'citygear';
+export type SceneryId = 'forest' | 'bridge' | 'town' | 'sewer' | 'midtown' | 'funfair' | 'towncars' | 'cityvans' | 'pumps' | 'citygear' | 'zoo';
 
 export interface LevelDef {
   goal: Goal;
@@ -94,6 +95,8 @@ export interface LevelDef {
   plaza?: Plaza;
   /** The big top, where the Ringmaster waits at the end. His death beats the level. */
   ring?: BigTop;
+  /** The frozen pool of the polar bear at the end. His death beats the level. */
+  rink?: Rink;
   /** Starts with the player climbing out of a manhole and a look up at the news, see OPENING in midtown.ts. */
   opening?: true;
   /** Where somebody falls off a building as the player comes within `near` metres of the spot. */
@@ -112,6 +115,8 @@ export interface LevelDef {
   finale?: 'escape';
   /** The rides of the amusement park run here, see park.ts. */
   fair?: true;
+  /** The gear of the zoo runs here, see zoogear.ts. */
+  zoo?: true;
   /** Contortionists folded up in a box or a bin that stands at this spot. They come out as the player gets this near. */
   boxed?: { x: number; z: number; near: number }[];
   /** Mirrors a double steps out of: where the glass is, which way it looks in degrees, and whether its reflection hangs back first. */
@@ -134,7 +139,7 @@ export interface LevelDef {
   woods?: Woods;
   sewer?: Sewer;
   /** What the walkers and runners did for a living, where it shows. */
-  crew?: 'sewer' | 'city' | 'park';
+  crew?: 'sewer' | 'city' | 'park' | 'zoo';
   /** Walls inside of the haunted house and the fun house. */
   partitions?: Partition[];
   props: PropPlacement[];
@@ -328,6 +333,6 @@ export const LEVEL: LevelDef = {
 };
 
 /** The name of the boss at the end of a level, if it has one. */
-export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name ?? level.roof?.name ?? level.station?.name ?? level.den?.name ?? level.plaza?.name ?? level.ring?.name;
+export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name ?? level.roof?.name ?? level.station?.name ?? level.den?.name ?? level.plaza?.name ?? level.ring?.name ?? level.rink?.name;
 /** Whether a boss waits at the end of a level. */
 export const hasBoss = (level: LevelDef): boolean => bossName(level) !== undefined;

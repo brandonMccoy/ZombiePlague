@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LevelDef } from '../src/data/level';
 import { DODGE, PLAYER } from '../src/data/player';
+import { LION } from '../src/data/zoobeasts';
 import { ZOMBIES, type ZombieDef, type ZombieId } from '../src/data/zombies';
 import { NO_INPUT, World, type PlayerInput } from '../src/sim/world';
 
@@ -34,8 +35,8 @@ describe('dodge roll', () => {
   // The attendant is wider than a roll is long. His own blows miss a roll, see attendant.test.ts. A glutton strikes at a spot, see undercity.test.ts.
   it.each((Object.keys(ZOMBIES) as ZombieId[]).filter((k) => k !== 'attendant' && k !== 'glutton'))('leaves the reach of a %s, away from it and right through it', (kind) => {
     const def: ZombieDef = ZOMBIES[kind], close = def.radius + PLAYER.radius;
-    // What it can still hit from where it stands. A dog leaps after the player instead.
-    const reach = def.bursts ? def.bursts.radius + PLAYER.radius : close + (def.leaps ? 0.12 : def.reach + 0.25);
+    // What it can still hit from where it stands. A dog and a hyena leap after the player instead, and a lion can do both.
+    const reach = def.bursts ? def.bursts.radius + PLAYER.radius : close + (def.leaps || kind === 'hyena' ? 0.12 : kind === 'lion' ? LION.paw.reach + 0.25 : def.reach + 0.25);
     for (const way of [1, -1]) {
       const w = make(), z = w.addZombie(kind, 0, close);
       z.state = 'recover'; z.timer = 9;

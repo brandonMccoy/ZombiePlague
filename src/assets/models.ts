@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import homes from 'virtual:model-homes';
 import type { SceneryId } from '../data/level';
 import { once, open } from './packs';
+import { loadFingers } from './fingers';
+import { loadPistol } from './pistol';
 import { ROOM, loadScans, loadSurfaces, SCAN, sheets } from './surface';
 
 /**
@@ -10,7 +12,7 @@ import { ROOM, loadScans, loadSurfaces, SCAN, sheets } from './surface';
  * then `hasModels` is false and every model is built in code instead.
  * Each level says which of them it needs besides those that every level has, see src/data/levels.ts.
  */
-const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/town.glb', './models/sewer.glb', './models/midtown.glb', './models/funfair.glb', './models/towncars.glb', './models/cityvans.glb', './models/pumps.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge,town,sewer,midtown,funfair}/*.webp', './models/citygear.glb'], { query: '?url&pack', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/city.glb', './models/scans.glb', './models/explosives.glb', './models/blockers.glb', './models/forest.glb', './models/bridge.glb', './models/town.glb', './models/sewer.glb', './models/midtown.glb', './models/funfair.glb', './models/zoo.glb', './models/towncars.glb', './models/cityvans.glb', './models/pumps.glb', './models/minigun.glb', './models/flamethrower.glb', './models/throwables.glb', './models/surface/*.webp', './models/{scans,explosives,blockers,forest,bridge,town,sewer,midtown,funfair,zoo}/*.webp', './models/citygear.glb'], { query: '?url&pack', import: 'default', eager: true });
 const file = (name: string) => files[`./models/${name}`] as string | undefined;
 export const hasModels = !!(file('city.glb') && file('surface/00-plain.webp'));
 
@@ -27,7 +29,7 @@ const parse = async (name: string): Promise<THREE.Object3D> => (await new GLTFLo
 /** What every level has: the city, the surfaces, and the guns, which have files of their own, see art/minigun.py, art/flamethrower.py and art/throwables.py. */
 export async function loadModels(): Promise<void> {
   if (!hasModels || models.size) return;
-  await Promise.all([loadSurfaces((name) => read(`surface/${name}.webp`)), ...['city', 'minigun', 'flamethrower', 'throwables'].map(loadGear)]);
+  await Promise.all([loadPistol(), loadFingers(), loadSurfaces((name) => read(`surface/${name}.webp`)), ...['city', 'minigun', 'flamethrower', 'throwables'].map(loadGear)]);
 }
 
 /** One file of models that wear only the surfaces of the city. */
@@ -56,7 +58,7 @@ function takeIn(node: THREE.Object3D): void {
 }
 
 /** Files of scanned models, each with a folder of pictures. art/scans.py, art/explosives.py, art/blockers.py, art/forest.py and art/bridge.py each make one. New ones go at the end. */
-const SETS = ['scans', 'explosives', 'blockers', 'forest', 'bridge', 'town', 'sewer', 'midtown', 'funfair'];
+const SETS = ['scans', 'explosives', 'blockers', 'forest', 'bridge', 'town', 'sewer', 'midtown', 'funfair', 'zoo'];
 /** Those that every level has. */
 const ALWAYS = ['scans', 'explosives', 'blockers', 'city', 'minigun', 'flamethrower', 'throwables'];
 /** The pictures of all sets, numbered through. The colours and the reliefs, which end in -r, run in step. */

@@ -241,3 +241,42 @@ body.watching #hud > :not(#toast), body[data-screen="film"] #hud > :not(#toast) 
 body[data-screen="film"] { background: #000; cursor: none; }
 body.wide #game { inset: auto 0; top: 50%; height: min(100%, 100vw / 2.39); transform: translateY(-50%); }
 body[data-screen="film"] #toast { z-index: 1; top: auto; bottom: 3vh; font-size: 20px; color: #b9b0a0; }
+
+/* The gallery: a list on the left, and what it points at on the right. */
+#menu-gallery { background: linear-gradient(90deg, rgba(8, 8, 11, .92), rgba(8, 8, 11, .72) 30%, transparent 46%); touch-action: none; }
+body[data-screen="gallery"] #menu-gallery { display: flex; }
+body[data-screen="gallery"] #perf { display: none; }
+#menu-gallery[data-page="cast"] { cursor: grab; } #menu-gallery[data-page="cast"]:active { cursor: grabbing; }
+#menu-gallery[data-page="music"], #menu-gallery[data-page="art"] { background: linear-gradient(90deg, rgba(8, 8, 11, .94), rgba(8, 8, 11, .82)); }
+#menu-gallery .list { width: min(430px, 34vw); cursor: default; }
+#menu-gallery:not([data-page="home"]) .list { max-height: 62vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5c5347 transparent; }
+#menu-gallery:not([data-page="home"]) .item { flex-shrink: 0; font-size: clamp(20px, 3.2vmin, 32px); }
+#menu-gallery .show { position: absolute; right: 5vw; bottom: 5vh; width: min(56vw, 1100px); pointer-events: none; text-shadow: 0 1px 6px #000; }
+#menu-gallery .show[hidden], #menu-gallery .chips[hidden] { display: none; }
+#menu-gallery .show h3 { font-size: clamp(28px, 5.6vmin, 60px); line-height: 1; text-transform: uppercase; }
+#menu-gallery .about { color: var(--dim); font-size: clamp(16px, 2.2vmin, 22px); }
+#menu-gallery .chips { display: flex; align-items: baseline; gap: 14px; margin-top: 1.4vh; pointer-events: auto; cursor: default; }
+#menu-gallery .chips b { flex: none; min-width: 5.4em; color: var(--dim); font-size: 15px; font-weight: 400; }
+#menu-gallery .set { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 5px 12px; border: 0; font: inherit; font-stretch: inherit; font-size: clamp(15px, 2.1vmin, 21px); color: var(--bone); background: rgba(40, 36, 34, .82); cursor: pointer; }
+.chip:hover { background: rgba(74, 66, 58, .9); } .chip.on { color: #17130f; background: var(--amber); }
+#menu-gallery .wave, #menu-gallery .place, #menu-gallery .clock { display: none; }
+#menu-gallery[data-page="music"] .show { width: min(50vw, 1100px); bottom: auto; top: 50%; transform: translateY(-50%); }
+#menu-gallery[data-page="music"] .wave { display: block; width: 100%; height: auto; }
+#menu-gallery[data-page="music"] .place { display: block; height: 4px; margin-top: 10px; background: #3a342e; }
+#menu-gallery .place i { display: block; width: 0; height: 100%; background: var(--amber); }
+#menu-gallery[data-page="music"] .clock { display: block; margin: 6px 0 2vh; color: var(--dim); font-size: 18px; font-variant-numeric: tabular-nums; }
+#menu-gallery .easel { display: none; position: absolute; right: 5vw; top: 8vh; width: 54vw; height: 84vh; margin: 0; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+#menu-gallery[data-page="art"] .easel { display: flex; }
+#menu-gallery .easel img { min-height: 0; max-width: 100%; max-height: calc(100% - 44px); object-fit: contain; opacity: 0; cursor: zoom-in; }
+#menu-gallery .easel img.on { opacity: 1; transition: opacity .25s; }
+#menu-gallery figcaption { color: var(--dim); font-size: 20px; }
+#menu-gallery .empty { display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 100%; aspect-ratio: 16 / 10; border: 1px solid #4a443c; color: var(--dim); font-size: 20px; }
+#menu-gallery .empty b { color: var(--bone); font-size: clamp(24px, 4vmin, 40px); font-weight: inherit; }
+#menu-gallery.bare .empty { display: flex; } #menu-gallery.bare .easel img, #menu-gallery.bare figcaption { display: none; }
+#menu-gallery.whole[data-page="art"] .easel { inset: 0; z-index: 2; width: 100%; height: 100%; background: #050506; }
+#menu-gallery.whole .easel img { max-height: 100%; cursor: zoom-out; } #menu-gallery.whole figcaption { display: none; }
+#gallery-loading { position: absolute; left: 67%; top: 50%; transform: translate(-50%, -50%); font-size: 24px; color: var(--dim); }
+#gallery-veil { display: none; position: fixed; inset: 0; background: #06080d; opacity: 0; pointer-events: none; }
+body[data-screen="gallery"] #gallery-veil { display: block; }
+@media (prefers-reduced-motion: reduce) { #menu-gallery .easel img.on { transition: none; } }

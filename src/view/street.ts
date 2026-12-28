@@ -1,8 +1,12 @@
 import { BOSS } from '../data/boss';
 import type { AnchorAct } from '../data/anchor';
+import type { BearAct } from '../data/polar';
 import type { ElephantAct, RingAct } from '../data/ringmaster';
 import type { RatAct } from '../data/ratking';
 import { CAROUSEL, COASTER, SWINGS, WHEEL } from '../data/park';
+import { inGrass } from '../data/zoogear';
+import { CROSSINGS, TRAIN, trackAt } from '../data/zootrack';
+import { clamp } from '../sim/math';
 import type { Surface } from '../data/props';
 import { WHIRL } from '../data/ratwhirl';
 import { ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
@@ -12,9 +16,12 @@ import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
 
 /** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/pumper_sounds.py, art/sewer_creature_sounds.py, art/ratking_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking,anchor,city,ringmaster,park,rides}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?url&pack', import: 'default', eager: true });
+const files = import.meta.glob<string>(['../assets/sounds/{street,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking,anchor,city,ringmaster,park,rides,zoopark,zoo,polar}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?url&pack', import: 'default', eager: true });
 
 export type Impact =
+  | 'zoo-lion-roar' | 'zoo-lion-growl' | 'zoo-lion-attack' | 'zoo-lion-hurt' | 'zoo-lion-spring' | 'zoo-hyena-laugh' | 'zoo-hyena-growl' | 'zoo-hyena-bite' | 'zoo-hyena-hurt' | 'zoo-hyena-die' | 'zoo-chimp-hoot' | 'zoo-chimp-scream' | 'zoo-chimp-hurt' | 'zoo-chimp-die' | 'zoo-chimp-lands' | 'zoo-chimp-throws' | 'zoo-rhino-snort' | 'zoo-rhino-grunt' | 'zoo-rhino-bellow' | 'zoo-rhino-hurt' | 'zoo-rhino-steps' | 'zoo-rhino-crash' | 'zoo-rhino-die' | 'zoo-python-hiss' | 'zoo-python-breath' | 'zoo-python-strike' | 'zoo-python-coils' | 'zoo-python-loose' | 'zoo-python-die' | 'zoo-vulture-scream' | 'zoo-vulture-croak' | 'zoo-vulture-dive' | 'zoo-vulture-flap' | 'zoo-vulture-die' | 'zoo-penguin-bray' | 'zoo-penguin-squawk' | 'zoo-penguin-slide' | 'zoo-penguin-die' | 'zoo-maul'
+  | 'zoo-whistle' | 'zoo-train' | 'zoo-hum' | 'zoo-rustle' | 'zoo-gate'
+  | 'bear-roar' | 'bear-growl' | 'bear-attack' | 'bear-hurt' | 'bear-inhale' | 'bear-frost' | 'bear-steps' | 'bear-slam' | 'bear-crash' | 'bear-slide' | 'bear-dive' | 'bear-burst' | 'bear-dying' | 'ice-groan' | 'ice-crack' | 'ice-plate' | 'ice-berg' | 'ice-slab' | 'bridge-crack' | 'bridge-falls' | 'train-whistle' | 'train-comes' | 'train-crash' | 'glass-crack' | 'glass-flood'
   | 'ring-steps' | 'ring-limp' | 'ring-whisper' | 'ring-shout' | 'ring-laugh' | 'ring-hurt' | 'ring-breath' | 'ring-speech' | 'ring-whip-wind' | 'ring-whip-crack' | 'ring-hoop-light' | 'ring-hoop-roll' | 'ring-hat-throw' | 'ring-hat-saw' | 'ring-hat-catch' | 'ring-box-rise' | 'ring-box-door' | 'ring-box-shuffle' | 'ring-rocket' | 'ring-firework' | 'ring-fuse' | 'ring-cannon' | 'ring-backfire' | 'ring-land' | 'ring-whistle' | 'ring-dying' | 'ring-trumpet' | 'ring-elephant-steps' | 'ring-elephant-paw' | 'ring-elephant-charge' | 'ring-stomp' | 'ring-trunk' | 'ring-elephant-hurt' | 'ring-elephant-crash' | 'ring-elephant-fall' | 'ring-pole-crack' | 'ring-canvas-fall' | 'ring-canvas-burn' | 'ring-spot' | 'ring-lights' | 'crowd-murmur' | 'crowd-cheer' | 'crowd-boo' | 'crowd-gasp' | 'crowd-wild' | 'crowd-hush'
   | 'park-bar-throw' | 'park-bar-lands' | 'park-bar-taken' | 'park-slam' | 'park-clown' | 'park-horn' | 'park-car-stops' | 'park-clown-out' | 'park-stilt' | 'park-topples' | 'park-toppled' | 'park-knives' | 'park-knife-sticks' | 'park-balloon' | 'park-balloon-pop' | 'park-unfolds' | 'ring-opening'
   | 'carousel' | 'ride-lamps' | 'ride-chime' | 'ride-lever' | 'ride-swing' | 'ride-bumpers' | 'ride-bell' | 'ride-target' | 'ride-prize' | 'ride-crossing' | 'ride-train' | 'ride-hit' | 'ride-wheel-breaks' | 'ride-wheel-rolls' | 'ride-wheel-crush' | 'ride-wheel-falls' | 'ride-mirror' | 'ride-late' | 'ride-figure'
@@ -29,6 +36,9 @@ export type Impact =
   | 'attendant-hey' | 'attendant-bitten' | 'attendant-shove' | 'attendant-skull' | 'attendant-knees' | 'attendant-grow' | 'attendant-roar' | 'attendant-breath' | 'attendant-grunt' | 'attendant-swing' | 'attendant-lift' | 'attendant-car' | 'attendant-crush' | 'attendant-step' | 'attendant-fists' | 'attendant-land' | 'attendant-roll' | 'attendant-bounce' | 'attendant-climb' | 'attendant-dying' | 'attendant-fall' | 'attendant-torn'
   | 'pumper-kick' | 'pumper-doors' | 'pumper-nozzle' | 'pumper-cap' | 'pumper-light' | 'pumper-scream' | 'pumper-roar' | 'pumper-laugh' | 'pumper-grunt' | 'pumper-breath' | 'pumper-line' | 'pumper-sweep' | 'pumper-burst' | 'pumper-shot' | 'pumper-toss' | 'pumper-can' | 'pumper-step' | 'pumper-dying' | 'pumper-pull' | 'pumper-snap' | 'pumper-lit' | 'pumper-pump' | 'pumper-burns' | 'pumper-falls' | 'pumper-out' | 'pumper-spin' | 'pumper-drink' | 'pumper-gulp' | 'pumper-belch' | 'sewer-jump';
 const IMPACT_GAIN: Record<Impact, number> = {
+  'zoo-lion-roar': 1.3, 'zoo-lion-growl': 0.9, 'zoo-lion-attack': 1, 'zoo-lion-hurt': 0.55, 'zoo-lion-spring': 1.1, 'zoo-hyena-laugh': 0.6, 'zoo-hyena-growl': 0.5, 'zoo-hyena-bite': 0.6, 'zoo-hyena-hurt': 0.4, 'zoo-hyena-die': 0.6, 'zoo-chimp-hoot': 0.5, 'zoo-chimp-scream': 0.75, 'zoo-chimp-hurt': 0.4, 'zoo-chimp-die': 0.7, 'zoo-chimp-lands': 0.8, 'zoo-chimp-throws': 0.55, 'zoo-rhino-snort': 0.95, 'zoo-rhino-grunt': 0.7, 'zoo-rhino-bellow': 1.05, 'zoo-rhino-hurt': 0.5, 'zoo-rhino-steps': 0.75, 'zoo-rhino-crash': 1.25, 'zoo-rhino-die': 1.15, 'zoo-python-hiss': 0.6, 'zoo-python-breath': 0.3, 'zoo-python-strike': 0.75, 'zoo-python-coils': 1, 'zoo-python-loose': 0.8, 'zoo-python-die': 0.7, 'zoo-vulture-scream': 0.75, 'zoo-vulture-croak': 0.35, 'zoo-vulture-dive': 0.6, 'zoo-vulture-flap': 0.35, 'zoo-vulture-die': 0.6, 'zoo-penguin-bray': 0.5, 'zoo-penguin-squawk': 0.4, 'zoo-penguin-slide': 0.45, 'zoo-penguin-die': 0.5, 'zoo-maul': 0.55,
+  'zoo-whistle': 0.8, 'zoo-train': 0.85, 'zoo-hum': 0.2, 'zoo-rustle': 0.3, 'zoo-gate': 0.8,
+  'bear-roar': 1.35, 'bear-growl': 0.6, 'bear-attack': 1, 'bear-hurt': 0.5, 'bear-inhale': 0.9, 'bear-frost': 1.1, 'bear-steps': 0.6, 'bear-slam': 1.25, 'bear-crash': 1.3, 'bear-slide': 0.8, 'bear-dive': 1, 'bear-burst': 1.4, 'bear-dying': 1.2, 'ice-groan': 0.75, 'ice-crack': 0.9, 'ice-plate': 0.8, 'ice-berg': 1.15, 'ice-slab': 1.2, 'bridge-crack': 1.1, 'bridge-falls': 1.3, 'train-whistle': 0.8, 'train-comes': 1, 'train-crash': 1.5, 'glass-crack': 1, 'glass-flood': 1.5,
   'ring-steps': 0.4, 'ring-limp': 0.45, 'ring-whisper': 0.8, 'ring-shout': 1.1, 'ring-laugh': 0.95, 'ring-hurt': 0.42, 'ring-breath': 0.3, 'ring-speech': 1.1, 'ring-whip-wind': 0.6, 'ring-whip-crack': 1.05, 'ring-hoop-light': 0.7, 'ring-hoop-roll': 0.4, 'ring-hat-throw': 0.75, 'ring-hat-saw': 0.55, 'ring-hat-catch': 0.6, 'ring-box-rise': 0.8, 'ring-box-door': 0.6, 'ring-box-shuffle': 0.55, 'ring-rocket': 0.55, 'ring-firework': 0.8, 'ring-fuse': 0.5, 'ring-cannon': 1.3, 'ring-backfire': 1.3, 'ring-land': 1, 'ring-whistle': 0.7, 'ring-dying': 1.1, 'ring-trumpet': 1.25, 'ring-elephant-steps': 0.8, 'ring-elephant-paw': 0.7, 'ring-elephant-charge': 0.8, 'ring-stomp': 1.2, 'ring-trunk': 0.8, 'ring-elephant-hurt': 0.55, 'ring-elephant-crash': 1.1, 'ring-elephant-fall': 1.3, 'ring-pole-crack': 1, 'ring-canvas-fall': 0.9, 'ring-canvas-burn': 0.5, 'ring-spot': 0.8, 'ring-lights': 1, 'crowd-murmur': 0.3, 'crowd-cheer': 0.7, 'crowd-boo': 0.6, 'crowd-gasp': 0.65, 'crowd-wild': 0.85, 'crowd-hush': 0.6,
   'park-bar-throw': 0.8, 'park-bar-lands': 1.0, 'park-bar-taken': 0.6, 'park-slam': 1.2, 'park-clown': 0.75, 'park-horn': 0.9, 'park-car-stops': 0.8, 'park-clown-out': 0.7, 'park-stilt': 0.8, 'park-topples': 0.9, 'park-toppled': 1.0, 'park-knives': 0.6, 'park-knife-sticks': 0.55, 'park-balloon': 0.45, 'park-balloon-pop': 0.8, 'park-unfolds': 0.9, 'ring-opening': 0.8,
   carousel: 0.32, 'ride-lamps': 0.8, 'ride-chime': 0.55, 'ride-lever': 0.8, 'ride-swing': 0.55, 'ride-bumpers': 0.6, 'ride-bell': 0.95, 'ride-target': 0.5, 'ride-prize': 0.7, 'ride-crossing': 0.5, 'ride-train': 1.1, 'ride-hit': 1.0, 'ride-wheel-breaks': 1.2, 'ride-wheel-rolls': 1.15, 'ride-wheel-crush': 0.9, 'ride-wheel-falls': 1.3, 'ride-mirror': 0.9, 'ride-late': 0.6, 'ride-figure': 0.9,
@@ -126,6 +136,9 @@ const RATKING_VOICES: Record<Voice, string> = {
 const ANCHOR_VOICES: Record<Voice, string> = {
   roam: 'anchor-hurt', chase: 'anchor-hurt', alert: 'anchor-laugh', pain: 'anchor-hurt', attack: 'anchor-hurt', die: 'anchor-hurt',
 };
+const BEAR_VOICES: Record<Voice, string> = {
+  roam: 'bear-growl', chase: 'bear-growl', alert: 'bear-roar', pain: 'bear-hurt', attack: 'bear-attack', die: 'bear-hurt',
+};
 const RING_VOICES: Record<Voice, string> = {
   roam: 'ring-hurt', chase: 'ring-hurt', alert: 'ring-laugh', pain: 'ring-hurt', attack: 'ring-shout', die: 'ring-hurt',
 };
@@ -136,7 +149,29 @@ const ELEPHANT_VOICES: Record<Voice, string> = {
 const MASCOT_VOICES: Record<Voice, string> = {
   roam: 'city-mascot-breath', chase: 'city-mascot-breath', alert: 'city-mascot-scream', pain: 'city-mascot-pain', attack: 'city-mascot-scream', die: 'city-mascot-scream',
 };
-const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES, attendant: ATTENDANT_VOICES, pumper: PUMPER_VOICES, ghoul: GHOUL_VOICES, glutton: GLUTTON_VOICES, rat: RAT_VOICES, roaches: ROACH_VOICES, anchor: ANCHOR_VOICES, ringmaster: RING_VOICES, elephant: ELEPHANT_VOICES, mascot: MASCOT_VOICES, ratking: RATKING_VOICES, ratmass: RATKING_VOICES, rattail: RATKING_VOICES };
+// The animals of the zoo. What else they do is heard through its own events.
+const LION_VOICES: Record<Voice, string> = {
+  roam: 'zoo-lion-growl', chase: 'zoo-lion-growl', alert: 'zoo-lion-growl', pain: 'zoo-lion-hurt', attack: 'zoo-lion-attack', die: 'zoo-lion-hurt',
+};
+const HYENA_VOICES: Record<Voice, string> = {
+  roam: 'zoo-hyena-growl', chase: 'zoo-hyena-growl', alert: 'zoo-hyena-laugh', pain: 'zoo-hyena-hurt', attack: 'zoo-hyena-bite', die: 'zoo-hyena-die',
+};
+const CHIMP_VOICES: Record<Voice, string> = {
+  roam: 'zoo-chimp-hoot', chase: 'zoo-chimp-hoot', alert: 'zoo-chimp-scream', pain: 'zoo-chimp-hurt', attack: 'zoo-chimp-scream', die: 'zoo-chimp-die',
+};
+const RHINO_VOICES: Record<Voice, string> = {
+  roam: 'zoo-rhino-grunt', chase: 'zoo-rhino-grunt', alert: 'zoo-rhino-bellow', pain: 'zoo-rhino-hurt', attack: 'zoo-rhino-bellow', die: 'zoo-rhino-die',
+};
+const PYTHON_VOICES: Record<Voice, string> = {
+  roam: 'zoo-python-breath', chase: 'zoo-python-breath', alert: 'zoo-python-hiss', pain: 'zoo-python-hiss', attack: 'zoo-python-strike', die: 'zoo-python-die',
+};
+const VULTURE_VOICES: Record<Voice, string> = {
+  roam: 'zoo-vulture-croak', chase: 'zoo-vulture-croak', alert: 'zoo-vulture-scream', pain: 'zoo-vulture-croak', attack: 'zoo-vulture-croak', die: 'zoo-vulture-die',
+};
+const PENGUIN_VOICES: Record<Voice, string> = {
+  roam: 'zoo-penguin-bray', chase: 'zoo-penguin-bray', alert: 'zoo-penguin-bray', pain: 'zoo-penguin-squawk', attack: 'zoo-penguin-squawk', die: 'zoo-penguin-die',
+};
+const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { lion: LION_VOICES, hyena: HYENA_VOICES, chimp: CHIMP_VOICES, rhino: RHINO_VOICES, python: PYTHON_VOICES, vulture: VULTURE_VOICES, penguin: PENGUIN_VOICES, crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES, attendant: ATTENDANT_VOICES, pumper: PUMPER_VOICES, ghoul: GHOUL_VOICES, glutton: GLUTTON_VOICES, rat: RAT_VOICES, roaches: ROACH_VOICES, anchor: ANCHOR_VOICES, polar: BEAR_VOICES, ringmaster: RING_VOICES, elephant: ELEPHANT_VOICES, mascot: MASCOT_VOICES, ratking: RATKING_VOICES, ratmass: RATKING_VOICES, rattail: RATKING_VOICES };
 /** How much louder than a zombie's its throats are. Cries of pain come with nearly every shot, so they stay lower. */
 const HUGE: Partial<Record<Voice, number>> = { roam: 2.6, chase: 2.6, alert: 2.6, pain: 1.5 };
 /** Seconds the boss draws breath between two long growls: the least, and up to how much more. */
@@ -144,11 +179,13 @@ const BREATH = { least: 0.9, more: 2.4 };
 /** Seconds after which a sound that goes on is played again over its own end. */
 /** Sounds in which somebody says something. */
 const SPOKEN = /^voice-|^ring-(whisper|opening|speech|shout)$/;
-const LOOPS: Partial<Record<Impact, number>> = { 'park-stilt': 0.72, carousel: 24, 'ride-swing': 2.7, 'ride-bumpers': 2.1, 'ride-crossing': 1.3, 'ride-wheel-rolls': 2.5, 'ring-hoop-roll': 1.2, 'ring-hat-saw': 0.8, 'ring-fuse': 1, 'ring-elephant-charge': 1.2, 'ring-trunk': 1, 'ring-canvas-burn': 2, 'crowd-murmur': 6, 'city-jet': 1.2, 'city-cart': 1.2, 'anchor-whirl': 0.72, 'anchor-drag': 1, 'anchor-hail': 1.4, 'anchor-heat': 1.4, 'anchor-wire': 1.1, 'anchor-mumble': 3, 'ratking-roll': 1.35, 'ratking-walls': 1.5, 'ratking-swim': 2.2, 'ratking-reel': 1.9, 'ratking-whirl': 2.3, 'ratking-swirl': 2.1 };
+const LOOPS: Partial<Record<Impact, number>> = { 'zoo-train': 4.3, 'zoo-hum': 2.6, 'zoo-rustle': 0.85, 'park-stilt': 0.72, carousel: 24, 'ride-swing': 2.7, 'ride-bumpers': 2.1, 'ride-crossing': 1.3, 'ride-wheel-rolls': 2.5, 'ring-hoop-roll': 1.2, 'ring-hat-saw': 0.8, 'ring-fuse': 1, 'ring-elephant-charge': 1.2, 'ring-trunk': 1, 'ring-canvas-burn': 2, 'crowd-murmur': 6, 'city-jet': 1.2, 'city-cart': 1.2, 'anchor-whirl': 0.72, 'anchor-drag': 1, 'anchor-hail': 1.4, 'anchor-heat': 1.4, 'anchor-wire': 1.1, 'anchor-mumble': 3, 'ratking-roll': 1.35, 'ratking-walls': 1.5, 'ratking-swim': 2.2, 'ratking-reel': 1.9, 'ratking-whirl': 2.3, 'ratking-swirl': 2.1 };
 /** What the anchor lets out as he winds up, and as it lands. */
 const ANCHOR_WINDUPS: Partial<Record<AnchorAct, Impact>> = { slam: 'anchor-swish', scream: 'anchor-jaw', desk: 'anchor-hook', smash: 'anchor-swish', forecast: 'anchor-forecast', van: 'anchor-hook', break: 'anchor-laugh', leap: 'anchor-cables', drop: 'anchor-swish', dark: 'anchor-scream' };
 const ANCHOR_HITS: Partial<Record<AnchorAct, Impact>> = { scream: 'anchor-sonic', desk: 'anchor-desk-throw', break: 'anchor-land' };
 /** What the Ringmaster and his elephant let out as they wind up, and as it lands. */
+const BEAR_WINDUPS: Partial<Record<BearAct, Impact>> = { maul: 'bear-attack', club: 'bear-growl', hurl: 'bear-attack', breath: 'bear-inhale', smash: 'bear-roar', slam: 'bear-attack', ram: 'bear-roar', slide: 'bear-growl', pounce: 'bear-attack', board: 'bear-growl', hang: 'bear-growl' };
+const BEAR_HITS: Partial<Record<BearAct, Impact>> = { maul: 'swing', club: 'swing', hurl: 'swing', breath: 'bear-frost', smash: 'bear-crash', ram: 'bear-crash', slam: 'bear-slam', slide: 'bear-slide', hang: 'bear-slam' };
 const RING_WINDUPS: Partial<Record<RingAct, Impact>> = { whip: 'ring-whip-wind', hoops: 'ring-hoop-light', hat: 'ring-laugh', cannon: 'ring-laugh', flight: 'ring-whistle', box: 'ring-box-rise', call: 'ring-shout', thrown: 'ring-shout', stunned: 'ring-hurt' };
 const RING_HITS: Partial<Record<RingAct, Impact>> = { hoops: 'ring-shout', hat: 'ring-hat-throw' };
 const ELEPHANT_WINDUPS: Partial<Record<ElephantAct, Impact>> = { charge: 'ring-elephant-paw', stomp: 'ring-trumpet', spray: 'ring-elephant-hurt', stunned: 'ring-elephant-crash' };
@@ -230,10 +267,26 @@ export class Street {
           this.voice(e.id, e.kind, 'die', dx, dz);
           if (e.push > TEARS || Math.random() < 0.2) this.impact('gore', dx, dz, 0.03);
           if (e.kind === 'crawler') this.impact('flesh', dx, dz, 0.05, 1.3);
+          else if (e.kind === 'rhino' || e.kind === 'vulture' || e.kind === 'penguin') break; // Their fall is part of their last cry.
           else if (e.kind === 'roaches' || e.kind === 'glutton') break; // One lies there already, the other never gets up.
           else this.impact('fall', dx, dz, e.kind === 'ghoul' ? 1.7 : FALL, e.kind === 'ghoul' ? 0.75 : e.kind === 'rat' ? 1.4 : e.kind === 'brute' ? 0.8 : e.kind === 'dog' ? 1.2 : 1);
           break;
         }
+        case 'lionRoars': this.hush(e.id); this.impact('zoo-lion-roar', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'lionGrowls': this.impact('zoo-lion-growl', e.x - ear.x, e.z - ear.z, 0, 1.1); this.impact('zoo-lion-spring', e.x - ear.x, e.z - ear.z, ZOMBIES.lion.windup); break;
+        case 'lionFlees': this.impact('zoo-lion-hurt', e.x - ear.x, e.z - ear.z, 0, 0.85, 1.6); break;
+        case 'laughs': this.impact('zoo-hyena-laugh', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'chimpDrops': this.impact('zoo-chimp-scream', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'chimpLands': this.impact('zoo-chimp-lands', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'rhinoSnorts': this.impact('zoo-rhino-snort', e.x - ear.x, e.z - ear.z, 0); this.impact('zoo-rhino-bellow', e.x - ear.x, e.z - ear.z, ZOMBIES.rhino.windup); break;
+        case 'rhinoCrash': this.impact('zoo-rhino-crash', e.x - ear.x, e.z - ear.z, 0); this.impact('zoo-rhino-grunt', e.x - ear.x, e.z - ear.z, 0.5, 0.9); break;
+        case 'hisses': this.impact('zoo-python-hiss', e.x - ear.x, e.z - ear.z, 0); this.impact('zoo-python-strike', e.x - ear.x, e.z - ear.z, ZOMBIES.python.windup); break;
+        case 'coils': this.impact('zoo-python-coils', 0, 0, 0); break;
+        case 'shakenOff': this.impact('zoo-python-loose', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'vultureScreams': this.impact('zoo-vulture-scream', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'vultureDives': this.impact('zoo-vulture-dive', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'penguinSlides': this.impact('zoo-penguin-slide', e.x - ear.x, e.z - ear.z, 0.12); break;
+        case 'mauls': this.impact('zoo-maul', e.x - ear.x, e.z - ear.z, 0); break;
         case 'zombieAlert':
         case 'zombieSwing': {
           const z = find(e.id);
@@ -244,7 +297,7 @@ export class Street {
           }
           if (z) this.voice(z.id, z.kind, e.type === 'zombieAlert' || z.charging ? 'alert' : 'attack', z.x - ear.x, z.z - ear.z);
           // It snorts and paws the ground, a warning before it runs.
-          if (z?.charging && e.type === 'zombieSwing') { this.impact('deer-snort', z.x - ear.x, z.z - ear.z, 0.25); break; }
+          if (z?.charging && e.type === 'zombieSwing' && z.kind !== 'hyena' && z.kind !== 'penguin') { this.impact('deer-snort', z.x - ear.x, z.z - ear.z, 0.25); break; }
           if (z?.kind === 'gator' && e.type === 'zombieSwing') {
             this.impact('gator-hiss', z.x - ear.x, z.z - ear.z, 0);
             // The jaws close as the lunge ends.
@@ -462,6 +515,16 @@ export class Street {
         case 'galleryShuts': this.impact('ride-lever', e.x - ear.x, e.z - ear.z, 0, 0.8, 0.6); break;
         case 'prize': this.impact('ride-prize', e.x - ear.x, e.z - ear.z, 0.2); break;
         case 'trainComes': this.impact('ride-train', e.x - ear.x, e.z - ear.z, 1.2); break;
+        // ---- the zoo
+        case 'trainWhistles': this.impact('zoo-whistle', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'penOpens': this.impact('zoo-gate', e.x - ear.x, e.z - ear.z, 0); this.impact('zap', e.x - ear.x, e.z - ear.z, 0, 0.8); break;
+        case 'fenceZaps': this.impact('zap', e.x - ear.x, e.z - ear.z, 0, 1.6, 0.85); break;
+        case 'fenceDies': this.impact('arcing', e.x - ear.x, e.z - ear.z, 0, 1.3, 0.6); break;
+        case 'surge': this.impact('electrocute', e.x - ear.x, e.z - ear.z, 0, 2.2, 0.6); this.impact('zap', e.x - ear.x, e.z - ear.z, 0, 2.4, 0.5); this.impact('explosion', e.x - ear.x, e.z - ear.z, 0.05, 0.4, 1.5); break;
+        case 'wallBreaks': this.impact('ride-wheel-crush', e.x - ear.x, e.z - ear.z, 0, 1.2, 0.8); this.impact('brick', e.x - ear.x, e.z - ear.z, 0.1, 2.4, 0.6); break;
+        case 'denBursts': this.impact('ride-wheel-breaks', e.x - ear.x, e.z - ear.z, 0, 0.9, 1.2); this.impact('zoo-gate', e.x - ear.x, e.z - ear.z, 0.1, 1.2, 0.7); break;
+        case 'lionStalks': this.impact('zoo-rustle', e.x - ear.x, e.z - ear.z, 0, 2.2, 0.85); break;
+        case 'chimpThrows': this.impact('zoo-chimp-throws', e.x - ear.x, e.z - ear.z, 0); this.impact('swing', e.x - ear.x, e.z - ear.z, 0, 1.4); break;
         case 'trainHits': this.impact('ride-hit', 0, 0, 0); this.impact('flesh', 0, 0, 0); break;
         case 'wheelBreaks': this.impact('ride-wheel-breaks', (e.x - ear.x) * 0.4, e.z - ear.z, 0); break;
         case 'wheelCrushes': this.impact('ride-wheel-crush', e.x - ear.x, e.z - ear.z, 0); break;
@@ -471,6 +534,48 @@ export class Street {
         case 'startles': this.impact('ride-figure', e.x - ear.x, e.z - ear.z, 0); break;
         case 'mirrorLags': this.impact('ride-late', e.x - ear.x, e.z - ear.z, 0); break;
         case 'doubleSteps': this.impact('ride-mirror', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'rinkShuts': this.impact('zoo-gate', 0, 0, 0); break;
+        case 'bearScene': {
+          const x = e.x - ear.x, z = e.z - ear.z;
+          if (e.beat === 'stalks') this.impact('zoo-lion-growl', x, z, 0.3, 0.9);
+          if (e.beat === 'roars') this.impact('zoo-lion-roar', x, z, 0);
+          if (e.beat === 'leaps') this.impact('zoo-lion-spring', x, z, 0);
+          if (e.beat === 'paw') { this.impact('bear-burst', x, z, 0); this.impact('zoo-lion-hurt', x, z, 0.12); }
+          if (e.beat === 'slams') { this.impact('bear-slam', x, z, 0); this.impact('zoo-lion-hurt', x, z, 0.1, 0.85); }
+          if (e.beat === 'bites') { this.impact('bear-growl', x, z, 0, 0.85); this.impact('zoo-maul', x, z, 0.05); }
+          if (e.beat === 'under') this.impact('bear-dive', x, z, 0);
+          if (e.beat === 'quiet') this.impact('ice-groan', x, z, 1.2, 0.8, 0.6);
+          if (e.beat === 'cracks') { this.impact('ice-crack', x * 0.6, z * 0.6, 0); this.impact('ice-crack', x * 0.3, z * 0.3, 0.7, 0.9); this.impact('ice-groan', 0, 0, 1.2); }
+          break;
+        }
+        case 'bearStep': this.impact('bear-steps', e.x - ear.x, e.z - ear.z, 0, 1, 0.4 + e.force * 0.6); break;
+        case 'bearWindup': { const kind = BEAR_WINDUPS[e.act]; if (kind) this.impact(kind, e.x - ear.x, e.z - ear.z, 0); break; }
+        case 'bearHit': { const kind = BEAR_HITS[e.act]; if (kind) this.impact(kind, e.x - ear.x, e.z - ear.z, 0); break; }
+        case 'bearRoar': this.impact('bear-roar', e.x - ear.x, e.z - ear.z, 0, e.why === 'rage' ? 0.9 : 1, e.why === 'rage' ? 1.2 : 1); break;
+        case 'bearDives': this.impact('bear-dive', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'iceBulges': this.impact('ice-groan', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'bearBursts': this.impact('bear-burst', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'bearLands': case 'iceRing': this.impact(e.type === 'iceRing' ? 'ice-crack' : 'bear-slam', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'bearCrashes': this.impact('bear-crash', e.x - ear.x, e.z - ear.z, 0); if (e.what === 'wall') this.impact('ice-crack', e.x - ear.x, e.z - ear.z, 0.1); break;
+        case 'bearStunned': this.impact('bear-hurt', e.x - ear.x, e.z - ear.z, 0.35, 0.85, 1.6); break;
+        case 'lionLands': this.impact('flesh', e.x - ear.x, e.z - ear.z, 0, 0.6, 1.5); if (e.radius) this.impact('ice-crack', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'bergBreaks': this.impact('ice-berg', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'trestleCracks': this.impact('bridge-crack', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'plateBreaks': this.impact('ice-plate', e.x - ear.x, e.z - ear.z, 0); this.impact('bear-hurt', e.x - ear.x, e.z - ear.z, 0.1); break;
+        case 'floeCracks': this.impact('ice-crack', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'floeBreaks': this.impact('ice-slab', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'crashBeat': {
+          const kind = ({ gives: 'bridge-falls', whistle: 'train-whistle', comes: 'train-comes', meets: 'train-crash', cracks: 'ice-groan', breaks: 'ice-slab' } as Partial<Record<typeof e.beat, Impact>>)[e.beat];
+          if (kind) this.impact(kind, e.x - ear.x, e.z - ear.z, 0);
+          if (e.beat === 'meets' && e.caught) this.impact('bear-roar', e.x - ear.x, e.z - ear.z, 0.15, 1.15);
+          break;
+        }
+        case 'bearDied': this.impact('bear-dying', e.x - ear.x, e.z - ear.z, 0); break;
+        case 'bearBeat':
+          if (e.beat === 'falls') this.impact('glass-crack', e.x - ear.x, e.z - ear.z, 0.72);
+          if (e.beat === 'still') { this.impact('glass-crack', e.x - ear.x, e.z - ear.z, 0.5, 0.9); this.impact('ice-groan', e.x - ear.x, e.z - ear.z, 0.9); this.impact('glass-crack', e.x - ear.x, e.z - ear.z, 1.5, 1.1); }
+          if (e.beat === 'bursts') this.impact('glass-flood', 0, -3, 0);
+          break;
         case 'ringShuts': this.impact('ring-box-door', 0, 0, 0, 0.7); break;
         case 'ringScene': {
           const kind = ({ spot: 'ring-spot', hat: 'ring-hat-catch', whispers: 'ring-opening', speaks: 'ring-speech', lights: 'ring-lights' } as Partial<Record<typeof e.beat, Impact>>)[e.beat];
@@ -543,7 +648,7 @@ export class Street {
     }
     if ((this.hoofs -= dt) <= 0) {
       this.hoofs = STRIDE;
-      for (const z of world.zombies.filter((o) => o.state === 'charge').slice(0, 3)) this.impact('hoofs', z.x - ear.x, z.z - ear.z, Math.random() * 0.05);
+      for (const z of world.zombies.filter((o) => o.state === 'charge' && o.kind !== 'penguin').slice(0, 3)) this.impact(z.kind === 'rhino' ? 'zoo-rhino-steps' : 'hoofs', z.x - ear.x, z.z - ear.z, Math.random() * 0.05);
     }
     if ((this.wading -= dt) <= 0) {
       this.wading = 0.5;
@@ -591,7 +696,18 @@ export class Street {
       if (z.state === 'charge' || z.state === 'chase') keep(`cart${z.id}`, 'city-cart', z, z.state === 'charge' ? 1.8 : 1, z.state === 'charge' ? 1.25 : 1);
     }
     const { anchor, ringmaster: ring } = world;
-    const { fair } = world;
+    const { fair, zoo } = world;
+    if (zoo) {
+      const { x, z } = this.ear, wheels = trackAt(zoo.train.at - TRAIN.long / 3), far = Math.hypot(wheels.x - x, wheels.z - z);
+      if (far < 40 && !zoo.train.held) keep('train', 'zoo-train', wheels, 1, 1);
+      const live = zoo.fences.filter((o) => !o.dead).map((o) => ({ x: o.x0, z: clamp(z, o.z0, o.z1) })).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+      if (live && Math.hypot(live.x - x, live.z - z) < 12) keep('hum', 'zoo-hum', live);
+      CROSSINGS.forEach((c, i) => { const at = { x: c.x, z: clamp(z, c.z0, c.z1) }; if (zoo.warns[i] && Math.hypot(at.x - x, at.z - z) < 24) keep(`bell${i}`, 'ride-crossing', at); });
+      // Whoever moves in the high grass is heard, the player and the nearest of the others.
+      if (inGrass(x, z) && Math.hypot(world.player.vx, world.player.vz) > 0.8) keep('grass', 'zoo-rustle', this.ear, 0.7);
+      const other = world.zombies.filter((o) => o.state !== 'idle' && Math.hypot(o.x - x, o.z - z) < 11 && inGrass(o.x, o.z)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+      if (other) keep('brush', 'zoo-rustle', other, 1.3, 0.92);
+    }
     if (fair) {
       const near = (o: { x: number; z: number }, far: number) => Math.hypot(o.x - this.ear.x, o.z - this.ear.z) < far;
       const about = world.zombies.filter((z) => (z.kind === 'stilts' || z.kind === 'clown') && z.state === 'chase' && near(z, 20)), clowns = about.filter((z) => z.kind === 'clown');
@@ -639,14 +755,15 @@ export class Street {
 
   /** It growls all the while it lives, one breath after another. */
   private growl(world: World, dt: number): void {
-    const { boss, hauler, attendant, pumper, ratking, anchor, ringmaster } = world, rats = ratking?.phase === 'fight' ? [...ratking.bodies].sort((a, b) => Math.hypot(a.x - this.ear.x, a.z - this.ear.z) - Math.hypot(b.x - this.ear.x, b.z - this.ear.z))[0] : undefined;
+    const { boss, hauler, attendant, pumper, ratking, anchor, ringmaster, bear } = world, rats = ratking?.phase === 'fight' ? [...ratking.bodies].sort((a, b) => Math.hypot(a.x - this.ear.x, a.z - this.ear.z) - Math.hypot(b.x - this.ear.x, b.z - this.ear.z))[0] : undefined;
     const big = boss?.alive.length ? { x: boss.x + BOSS.chest, z: boss.z, kind: 'boss-rumble', lost: boss.heads.length - boss.alive.length } as const
       : hauler?.phase === 'fight' ? { x: hauler.x, z: hauler.z, kind: 'hauler-groan', lost: hauler.anger } as const
         : attendant?.alive && attendant.phase === 'fight' ? { x: attendant.x, z: attendant.z, kind: 'attendant-breath', lost: attendant.anger } as const
           : pumper?.alive && pumper.phase === 'fight' ? { x: pumper.x, z: pumper.z, kind: 'pumper-breath', lost: pumper.anger } as const
             : ratking && rats ? { x: rats.x, z: rats.z, kind: 'ratking-breath', lost: ratking.anger } as const
               : anchor?.alive && anchor.phase === 'fight' ? { x: anchor.x, z: anchor.z, kind: 'anchor-breath', lost: anchor.anger } as const
-                : ringmaster?.alive && ringmaster.phase === 'fight' && !ringmaster.hidden ? { x: ringmaster.x, z: ringmaster.z, kind: 'ring-breath', lost: ringmaster.anger } as const : null;
+                : ringmaster?.alive && ringmaster.phase === 'fight' && !ringmaster.hidden ? { x: ringmaster.x, z: ringmaster.z, kind: 'ring-breath', lost: ringmaster.anger } as const
+                  : bear?.alive && bear.phase === 'fight' && !bear.under ? { x: bear.x, z: bear.z, kind: 'bear-growl', lost: bear.anger } as const : null;
     if (!big) {
       if (this.rumble) { const { gain, source } = this.rumble, now = this.ctx.currentTime; gain.gain.setTargetAtTime(0, now, 0.08); source.stop(now + 0.5); this.rumble = null; }
       this.breath = 0;

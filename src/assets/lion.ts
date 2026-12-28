@@ -13,6 +13,8 @@ export const LION_SIZE = 1.85;
 let part: Part | undefined;
 export async function loadLion(): Promise<void> { if ('./models/lion/lion.json' in shapes) part ??= await readPart('./models/lion/', 'lion', shapes, pictures, LION_BONES); }
 export const lionReady = (): boolean => !!part;
+/** The same mesh and pictures, for the one that hunts in the zoo. */
+export const lionPart = (): Part | undefined => part;
 
 function material({ map, relief }: Part): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map, normalMap: relief, side: THREE.DoubleSide, alphaTest: 0.38 });

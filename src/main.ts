@@ -15,6 +15,7 @@ import { Discovery } from './sim/discovery';
 import { World } from './sim/world';
 import { Sound } from './view/audio';
 import { Display } from './view/display';
+import { Gallery } from './view/gallery/gallery';
 import { Hud, type Screen } from './view/hud';
 import { comingTo, escapeReady, Reel, rehearse, rescueReady, type Title, type Waking } from './view/film/reel';
 import { LevelUpScreen } from './view/levelup';
@@ -82,7 +83,7 @@ const nameScreen = new NameScreen({ move: () => sound.cardMove(), pick: () => so
 
 const go = (next: Screen) => {
   screen = next;
-  view.portrait = screen === 'start' || screen === 'splash' || screen === 'menu' || screen === 'levels' || screen === 'waves' || screen === 'quit' || (screen === 'settings' && settingsFrom === 'menu');
+  view.portrait = screen === 'start' || screen === 'splash' || screen === 'menu' || screen === 'levels' || screen === 'waves' || screen === 'gallery' || screen === 'quit' || (screen === 'settings' && settingsFrom === 'menu');
   hud.show(screen, world);
 };
 
@@ -181,6 +182,7 @@ function fillMain(selected?: number): void {
     }),
     item('Zombie Waves', openWaves, { hint: 'Endless waves, each worse than the last. See how far you get.' }),
     item('Level selection', openLevels, { hint: 'Play a level you have beaten again, or go straight to its boss.' }),
+    item('Gallery', openGallery, { hint: 'Characters, music and concept art.' }),
     item('Settings', openSettings, { hint: 'Sound and video.' }),
     item('Quit', quit, { hint: 'Closes this tab.' }),
   ], selected ?? (next ? 1 : 0));
@@ -194,6 +196,9 @@ function leaveGame(): void { load(WAVES_ENTRY.def, () => { stage(menuWorld()); o
 const allLevels = location.hash === '#all-levels';
 
 const dossier = new Dossier();
+
+const gallery = new Gallery({ view, sound, all: allLevels, save: () => save, zombie: (kind) => { const z = world.addZombie(kind, 0, 0, 'idle'); world.zombies.pop(); return z; } });
+function openGallery(): void { gallery.open(); go('gallery'); }
 
 function openLevels(): void {
   dossier.hide();
@@ -447,6 +452,10 @@ function react(dt: number): void {
       case 'dodge': input.rumble(0.3, 110); break;
       case 'playerFelled': input.rumble(1, 420); break;
       case 'hugs': hud.toast('Dodge to break free'); input.rumble(0.7, 300); break;
+      case 'coils': hud.toast(input.device === 'gamepad' ? 'Shake the left stick to break free' : 'Press different directions to break free'); input.rumble(0.8, 350); break;
+      case 'shakenOff': input.rumble(0.3, 120); break;
+      case 'fenceZaps': if (Math.hypot(e.x - world.player.x, e.z - world.player.z) < 1) input.rumble(1, 200); break;
+      case 'trainWhistles': case 'rhinoCrash': case 'wallBreaks': { const near = 1 - Math.hypot(e.x - world.player.x, e.z - world.player.z) / 22; if (near > 0) input.rumble(near * 0.7, e.type === 'trainWhistles' ? 500 : 220); break; }
       case 'shieldHit': input.rumble(0.12, 40); break;
       case 'jumperLands': { const near = 1 - Math.hypot(e.x - world.player.x, e.z - world.player.z) / 9; if (near > 0) input.rumble(near * 0.6, 160); break; }
       case 'cartBlows': input.rumble(0.8, 240); break;
@@ -541,6 +550,18 @@ function react(dt: number): void {
       case 'anchorDied': bossDead(); break;
       case 'anchorBeat': if (e.beat === 'bursts') input.rumble(1, 420); break;
       case 'plazaOpens': hud.toast('The way out is open'); break;
+      case 'rinkShuts': input.rumble(0.4, 220); break;
+      case 'bearScene':
+        if (e.beat === 'stalks') hud.toast('Dodge to skip');
+        if (e.beat === 'paw' || e.beat === 'slams') input.rumble(1, 260);
+        if (e.beat === 'bursts') hud.toast(bossName(world.level)!);
+        break;
+      case 'bearBursts': case 'bearLands': case 'bearCrashes': case 'floeBreaks': input.rumble(0.9, 300); break;
+      case 'bearHit': if (e.act === 'slam' || e.act === 'smash' || e.act === 'ram') input.rumble(0.8, 260); break;
+      case 'bergBreaks': case 'floeCracks': input.rumble(0.5, 180); break;
+      case 'crashBeat': if (e.beat === 'meets' || e.beat === 'breaks') input.rumble(1, 600); else if (e.beat === 'sags') input.rumble(0.8, 400); break;
+      case 'bearDied': bossDead(); break;
+      case 'bearBeat': if (e.beat === 'bursts') input.rumble(1, 900); break;
       case 'ringShuts': input.rumble(0.5, 220); break;
       case 'ringScene':
         if (e.beat === 'spot') hud.toast('Dodge to skip');
@@ -644,6 +665,8 @@ function frame(now: number): void {
     else menus.paused.update(dt, controls);
   } else if (screen === 'levels' && controls.back) {
     openMain(3);
+  } else if (screen === 'gallery') {
+    if (gallery.update(dt, controls, input.device)) openMain(4);
   } else if (screen === 'waves' && controls.back) {
     openMain(2);
   } else if (screen === 'name') {
@@ -656,7 +679,7 @@ function frame(now: number): void {
   sound.spin(screen === 'playing' ? world.player.spin : 0);
   const still = screen === 'settings' ? settingsFrom : screen;
   sound.music(world, still === 'playing' ? 'play' : still === 'paused' || still === 'levelup' || still === 'map' ? 'held'
-    : still === 'menu' || still === 'levels' || still === 'waves' ? 'menu' : still === 'dead' || still === 'name' || still === 'over' ? 'quiet' : 'off', dt);
+    : still === 'menu' || still === 'levels' || still === 'waves' ? 'menu' : still === 'gallery' ? gallery.mood : still === 'dead' || still === 'name' || still === 'over' ? 'quiet' : 'off', dt);
   hud.update(world, dt);
   if (screen === 'playing') map.mini();
   hud.prompts(input.device, input.gamepadBlocked, refused && screen === 'start' && sound.waiting);

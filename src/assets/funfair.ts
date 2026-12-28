@@ -137,7 +137,7 @@ const GLASS = new THREE.MeshStandardMaterial({ color: 0x46524e, roughness: 0.16,
 
 /** The walls of the haunted house and the mirrors of the fun house, one object for each look. */
 export function makePartitions(level: LevelDef): THREE.Object3D[] {
-  const all: Record<Partition['look'], THREE.Object3D[]> = { haunt: [], mirror: [] };
+  const all: Record<Partition['look'], THREE.Object3D[]> = { haunt: [], mirror: [], block: [], adobe: [], glass: [], bars: [] };
   for (const [i, p] of (level.partitions ?? []).entries()) {
     const w = p.x1 - p.x0, d = p.z1 - p.z0, along = w >= d, long = along ? w : d, thick = along ? d : w, wall = new THREE.Group(), k = new Kit(), n = Math.max(1, Math.round(long / 2.2)), step = long / n, half = thick / 2;
     wall.position.set((p.x0 + p.x1) / 2, 0, (p.z0 + p.z1) / 2); if (!along) wall.rotation.y = Math.PI / 2;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LEVELS, WAVES_ENTRY } from '../src/data/levels';
 import { ZOMBIES } from '../src/data/zombies';
 import type { World, Zombie } from '../src/sim/world';
-import { anchorLayers, type AnchorCue, attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, newsAt, pumperLayers, type PumperCue, ratKingLayers, type RatKingCue, ringmasterLayers, type RingmasterCue, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide, wheelStage } from '../src/view/music';
+import { anchorLayers, type AnchorCue, attendantLayers, type AttendantCue, bossLayers, type BossCue, FIGHT, haulerLayers, type HaulerCue, Heat, newsAt, pumperLayers, type PumperCue, ratKingLayers, type RatKingCue, ringmasterLayers, type RingmasterCue, lionStage, polarLayers, type PolarCue, SCORES, scoreOf, STREET, tapeSpeed, threat, Tide, wheelStage } from '../src/view/music';
 
 const street = (...zombies: Partial<Zombie>[]) => threat({ player: { x: 0, z: 0 }, zombies: zombies.map((z) => ({ kind: 'walker', state: 'chase', x: 4, z: 0, ...z })) } as unknown as World);
 const after = (tide: Tide, seconds: number, danger: number) => { let out = tide.step(0, danger); for (let i = 0; i < seconds * 60; i++) out = tide.step(1 / 60, danger); return out; };
@@ -19,7 +19,7 @@ describe('threat', () => {
     expect(street(...Array.from({ length: 60 }, () => ({})))).toBeLessThanOrEqual(1);
   });
   it('hears every enemy that is not a boss', () => {
-    const deaf = (Object.keys(ZOMBIES) as Zombie['kind'][]).filter((kind) => !('boss' in ZOMBIES[kind] && ZOMBIES[kind].boss) && street({ kind }) === 0);
+    const deaf = (Object.keys(ZOMBIES) as Zombie['kind'][]).filter((kind) => String(kind) !== 'lion' && !('boss' in ZOMBIES[kind] && ZOMBIES[kind].boss) && street({ kind }) === 0);
     expect(deaf).toEqual([]);
   });
 });
@@ -231,4 +231,30 @@ describe('the Ferris wheel', () => {
     expect(wheelStage('rolls', true)?.layers).toEqual({ bolts: 1, rolls: 0 });
     expect(wheelStage('lies', false)?.over).toBe(true);
   });
+});
+
+describe('polar bear', () => {
+  const cue = (more: Partial<PolarCue> = {}): PolarCue => ({ phase: 'fight', time: 60, anger: 0, tense: false, deadFor: -1, ...more });
+  const only = (name: string) => ({ hunt: 0, under: 0, train: 0, broken: 0, rage: 0, heart: 0, [name]: 1 });
+  it('has a piece of its own for solid ice, the train, broken ice and rage', () => {
+    const loudest = [0, 1, 2, 3].map((anger) => Object.entries(polarLayers(cue({ anger }))).filter(([, v]) => v === 1).map(([name]) => name));
+    expect(loudest).toEqual([['hunt'], ['train'], ['broken'], ['rage']]);
+  });
+  it('leaves little while he is under the ice, but his heart goes on', () => {
+    for (const anger of [0, 2]) expect(polarLayers(cue({ anger, tense: true }))).toEqual(only('under'));
+    const raging = polarLayers(cue({ anger: 3, tense: true }));
+    expect(raging.rage).toBe(0); expect(raging.heart).toBeGreaterThan(0);
+  });
+  it('leaves his death to the end, and steps back when the player dies', () => {
+    expect(Object.values(polarLayers(cue({ phase: 'dying', anger: 3 })))).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(polarLayers(cue({ anger: 3 }), true)).toEqual(only('under'));
+  });
+});
+
+describe('the lion', () => {
+  it('has the music to himself only when he attacks', () => {
+    expect(lionStage('attacks', false, false)?.layers).toEqual({ hunts: 1 });
+    for (const mood of ['away', 'stalks', undefined]) expect(lionStage(mood, false, false)).toBeNull();
+  });
+  it('is over once he flees, and stays so while he is away', () => { expect(lionStage('flees', true, false)?.over).toBe(true); expect(lionStage('away', true, false)?.over).toBe(true); });
 });

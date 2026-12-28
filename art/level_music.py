@@ -9,6 +9,7 @@ garage is concrete, strip lights and machines, forest is low strings, wood and f
 sewer is slime, pipes and small feet, with three beats inside every beat, city is a big band and a muted trumpet, swung, and park
 is the organ of a merry-go-round, a waltz whose motor is dying. park-inside is for its fun house, the parts called wheel for the Ferris wheel
 that comes loose, and park-carousel is a sound of the place itself: move it to src/assets/sounds/park/carousel1.ogg once it is packed.
+zoo is hand drums, a long flute and seven steps to the bar, with zoo-reptiles for the reptile house and the parts called lion for the one that hunts the player.
 Nothing here may knock or ring like a cowbell, which Brandon does not like.
 """
 import sys
@@ -737,13 +738,170 @@ def carousel():
     y = wow(x.hall(.9, .2).x, ((7, .05, .7), (17.5, .07, .9)), .003, 24); return np.array([y.mean(0)] * 2)
 
 
+# ---- the zoo: F sharp minor and seven to the bar, 48 bars in three verses. Whoever counts along is always one step short.
+ZOO = Song(120, 'Gbm Gbm D Gbm Bm A Db Gbm  Gbm E D Bm Gbm G Db Db  Gbm Gbm G Gbm D Bm G Db', 8)
+STEP7 = ZOO.bar / 14  # Fourteen steps in a bar: two, two and three eighths.
+# The lion's call: eighths of two bars, half steps above F sharp, eighths held.
+CALL = [(0, 0, 2), (2, 7, 5), (7, 8, 2), (9, 7, 2), (11, 3, 3)]
+
+
+def skin(f, slap=0.):
+    """A drum played with the hands."""
+    t = T(.7); return np.tanh((drum(f, .7, .5, 9, .5, 1600) * (1 - .6 * slap) + band(noise(.7), 500, 4200) * np.exp(-t * 55) * (.25 + 1.1 * slap)) * 1.3)
+
+
+def tongue(note, d=1.3):
+    """The longest bars of a wooden xylophone, far too low to ring."""
+    t = T(d); f = hz(note); return (np.sin(2 * np.pi * f * t) * np.exp(-t * 4) + .22 * np.sin(2 * np.pi * f * 3.98 * t) * np.exp(-t * 24) + band(noise(d), 80, 600) * np.exp(-t * 70) * .4) * np.minimum(1, t / .003) * np.minimum(1, (d - t) * 12)
+
+
+def reed_flute(path, d, breath=.5):
+    """A flute as long as an arm. `path` is seconds and notes."""
+    t = T(d); at, to = zip(*[(s, np.log2(hz(n))) for s, n in path])
+    f = 2 ** (np.interp(t, at, to) + .006 * np.sin(2 * np.pi * 4.7 * t) * np.clip((t - .4) / .6, 0, 1)); w = 2 * np.pi * np.cumsum(f) / SR; mid = 2 ** np.mean(to)
+    return (np.sin(w) + .22 * np.sin(2 * w) + .1 * np.sin(3 * w) + band(noise(d), mid * .8, mid * 4) * breath * (.6 + 1.2 * np.exp(-t * 14))) * swell(t, .09, .25) * .8
+
+
+def insects(n):
+    """Every bush is full of them. Wraps."""
+    d = n / SR; t = np.arange(n) / SR; x = np.zeros((2, n))
+    for f, r, k, p in ((4300, 17, .5, .2), (5100, 23, .33, .8), (3700, 11, .21, .6)):
+        y = np.sin(2 * np.pi * swings(f, d) * t) * (np.sin(2 * np.pi * swings(r, d) * t) > 0) * np.clip(np.sin(2 * np.pi * swings(k, d) * t) * 3, 0, 1); x[0] += y * p; x[1] += y * (1 - p)
+    return x
+
+
+def growl(d, f=46):
+    """You feel it before you hear it."""
+    t = T(d); w = np.cumsum(f * (1 + .25 * np.sin(np.pi * t / d) + .05 * m.rng.standard_normal(len(t)).cumsum() / len(t) ** .5)) / SR
+    return band(np.tanh(2.5 * (2 * (w % 1) - 1)) * (.45 + .55 * np.sin(2 * np.pi * 23 * t) ** 2) + noise(d) * .5, 40, 520) * swell(t, d * .4, d * .45)
+
+
+def zoo_calm():
+    low, wood, flute, far = (Track(N) for _ in range(4)); t = np.arange(N) / SR
+    low.add(sum(np.sin(2 * np.pi * swings(f) * t) * g for f, g in ((46.2, .7), (46.6, .5), (92.5, .35), (138.6, .12))) * (.7 + .3 * np.sin(2 * np.pi * swings(.05) * t)), 0, .2); far.add(insects(N), 0, .012)
+    low.add(band(m.rng.standard_normal(N), 200, 900) * (.3 + .7 * np.sin(2 * np.pi * swings(.04) * t) ** 2), 0, .045)  # Dry grass.
+    for i, s, c, verse, at in ZOO:
+        for note, p in ((c[0] + '2', -.4), (c[2] + '3', .4)): low.add(strings(note, ZOO.hold + 2, 60, 480, 1.8, 1.8, 5), s - 1, .2, p)
+        # One foot after the other, and then half a step nobody took.
+        for bar in range(2):
+            for e, n, g in (((0, 0, 1), (4, 2, .6), (8, 1, .7)) if (i + bar) % 3 else ((0, 0, 1), (8, 2, .6), (12, 0, .5))): wood.add(take(tongue, c[n] + ('2' if NOTE[c[n]] > 4 else '3')), s + bar * ZOO.bar + e * STEP7 + m.rng.normal(0, .01), .4 * g, -.25)
+        if at in (0, 5): wood.add(skin(58), s, .4, .3)
+    for bar, path, d in ((2, [(0, 'Db4'), (1.1, 'Db4'), (1.25, 'Gb4'), (3, 'Gb4'), (3.3, 'A4'), (4.6, 'Ab4')], 5.2), (9, [(0, 'D5'), (.9, 'D5'), (1.1, 'B4'), (2.6, 'A4'), (3.6, 'Gb4')], 4.4), (13, [(0, 'F4'), (1.6, 'F4'), (1.9, 'Gb4'), (3.4, 'Gb4')], 3.8), (18, [(0, 'E5'), (1.4, 'E5'), (1.6, 'Db5'), (3, 'B4'), (4.4, 'A4')], 5), (23, [(0, 'Gb4'), (2.2, 'Gb4'), (2.5, 'D4'), (4, 'D4')], 4.4),
+                         (28, [(0, 'Ab4'), (1.5, 'F4'), (3.5, 'F4')], 4), (33, [(0, 'Gb4'), (.8, 'Db5'), (2.7, 'Db5'), (3, 'D5'), (4.6, 'Db5')], 5.2), (40, [(0, 'A4'), (1.3, 'A4'), (1.5, 'Gb4'), (3.5, 'E4')], 4.2), (44, [(0, 'G4'), (2, 'G4'), (2.3, 'F4'), (4, 'F4')], 4.6)): flute.add(reed_flute(path, d), bar * ZOO.bar, .26, .3)
+    for s, p in ((21, -.7), (53.5, .8), (86, -.5)): far.add(growl(3.2), s, .3, p)
+    return low.x + wood.hall(2.6, .4, 80, 2500).x + flute.hall(4.6, .65).x + far.hall(3.5, .5).x
+
+
+def zoo_tension():
+    low, hands, air, flute = (Track(N) for _ in range(4)); deep, high, slap = [skin(66) for _ in range(4)], [skin(118) for _ in range(4)], [skin(150, 1) for _ in range(5)]
+    for i, s, c, verse, at in ZOO:
+        for k in range(28):
+            here, q = s + k * STEP7 + m.rng.normal(0, .004), k % 14
+            if q in (0, 4, 8): hands.add(pick(deep), here, .72 if q == 0 else .52, -.1)
+            if q in ((6, 11, 13) if verse % 2 else (2, 7, 11)): hands.add(pick(high), here, .42, .35)
+            if q in (3, 10) or (verse and q in (6, 12)): hands.add(pick(slap), here, .32, -.4)
+            hands.add(tick(5200, 70), here, .13 if q in (0, 4, 8) else .05, .55)  # Seeds in a gourd.
+            if q in (0, 4, 8, 11): low.add(take(bass, c[0] + ('1' if NOTE[c[0]] > 4 else '2') if q != 11 else c[2] + ('1' if NOTE[c[2]] > 4 else '2'), .36, 340 + 40 * at), here, .7 if q == 0 else .48)
+        t = T(ZOO.hold + .6); note = c[2] + '4'
+        for k, p in ((0, -.7), (1, .7)): air.add(strings(h.up(note, k), ZOO.hold + .6, 280, 1900, 3, .5, 4) * (.5 + .5 * np.sin(2 * np.pi * 8 * t)), s - .1, .1 + .015 * at, p)
+        if at % 2: air.add(growl(2.4, 52), s + 1.4, .34, (-.6, .6)[i // 2 % 2])
+        if at % 4 == 2:
+            for k, note in enumerate((c[2] + '5', c[1] + '5', c[2] + '5')): flute.add(reed_flute([(0, note), (.16, h.up(note, -2))], .2, 1.3), s + (8 + 2 * k) * STEP7, .3, .4)
+    return low.x + hands.hall(1.3, .28, 70, 6000).x + air.hall(2.8, .45).x + flute.hall(2.2, .4).x
+
+
+def zoo_fight():
+    """Everything in here is faster than you."""
+    drums, axes, brass, hands = (Track(N) for _ in range(4)); kick, snare = [drum(52, .38, 1.6, 11, .9, 3200) for _ in range(3)], [np.tanh(band(noise(.38), 220, 6500) * np.exp(-T(.38) * 15) * 1.5 + drum(165, .38, .5, 17, .7)) for _ in range(4)]
+    tom = {f: [drum(f, .6, .8, 8) for _ in range(3)] for f in (66, 84, 106)}; slap = [skin(140, .8) for _ in range(5)]
+    RIFFS = ({0: 0, 2: 0, 3: 0, 4: 3, 6: 0, 7: 0, 8: 5, 10: 3, 11: 0, 12: 1}, {0: 0, 1: 0, 3: 0, 4: 0, 6: 6, 7: 5, 8: 0, 9: 0, 11: 3, 13: 1}, {0: 0, 4: 0, 8: 1, 12: 0})
+    for i, s, c, verse, at in ZOO:
+        root = low_root(c); heavy = verse == 2 and at < 4; riff = RIFFS[2 if heavy else (verse + at // 4) % 2]; order = [*riff, 14]
+        for k in range(28):
+            here, q, hard = s + k * STEP7 + m.rng.normal(0, .003), k % 14, .86 + .14 * m.rng.random(); fill = at in (3, 7) and k >= 20
+            if fill: drums.add(pick(tom[(106, 84, 66)[(k - 20) // 3]]), here, (.46 + .05 * (k - 20)) * hard, .6 - .17 * (k - 20))
+            else:
+                if q in ((0, 8) if heavy else (0, 3, 6, 8, 11)): drums.add(pick(kick), here, (.82 if q == 0 else .58) * hard)
+                if q in ((4,) if heavy else (4, 10)): drums.add(pick(snare), here, .52 * hard)
+                if q in (2, 5, 7, 9, 12, 13): hands.add(pick(slap), here, .3 * hard, (.5, -.5)[k % 2]); drums.add(pick(tom[(66, 84)[k % 2]]), here, .24 * hard, (-.4, .4)[k % 2])
+            if q % 2 == 0: drums.add(tick(5400, 72), here, .16 if q in (0, 4, 8) else .1, .4)
+            if q in riff: axes.add(take(guitar, h.up(root, riff[q]), round(min(4 if heavy else 2, order[order.index(q) + 1] - q) * STEP7 * .97, 4), 2 if heavy else 5 if riff[q] or q in (0, 4, 8) else 14), here, .43 if riff[q] or q in (0, 4, 8) else .33)
+        # The call goes round the whole pack.
+        for e, half, held in CALL:
+            note = on_chord(h.up('Gb3', half), c) if held > 2 or e == 0 else h.up('Gb3', half); d = held * 2 * STEP7 * .95
+            brass.add(b.horns(note, d, 1.7), s + e * 2 * STEP7, .38, -.25)
+            if at >= 4 or verse == 1: brass.add(b.horns(h.up(note, 12), d, 1.4), s + e * 2 * STEP7, .2, .4)
+        if at % 4 == 0: brass.add(braam(c[0] + '1', 4), s, .42); drums.add(drum(37, 1.6, 2.2, 2.7, 1.3, 1200), s, .62)
+        if at % 4 == 3: brass.add(shout(c, 1.1, 9), s + 20 * STEP7, .3)
+    return drums.hall(1.1, .29, 75, 5500).x + hands.hall(1.2, .25).x + axes.hall(.7, .15).x + brass.hall(2, .35).x
+
+
+def zoo_reptiles():
+    """Red lamps, and glass that somebody forgot to close. 48 seconds."""
+    n = 48 * SR; low, dry = Track(n), Track(n); t = np.arange(n) / SR
+    low.add(sum(np.sin(2 * np.pi * swings(f, 48) * t) * g for f, g in ((60, .4), (120, .3), (46.2, .6), (49, .35))) * (.7 + .3 * np.sin(2 * np.pi * swings(.104, 48) * t)), 0, .24)
+    for p, r in ((-.7, .146), (.7, .104)): dry.add(band(m.rng.standard_normal(n), 2600, 8000) * np.clip(np.sin(2 * np.pi * swings(r, 48) * t), 0, 1) ** 3, 0, .16, p)  # Something breathes out.
+    for k in range(24):
+        s = k * 2
+        for e, half, g in ((0, 0, 1), (4, 1, .5), (8, 0, .6)): low.add(tongue(h.up('Gb2', half + (5 if k % 6 == 4 else 0))), s + e * STEP7, .42 * g, -.2)
+        if k % 2:  # A rattle, which stops when you do.
+            for q in range(int(m.rng.integers(9, 22))): dry.add(tick(6200, 130), s + .3 + q * .031, .3, .6 if k % 4 == 1 else -.6)
+        if k % 4 == 2: a, z = (('Db5', 'D5'), ('G5', 'Gb5'), ('A5', 'Ab5'))[k // 4 % 3]; dry.add(reed_flute([(0, a), (.7, z), (1.4, a), (2.1, z), (3, z)], 3.2, .25), s, .2, .3)
+        if k % 8 == 5: low.add(growl(2.6, 38), s, .3, -.4)
+    return low.x + dry.hall(1.9, .35, 200, 7000).x
+
+
+def lion_stalks():
+    """He is in the grass. Eight seconds, four bars."""
+    n = 8 * SR; x = Track(n); t = np.arange(n) / SR; x.add(sum(np.sin(2 * np.pi * swings(f, 8) * t) for f in (46.2, 49)), 0, .3)
+    for bar in range(4):
+        for e, g in ((0, .9), (1, .5), (8, .7), (9, .4)): x.add(skin(50), bar * 2 + e * STEP7, g)
+        x.add(growl(1.7, 48 + 3 * bar), bar * 2 + .2, .5, (-.7, .7)[bar % 2])
+    for note, p in (('Db5', -.6), ('D5', .6)): x.add(band(saw(swings(hz(note), 8), t, 1), 350, 3000) * (.5 + .5 * np.sin(2 * np.pi * 8 * t)), 0, .1, p)
+    return x.hall(1.8, .32).x
+
+
+def lion_hunts():
+    """And now he is not. Sixteen bars, 32 seconds."""
+    n = 32 * SR; drums, axes, brass = (Track(n) for _ in range(3)); kick = [drum(50, .32, 1.8, 13, 1, 3500) for _ in range(3)]; big = [drum(35, 1.5, 2.4, 2.9, 1.7, 1600) for _ in range(3)]; tom = [[drum(f, .5, .9, 9) for _ in range(3)] for f in (64, 82, 104)]
+    snare = [np.tanh(band(noise(.32), 220, 6800) * np.exp(-T(.32) * 17) * 1.7 + drum(170, .32, .5, 18, .7)) for _ in range(4)]
+    for i, name in enumerate('Gbm G Gbm D Gbm G Bm Db'.split()):
+        c = tones(name); root = low_root(c); s = i * 4
+        for k in range(28):
+            here, q = s + k * STEP7 + m.rng.normal(0, .0018), k % 14; drums.add(pick(tom[(0, 1, 0, 2, 1)[k % 5]]), here, .36, (-.5, 0, .5)[k % 3])
+            if q % 2 == 0 or q in (3, 11): drums.add(pick(kick), here, .85 if q == 0 else .58)
+            if q in (4, 10): drums.add(pick(snare), here, .56)
+            if q == 0: drums.add(pick(big), here, 1.1)
+            axes.add(take(guitar, h.up(root, {5: 6, 9: 3, 13: 1}.get(q, 0)), round(STEP7 * .95, 4), 5 if q in (0, 4, 8, 5, 9, 13) else 15), here, .45 if q in (0, 4, 8) else .36)
+            brass.add(take(cello, h.up(c[k % 3] + '5', (k // 7) % 2), .11, 4000, 19), here, .24, (-.5, .5)[k % 2])
+        for e, half, held in CALL:
+            note = h.up('Gb4', half); d = held * 2 * STEP7 * .95; brass.add(b.horns(h.up(note, -12), d, 1.9), s + e * 2 * STEP7, .4, -.3); brass.add(b.horns(h.up(note, -24 if i % 2 else -11), d, 1.6), s + e * 2 * STEP7, .26, .3)
+        if i % 2 == 0: brass.add(growl(2.6, 66), s + 1, .7); brass.add(braam(c[0] + '1', 3.5), s, .4)
+    return drums.hall(1.1, .28, 45, 5500).x + axes.hall(.7, .15).x + brass.hall(1.7, .3).x
+
+
+def lion_leaps():
+    x = Track(3 * SR); x.add(drum(34, 2.2, 2.7, 2.8, 1.9, 2200), 0, 1.2); x.add(growl(1.6, 92), 0, 1.4); x.add(shout(tones('Gbm'), 1.2, 7, 1.5), 0, .45); x.add(guitar('Gb1', 1.2, 2), 0, .4)
+    return x.hall(1.6, .32, 45, 5500).x
+
+
+def lion_flees():
+    """For now."""
+    x = Track(8 * SR); x.add(drum(36, 2.4, 2.4, 2.4, 1.6, 1700), 0, 1.1); x.add(braam('Gb1', 3), 0, .5)
+    for k in range(9): x.add(skin(58 + (k % 2) * 8), .5 + k * (.2 + .012 * k), .8 * .84 ** k, .1 * k)
+    x.add(growl(2.8, 42), 2.2, .5, .7); x.add(reed_flute([(0, 'Gb4'), (.7, 'Db5'), (2, 'Db5'), (2.3, 'D5'), (3.2, 'Db5')], 3.6), 2.4, .3, .2)
+    return x.hall(2.8, .45, 45, 4500).x
+
+
 PARTS = {'garage-calm': garage_calm, 'garage-tension': garage_tension, 'garage-fight': garage_fight, 'forest-calm': forest_calm, 'forest-tension': forest_tension, 'forest-fight': forest_fight,
          'town-calm': town_calm, 'town-tension': town_tension, 'town-fight': town_fight,
          'sewer-calm': sewer_calm, 'sewer-tension': sewer_tension, 'sewer-fight': sewer_fight,
          'city-calm': city_calm, 'city-tension': city_tension, 'city-fight': city_fight,
          'park-calm': park_calm, 'park-tension': park_tension, 'park-fight': park_fight, 'park-inside': park_inside,
-         'wheel-bolts': wheel_bolts, 'wheel-rolls': wheel_rolls, 'wheel-snaps': wheel_snaps, 'wheel-end': wheel_end, 'park-carousel': carousel}
-ONCE = ('wheel-snaps', 'wheel-end')
+         'wheel-bolts': wheel_bolts, 'wheel-rolls': wheel_rolls, 'wheel-snaps': wheel_snaps, 'wheel-end': wheel_end, 'park-carousel': carousel,
+         'zoo-calm': zoo_calm, 'zoo-tension': zoo_tension, 'zoo-fight': zoo_fight, 'zoo-reptiles': zoo_reptiles,
+         'lion-stalks': lion_stalks, 'lion-hunts': lion_hunts, 'lion-leaps': lion_leaps, 'lion-end': lion_flees}
+ONCE = ('wheel-snaps', 'wheel-end', 'lion-leaps', 'lion-end')
 
 
 def compose(name, folder):

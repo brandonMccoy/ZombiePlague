@@ -20,11 +20,15 @@ import { OFFER, type Upgrade } from '../data/upgrades';
 import { WAVES, planWave, waveCrowd, waveInterval, waveStrength } from '../data/waves';
 import { OPENING, skipTo } from '../data/midtown';
 import { creekAt } from '../data/woods';
+import { PYTHON, RHINO } from '../data/zoobeasts';
 import { BALLOONS, BROOD, CART, CLOWNCAR, COURIER, DIRECTOR, FALL, FOLDED, HUG, SHIELD, KNOCKED_DOWN, PUDDLE, ZOMBIES, type Burst, type Charge, type Gut, type Lurk, type ZombieDef, type ZombieId } from '../data/zombies';
 import { buildUp, healthy, inflict, pace, updateAilments, type Ailing } from './ailments';
 import { buildColliders, distanceTo, propCollider, rayCircle, rayShape, firstHit, raycast, resolveCircle, type BoxCollider, type CircleCollider, type Collider } from './collision';
 import { Attendant, parkRoof, type RoofCar } from './attendant';
 import { Anchor, standsOn } from './anchor';
+import { Polar, standsOnIce } from './polar';
+import { BEAR_SCENE, type BearAct } from '../data/polar';
+import { HOP, type Rink } from '../data/rink';
 import { Ringmaster, standsInRing, type CrowdMood } from './ringmaster';
 import { BIGTOP, RING_SCENE, type BigTop, type ElephantAct, type RingAct } from '../data/ringmaster';
 import { Boss } from './boss';
@@ -32,6 +36,8 @@ import { Hauler } from './hauler';
 import { BossCards } from './bosscards';
 import { chopsWood, isCarny, outfit, runCarny, shootBalloons, updateBalloons, updateFlying, type Balloon, type Flying } from './carnies';
 import { Fair } from './fair';
+import { Zoo } from './zoo';
+import { high, isBeast, perch, runBeast } from './zoobeasts';
 import { angleDelta, clamp, headingOf, makeRng, rad, turnToward, type Rng } from './math';
 import { NavGrid } from './navgrid';
 import { makeOffer } from './offers';
@@ -106,6 +112,8 @@ export interface Player {
   felled: { t: number; heading: number } | null;
   /** In the arms of a mascot, and for how many seconds. */
   hugged: { id: number; t: number } | null;
+  /** In the coils of a python: which one, for how many seconds, how far shaken loose, 0 to 1, and the way the stick last pointed. */
+  held: { by: number; t: number; shaken: number; way: number | null } | null;
   /** Last Stand works once per run. */
   lastStandUsed: boolean;
   /** Seconds until acid on the ground can hurt again. */
@@ -114,7 +122,9 @@ export interface Player {
 }
 
 /** `thrown` is a crawler still in the air, `leap` a dog springing at the player, `charge` a deer running at them, `surface` an alligator coming up, `down` one knocked off its feet, `climb` one coming over the wall of the roof, `hug` a mascot that holds the player, `crash` a courier flying off his bike, `stunned` one lying beside it, `rides` one on the carousel. */
-export type ZombieState = 'idle' | 'chase' | 'windup' | 'leap' | 'charge' | 'surface' | 'recover' | 'thrown' | 'down' | 'climb' | 'hug' | 'crash' | 'stunned' | 'rides';
+export type ZombieState = 'idle' | 'chase' | 'windup' | 'leap' | 'charge' | 'surface' | 'recover' | 'thrown' | 'down' | 'climb' | 'hug' | 'crash' | 'stunned' | 'rides'
+  /** Those of the zoo, see zoobeasts.ts. */
+  | 'roar' | 'flee' | 'perch' | 'drop' | 'strike' | 'hold' | 'circle' | 'dive' | 'rise';
 
 export interface Zombie {
   id: number; kind: ZombieId;
@@ -169,6 +179,19 @@ export interface Zombie {
   bunch?: number;
   /** How folded up a contortionist still is, 1 to 0. */
   folded?: number;
+  // ---- the animals of the zoo, see zoobeasts.ts
+  /** Metres above the ground. */
+  height?: number;
+  /** The cage it is shut up in, and whether somebody let it out of one, so that it goes for the dead as well. */
+  penned?: number; feral?: boolean;
+  /** Where it goes, where it comes from, what it circles round and where on that circle it is. */
+  spot?: { x: number; z: number }; from?: { x: number; z: number }; home?: { x: number; z: number }; around?: number;
+  /** Which way round the player it goes, and seconds until a hyena laughs again. */
+  side?: number; laughs?: number;
+  /** Whom a rhinoceros has run over already. The player is 0. */
+  struck?: number[];
+  /** The lion only goes along in the grass, and does not come out this time. */
+  shadows?: boolean; shy?: boolean;
   ailing: Ailing;
 }
 
@@ -176,7 +199,7 @@ export interface Zombie {
 interface Shot { weapon: WeaponId; damage: number; elemental: Elemental; pierce: number; knockback: number; range: number; ignites: boolean; chills: boolean; arcs: boolean; /** Who it has chilled. The pellets of a shotgun count as one. */ chilled: Set<Zombie>; /** What upgrades and crits multiply it by. */ power: number; flames: boolean }
 
 /** Whether anything can touch it. Not in the air, and not under water. */
-const reachable = (z: Zombie): boolean => z.health > 0 && z.state !== 'thrown' && !z.under && !z.fall && (z.climb ?? 1) >= SWARM.exposed;
+const reachable = (z: Zombie): boolean => z.health > 0 && z.penned === undefined && z.state !== 'hold' && z.state !== 'thrown' && !z.under && !z.fall && (z.climb ?? 1) >= SWARM.exposed;
 
 /** Whether his shield stops a bullet that flies along `heading`. */
 export const shielded = (z: Zombie, heading: number): boolean => z.kind === 'riot' && !(z.open! > 0) && !z.ailing.active.electric && !z.ailing.active.ice && Math.abs(angleDelta(z.heading + Math.PI, heading)) < rad(SHIELD.arc);
@@ -455,6 +478,27 @@ export type GameEvent =
   | { type: 'anchorDied'; x: number; z: number; xp: number }
   /** Moments of his death, see ANCHOR_DEATH. */
   | { type: 'anchorBeat'; beat: 'stands' | 'tie' | 'speaks' | 'bursts' | 'card' | 'falls' | 'down' | 'gate'; x: number; z: number }
+  // ---- the boss of the zoo, see polar.ts
+  /** The way onto the ice shuts. */
+  | { type: 'rinkShuts' }
+  | { type: 'bearScene'; beat: 'stalks' | 'roars' | 'leaps' | 'paw' | 'slams' | 'bites' | 'under' | 'quiet' | 'cracks' | 'free' | 'bursts'; x: number; z: number }
+  | { type: 'bearWindup'; act: BearAct; x: number; z: number } | { type: 'bearHit'; act: BearAct; x: number; z: number }
+  | { type: 'bearStep'; foot: number; force: number; x: number; z: number }
+  | { type: 'bearRoar'; why: 'enter' | 'rage' | 'die'; x: number; z: number }
+  /** He goes under, the ice rises over him, and he comes up through it. */
+  | { type: 'bearDives'; x: number; z: number } | { type: 'iceBulges'; seconds: number; x: number; z: number } | { type: 'bearBursts'; radius: number; x: number; z: number }
+  | { type: 'bearLands'; radius: number; x: number; z: number } | { type: 'iceRing'; x: number; z: number }
+  /** What his slide ends in. */
+  | { type: 'bearCrashes'; what: 'wall' | 'trestle' | 'berg'; x: number; z: number } | { type: 'bearStunned'; seconds: number; x: number; z: number }
+  | { type: 'lionLands'; radius: number; x: number; z: number }
+  | { type: 'bergBreaks'; i: number; x: number; z: number } | { type: 'trestleCracks'; i: number; x: number; z: number }
+  | { type: 'plateBreaks'; i: number; /** By fire. */ melted: boolean; x: number; z: number }
+  | { type: 'floeCracks'; slab: number; x: number; z: number } | { type: 'floeBreaks'; slab: number; x: number; z: number }
+  /** Moments of the train coming down, see BEAR_CRASH. `caught` if he lies in its way. */
+  | { type: 'crashBeat'; beat: 'gives' | 'whistle' | 'sags' | 'comes' | 'meets' | 'cracks' | 'breaks'; caught: boolean; x: number; z: number }
+  | { type: 'bearDied'; x: number; z: number; xp: number }
+  /** Moments of his death, see BEAR_DEATH. */
+  | { type: 'bearBeat'; beat: 'rears' | 'falls' | 'still' | 'bursts' | 'takes'; x: number; z: number }
   // ---- the boss of the amusement park, see ringmaster.ts
   /** The way into the ring shuts. */
   | { type: 'ringShuts' }
@@ -481,6 +525,24 @@ export type GameEvent =
   | { type: 'ringDied'; x: number; z: number; xp: number }
   /** Moments of his death, see RING_DEATH. */
   | { type: 'ringBeat'; beat: 'limps' | 'stands' | 'hat' | 'hush'; x: number; z: number }
+  // ---- the zoo, see zoo.ts and zoobeasts.ts
+  | { type: 'lionRoars' | 'lionGrowls' | 'lionFlees'; id: number; x: number; z: number }
+  /** He goes along in the grass, unseen but for how it moves. */
+  | { type: 'lionStalks'; x: number; z: number }
+  /** Through the bars at the back of his den. */
+  | { type: 'denBursts'; x: number; z: number }
+  | { type: 'penOpens'; pen: number; x: number; z: number }
+  | { type: 'fenceZaps' | 'fenceDies' | 'fenceHums' | 'surge'; x: number; z: number }
+  | { type: 'crossingRings'; i: number; x: number; z: number }
+  | { type: 'trainWhistles'; x: number; z: number }
+  | { type: 'wallBreaks'; wall: number; x: number; z: number }
+  /** An animal bites one of the dead. */
+  | { type: 'mauls'; id: number; x: number; z: number }
+  | { type: 'laughs' | 'chimpThrows' | 'chimpDrops' | 'chimpLands' | 'rhinoSnorts' | 'rhinoCrash' | 'hisses' | 'penguinSlides' | 'vultureDives'; id: number; x: number; z: number }
+  /** It is about to dive at a spot. */
+  | { type: 'vultureScreams'; id: number; x: number; z: number; tx: number; tz: number }
+  /** A python has the player, and then no longer. */
+  | { type: 'coils' | 'shakenOff'; id: number; x: number; z: number }
   // ---- the boss of the sewers, see ratking.ts
   | { type: 'denShuts' }
   /** What happens in the opening, see RAT_SCENE. */
@@ -552,6 +614,8 @@ export class World {
   balloons: Balloon[] = [];
   /** The rides of the amusement park. */
   readonly fair: Fair | null = null;
+  /** The gear of the zoo. */
+  readonly zoo: Zoo | null = null;
   private groundTimer = 0;
   /** Buildings and the edge of town. Anything else can be thrown over. */
   private readonly walls: Collider[];
@@ -593,6 +657,8 @@ export class World {
   anchor: Anchor | null = null;
   /** The boss of the amusement park, once the way into the ring has shut. */
   ringmaster: Ringmaster | null = null;
+  /** The boss of the zoo, once the way onto the ice has shut. */
+  bear: Polar | null = null;
   /** The stairs down are open. */
   private stairs = false;
   /** The gates of the lot it is fought in, as far as they are shut. */
@@ -634,15 +700,18 @@ export class World {
     if (level.station) standsIn(this, level.station);
     if (level.plaza) { standsOn(this, level.plaza); this.gates.exit = this.shutAcross(level.plaza.exit); }
     if (level.ring) standsInRing(this, level.ring);
+    if (level.rink) standsOnIce(this, level.rink);
     if (level.fair) this.fair = new Fair(this, level, atBoss);
+    if (level.zoo) this.zoo = new Zoo(this, level, atBoss);
     // Whoever never gets up is something to walk round, dead or alive. Bullets go over it and hit the body.
     for (const o of level.zombies) if ((ZOMBIES[o.zombie] as ZombieDef).gut) this.colliders.push({ kind: 'circle', x: o.x, z: o.z, r: ZOMBIES[o.zombie].radius, low: true, surface: 'flesh' });
     this.nav = new NavGrid(level.bounds, this.colliders, undefined, level.storeys?.ramps);
+    this.zoo?.bar();
     this.player = {
       x: level.start.x, z: level.start.z, heading: rad(level.start.facing), vx: 0, vz: 0,
       health: this.progression.stats.maxHealth, armor: 0,
       weapons: [], current: 0, cooldown: 0, reloading: 0, reloadTotal: 1, wantsShot: false, triggerHeld: false, spin: 0,
-      throwables: { frag: 0, molotov: 0, ice: 0 }, throwable: 'frag', aiming: null, throwWait: 0, throwHeld: false, invulnerable: 0, roll: null, rollWait: 0, rollAsked: 0, dead: false, plunge: null, climb: null, felled: null, hugged: null, lastStandUsed: false, acid: 0, ailing: healthy(),
+      throwables: { frag: 0, molotov: 0, ice: 0 }, throwable: 'frag', aiming: null, throwWait: 0, throwHeld: false, invulnerable: 0, roll: null, rollWait: 0, rollAsked: 0, dead: false, plunge: null, climb: null, felled: null, hugged: null, held: null, lastStandUsed: false, acid: 0, ailing: healthy(),
     };
     for (const o of level.props) {
       const { harm }: PropDef = PROPS[o.prop];
@@ -668,6 +737,7 @@ export class World {
       if (level.station) { this.player.x = level.station.start.x; this.player.z = level.station.start.z; this.player.heading = Math.PI / 2; }
       if (level.den) { this.player.x = level.den.start.x; this.player.z = level.den.start.z; this.player.heading = Math.PI / 2; }
       if (level.ring) { this.player.x = level.ring.start.x; this.player.z = level.ring.start.z; this.player.heading = Math.PI; }
+      if (level.rink) { this.player.x = level.rink.start.x; this.player.z = level.rink.start.z; this.player.heading = Math.PI / 2; }
       if (level.plaza) { this.player.x = level.plaza.start.x; this.player.z = level.plaza.start.z; this.player.heading = Math.PI; }
       this.reachedBoss = true;
       this.asleep = [];
@@ -692,7 +762,7 @@ export class World {
       this.asleep = this.asleep.filter((o) => away(o) > wake);
       for (const o of near) { const z = this.addZombie(o.zombie, o.x, o.z, 'idle'); if (o.facing !== undefined) z.heading = rad(o.facing); }
     }
-    const left = this.zombies.filter((o) => o.state === 'idle' && away(o) > wake * 1.6);
+    const left = this.zombies.filter((o) => o.state === 'idle' && o.penned === undefined && away(o) > wake * 1.6);
     if (!left.length) return;
     this.zombies = this.zombies.filter((o) => !left.includes(o));
     this.asleep = [...this.asleep, ...left.map((o) => ({ zombie: o.kind, x: o.x, z: o.z, ...((ZOMBIES[o.kind] as ZombieDef).gut && { facing: (o.heading * 180) / Math.PI }) }))];
@@ -702,7 +772,7 @@ export class World {
   get toGoal(): number | null {
     if (this.pumper && this.level.station) return this.pumper.alive ? 0 : Math.max(0, Pumper.rim(this.level.station, this.player));
     if (this.ratking) return this.ratking.open ? Math.hypot(this.player.x - this.ratking.den.x - DEN.ladder.x, this.player.z - this.ratking.den.z - DEN.ladder.z) : 0;
-    if (this.ringmaster) return 0;
+    if (this.ringmaster || this.bear) return 0;
     if (this.anchor) { const { leave: r } = this.anchor.plaza, p = this.player; return this.anchor.alive ? 0 : Math.hypot(Math.max(0, p.x - r.x1, r.x0 - p.x), Math.max(0, p.z - r.z1, r.z0 - p.z)); }
     const { span, hauler, attendant, player: p } = this, leave = hauler && !hauler.alive ? hauler.lot.leave : attendant && !attendant.alive ? attendant.roof.leave : null;
     if (leave) { return Math.hypot(Math.max(0, p.x - leave.x1, leave.x0 - p.x), Math.max(0, p.z - leave.z1, leave.z0 - p.z)); }
@@ -717,7 +787,8 @@ export class World {
   get cornered(): boolean { return this.onSpan || this.sealed >= 0; }
   /** Whichever boss there is. */
   private get foe(): { phase: string; deadFor: number; health: number } | null {
-    const { boss, hauler, attendant, pumper, ratking, anchor, ringmaster } = this;
+    const { boss, hauler, attendant, pumper, ratking, anchor, ringmaster, bear } = this;
+    if (bear) return { phase: bear.phase, deadFor: bear.deadFor, health: bear.zombie.fullHealth };
     if (ringmaster) return { phase: ringmaster.phase, deadFor: ringmaster.deadFor, health: ringmaster.whole };
     if (anchor) return { phase: anchor.phase, deadFor: anchor.deadFor, health: anchor.zombie.fullHealth };
     if (ratking) return { phase: ratking.phase, deadFor: ratking.deadFor, health: ratking.main.zombie.fullHealth };
@@ -809,6 +880,37 @@ export class World {
     if (d > most) { p.x = at.x + ((p.x - at.x) / d) * most; p.z = at.z + ((p.z - at.z) / d) * most; }
     if (boss && !boss.alive && !p.dead) p.invulnerable = Infinity;
   }
+
+  /** The pool of the polar bear: its way in shuts behind the player, and the lion that hunted them all along is there first. */
+  private runRink(at: Rink, dt: number): void {
+    const { player: p } = this;
+    if (this.sealed < 0) {
+      if (p.dead || p.x < at.way.x + 2.5 || !within(at.lot, p.x, p.z)) return;
+      this.sealed = 0;
+      this.gates.way = this.shut(at.way);
+      this.asleep = [];
+      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
+      this.events.push({ type: 'rinkShuts' });
+    }
+    if (!this.bear) {
+      // Those who got in as well are dealt with first. The others stay outside.
+      if (!this.zombies.some((z) => within(at.lot, z.x, z.z))) this.sealed += dt;
+      if (!p.dead && this.sealed > BEAR_SCENE.waits) {
+        this.bear = new Polar(this, at);
+        this.zombies = this.zombies.filter((z) => z === this.bear!.zombie);
+        this.puddles = []; this.patches = []; this.thrown = [];
+        this.events.push({ type: 'checkpoint', again: true });
+      }
+    }
+    const { bear } = this;
+    if (!bear) return;
+    this.bossCards.update(dt);
+    bear.update(dt);
+    bear.keep();
+    if (!bear.alive && !p.dead) p.invulnerable = Infinity;
+  }
+  /** Something the player and bullets run into appears or goes. */
+  setCover(o: { x: number; z: number }, r: number): void { this.setCollider({ kind: 'circle', x: o.x, z: o.z, r, low: false, surface: 'brick' }); }
 
   /** The lot at the end of a level: it shuts behind the player, and its boss drops in. */
   private runLot(lot: Lot, dt: number): void {
@@ -1156,6 +1258,7 @@ export class World {
     if (this.level.den) { this.runDen(this.level.den, dt); return; }
     if (this.level.plaza) { this.runPlaza(this.level.plaza, dt); return; }
     if (this.level.ring) { this.runRing(this.level.ring, dt); return; }
+    if (this.level.rink) { this.runRink(this.level.rink, dt); return; }
     const { span, player: p } = this;
     if (!span) return;
     if (this.onSpan && !this.boss) {
@@ -1314,6 +1417,10 @@ export class World {
       if (input.dodge) this.ringmaster.skip();
       input = NO_INPUT;
     }
+    if (this.bear?.holds) {
+      if (input.dodge) this.bear.skip();
+      input = NO_INPUT;
+    }
     // On its tail the player can still aim and shoot, and nothing else.
     if (this.ratking?.holder) input = { ...input, moveX: 0, moveZ: 0, dodge: false, aimThrow: false };
     if (this.player.climb) { this.climb(this.player.climb, dt); input = NO_INPUT; }
@@ -1336,8 +1443,9 @@ export class World {
       if (this.wave) this.runWaves(this.wave, dt); else if (!this.cornered) this.runDirector(dt);
     }
     // The lot's boss finds his own way, and nobody else is left to need one.
-    if (!this.hauler && !this.pumper && !this.anchor && !this.ringmaster) this.nav.setTarget(this.player.x, this.player.z, this.sight);
+    if (!this.hauler && !this.pumper && !this.anchor && !this.ringmaster && !this.bear) this.nav.setTarget(this.player.x, this.player.z, this.sight);
     this.fair?.update(dt);
+    this.zoo?.update(dt);
     this.updateZombies(dt);
     if (this.flying.length) updateFlying(this, dt);
     if (this.balloons.length) updateBalloons(this, dt);
@@ -1368,6 +1476,7 @@ export class World {
     if (kind === 'courier') zombie.riding = true;
     if (kind === 'vendor') zombie.cart = 1;
     outfit(zombie);
+    perch(zombie);
     this.zombies.push(zombie);
     return zombie;
   }
@@ -1474,21 +1583,21 @@ export class World {
     p.rollAsked = input.dodge ? DODGE.early : Math.max(0, p.rollAsked - dt);
     if (p.roll || p.rollAsked <= 0 || p.rollWait > 0 || pace(p.ailing) === 0) return;
     const len = Math.hypot(input.moveX, input.moveZ);
-    const x = len > 0.01 ? input.moveX / len : -Math.sin(p.heading), z = len > 0.01 ? input.moveZ / len : -Math.cos(p.heading), to = this.leapFrom(x, z);
+    const x = len > 0.01 ? input.moveX / len : -Math.sin(p.heading), z = len > 0.01 ? input.moveZ / len : -Math.cos(p.heading), hop = this.bear?.hop(x, z), to = hop ?? this.leapFrom(x, z);
     // Up to the waist in water nobody rolls anywhere.
     if (!to && this.depthAt(p.x, p.z) > FLOOD.deep) return;
     p.rollAsked = 0;
     this.letGo();
     if (to) {
       const far = Math.hypot(to.x - p.x, to.z - p.z) || 1;
-      p.roll = { x: (to.x - p.x) / far, z: (to.z - p.z) / far, done: 0, hit: [], leap: { x0: p.x, z0: p.z, x1: to.x, z1: to.z, seconds: LEAP.seconds * Math.max(1, far / 7) } };
+      p.roll = { x: (to.x - p.x) / far, z: (to.z - p.z) / far, done: 0, hit: [], leap: { x0: p.x, z0: p.z, x1: to.x, z1: to.z, seconds: hop ? HOP.seconds * Math.max(0.8, far / 5) : LEAP.seconds * Math.max(1, far / 7) } };
       this.events.push({ type: 'playerLeaps', x: p.x, z: p.z, x1: to.x, z1: to.z });
     } else {
       p.roll = { x, z, done: 0, hit: [] };
       this.events.push({ type: 'dodge', heading: headingOf(x, z) });
     }
     const slow = this.progression.effect('slowOnDodge');
-    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window) || this.attendant?.threatens(slow.window) || this.pumper?.threatens(slow.window) || this.ratking?.threatens(slow.window) || this.anchor?.threatens(slow.window) || this.ringmaster?.threatens(slow.window))) {
+    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window) || this.attendant?.threatens(slow.window) || this.pumper?.threatens(slow.window) || this.ratking?.threatens(slow.window) || this.anchor?.threatens(slow.window) || this.bear?.threatens(slow.window) || this.ringmaster?.threatens(slow.window))) {
       this.bulletTime = slow.seconds;
       this.events.push({ type: 'bulletTime', seconds: slow.seconds });
     }
@@ -1647,6 +1756,7 @@ export class World {
     if (def.elemental) for (const o of [...this.objects]) if (distanceTo(o.shape, x, z) < radius) this.harmObject(o, scaleElemental(elemental, power), power);
     if (damage > 0) this.setOff(x, z, radius, damage * power);
     this.fair?.blasted(x, z, radius);
+    this.zoo?.blasted(x, z, radius);
     for (const b of [...this.balloons]) if (Math.hypot(b.x - x, b.z - z) < radius) shootBalloons(this, b.x, b.z, 1, 0, 0.1);
     for (const o of this.zombies) if (o.state === 'idle' && Math.hypot(o.x - x, o.z - z) < THROW.noise) this.alert(o);
   }
@@ -1789,16 +1899,17 @@ export class World {
     }
     this.events.push({ type: 'shot', weapon: w.id, x: p.x, z: p.z, heading: aim, rays });
     for (const z of this.zombies) {
-      if (z.state === 'idle' && Math.hypot(z.x - p.x, z.z - p.z) < def.noise) this.alert(z);
+      if (z.state === 'idle' && z.penned === undefined && z.kind !== 'python' && z.kind !== 'vulture' && Math.hypot(z.x - p.x, z.z - p.z) < def.noise) this.alert(z);
     }
   }
 
   private shootRay(heading: number, shot: Shot) {
     const p = this.player, xp = this.progression, dx = Math.sin(heading), dz = Math.cos(heading), { pierce } = shot;
     let { distance: wall, surface } = firstHit(this.colliders, p.x, p.z, dx, dz, shot.range);
-    if (this.fair) {
+    const plates = this.fair ?? this.zoo;
+    if (plates) {
       // Whoever stands in front of a lever stops the bullet first.
-      const body = Math.min(...this.zombies.filter(reachable).map((z) => rayZombie(z, p.x, p.z, dx, dz, ZOMBIES[z.kind].radius + 0.08))), far = Math.min(wall, body), got = this.fair.shoot(p.x, p.z, dx, dz, far);
+      const body = Math.min(...this.zombies.filter(reachable).map((z) => rayZombie(z, p.x, p.z, dx, dz, ZOMBIES[z.kind].radius + 0.08))), far = Math.min(wall, body), got = plates.shoot(p.x, p.z, dx, dz, far);
       if (got < far) { wall = got; surface = 'metal'; }
     }
     let hits = this.zombies
@@ -1865,7 +1976,7 @@ export class World {
     let best = p.heading, bestOff = rad(PLAYER.stickAimAssistDegrees);
     for (const z of this.zombies) {
       const dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz);
-      if (z.under || d > range || d < 0.01) continue;
+      if (z.under || z.penned !== undefined || z.state === 'hold' || d > range || d < 0.01) continue;
       const heading = headingOf(dx, dz), off = Math.abs(angleDelta(p.heading, heading));
       if (off < bestOff && raycast(this.colliders, p.x, p.z, dx / d, dz / d, d) >= d) {
         best = heading; bestOff = off;
@@ -1881,7 +1992,7 @@ export class World {
         best = heading; bestOff = off;
       }
     }
-    if (best === p.heading && this.fair) for (const o of this.fair.aims()) {
+    if (best === p.heading) for (const o of (this.fair ?? this.zoo)?.aims() ?? []) {
       const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz), heading = headingOf(dx, dz), off = Math.abs(angleDelta(p.heading, heading));
       if (d < range && off < bestOff && raycast(this.colliders, p.x, p.z, dx / d, dz / d, d) >= d - 0.6 - o.deep) { best = heading; bestOff = off; }
     }
@@ -1894,7 +2005,7 @@ export class World {
    */
   damagePlayer(physical: number, elemental: Elemental = {}, lingering = false): boolean {
     const p = this.player;
-    if (p.dead || p.roll || p.invulnerable > 0) return false;
+    if (p.dead || p.roll || p.held || p.invulnerable > 0) return false;
     const thorny = this.hurtPlayer(physical, elemental, lingering);
     if (!p.dead) for (const id of buildUp(p.ailing, elemental, this.playerAffinity, PLAYER.tolerance / this.progression.stats.ailmentBuildup)) this.events.push({ type: 'afflicted', element: id, who: 'player', id: 0, x: p.x, z: p.z });
     return thorny;
@@ -1931,7 +2042,7 @@ export class World {
     } else if (p.health <= 0) {
       p.dead = true;
       p.ailing = healthy();
-      p.aiming = p.roll = p.felled = p.hugged = null;
+      p.aiming = p.roll = p.felled = p.hugged = p.held = null;
       p.spin = 0;
       p.vx = p.vz = 0;
       this.events.push({ type: 'playerDied' });
@@ -2051,12 +2162,19 @@ export class World {
       buildup *= this.bossCards.buildup();
       if (this.anchor && z === this.anchor.zombie) damage *= this.anchor.takes;
       if (this.ringmaster) damage *= this.ringmaster.takes(z);
+      if (this.bear) damage = this.bear.takes(damage, elemental.fire ? damage * (elementalDamage({ fire: elemental.fire }, def.affinity) / Math.max(0.01, physical + elementalDamage(elemental, def.affinity))) : 0);
       if (z.kind !== 'rattail' && z.kind !== 'newsgear' && z.kind !== 'ringgear') this.spoils(Math.min(damage, z.health));
     }
+    if (this.zoo && z.kind === 'lion') {
+      this.events.push({ type: 'zombieHit', id: z.id, kind: z.kind, x: z.x, z: z.z, heading, damage, bullet: weapon !== null && !(WEAPONS[weapon] as WeaponDef).flames });
+      if (this.zoo.hurtLion(z, damage)) return;
+    }
+    if (z.kind === 'rhino' && z.state === 'stunned') damage *= RHINO.dazed;
     z.health -= damage;
     this.ratking?.hurt(z, damage);
     this.anchor?.guard(z);
     this.ringmaster?.guard(z);
+    this.bear?.guard(z);
     if (this.ratking && elemental.electric && power > 0 && !this.conducting && this.depthAt(z.x, z.z) > 0.05) this.conduct(z, elemental.electric * CURRENT.spreads, elemental.electric * CURRENT.spreads * 0.5, z);
     z.kx += Math.sin(heading) * knockback * def.pushability;
     z.kz += Math.cos(heading) * knockback * def.pushability;
@@ -2099,6 +2217,12 @@ export class World {
     this.afterKill(z, weapon);
   }
 
+  /** Points for something other than a kill. */
+  reward(points: number): void {
+    const xp = Math.round(points * this.progression.stats.xpGain);
+    if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
+  }
+
   private behead(z: Zombie, xp: number, weapon: WeaponId | null): void {
     this.calm = -BOSS.stunned;
     this.boss?.behead(z, xp);
@@ -2107,6 +2231,7 @@ export class World {
     this.pumper?.fall(xp);
     this.anchor?.fall(xp);
     this.ringmaster?.fall(xp);
+    this.bear?.fall(xp);
     if (this.ratking) { this.ratking.fall(xp); this.dropAll(z.x, z.z); }
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
     this.afterKill(z, weapon);
@@ -2363,6 +2488,8 @@ export class World {
         continue; // Fair moves it.
       } else if (z.state !== 'idle' && isCarny(z) && runCarny(this, z, def, dx, dz, d, gap, own)) {
         // Done, by rules of its own.
+      } else if (isBeast(z) && runBeast(this, z, def, dx, dz, d, gap, own)) {
+        // The same for an animal of the zoo.
       } else if (def.gut && z.gut) {
         this.lash(z, def, def.gut, z.gut, d, gap);
       } else if (z.state === 'down') {
@@ -2466,7 +2593,7 @@ export class World {
     this.separateZombies(dt);
     const { span } = this;
     for (const z of this.zombies) {
-      if ((ZOMBIES[z.kind] as ZombieDef).boss || z.gut || z.state === 'rides' || z.state === 'thrown') continue;
+      if ((ZOMBIES[z.kind] as ZombieDef).boss || z.gut || z.state === 'rides' || z.state === 'thrown' || z.state === 'flee' || z.state === 'hold' || z.state === 'drop' || high(z)) continue;
       // They will not follow onto the bridge. Something worse is out there.
       if (span && this.onSpan && z.x > span.x - 1.5 && z.x < span.x + 0.3) z.x = span.x - 1.5;
       // A long body is pushed about by its ends as well, all in one piece.
@@ -2493,6 +2620,37 @@ export class World {
       const { id } = p.hugged;
       p.hugged.t += dt;
       if (!this.zombies.some((z) => z.id === id && z.state === 'hug')) p.hugged = null; else return { ...input, moveX: input.dodge ? input.moveX : 0, moveZ: input.dodge ? input.moveZ : 0, aimThrow: false };
+    }
+    if (p.held) return this.wriggle(p.held, input, dt);
+    return input;
+  }
+
+  /** A python has got hold of the player. */
+  coil(z: Zombie): void {
+    const p = this.player;
+    if (p.dead || p.held) return;
+    this.letGo();
+    p.held = { by: z.id, t: 0, shaken: 0, way: null };
+    p.vx = p.vz = 0; p.aiming = null;
+    this.events.push({ type: 'coils', id: z.id, x: p.x, z: p.z });
+  }
+  /** What a python that holds the player does to them. Nothing else can hurt them meanwhile. */
+  squeeze(damage: number): void { if (!this.player.dead) this.hurtPlayer(damage * this.strength.damage, {}, true); }
+  /** Every change of direction of the stick, and every press of the roll, loosens it. It gets tired by itself as well. */
+  private wriggle(held: NonNullable<Player['held']>, input: PlayerInput, dt: number): PlayerInput {
+    const p = this.player, by = this.zombies.find((z) => z.id === held.by && z.state === 'hold');
+    held.t += dt;
+    if (Math.hypot(input.moveX, input.moveZ) > 0.5) {
+      const way = headingOf(input.moveX, input.moveZ);
+      if (held.way === null || Math.abs(angleDelta(held.way, way)) > 1.2) { held.shaken += PYTHON.shake; held.way = way; }
+    }
+    if (input.dodge) held.shaken += PYTHON.shake * 1.5;
+    if (by && held.shaken < 1 && held.t < PYTHON.holds) return { ...input, moveX: 0, moveZ: 0, dodge: false, aimThrow: false };
+    p.held = null; p.invulnerable = Math.max(p.invulnerable, PYTHON.safe);
+    if (by) {
+      const way = p.heading;
+      by.state = 'recover'; by.timer = ZOMBIES.python.recover; by.x = p.x + Math.sin(way) * 0.9; by.z = p.z + Math.cos(way) * 0.9; by.kx = Math.sin(way) * 9; by.kz = Math.cos(way) * 9;
+      this.events.push({ type: 'shakenOff', id: by.id, x: by.x, z: by.z });
     }
     return input;
   }
@@ -2752,8 +2910,8 @@ export class World {
 
   chase(z: Zombie, def: ZombieDef, dx: number, dz: number, d: number, dt: number, top = def.speed): void {
     let tx = dx, tz = dz;
-    const bell = this.fair?.lure(z);
-    if (bell) { tx = bell.x - z.x; tz = bell.z - z.z; if (Math.hypot(tx, tz) < 1.6) return; } else if (d > 1.5 && !this.nav.clearPath(z.x, z.z, this.player.x, this.player.z)) {
+    const bell: { x: number; z: number; near?: number } | null | undefined = (this.fair ?? this.zoo)?.lure(z);
+    if (bell) { tx = bell.x - z.x; tz = bell.z - z.z; if (Math.hypot(tx, tz) < (bell.near ?? 1.6)) return; } else if (d > 1.5 && !this.nav.clearPath(z.x, z.z, this.player.x, this.player.z)) {
       const step = this.nav.nextStep(z.x, z.z);
       if (step) { tx = step.x - z.x; tz = step.z - z.z; }
     }
@@ -2775,12 +2933,12 @@ export class World {
     for (let i = 0; i < list.length; i++) {
       const a = list[i], { radius: ra, long: la = 0, boss, gut, swarms }: ZombieDef = ZOMBIES[a.kind];
       // Nobody bumps into what lies under water.
-      if (a.under || boss || gut || a.fall || a.state === 'climb' || a.state === 'rides') continue;
+      if (a.under || boss || gut || a.fall || a.state === 'climb' || a.state === 'rides' || a.state === 'hold' || a.state === 'flee' || high(a)) continue;
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j], { radius: rb, long: lb = 0, boss: huge, gut: sits, swarms: low }: ZombieDef = ZOMBIES[b.kind], min = ra + rb;
         let dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
         // Cockroaches run between everybody's feet, but not all on one heap.
-        if (b.under || b.fall || huge || sits || !!low !== !!swarms || b.state === 'climb' || b.state === 'rides' || d2 >= (min + la + lb) ** 2) continue;
+        if (b.under || b.fall || huge || sits || !!low !== !!swarms || b.state === 'climb' || b.state === 'rides' || b.state === 'hold' || b.state === 'flee' || high(b) || d2 >= (min + la + lb) ** 2) continue;
         // Long bodies meet where they are closest.
         if (la || lb) for (const s of parts(a)) for (const t of parts(b)) {
           const x = t.x - s.x, z = t.z - s.z, near = x * x + z * z;
@@ -2815,8 +2973,8 @@ export class World {
     this.spawnTimer = DIRECTOR.spawnInterval;
     const p = this.player;
     // Hunters left far behind go away, so the pressure stays near the player.
-    this.zombies = this.zombies.filter((z) => z.state === 'idle' || z.gut || Math.hypot(z.x - p.x, z.z - p.z) < 60);
-    const hunters = this.zombies.filter((z) => z.state !== 'idle' && z.state !== 'rides' && !z.gut && z.nest === undefined && z.kind !== 'clown' && !(z.kind === 'clowncar' && !z.clowns)).length;
+    this.zombies = this.zombies.filter((z) => z.state === 'idle' || z.gut || z.penned !== undefined || z.kind === 'lion' || Math.hypot(z.x - p.x, z.z - p.z) < 60);
+    const hunters = this.zombies.filter((z) => z.state !== 'idle' && z.penned === undefined && z.kind !== 'lion' && z.kind !== 'penguin' && z.state !== 'rides' && !z.gut && z.nest === undefined && z.kind !== 'clown' && !(z.kind === 'clowncar' && !z.clowns)).length;
     const allowed = DIRECTOR.baseHunters + Math.floor((this.time + (this.level.headStart ?? 0) - DIRECTOR.graceTime) / DIRECTOR.secondsPerExtraHunter);
     if (hunters >= allowed || this.zombies.length >= DIRECTOR.maxAlive) return;
 

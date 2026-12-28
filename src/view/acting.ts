@@ -6,6 +6,7 @@ import type { WeaponId } from '../data/weapons';
 import type { ZombieDef, ZombieId } from '../data/zombies';
 import { angleDelta, clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
+import { ASIDE, HOLDS, lettingGo } from './holds';
 import { armAt, armTo, chestOf, chestTo, head, Jolt, Legs, spine, type Stance } from './motion';
 import { Grip, seizePerson } from './seizure';
 
@@ -163,9 +164,13 @@ export class PlayerBody {
     gun.updateMatrix();
     q.setFromRotationMatrix(gun.matrix);
     const flung = s.swing * s.swing * (3 - 2 * s.swing);
-    armTo(p, 'R', at.copy(GRIP.wrist).applyMatrix4(gun.matrix).lerp(toss.copy(DRAWN.wrist).lerp(FLUNG.wrist, flung), s.aim), elbowOut.copy(RIGHT).lerp(BEHIND, s.aim), look.copy(q).multiply(GRIP.turn).slerp(spun.copy(DRAWN.turn).slerp(FLUNG.turn, flung), s.aim), lerp(2.25, s.swing > 0.3 ? 0.4 : 1.5, s.aim));
-    const fore = FORE[s.weapon];
-    armTo(p, 'L', at.copy(fore.wrist).applyMatrix4(gun.matrix).lerp(POUCH, s.reload).lerp(toss.copy(POINT.wrist).setZ(POINT.wrist.z - flung * 0.3), s.aim), LEFT, look.copy(q).multiply(fore.turn).slerp(POINT.turn, s.aim), lerp(fore.curl, POINT.curl, s.aim));
+    const hold = p.fingers ? HOLDS[s.weapon] : undefined, right = hold?.R ?? GRIP, fore = hold?.L ?? FORE[s.weapon];
+    // Fingers bent one by one take over from the whole hand closing, as far as the hand is on the gun.
+    const heldR = hold ? 1 - s.aim : 0, off = hold && lettingGo(s.reload), heldL = off ? (1 - s.aim) * off.held : 0;
+    armTo(p, 'R', at.copy(right.wrist).applyMatrix4(gun.matrix).lerp(toss.copy(DRAWN.wrist).lerp(FLUNG.wrist, flung), s.aim), elbowOut.copy(RIGHT).lerp(BEHIND, s.aim), look.copy(q).multiply(right.turn).slerp(spun.copy(DRAWN.turn).slerp(FLUNG.turn, flung), s.aim), lerp(2.25, s.swing > 0.3 ? 0.4 : 1.5, s.aim) * (1 - heldR));
+    if (hold) p.fingers!.close('R', hold.R.fingers, heldR);
+    armTo(p, 'L', (off ? at.copy(fore.wrist).addScaledVector(ASIDE, off.aside) : at.copy(fore.wrist)).applyMatrix4(gun.matrix).lerp(POUCH, off ? off.away : s.reload).lerp(toss.copy(POINT.wrist).setZ(POINT.wrist.z - flung * 0.3), s.aim), LEFT, look.copy(q).multiply(fore.turn).slerp(POINT.turn, s.aim), lerp(FORE[s.weapon].curl * (off ? off.fist : 1), POINT.curl, s.aim));
+    if (hold) p.fingers!.close('L', hold.L.fingers, heldL, (1 - s.aim) * off!.thumb);
   }
 }
 

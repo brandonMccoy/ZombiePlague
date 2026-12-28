@@ -4,6 +4,7 @@ import { MARQUEE } from '../data/marquee';
 import { insideWoods } from '../data/woods';
 import { PROPS, type PropDef, type Surface } from '../data/props';
 import { DEN } from '../data/ratden';
+import { DEN_GATE, DOME, ENCLOSURE, RAILS, rimAt } from '../data/zoogear';
 import { rad } from './math';
 
 interface Shape { x: number; z: number; /** Bullets pass over low shapes. */ low: boolean; surface: Surface; /** A drop: bullets that get here are gone. */ air?: true }
@@ -28,6 +29,25 @@ export function propCollider(p: LevelDef['props'][number]): BoxCollider | Circle
   const def: PropDef = PROPS[p.prop], surface = def.surface ?? 'brick';
   if (def.round) return { kind: 'circle', x: p.x, z: p.z, r: def.size[0] / 2, low: !!def.low, surface };
   return box(p.x, p.z, def.size[0] / 2, def.size[1] / 2, rad(p.rot ?? 0), !!def.low, surface);
+}
+
+/** The rock round the lion, the ring under the dome, and the low fences of the zoo. */
+function zooWalls(): Collider[] {
+  const out: Collider[] = [], n = 80, den = Math.atan2(DEN_GATE.x, DEN_GATE.z);
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * Math.PI * 2, r = rimAt(a);
+    if (Math.abs(Math.atan2(Math.sin(a - den), Math.cos(a - den))) * r > 2.1) out.push(box(ENCLOSURE.x + Math.sin(a) * (r + 1.5), ENCLOSURE.z + Math.cos(a) * (r + 1.5), (Math.PI * (r + 1)) / n + 0.12, 1.5, a));
+  }
+  // The blocks in the enclosure and the tree that fell there, see makeZoo().
+  for (const [x, z, r] of [[5.6, 6.2, 1.2], [-7.6, 4.2, 1.25], [8.6, -6.4, 1.7], [-3.2, -10.6, 0.8]]) out.push({ kind: 'circle', x, z, r, low: r < 1.5, surface: 'brick' });
+  out.push(box(0.3, 10.4, 2.4, 1.8, 0));
+  const m = 72, { gaps } = DOME;
+  for (let i = 0; i < m; i++) {
+    const a = ((i + 0.5) / m) * Math.PI * 2;
+    if (gaps.every((g) => Math.abs(Math.atan2(Math.sin(a - g.at), Math.cos(a - g.at))) > g.half)) out.push(box(DOME.x + Math.sin(a) * (DOME.r + 0.2), DOME.z + Math.cos(a) * (DOME.r + 0.2), (Math.PI * DOME.r) / m + 0.06, 0.2, a, false, 'metal'));
+  }
+  for (const o of RAILS) out.push(box((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2, Math.max(0.12, (o.x1 - o.x0) / 2), Math.max(0.12, (o.z1 - o.z0) / 2), 0, true, 'metal'));
+  return out;
 }
 
 export function buildColliders(level: LevelDef): Collider[] {
@@ -63,7 +83,8 @@ export function buildColliders(level: LevelDef): Collider[] {
     out.push({ kind: 'circle', x: CAROUSEL.x, z: CAROUSEL.z, r: CAROUSEL.radius, low: true, surface: 'metal' }, { kind: 'circle', x: CAROUSEL.x, z: CAROUSEL.z, r: CAROUSEL.core, low: false, surface: 'metal' }, { kind: 'circle', x: SWINGS.x, z: SWINGS.z, r: SWINGS.mast, low: false, surface: 'metal' });
     for (const x of COASTER.crossings) for (const z of [-99.7, -140.3]) out.push(box(x, z, 3.2, 0.3, 0, true, 'metal'));
   }
-  for (const w of level.partitions ?? []) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, false, w.look === 'mirror' ? 'metal' : 'wood'));
+  for (const w of level.partitions ?? []) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, false, w.look === 'mirror' || w.look === 'bars' || w.look === 'glass' ? 'metal' : w.look === 'haunt' ? 'wood' : 'brick'));
+  if (level.zoo) out.push(...zooWalls());
   if (level.storeys) {
     for (const w of level.storeys.walls) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, w.h < 1.3));
     for (const [list, low] of [[level.storeys.rails, true], [level.storeys.sides, false]] as const) for (const r of list) out.push(box((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, (r.x1 - r.x0) / 2, (r.z1 - r.z0) / 2, 0, low));

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Fingers } from './fingers';
 import { once, open } from './packs';
 import { stack } from './surface';
 
@@ -8,7 +9,7 @@ import { stack } from './surface';
  * Real human bodies in real clothes, made by art/people.py. Like the other models they are not in the repository, and
  * without them the older figures stand in.
  */
-const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/soldiers.glb', './models/people/*.webp'], { query: '?url&pack', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/zoofolk.glb', './models/soldiers.glb', './models/people/*.webp'], { query: '?url&pack', import: 'default', eager: true });
 export const hasPeople = './models/people.glb' in files;
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
@@ -51,8 +52,8 @@ const noise3 = { value: lumps() };
 /** The pictures of everyone in one file. They reach the graphics card once one of them is seen, so levels without them pay nothing. */
 interface Sheets { faces: { value: THREE.DataArrayTexture | null }; bumps: { value: THREE.DataArrayTexture | null } }
 
-/** Files of people. `people` are the dead of every street and the player. The others are those who worked in the sewers, the dead of the city center and of the amusement park, and the crew of the helicopter, made by art/crew.py, art/citizens.py, art/park.py and art/soldiers.py. */
-export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'soldiers';
+/** Files of people. `people` are the dead of every street and the player. The others are those who worked in the sewers, the dead of the city center and of the amusement park, and the crew of the helicopter, made by art/crew.py, art/citizens.py, art/park.py, art/zoofolk.py and art/soldiers.py. */
+export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'zoofolk' | 'soldiers';
 const folks = new Map<Folk, { names: string[]; sheets: Sheets }>();
 
 /** Reads a file of people, and their pictures if these were put away. */
@@ -151,8 +152,12 @@ export class Person {
     this.mesh.bind(new THREE.Skeleton(JOINTS.map((j) => this.bones[j]), inverses), new THREE.Matrix4());
   }
 
+  /** Only the player has them. Whoever turns the whole grip gets them straight, and may bend them after that. */
+  fingers: Fingers | null = null;
+
   /** Turns a joint, relative to the one it hangs from. */
   turn(j: Joint, q: THREE.Quaternion): void {
+    if (this.fingers && (j === 'gripL' || j === 'gripR')) this.fingers.rest(j === 'gripL' ? 'L' : 'R');
     const parent = PARENT[j], b = this.bones[j].quaternion;
     b.copy(q).multiply(this.shape.fix[j]);
     if (parent) b.premultiply(this.shape.unfix[parent]);

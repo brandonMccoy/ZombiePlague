@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { AREAS as ZOO_AREAS } from '../data/zoogear';
+import { denFloor } from './zoo';
 import { AREAS, BIG_TOP, CAROUSEL, SWINGS } from '../data/park';
 import { around, heightAt, within, type FloorPaint, type LevelDef, type Rect, type Road } from '../data/level';
 import { slopes } from './hills';
@@ -35,7 +37,7 @@ const intoRoad = (level: LevelDef, x: number, z: number) => Math.max(...level.ro
 /** The same for streets with a kerb. The others lie as high as the ground beside them. */
 const intoStreet = (level: LevelDef, x: number, z: number) => { let best = -Infinity; for (const r of level.roads) if (!r.kind) best = Math.max(best, Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z)); return best; };
 /** Height of the street, floor or ramp under a spot. Feet ride over a kerb instead of jumping. */
-export const groundAt = (level: LevelDef, x: number, z: number): number => level.boss && x > level.boss.x - 1 && Math.abs(z - level.boss.z) < 9.6 ? 0 : level.sewer ? sewerHeight(level.sewer, x, z) : level.woods ? groundIn(level.woods, x, z) : heightAt(level, x, z) ?? KERB * clamp(0.5 - intoStreet(level, x, z) / 0.36, 0, 1);
+export const groundAt = (level: LevelDef, x: number, z: number): number => level.boss && x > level.boss.x - 1 && Math.abs(z - level.boss.z) < 9.6 ? 0 : level.sewer ? sewerHeight(level.sewer, x, z) : level.woods ? groundIn(level.woods, x, z) : level.zoo && Math.hypot(x, z) < 14.6 ? denFloor(x, z, KERB) : heightAt(level, x, z) ?? KERB * clamp(0.5 - intoStreet(level, x, z) / 0.36, 0, 1);
 
 /** Pixels per metre of the picture that says where road paint and repairs are. */
 const PLAN = 14;
@@ -78,7 +80,7 @@ function texturedGround(level: LevelDef, rng: Rng): THREE.Object3D {
     if (r.z1 > o.z1 && r.z0 < o.z1 + 0.1) lay({ x0: a, x1: b, z0: o.z1 - 0.9, z1: o.z1 }, 0, 0.003, KERB);
   }
   const plan = roadPlan(level, rng, left, top, w, h);
-  const surface = groundMaterial(plan, new THREE.Vector4(left, top, w, h), rural.length && streets.length ? streets : level.roads, rural, level.storeys?.pitch, level.fair), ground = new THREE.Mesh(mergeGeometries(pieces), surface);
+  const surface = groundMaterial(plan, new THREE.Vector4(left, top, w, h), rural.length && streets.length ? streets : level.roads, rural, level.storeys?.pitch, level.fair, level.zoo, level.rink), ground = new THREE.Mesh(mergeGeometries(pieces), surface);
   if (level.wild?.length) group.add(...slopes(level, KERB, surface));
   ground.userData.own = plan; // Goes away with the street.
   ground.receiveShadow = true;
@@ -302,15 +304,40 @@ export const groundPit = { value: new THREE.Vector4(0, 0, 0, 0) };
 
 /** How far the sand of the big top reaches, in metres from its middle. */
 const SAND = 26.2;
+/** What lies on the floors of the zoo. Each house has its own. */
+const ZOO_FLOORS = (inside: (r: Rect) => string) => `bool indoors = true;
+        if (${inside(ZOO_AREAS.primates)}) {
+          // Glazed tiles, green and cream once, with dirt in every joint and mud where animals run.
+          vec2 tile = w / 0.6, edge = abs(fract(tile) - 0.5); float dark = step(0.5, fract((floor(tile.x) + floor(tile.y)) * 0.5));
+          lay(2, w, 3.0, 0.4, mix(vec3(0.15, 0.145, 0.11), vec3(0.05, 0.075, 0.055), dark), 1.0);
+          ink *= 1.0 - 0.65 * smoothstep(0.47, 0.485, max(edge.x, edge.y)); ink *= mix(1.0, 0.4, smoothstep(0.4, 0.75, near.g * 0.55 + mid.b * 0.5));
+          lay(28, w, 3.0, 0.2, vec3(0.055, 0.04, 0.024), smoothstep(0.52, 0.62, mid.g * 0.7 + near.r * 0.35)); lay(19, w, 2.2, 0.5, vec3(0.08, 0.055, 0.02), smoothstep(0.7, 0.78, mid.r * 0.75 + near.b * 0.35));
+          ink = mix(ink, vec3(0.03, 0.004, 0.003), smoothstep(0.7, 0.74, mid.b * 0.7 + near.g * 0.35) * 0.8); rise.b *= 0.7;
+        } else if (${inside(ZOO_AREAS.reptiles)}) {
+          // Stone slabs, black with damp, sand blown over them out of broken cases.
+          lay(16, w, 3.6, 0.0, vec3(0.085, 0.062, 0.044), 1.0); lay(17, w, 3.0, 0.7, vec3(0.07, 0.052, 0.038), smoothstep(0.5, 0.6, mid.g + (near.r - 0.5) * 0.2));
+          ink *= mix(1.0, 0.35, smoothstep(0.4, 0.72, near.g * 0.55 + mid.r * 0.5)); lay(28, w, 2.0, 0.6, vec3(0.13, 0.085, 0.045), smoothstep(0.55, 0.66, mid.b * 0.7 + near.b * 0.35)); indoors = false;
+        } else if ((vAt.x > ${ZOO_AREAS.landing.x0}.0 && vAt.x < ${ZOO_AREAS.landing.x1}.0 && vAt.y > ${ZOO_AREAS.landing.z0}.0 && vAt.y < ${ZOO_AREAS.landing.z1}.0 + (mid.r - 0.5) * 8.0 + (near.g - 0.5) * 3.0) || ${inside(ZOO_AREAS.ramp)}) {
+          // Painted to look like ice, and now frost lies on it as well.
+          lay(2, w, 3.0, 0.9, vec3(0.17, 0.205, 0.22), 1.0); lay(30, w, 4.2, 0.3, vec3(0.13, 0.17, 0.19), smoothstep(0.45, 0.6, mid.r + (near.g - 0.5) * 0.25));
+          ink = mix(ink, vec3(0.3, 0.34, 0.37), smoothstep(0.5, 0.66, mid.g * 0.65 + near.b * 0.4) * 0.8); ink *= mix(1.0, 0.6, smoothstep(0.5, 0.75, near.r * 0.55 + mid.b * 0.5)); rise.b *= 0.5;
+        } else { indoors = false; }
+        if (indoors) {} else if (vZone > -1.5 && vZone < -0.5) {
+          // The savanna: baked earth, short yellow grass, bare where hooves have worn it.
+          spread(28, w, 3.0, vec3(0.13, 0.088, 0.048), 1.0, mid.r); lay(18, w, 3.0, 0.2, vec3(0.15, 0.115, 0.045), smoothstep(0.42, 0.56, mid.b * 0.7 + near.r * 0.35)); lay(28, w, 1.7, 0.5, vec3(0.085, 0.06, 0.036), smoothstep(0.56, 0.68, mid.g * 0.7 + near.g * 0.35));
+        } else if (vZone > -0.5 && vZone < 0.5) {
+          // Paths of coloured concrete, stamped to look like cracked mud.
+          lay(2, w, 3.0, 0.4, vec3(0.115, 0.098, 0.078), 1.0); lay(30, w, 4.2, 0.9, vec3(0.095, 0.078, 0.06), smoothstep(0.42, 0.55, mid.r + (near.g - 0.5) * 0.25)); ink *= mix(1.0, 0.42, smoothstep(0.42, 0.78, near.r * 0.55 + mid.b * 0.5)); lay(19, w, 2.2, 0.5, vec3(0.07, 0.045, 0.022), smoothstep(0.58, 0.7, mid.g * 0.75 + near.b * 0.35));
+        } else `;
 /** Whether the point `w` of the shader is in this place. */
 const inside = (r: Rect) => `w.x > ${r.x0.toFixed(1)} && w.x < ${r.x1.toFixed(1)} && w.y > ${r.z0.toFixed(1)} && w.y < ${r.z1.toFixed(1)}`;
 
-function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[], rural: Rect[], pitch = 1, fair = false): THREE.MeshStandardMaterial {
+function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[], rural: Rect[], pitch = 1, fair = false, zoo = false, rink?: { x: number; z: number }): THREE.MeshStandardMaterial {
   // A list in a shader cannot be empty.
   if (!roads.length) roads = [{ x0: 9000, z0: 9000, x1: 9001, z1: 9001 }];
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
   // Its numbers of roads are written into it, so levels cannot share one.
-  m.customProgramCacheKey = () => `ground-${roads.length}-${rural.length}-${pitch}-${fair}`;
+  m.customProgramCacheKey = () => `ground-${roads.length}-${rural.length}-${pitch}-${fair}-${zoo}-${rink ? `${rink.x},${rink.z}` : ''}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, sheets, { plan: { value: plan }, area: { value: area }, cloud: { value: clouds() }, roads: { value: roads.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, rural: { value: rural.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, now: groundTime, pit: groundPit });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone; flat varying float vZone; varying vec2 vAt;')
@@ -327,7 +354,7 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
           vec3 bump = texture(reliefs, vec3(uv, float(which))).rgb;
           bump.xy = (mat2(c, -n, n, c) * (bump.xy - 0.5)) + 0.5;
           vec3 dye = texture(skins, vec3(uv, float(which))).rgb * 2.0 * tint;
-          ${rural.length ? 'if (which == 18) dye = vec3(min(dye.r, dye.g * 1.3), dye.g, min(dye.b, dye.g * 0.62)); // Lamps bring out purple stalks that look like heather.' : ''}
+          ${zoo ? 'if (which == 18) dye = vec3(min(dye.r, dye.g * 1.12), dye.g, min(dye.b, dye.g * 0.42)); if (which == 28) dye = vec3(min(dye.r, dye.g * 1.28), dye.g, min(dye.b, dye.g * 0.58)); // Under the moon red earth looks purple.' : rural.length ? 'if (which == 18) dye = vec3(min(dye.r, dye.g * 1.3), dye.g, min(dye.b, dye.g * 0.62)); // Lamps bring out purple stalks that look like heather.' : ''}
           ink = mix(ink, dye, share);
           rise = mix(rise, bump, share);
         }
@@ -349,6 +376,8 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
       .replace('#include <map_fragment>', `
         if (pit.z > 0.0) { vec2 hole = (vAt - pit.xy) / pit.zw; float turn = atan(hole.y, hole.x); if (length(hole) < 1.0 + 0.1 * sin(3.0 * turn + 1.0) + 0.06 * sin(5.0 * turn + 2.2) + 0.035 * sin(9.0 * turn)) discard; }
         ${fair ? `if (distance(vAt, vec2(${BIG_TOP.x.toFixed(1)}, ${BIG_TOP.z.toFixed(1)})) < ${SAND.toFixed(1)}) discard; // The big top has sand of its own.` : ''}
+        ${rink ? `if (abs(vAt.x - ${rink.x.toFixed(1)}) < 24.0 && vAt.y > ${(rink.z - 19).toFixed(1)} && vAt.y < ${(rink.z + 15).toFixed(1)}) discard; // The pool of the bear has ice of its own.` : ''}
+        ${zoo ? 'if (length(vAt) < 14.6) discard; // The lion has ground of his own.' : ''}
         vec2 w = vAt;
         if (vZone > 5.5) w.x = mod(w.x, ${pitch.toFixed(1)}); // The same on both floors a ramp belongs to.
         vec3 far = texture2D(cloud, w * 0.011).rgb, mid = texture2D(cloud, w * 0.043 + 0.37).rgb, near = texture2D(cloud, w * 0.17 + 0.71).rgb;
@@ -370,7 +399,7 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
           ink *= mix(1.0, 0.45, smoothstep(0.45, 0.78, near.g * 0.55 + mid.b * 0.5)); ink *= 1.0 - 0.6 * smoothstep(0.485, 0.494, max(edge.x, edge.y));
           rise.b *= 0.55;
         } else { indoors = false; }
-        if (indoors) {} else ` : ''}if (vZone < -1.5) {
+        if (indoors) {} else ` : zoo ? ZOO_FLOORS(inside) : ''}if (vZone < -1.5) {
           // Needles and leaves under the trees, grass where there is light.
           spread(19, w, 2.2, vec3(0.062, 0.04, 0.022), 1.0, mid.b);
           lay(28, w, 3.0, 0.8, vec3(0.05, 0.04, 0.026), smoothstep(0.5, 0.62, mid.g * 0.7 + near.r * 0.35));
@@ -467,7 +496,7 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
         // Under a roof only what leaks through is wet. Nothing stands on a ramp.
         if (vZone > 3.5 && vZone < 4.5) { puddle = smoothstep(0.73, 0.76, low); damp = smoothstep(0.62, 0.76, low); }
         else if (vZone > 4.5) puddle = vZone > 5.5 ? 0.0 : smoothstep(0.58, 0.63, low);
-        ${fair ? 'if (indoors) { puddle = 0.0; damp = 0.25; }' : ''}
+        ${fair || zoo ? 'if (indoors) { puddle = 0.0; damp = 0.25; }' : ''}
         ink *= mix(1.0, 0.5, damp) * mix(1.0, 0.6, puddle);
         diffuseColor.rgb = ink;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(rise.b * mix(1.0, zo < 1.5 || zo > 4.5 ? 0.5 : 0.75, damp), 0.12, 1.0), 0.035, puddle);')

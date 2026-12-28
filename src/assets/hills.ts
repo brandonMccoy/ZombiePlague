@@ -1,4 +1,5 @@
 import { AREAS } from '../data/park';
+import { AREAS as ZOO } from '../data/zoogear';
 import * as THREE from 'three';
 import type { LevelDef, Rect } from '../data/level';
 import { clamp, type Rng } from '../sim/math';
@@ -82,7 +83,7 @@ export function makeHills(level: LevelDef, rng: Rng, base: number): THREE.Object
     else stand.put('grass3', x, z, turn, range(1, 1.6), tint(0.5));
   });
   const straw = [0xb8b48a, 0xd8d0a0, 0xa0a078, 0xe0c890], built = (x: number, z: number) => level.buildings.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 - 0.1 && z < b.z1 + (b.look ? 1 : 0.1)), hard = (x: number, z: number, by: number) => [...level.roads, ...level.lots, ...level.sidewalks].some((r) => x > r.x0 - by && x < r.x1 + by && z > r.z0 - by && z < r.z1 + by);
-  const indoors = (x: number, z: number) => !!level.fair && [AREAS.funhouse, AREAS.haunted].some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+  const indoors = (x: number, z: number) => (level.fair ? [AREAS.funhouse, AREAS.haunted] : level.zoo ? [ZOO.primates, ZOO.reptiles, ZOO.court, ZOO.yard, ZOO.tunnel, ZOO.landing, { x0: -15, z0: -15, x1: 15, z1: 15 }] : []).some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
   const tuft = (x: number, z: number, size: number) => { if (into(x, z) < 1 && !hard(x, z, 0.25) && !built(x, z) && !indoors(x, z)) stand.put(pick(['grass2', 'grass3', 'grass3']), x, z, rng() * 6.3, size * range(0.7, 1.2), pick(straw)); };
   wander(0.7, (x, z, d) => { if (d > -2.4 && d < 0.8 && rng() < 0.75 + d * 0.25) tuft(x, z, 1); });
   // Yards nobody has mown, in patches, and weeds in the gravel.

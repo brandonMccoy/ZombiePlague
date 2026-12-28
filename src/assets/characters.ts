@@ -7,11 +7,14 @@ import type { ZombieId } from '../data/zombies';
 import type { Rng } from '../sim/math';
 import { Ghoul, ghoulReady } from './ghoul';
 import { Glutton } from './glutton';
+import { Fingers } from './fingers';
+import { makePistol, PISTOL_MUZZLE, pistolReady } from './pistol';
 import { makeBody, reachFor, shapeOf, type Body } from './body';
 import { Kit, makePaint, type Paint } from './kit';
 import { hasModel, hasModels, variants } from './models';
 import { hasPeople, looksOf, Person } from './people';
 import { makeFlesh } from './surface';
+import { isZoo, ZooBeast, zooReady } from './zooanimals';
 
 /** Characters stand on y = 0 and face +z. Limbs pivot at the shoulder or hip. */
 export interface Rig {
@@ -60,6 +63,7 @@ const RIGHT_POLE = new THREE.Vector3(-0.75, -1, -0.25), LEFT_POLE = new THREE.Ve
 export function makePlayer(): PlayerModel {
   if (hasPeople) {
     const person = new Person('player', 0, 3), hand = new THREE.Group(), none = new THREE.Object3D();
+    person.fingers = Fingers.of(person);
     person.root.add(hand);
     return { root: person.root, person, hand, hip: 0, hold: () => {}, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
@@ -107,7 +111,7 @@ const SHIRTS = [0x6d3f3f, 0x46586b, 0x70654a, 0x5a4a63, 0x8a8474, 0x3f5c50];
 const TROUSERS = [0x2f3440, 0x4a4238, 0x39424a];
 const BLOOD = 0x6b1212, GOWN = 0x5f7472;
 
-export interface ZombieModel extends Rig { material: Paint; /** The real human this one is, when there are any. */ person?: Person; dog?: Dog; gator?: Beast<'gator'>; deer?: Beast<'deer'>; rat?: Beast<'rat'>; ghoul?: Ghoul; glutton?: Glutton; /** How far its fat hangs back, metres. Only matrons have it. */ sway?: THREE.Vector3 }
+export interface ZombieModel extends Rig { material: Paint; /** The real human this one is, when there are any. */ person?: Person; dog?: Dog; gator?: Beast<'gator'>; deer?: Beast<'deer'>; rat?: Beast<'rat'>; ghoul?: Ghoul; glutton?: Glutton; zoo?: ZooBeast; /** How far its fat hangs back, metres. Only matrons have it. */ sway?: THREE.Vector3 }
 
 const LOOKS = 6;
 const looks = new Map<ZombieId, ZombieModel[]>();
@@ -132,11 +136,16 @@ function localsOf(kind: ZombieId, crew: LevelDef['crew']): string[] {
   // The double wears what the player wears.
   if (kind === 'double') return looksOf('player');
   if (['strongman', 'clown', 'stilts', 'knives', 'balloons', 'folded'].includes(kind)) return looksOf(`pa${kind}`);
-  return looksOf(`${crew === 'sewer' ? 'se' : crew === 'park' ? 'pa' : 'ci'}${kind}`).filter(() => crew || !['walker', 'runner', 'brute'].includes(kind));
+  return looksOf(`${crew === 'sewer' ? 'se' : crew === 'park' ? 'pa' : crew === 'zoo' ? 'zo' : 'ci'}${kind}`).filter(() => crew || !['walker', 'runner', 'brute'].includes(kind));
 }
 
 /** A copy that shares geometry with its look but has its own material, for the hit flash. */
 export function makeZombie(kind: ZombieId, rng: Rng, crew?: LevelDef['crew']): ZombieModel {
+  if (isZoo(kind)) {
+    if (!zooReady(kind)) return makeZombie('dog', rng);
+    const zoo = new ZooBeast(kind, rng), none = new THREE.Object3D();
+    return { root: zoo.root, material: zoo.material, zoo, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
+  }
   if (kind === 'gator' || kind === 'deer' || kind === 'rat') {
     const beast = new Beast(kind, rng), none = new THREE.Object3D();
     return { root: beast.root, material: beast.material, [kind]: beast, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
@@ -256,7 +265,7 @@ function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
   return { ...rig, material };
 }
 
-export interface WeaponModel { /** How far in front of the chest it is held. */ hold: number; root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number; /** The part that turns when it fires. */ barrels?: THREE.Object3D; /** Metres to the side and up from where other guns are held. */ carry?: { x: number; y: number } }
+export interface WeaponModel { /** How far in front of the chest it is held. */ hold: number; root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number; /** Where the bore lies, across from the aim and above the usual height of a shot. */ bore?: { x: number; y: number }; /** The part that turns when it fires. */ barrels?: THREE.Object3D; /** Metres to the side and up from where other guns are held. */ carry?: { x: number; y: number } }
 
 /** Matches where each Blender barrel ends. */
 const MUZZLE: Record<WeaponId, number> = { pistol: 0.32, shotgun: 0.84, smg: 0.52, rifle: 0.8, minigun: 0.92, flamethrower: 0.76 };
@@ -280,6 +289,7 @@ function makeMinigun(): WeaponModel {
 
 export function makeWeapon(id: WeaponId): WeaponModel {
   if (id === 'minigun') return makeMinigun();
+  if (id === 'pistol' && pistolReady()) return { root: makePistol(), muzzle: PISTOL_MUZZLE, hold: HOLD.pistol, bore: { x: -0.03, y: 0.054 } };
   if (hasModels && hasModel(id)) return { root: new Kit().model(id).build(), muzzle: MUZZLE[id], hold: HOLD[id] };
   const hold = 0.5;
   const steel = 0x3a4048, black = 0x22262b, wood = 0x7a4a28;

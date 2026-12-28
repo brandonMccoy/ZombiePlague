@@ -610,6 +610,12 @@ export class Effects {
     this.motes(x, 0.8, z, 30, 0xcdeaff);
   }
 
+  /** A ball of freezing fog blown along, which grows as it goes. */
+  gust(x: number, y: number, z: number, heading: number, speed: number, life: number): void {
+    this.stand(x, z);
+    this.sprites.add({ look: 'puff', cell: 16, last: 40, x, y, z, vx: Math.sin(heading) * speed, vy: -0.9, vz: Math.cos(heading) * speed, size: 0.5, end: 3.4, life: life * (0.7 + Math.random() * 0.5), turn: Math.random() * 6, spin: r() * 1.5, color: 0x7fb4cf, alpha: 0.3, heat: 0.3, glows: true, hold: 0.2 });
+  }
+
   /** Cold air lying over ice. */
   chill(x: number, z: number): void {
     this.stand(x, z);

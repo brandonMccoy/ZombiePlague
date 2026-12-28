@@ -74,9 +74,14 @@ export class Menu {
     if (item && !item.off) item.press();
   }
 
+  /** Chooses another one from outside. */
+  go(index: number): void { this.select(index); }
+
   private select(index: number): void {
     this.selected = index;
     this.rows.forEach((r, i) => r.classList.toggle('on', i === index));
+    // For lists longer than the screen is high.
+    this.rows[index]?.scrollIntoView?.({ block: 'nearest' });
     this.part('hint').textContent = this.items[index]?.hint ?? '';
     this.items[index]?.seen?.();
   }

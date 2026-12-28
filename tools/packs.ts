@@ -10,7 +10,7 @@ import { join, relative } from 'node:path';
 import type { Plugin } from 'vite';
 
 /** People share one folder. The first letters of their pictures say which file their bodies are in. */
-const PEOPLE: Record<string, string> = { se: 'crew', ci: 'citizens', pa: 'park', so: 'soldiers' };
+const PEOPLE: Record<string, string> = { se: 'crew', ci: 'citizens', pa: 'park', zo: 'zoofolk', so: 'soldiers' };
 
 /** The pack a file goes into. `path` starts at src/assets. */
 export function packOf(path: string): string {
@@ -24,6 +24,8 @@ export function packOf(path: string): string {
   // A model's file and its folder of pictures belong together, and so do all parts of one body.
   if (top === 'models') return folder === 'people' ? PEOPLE[name.slice(0, 2)] ?? 'people' : folder.replace(/\.\w+$/, '').split('_')[0];
   if (top === 'posters') return 'posters';
+  // Each picture by itself, as they are large and looked at one at a time.
+  if (top === 'concept-art') return `art-${path.slice(12).replace(/\.\w+$/, '').replace(/[^A-Za-z0-9]+/g, '_').toLowerCase()}`;
   throw new Error(`No pack for ${path}. See packOf() in tools/packs.ts.`);
 }
 

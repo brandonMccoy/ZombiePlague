@@ -7,7 +7,7 @@ import type { World, Zombie } from './world';
 /** Rules of the dead of the amusement park. */
 
 /** A knife or a barbell in the air. It flies straight and flat. */
-export interface Flying { id: number; kind: 'knife' | 'barbell'; x: number; z: number; heading: number; speed: number; /** Metres left to fly. */ left: number; damage: number; /** Who threw it. */ by: number; /** Zombies it has gone through. */ hit: number[] }
+export interface Flying { id: number; kind: 'knife' | 'barbell' | /** What a chimpanzee found. */ 'junk'; x: number; z: number; heading: number; speed: number; /** Metres left to fly. */ left: number; damage: number; /** Who threw it. */ by: number; /** Zombies it has gone through. */ hit: number[] }
 /** A balloon full of acid gas that somebody let go. */
 export interface Balloon { id: number; x: number; z: number; y: number; vx: number; vz: number; age: number }
 

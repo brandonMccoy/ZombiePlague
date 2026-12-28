@@ -54,6 +54,7 @@ const PLAIN: Rides = {
   makeHauntFigure: () => { const o = boxed(0.5, 1.8, 0.4, PAINT); return { group: group(o), pop: (k) => { o.position.y = lerp(-1, 0.9, k); } }; },
 };
 const RIDES: Rides = { ...PLAIN, ...found };
+export const makeClownCar: Rides['makeClownCar'] = () => RIDES.makeClownCar();
 
 /** Metres in front of the wall that the glass lies. */
 const GLASS = 0.025;

@@ -4,10 +4,11 @@ import { HAULER } from './hauler';
 import { ANCHOR, TOWER } from './anchor';
 import { ELEPHANT, RINGMASTER, RING_ATTACKS } from './ringmaster';
 import { PUMPER } from './pumper';
+import { BEAR } from './polar';
 import { RATKING, RAT_ATTACKS } from './ratking';
 import { XP } from './upgrades';
 
-export type ZombieId = 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'glutton' | 'rat' | 'roaches' | 'courier' | 'riot' | 'mascot' | 'jumper' | 'vendor' | 'strongman' | 'clowncar' | 'clown' | 'stilts' | 'knives' | 'balloons' | 'double' | 'folded' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ringmaster' | 'elephant' | 'ringgear' | 'ratking' | 'ratmass' | 'rattail' | 'anchor' | 'newsgear';
+export type ZombieId = 'polar' | 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'glutton' | 'rat' | 'roaches' | 'courier' | 'riot' | 'mascot' | 'jumper' | 'vendor' | 'strongman' | 'clowncar' | 'clown' | 'stilts' | 'knives' | 'balloons' | 'double' | 'folded' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ringmaster' | 'elephant' | 'ringgear' | 'ratking' | 'ratmass' | 'rattail' | 'anchor' | 'newsgear' | 'lion' | 'hyena' | 'chimp' | 'rhino' | 'python' | 'vulture' | 'penguin';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -357,6 +358,43 @@ export const ZOMBIES = {
     windup: 0.3, recover: 0.7, xp: XP.perZombie.folded, pushability: 1.2, senseRadius: 18,
     leaps: { speed: 9.5, seconds: 0.26 }, affinity: { fire: 1.25, ice: 1.5 },
   },
+  // ---- the animals of the zoo. What they do is in zoobeasts.ts.
+  /** Can be driven off, and never killed by the player. */
+  lion: {
+    name: 'The Lion', health: 400, tolerance: 120, speed: 8.4, radius: 0.5, long: 0.8, damage: 26, reach: 6,
+    windup: 0.7, recover: 0.9, xp: XP.perZombie.lion, pushability: 0, senseRadius: 99, dropsNothing: true, most: 0,
+    affinity: { fire: 1.25, ice: 0.75 },
+  },
+  hyena: {
+    name: 'Hyena', health: 46, tolerance: 18, speed: 6.4, radius: 0.4, long: 0.35, damage: 11, reach: 2.9,
+    windup: 0.4, recover: 0.5, xp: XP.perZombie.hyena, pushability: 1, senseRadius: 19, pack: 3,
+    affinity: { ice: 1.5 },
+  },
+  chimp: {
+    name: 'Chimpanzee', health: 48, tolerance: 18, speed: 5.5, radius: 0.38, damage: 12, reach: 0.55,
+    windup: 0.5, recover: 0.6, xp: XP.perZombie.chimp, pushability: 0.9, senseRadius: 15,
+    affinity: { fire: 1.5 },
+  },
+  rhino: {
+    name: 'Rhinoceros', health: 620, tolerance: 120, speed: 2.6, radius: 0.8, long: 1, damage: 34, reach: 0.5,
+    windup: 1, recover: 1.1, xp: XP.perZombie.rhino, pushability: 0.04, senseRadius: 22, soaks: 0.75, most: 1,
+    affinity: { electric: 1.5, fire: 0.8 },
+  },
+  python: {
+    name: 'Python', health: 120, tolerance: 30, speed: 2.2, radius: 0.3, damage: 6, reach: 1.7,
+    windup: 0.6, recover: 1.4, xp: XP.perZombie.python, pushability: 0.3, senseRadius: 9,
+    affinity: { ice: 2, fire: 1.25, acid: 0.75 },
+  },
+  vulture: {
+    name: 'Vulture', health: 26, tolerance: 12, speed: 6, radius: 0.35, damage: 13, reach: 0.4,
+    windup: 0.6, recover: 1, xp: XP.perZombie.vulture, pushability: 1, senseRadius: 22,
+    affinity: { fire: 2, electric: 1.5 },
+  },
+  penguin: {
+    name: 'Penguin', health: 15, tolerance: 9, speed: 2, radius: 0.28, damage: 6, reach: 0.3,
+    windup: 0.35, recover: 0.6, xp: XP.perZombie.penguin, pushability: 1.5, senseRadius: 20, dropsNothing: true, pack: 5,
+    affinity: { ice: 0.25, fire: 1.75, electric: 1.5 },
+  },
   /** One of the three heads of the alligator on the bridge. What it does, and how hard it hits, is in boss.ts. */
   colossus: {
     name: 'Colossus', health: 3000, tolerance: 110, speed: 0, radius: 1.25, long: 1.9, damage: 0, reach: 0,
@@ -408,6 +446,12 @@ export const ZOMBIES = {
   newsgear: {
     name: 'Equipment', health: TOWER.health, tolerance: 1e6, speed: 0, radius: 0.55, damage: 0, reach: 0,
     windup: 1, recover: 1, xp: 0, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
+  },
+  /** Snowflake, the polar bear. What he does, and how hard he hits, is in polar.ts. */
+  polar: {
+    name: 'Snowflake', health: BEAR.health, tolerance: 260, speed: 0, radius: BEAR.radius, long: 1.15, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 1250, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
+    affinity: { fire: 1.6, ice: 0, electric: 1.1 },
   },
   /** The Ringmaster. What he does, and how hard he hits, is in ringmaster.ts. */
   ringmaster: {
@@ -468,11 +512,12 @@ export const DIRECTOR = {
     roaches: { base: 0, perMinute: 0 },
     courier: { base: 0, perMinute: 0 }, riot: { base: 0, perMinute: 0 }, mascot: { base: 0, perMinute: 0 }, jumper: { base: 0, perMinute: 0 }, vendor: { base: 0, perMinute: 0 },
     strongman: { base: 0, perMinute: 0 }, clowncar: { base: 0, perMinute: 0 }, clown: { base: 0, perMinute: 0 }, stilts: { base: 0, perMinute: 0 }, knives: { base: 0, perMinute: 0 }, balloons: { base: 0, perMinute: 0 }, double: { base: 0, perMinute: 0 }, folded: { base: 0, perMinute: 0 },
+    lion: { base: 0, perMinute: 0 }, hyena: { base: 0, perMinute: 0 }, chimp: { base: 0, perMinute: 0 }, rhino: { base: 0, perMinute: 0 }, python: { base: 0, perMinute: 0 }, vulture: { base: 0, perMinute: 0 }, penguin: { base: 0, perMinute: 0 },
     colossus: { base: 0, perMinute: 0 },
     hauler: { base: 0, perMinute: 0 },
     attendant: { base: 0, perMinute: 0 },
     pumper: { base: 0, perMinute: 0 },
     ratking: { base: 0, perMinute: 0 }, ratmass: { base: 0, perMinute: 0 }, rattail: { base: 0, perMinute: 0 },
-    anchor: { base: 0, perMinute: 0 }, newsgear: { base: 0, perMinute: 0 }, ringmaster: { base: 0, perMinute: 0 }, elephant: { base: 0, perMinute: 0 }, ringgear: { base: 0, perMinute: 0 },
+    anchor: { base: 0, perMinute: 0 }, newsgear: { base: 0, perMinute: 0 }, polar: { base: 0, perMinute: 0 }, ringmaster: { base: 0, perMinute: 0 }, elephant: { base: 0, perMinute: 0 }, ringgear: { base: 0, perMinute: 0 },
   } satisfies Record<ZombieId, { base: number; perMinute: number }>,
 };
