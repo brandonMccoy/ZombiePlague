@@ -14,7 +14,7 @@ const STEP = 1 / 60;
 export const STAGE: LevelDef = {
   goal: { reach: { x0: -4, z0: -4, x1: 4, z1: 4 }, name: 'the big top' }, ring: bigTop('The Ringmaster', 0, 0),
   bounds: { x0: -34, z0: -34, x1: 34, z1: 50 }, start: { x: 0, z: 40, facing: 180 }, roads: [], sidewalks: [], lots: [], parks: [], buildings: [],
-  props: [], weapons: [], throwables: [], items: [{ item: 'ammo', x: -9, z: 9 }, { item: 'ammo', x: 9, z: 9 }, { item: 'medkit', x: 11.5, z: 0 }], zombies: [], spawns: [],
+  props: [], weapons: [], throwables: [], items: [{ item: 'allammo', x: -9, z: 9 }, { item: 'allammo', x: 9, z: 9 }, { item: 'medkit', x: 11.5, z: 0 }], zombies: [], spawns: [],
 };
 
 export interface Bout { won: boolean; left: number; seconds: number; /** Seconds in each of the four parts. */ parts: number[]; hurt: number; hurts: number[]; by: Record<string, number>; acts: Record<string, number>; poles: number; backfires: number; found: number }

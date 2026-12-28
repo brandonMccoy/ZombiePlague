@@ -23,7 +23,7 @@
     "declinedSitOutOffers": 1,
     "filler": {
       "id": "supply_drop", "name": "Supply Drop",
-      "text": "Heal 40 and refill ammo as one ammo box",
+      "text": "Heal 40 and get one box of ammo for each gun",
       "heal": 40, "ammoBoxes": 1
     }
   },
@@ -133,6 +133,6 @@
     { "id": "killing_blow", "name": "Killing Blow", "kind": "performance", "rarity": "epic", "maxStacks": 2, "boss": true,
       "text": "+60% damage to bosses with less than 30% health left", "effect": { "type": "bossFinish", "adds": "bonus", "bonus": 0.6, "below": 0.3 } },
     { "id": "blood_supply", "name": "Blood Supply", "kind": "performance", "rarity": "epic", "maxStacks": 2, "boss": true,
-      "text": "Every quarter of a boss's health you take off heals you 25 and gives you one ammo box", "effect": { "type": "bossSpoils", "adds": "heal", "heal": 25, "ammoBoxes": 1 } }
+      "text": "Every quarter of a boss's health you take off heals you 25 and gives you one box of ammo for each gun", "effect": { "type": "bossSpoils", "adds": "heal", "heal": 25, "ammoBoxes": 1 } }
   ]
 }

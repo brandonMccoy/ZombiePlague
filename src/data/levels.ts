@@ -6,6 +6,7 @@ import { MERCY_GAP } from './mercygap';
 import { MIDTOWN } from './midtown';
 import { UNDERCITY } from './undercity';
 import { WAY_OUT } from './wayout';
+import type { WeaponId } from './weapons';
 import type { ZombieId } from './zombies';
 
 /** A level in the order it is played. `id` goes into saves, so it must never change once released. */
@@ -14,6 +15,12 @@ export interface LevelEntry {
   /** The files of models it needs besides those that every level has. The console tells if one is missing. Who lives here is worked out from the level itself, see src/assets/supplies.ts. */
   scenery: readonly SceneryId[];
 }
+
+/**
+ * The level in which each gun can be found for the first time. One the player has not picked up lies in every later level too.
+ * The minigun is the exception: a special find, only in some levels from its first one on.
+ */
+export const FIRST_FOUND: Partial<Record<WeaponId, string>> = { shotgun: 'way-out', rifle: 'forest', flamethrower: 'sewer', smg: 'city', minigun: 'park' };
 
 export const LEVELS: readonly LevelEntry[] = [
   { id: 'way-out', name: 'The Way Out', def: WAY_OUT, scenery: [] },

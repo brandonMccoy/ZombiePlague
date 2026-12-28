@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt, type BuildingDef, type LevelDef } from '../data/level';
 import type { ItemId } from '../data/pickups';
+import type { WeaponId } from '../data/weapons';
 import { PROPS, type PropId } from '../data/props';
 import type { Rng } from '../sim/math';
 import { composed, plainBlocker } from './blockers';
@@ -350,6 +351,32 @@ function boxBuilding(def: BuildingDef, rng: Rng, material: Paint): THREE.Group {
   return k.build(material);
 }
 
+/** A box of rounds for a gun, told apart by what is in it, or one with something for every gun. */
+export function makeAmmo(kind: WeaponId | 'all'): THREE.Group {
+  const k = new Kit(), OLIVE = 0x66763c, DARK = 0x24261c, BRASS = 0xe0b04a, RED = 0xc23a2a;
+  const crate = () => {
+    if (hasModels) { k.model('ammo'); return; }
+    k.box(0.66, 0.38, 0.42, 0, 0, 0, OLIVE).box(0.7, 0.08, 0.46, 0, 0.2, 0, 0x46522a);
+    for (let i = -2; i <= 2; i++) k.cyl(0.035, 0.045, 0.26, i * 0.11, 0.34, 0, BRASS, {}, 6);
+  };
+  const shell = (x: number, y: number, z: number) => k.cyl(0.055, 0.055, 0.2, x, y + 0.13, z, RED, {}, 10).cyl(0.06, 0.06, 0.07, x, y, z, BRASS, {}, 10);
+  const can = (x: number, y: number, z: number, s: number) => k.cyl(0.24 * s, 0.24 * s, 0.6 * s, x, y, z, 0xb5482a, {}, 14).cyl(0.1 * s, 0.24 * s, 0.12 * s, x, y + 0.36 * s, z, 0xb5482a, {}, 14)
+    .cyl(0.25 * s, 0.25 * s, 0.1 * s, x, y + 0.08 * s, z, 0xe8c23a, {}, 14).cyl(0.05 * s, 0.05 * s, 0.14 * s, x, y + 0.48 * s, z, 0x8a8d92, {}, 8).box(0.24 * s, 0.05 * s, 0.05 * s, x, y + 0.54 * s, z, DARK);
+  if (kind === 'shotgun') {
+    k.box(0.66, 0.3, 0.42, 0, -0.06, 0, 0x8e2f22).box(0.6, 0.02, 0.36, 0, 0.1, 0, DARK).box(0.5, 0.12, 0.02, 0, -0.06, 0.215, 0xe8dc9a);
+    for (let i = 0; i < 4; i++) for (const z of [-0.09, 0.09]) shell(-0.225 + i * 0.15, 0.1, z);
+  } else if (kind === 'smg') {
+    k.box(0.66, 0.24, 0.42, 0, -0.1, 0, OLIVE).box(0.6, 0.02, 0.36, 0, 0.03, 0, DARK);
+    // Magazines on end, the top round in sight.
+    for (let i = 0; i < 4; i++) k.box(0.09, 0.44, 0.2, -0.225 + i * 0.15, 0.2, 0, 0x4a4f57, { rx: -0.12 }).box(0.05, 0.05, 0.14, -0.225 + i * 0.15, 0.44, -0.03, BRASS, { rx: -0.12 });
+  } else if (kind === 'flamethrower') can(0, 0, 0, 1);
+  else {
+    crate();
+    if (kind === 'all') { can(0.56, 0, 0, 0.85); for (const z of [-0.12, 0.04, 0.2]) shell(-0.46, -0.16, z); }
+  }
+  return k.build();
+}
+
 export function makeItem(id: ItemId): THREE.Group {
   if (hasModels) return new Kit().model(id).build();
   const k = new Kit();
@@ -357,12 +384,9 @@ export function makeItem(id: ItemId): THREE.Group {
     k.box(0.7, 0.42, 0.46, 0, 0, 0, 0xf2efe8)
       .glowBox(0.28, 0.1, 0.48, 0, 0, 0, 0xff4238).glowBox(0.1, 0.28, 0.48, 0, 0, 0, 0xff4238)
       .glowBox(0.4, 0.03, 0.13, 0, 0.215, 0, 0xff4238).glowBox(0.13, 0.03, 0.4, 0, 0.215, 0, 0xff4238);
-  } else if (id === 'armor') {
+  } else {
     k.box(0.6, 0.62, 0.26, 0, 0, 0, 0x3d6ea8).box(0.16, 0.2, 0.26, 0.2, 0.38, 0, 0x2c507a).box(0.16, 0.2, 0.26, -0.2, 0.38, 0, 0x2c507a)
       .box(0.44, 0.3, 0.3, 0, 0, 0, 0x7fb1e6);
-  } else {
-    k.box(0.66, 0.38, 0.42, 0, 0, 0, 0x5b6a35).box(0.7, 0.08, 0.46, 0, 0.2, 0, 0x46522a);
-    for (let i = -2; i <= 2; i++) k.cyl(0.035, 0.045, 0.26, i * 0.11, 0.34, 0, 0xe0b04a, {}, 6);
   }
   return k.build();
 }

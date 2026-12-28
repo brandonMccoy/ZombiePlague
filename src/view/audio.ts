@@ -14,7 +14,7 @@ const SHOT_GAIN: Record<WeaponId, number> = { pistol: 0.5, smg: 0.38, shotgun: 0
 /** Loudness of reloads, well under the shots. */
 const HANDLING_GAIN: Record<WeaponId, number> = { pistol: 0.24, smg: 0.2, shotgun: 0.27, rifle: 0.25, minigun: 0.25, flamethrower: 0.25 };
 
-type Effect = 'empty' | 'draw' | ItemId | 'hurt' | 'death' | 'level' | 'laststand' | 'heart' | 'move' | 'pick';
+type Effect = 'empty' | 'draw' | ItemId | 'ammo' | 'hurt' | 'death' | 'level' | 'laststand' | 'heart' | 'move' | 'pick';
 const EFFECT_GAIN: Record<Effect, number> = {
   empty: 0.22, draw: 0.16, medkit: 0.24, armor: 0.2, ammo: 0.24, hurt: 0.26, death: 0.32, level: 0.32, laststand: 0.4, heart: 0.5, move: 0.09, pick: 0.2,
 };
@@ -308,6 +308,7 @@ export class Sound {
 
   pickup(kind: PickupKind): void {
     if ('item' in kind) this.play(kind.item);
+    else if ('ammo' in kind) this.play('ammo');
     else if ('throwable' in kind) { this.play('draw'); this.play('ammo'); }
     else { this.play('draw'); this.handle(RACK[kind.weapon], 0.14); }
   }

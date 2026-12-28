@@ -136,13 +136,13 @@ describe('the boss of the sewers', () => {
       }
     });
     it('throws the player and what lies there to its edge as it opens', () => {
-      const w = meet(0), lies = w.addPickup({ item: 'ammo' }, at.x + 0.5, at.z);
+      const w = meet(0), lies = w.addPickup({ item: 'armor' }, at.x + 0.5, at.z)!;
       strike(w, 1e6);
       until(w, () => !!w.hole, 12, () => { if (w.ratking!.anger === 0) { place(w, 1, 0.5); w.player.health = 100; } });
       expect(w.hole).toBeTruthy(); expect(off(w)).toBeGreaterThan(edge);
-      const now = w.pickups.filter((o) => 'item' in o.kind && o.kind.item === 'ammo' && off(w, o) < 5);
+      const now = w.pickups.filter((o) => 'item' in o.kind && o.kind.item === 'armor' && off(w, o) < 5);
       expect(now.some((o) => o.id === lies.id)).toBe(false);
-      for (const o of [...now, w.addPickup({ item: 'ammo' }, at.x, at.z)]) expect(off(w, o)).toBeGreaterThan(DEN.grate.r);
+      for (const o of [...now, w.addPickup({ item: 'armor' }, at.x, at.z)!]) expect(off(w, o)).toBeGreaterThan(DEN.grate.r);
     });
     it('drags a held player round it', () => {
       const w = meet(1), r = w.ratking!, b = r.bodies[0];

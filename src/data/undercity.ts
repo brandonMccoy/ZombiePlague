@@ -131,9 +131,10 @@ export const UNDERCITY: LevelDef = {
   weapons: [
     { weapon: 'shotgun', x: 34, z: -29.4 },
     { weapon: 'flamethrower', x: 95, z: -33 }, // Before the first basin, where the nests are.
-    { weapon: 'smg', x: 22, z: -86 },
     { weapon: 'rifle', x: -40, z: -84 }, // In reach of him who sits there.
-    { weapon: 'minigun', x: 112, z: -190.4 },
+  ],
+  caches: [
+    { x: 22, z: -86 }, { x: 112, z: -190.4 },
   ],
   throwables: [
     { throwable: 'molotov', x: 16, z: 4 }, { throwable: 'frag', x: 27, z: -29.6 }, { throwable: 'ice', x: 60, z: -52 }, { throwable: 'molotov', x: 87, z: -27 }, { throwable: 'frag', x: 32, z: -61 }, { throwable: 'ice', x: 16, z: -86 },
@@ -147,6 +148,8 @@ export const UNDERCITY: LevelDef = {
     { item: 'armor', x: 62, z: -82 }, { item: 'ammo', x: 60, z: -89 }, { item: 'medkit', x: 66, z: -85.6 }, { item: 'ammo', x: 79.6, z: -132.6 }, { item: 'medkit', x: 80.4, z: -157 }, { item: 'ammo', x: 90, z: -161.4 },
     { item: 'medkit', x: 120.6, z: -168 }, { item: 'ammo', x: 134, z: -157.6 }, { item: 'ammo', x: 120, z: -198 }, { item: 'medkit', x: 104, z: -186.9 }, { item: 'armor', x: 120.4, z: -194 }, { item: 'ammo', x: 154, z: -160.6 },
     { item: 'medkit', x: 184, z: -146 }, { item: 'ammo', x: 172, z: -148 }, { item: 'armor', x: 184.4, z: -140 }, { item: 'medkit', x: 146, z: -123 }, { item: 'ammo', x: 162, z: -121.6 }, { item: 'ammo', x: 186, z: -113.6 },
+    // Along the wall of the chamber, for the fight.
+    { item: 'allammo', x: DEEPEST - 8, z: OUT + 9.6 }, { item: 'allammo', x: DEEPEST + 8, z: OUT + 9.6 },
   ],
 
   zombies: [

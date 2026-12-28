@@ -204,6 +204,9 @@ While the game loads, blood flows along a bar. `src/main.ts` says how far each s
 - A beaten level goes straight on to the next one, or to the film between them. `onward` in `src/data/save.ts` says what comes next: a replay goes on as a replay until it gets to the level the saved game is at. After the last level comes the main menu.
 - `src/data/records.ts` holds the records, which the browser keeps apart from the save: for each level the fastest time and the most zombies killed in one go, for each boss the fastest time. Time stands still while a boss comes in and once it is dead (`runTime` and `fightTime` in `World`). Every lost fight with the boss still counts for the time of the level. A start at the boss of a level that was already beaten counts only for the boss.
 - Level selection shows the picture and records of what is selected (`src/view/dossier.ts`). `tools/posters.js` makes the pictures in `src/assets/posters` with the game's own models. A new level needs a line in its `PLACES` and `BOSSES`.
+- `FIRST_FOUND` in `src/data/levels.ts` is the level in which each gun can first be found. Every later level lists it in its `weapons` too, for a player who has not picked it up. The minigun is a special find: only some levels from its first one on have it, no box holds rounds for it, and it is thrown away once empty (`discard` in `src/data/weapons.ts`). `tests/ownedguns.test.ts` checks this for every level.
+- `ammo` in the `items` of a level is a box for one gun. `World.stock()` settles which one when the player comes within 45 m: the gun they have that needs it most. Without a gun that takes ammo the box does not appear. `allammo` holds a box for every gun but the minigun, and belongs where a boss is fought. `caches` are further places that get ammo or a medkit by themselves.
+- Changing guns skips those without ammo.
 - A gun the player already has is never offered. `addPickup` puts ammo or a medkit where it would lie, and `swapOwned` does the same with guns still lying around when the player gets the same one elsewhere.
 
 ## Zombie Waves
@@ -211,7 +214,7 @@ While the game loads, blood flows along a bar. `src/main.ts` says how far each s
 The endless mode is played in the street of `src/data/level.ts`, starts with a pistol every time and never touches the save.
 
 - `src/data/waves.ts` holds when each kind of zombie joins, how many come and how fast, how much tougher they get, and which gun each wave brings. `World.runWaves()` sends them.
-- Each wave's gun lies in a random place the player can walk to, and one nobody took stays there. One the player carries never comes again, and once all are out a wave hides a box of ammo instead. The game says neither which gun it is nor which zombies are new.
+- Each wave's gun lies in a random place the player can walk to, and one nobody took stays there. One the player carries never comes again, but another minigun may come `again` waves after the last. Once all are out, a wave hides a box of ammo instead. The game says neither which gun it is nor which zombies are new.
 - `src/data/scores.ts` is the top ten, which the browser keeps apart from the save. `src/view/scores.ts` draws it, and the letters to enter a name with a controller.
 
 ## Settings

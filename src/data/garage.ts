@@ -244,8 +244,10 @@ export const GARAGE: LevelDef = {
   ],
 
   weapons: [
-    item({ weapon: 'shotgun' as const }, 0, 8.7, 35.2), item({ weapon: 'smg' as const }, 1, 8.7, 8.6), item({ weapon: 'flamethrower' as const }, 1, 35.6, 34.6),
-    item({ weapon: 'rifle' as const }, 2, 21.8, 26.8), item({ weapon: 'minigun' as const }, 3, 21.9, 8.4),
+    item({ weapon: 'shotgun' as const }, 0, 8.7, 35.2),
+  ],
+  caches: [
+    item({}, 1, 8.7, 8.6), item({}, 1, 35.6, 34.6), item({}, 2, 21.8, 26.8), item({}, 3, 21.9, 8.4),
   ],
   throwables: [
     { ...FIRE, x: 24, z: 3 }, item(FRAG, 0, 35, 30), item(ICE, 0, 32.7, 9), item(FRAG, 0, 20.6, 36.4), item(FIRE, 1, 6.6, 31), item(FRAG, 1, 20.2, 9.4), item(ICE, 1, 24, 24), item(FRAG, 1, 36.8, 23.4),
@@ -257,6 +259,8 @@ export const GARAGE: LevelDef = {
     item(AMMO, 2, 10.4, 33.4), item(MED, 2, 6.6, 34.6), item(AMMO, 2, 7, 8), item(VEST, 2, 35.8, 13), item(MED, 2, 20, 24), item(AMMO, 2, 34.6, 30), item(MED, 2, 24, 8.4),
     item(MED, 3, 6.7, 33), item(AMMO, 3, 11, 21), item(VEST, 3, 14, 7), item(MED, 3, 20, 13), item(AMMO, 3, 24, 16), item(AMMO, 3, 24.2, 35.8), item(MED, 3, 33, 35), item(AMMO, 3, 36.6, 25), item(MED, 3, 36.4, 9),
     item(MED, 4, 13.6, 38), item(AMMO, 4, 6.8, 38),
+    // On the roof, for the fight.
+    item({ item: 'allammo' as const }, 4, 25, 9), item({ item: 'allammo' as const }, 4, 37, 34),
   ],
 
   zombies: [

@@ -81,7 +81,7 @@ describe('the parking garage', () => {
     const v = new World(EMPTY), { player: p } = v, up = storeys.ramps[0], x = (up.x0 + up.x1) / 2, mid = (up.z0 + up.z1) / 2;
     p.x = x; p.z = mid;
     v.addZombie('walker', x - 1, up.z1 - 1); v.addZombie('walker', x, up.z1 + 4);
-    v.pickups.push({ id: 900, kind: { item: 'ammo' }, x: x + 2, z: mid + 4, life: 60 });
+    v.pickups.push({ id: 900, kind: { item: 'medkit' }, x: x + 2, z: mid + 4, life: 60 });
     v.puddles.push({ id: 901, x: x + 2, z: up.z1 - 2, age: 0 });
     const go = (moveZ: number) => { const events: string[] = []; for (let i = 0; i < 30 && !events.includes('floor'); i++) { v.events = []; v.step({ ...NO_INPUT, moveZ }, 1 / 60); events.push(...v.events.map((e) => e.type)); } return events.includes('floor'); };
     const h = () => heightAt(GARAGE, p.x, p.z)!, before = h();

@@ -65,7 +65,18 @@ describe('playing waves', () => {
     w.pickups = [];
     reach(w, 9);
     expect(lying(w)).toEqual([]);
-    expect(w.pickups.filter((p) => 'item' in p.kind && p.kind.item === 'ammo').length).toBeGreaterThanOrEqual(5);
+    expect(w.stashes.length + w.pickups.filter((p) => 'ammo' in p.kind).length).toBeGreaterThanOrEqual(5);
+  });
+  it('brings another minigun some waves after the player has emptied one', () => {
+    const w = new World(LEVEL);
+    for (const gun of WAVES.guns) if (gun !== 'minigun') w.giveWeapon(gun);
+    reach(w, 1);
+    expect(kindsOf(w)).toEqual(['minigun']);
+    w.pickups = [];
+    reach(w, WAVES.again);
+    expect(kindsOf(w)).toEqual([]);
+    reach(w, WAVES.again + 1);
+    expect(kindsOf(w)).toEqual(['minigun']);
   });
   it('hides guns in places that differ, in the open and within reach', () => {
     const places = new Set<string>();
@@ -126,7 +137,7 @@ describe('playing waves', () => {
     const w = new World(LEVEL);
     w.pickups = [];
     reach(w, 1);
-    expect(w.pickups.filter((p) => 'item' in p.kind)).toHaveLength(WAVES.restock.items);
+    expect(w.stashes.length + w.pickups.filter((p) => 'item' in p.kind).length).toBeGreaterThanOrEqual(WAVES.restock.items);
     expect(w.pickups.filter((p) => 'throwable' in p.kind)).toHaveLength(WAVES.restock.throwables);
   });
 });

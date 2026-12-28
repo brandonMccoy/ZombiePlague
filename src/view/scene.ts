@@ -13,7 +13,7 @@ import type { Person } from '../assets/people';
 import { nightSky, storey } from '../assets/surface';
 import { makeGarage } from '../assets/garage';
 import { makeNest, makeSewer, sewerLights, WATER, type Nest } from '../assets/sewer';
-import { clutter, makeBuilding, makeGate, makeItem, makeProp } from '../assets/props';
+import { clutter, makeBuilding, makeAmmo, makeGate, makeItem, makeProp } from '../assets/props';
 import type { Film, FilmStage } from './film/stage';
 import { deckAt, footingAt, slopeAt, within, type BuildingDef, type Ramp, type Rect } from '../data/level';
 import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
@@ -1693,8 +1693,8 @@ export class SceneView {
 
   private makePickup(p: Pickup): THREE.Group {
     const group = new THREE.Group(), weapon = 'weapon' in p.kind;
-    const color = 'weapon' in p.kind ? 0xffb43c : 'throwable' in p.kind ? new THREE.Color(THROWABLES[p.kind.throwable].color).getHex() : { medkit: 0xff5a4e, armor: 0x5aa8ff, ammo: 0xd8e05a }[p.kind.item];
-    const model = 'weapon' in p.kind ? makeWeapon(p.kind.weapon).root : 'throwable' in p.kind ? makeThrowable(p.kind.throwable) : makeItem(p.kind.item);
+    const color = 'weapon' in p.kind ? 0xffb43c : 'throwable' in p.kind ? new THREE.Color(THROWABLES[p.kind.throwable].color).getHex() : { medkit: 0xff5a4e, armor: 0x5aa8ff, ammo: 0xd8e05a }['ammo' in p.kind ? 'ammo' : p.kind.item];
+    const model = 'weapon' in p.kind ? makeWeapon(p.kind.weapon).root : 'throwable' in p.kind ? makeThrowable(p.kind.throwable) : 'ammo' in p.kind ? makeAmmo(p.kind.ammo) : makeItem(p.kind.item);
     // So long that it would swing round its grip, outside the ring.
     if ('weapon' in p.kind && p.kind.weapon === 'minigun') for (const part of model.children) part.position.z -= 0.35;
     model.scale.setScalar(weapon ? 1.7 : 'throwable' in p.kind ? 2.2 : 1);
@@ -1717,6 +1717,11 @@ export class SceneView {
       group.add(label);
     } else if ('throwable' in p.kind) {
       const { name, color: tone } = THROWABLES[p.kind.throwable], label = textPlane(name, 0.42, tone);
+      label.position.set(0, 1.9, 0);
+      label.rotation.x = -rad(CAMERA.pitch);
+      group.add(label);
+    } else if ('ammo' in p.kind) {
+      const label = textPlane(p.kind.ammo === 'all' ? 'All ammo' : WEAPONS[p.kind.ammo].rounds.replace(/^./, (c) => c.toUpperCase()), 0.42, '#e6ec8c');
       label.position.set(0, 1.9, 0);
       label.rotation.x = -rad(CAMERA.pitch);
       group.add(label);

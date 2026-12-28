@@ -1,5 +1,5 @@
 import type { Device } from '../input/input';
-import { WEAPONS, type WeaponDef } from '../data/weapons';
+import { WEAPONS, hasRounds, type WeaponDef } from '../data/weapons';
 import { THROWABLES, THROWABLE_ORDER } from '../data/throwables';
 import { bossName } from '../data/level';
 import { AILMENTS, ELEMENTS, ELEMENT_IDS } from '../data/elements';
@@ -86,13 +86,13 @@ export class Hud {
     width('reload-fill', !reloading ? 0 : shells ? (w.mag + world.reloadProgress) / world.magCapacity(w.id) : world.reloadProgress);
     $('mag').classList.toggle('low', (!reloading || !!shells) && w.mag <= world.magCapacity(w.id) * 0.25);
 
-    const key = p.weapons.map((o) => o.id).join() + p.current;
+    const key = p.weapons.map((o) => o.id + hasRounds(o)).join() + p.current;
     if (key !== this.slotsKey) {
       this.slotsKey = key;
       $('slots').replaceChildren(...p.weapons.map((o, i) => {
         const el = document.createElement('span');
         el.textContent = WEAPONS[o.id].name;
-        el.className = i === p.current ? 'on' : '';
+        el.className = i === p.current ? 'on' : hasRounds(o) ? '' : 'none';
         return el;
       }));
     }

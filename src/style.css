@@ -31,6 +31,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-event
 #weapon { right: 28px; bottom: 28px; text-align: right; width: 260px; }
 #slots { display: flex; justify-content: flex-end; gap: 12px; font-size: 20px; color: var(--dim); margin-bottom: 4px; }
 #slots .on { color: var(--amber); }
+#slots .none { opacity: 0.4; text-decoration: line-through; }
 #ammo { display: flex; justify-content: flex-end; align-items: baseline; gap: 10px; }
 #mag { font-size: 54px; line-height: 1; } #mag.low { color: var(--blood); }
 #reserve { font-size: 24px; color: var(--dim); }

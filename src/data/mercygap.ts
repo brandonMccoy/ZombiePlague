@@ -191,10 +191,10 @@ export const MERCY_GAP: LevelDef = {
 
   weapons: [
     { weapon: 'shotgun', x: -16, z: -24.6 }, // Behind the trailers.
-    { weapon: 'smg', x: -20.8, z: -89.6 },
-    { weapon: 'flamethrower', x: 72.2, z: -179 },
     { weapon: 'rifle', x: 65.6, z: -140 }, // Across the road from the gun store, whose shelves are empty.
-    { weapon: 'minigun', x: 168, z: -239.8 },
+  ],
+  caches: [
+    { x: -20.8, z: -89.6 }, { x: 72.2, z: -179 }, { x: 168, z: -239.8 },
   ],
   throwables: [
     { throwable: 'frag', x: 29.6, z: -34.4 }, { throwable: 'molotov', x: -38.2, z: -30.4 }, { throwable: 'ice', x: 5.4, z: -30.6 }, { throwable: 'frag', x: -22, z: -86 }, { throwable: 'molotov', x: 2.4, z: -78 },
@@ -207,6 +207,8 @@ export const MERCY_GAP: LevelDef = {
     { item: 'ammo', x: -56.6, z: -88 }, { item: 'medkit', x: -43, z: -100.6 }, { item: 'ammo', x: -26.6, z: -89.4 }, { item: 'medkit', x: 12, z: -89.4 }, { item: 'ammo', x: -6, z: -89.6 }, { item: 'armor', x: -26, z: -128.6 }, { item: 'ammo', x: -13.6, z: -133.4 },
     { item: 'medkit', x: 16, z: -124 }, { item: 'ammo', x: 32, z: -145 }, { item: 'medkit', x: 34.4, z: -177 }, { item: 'ammo', x: 43, z: -168.9 }, { item: 'ammo', x: 72.4, z: -176 }, { item: 'medkit', x: 58, z: -146 }, { item: 'armor', x: 55, z: -146 }, { item: 'ammo', x: 97, z: -154 },
     { item: 'medkit', x: 115, z: -177 }, { item: 'ammo', x: 101.4, z: -194 }, { item: 'medkit', x: 146.4, z: -227.6 }, { item: 'ammo', x: 122, z: -228 }, { item: 'armor', x: 143, z: -188 }, { item: 'ammo', x: 154, z: -236 }, { item: 'medkit', x: 183, z: -224 }, { item: 'ammo', x: 172, z: -239.6 }, { item: 'medkit', x: 183, z: -203.4 },
+    // At the station, for the fight.
+    { item: 'allammo', x: STATION.x - 6, z: STATION.z + 12.4 }, { item: 'allammo', x: STATION.x + 13, z: STATION.z + 12 },
   ],
 
   zombies: [

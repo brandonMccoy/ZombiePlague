@@ -48,6 +48,7 @@ export class Span {
     for (const c of this.cars.filter((c) => c.x > this.end! && !c.thrown)) this.remove(c);
     for (const o of world.objects.filter((o) => o.loose && o.x > this.end!)) world.clearObject(o);
     world.pickups = world.pickups.filter((o) => o.x < this.end!);
+    world.stashes = world.stashes.filter((o) => o.x < this.end!);
     return this.end;
   }
 
@@ -85,7 +86,7 @@ export class Span {
       if (at) this.stand(prop, at.x, at.z);
     }
     const at = !first && rng() < LITTER.pickup && spot(0.9), roll = rng();
-    if (at) world.addPickup(roll < 0.38 ? { item: 'ammo' } : roll < 0.74 ? { item: 'medkit' } : roll < 0.84 ? { item: 'armor' } : { throwable: this.pick(['frag', 'molotov', 'ice'] as const) }, at.x, at.z);
+    if (at) world.addPickup(roll < 0.38 ? { item: 'allammo' } : roll < 0.74 ? { item: 'medkit' } : roll < 0.84 ? { item: 'armor' } : { throwable: this.pick(['frag', 'molotov', 'ice'] as const) }, at.x, at.z);
   }
 
   private stand(prop: PropId, x: number, z: number): void {

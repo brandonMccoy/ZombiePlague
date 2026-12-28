@@ -14,7 +14,7 @@ export const STAGE: LevelDef = {
   goal: { reach: { x0: 13, z0: -20, x1: 21, z1: -12 }, name: 'the park' }, plaza: plaza('The Anchor', 0, 0),
   bounds: { x0: -30, z0: -24, x1: 34, z1: 50 }, start: { x: 0, z: 40, facing: 180 }, roads: [], sidewalks: [], lots: [], parks: [],
   buildings: [{ x0: -18, z0: -8, x1: -5, z1: 0, h: 12, color: 0 }, { x0: 5, z0: -8, x1: 13.5, z1: 0, h: 12, color: 0 }, { x0: -5, z0: -8, x1: 5, z1: -5, h: 12, color: 0 }],
-  props: [], weapons: [], throwables: [], items: [{ item: 'ammo', x: -16, z: 12 }, { item: 'medkit', x: 20, z: 19.5 }, { item: 'ammo', x: 8, z: 19.5 }], zombies: [], spawns: [],
+  props: [], weapons: [], throwables: [], items: [{ item: 'allammo', x: -16, z: 12 }, { item: 'medkit', x: 20, z: 19.5 }, { item: 'allammo', x: 8, z: 19.5 }], zombies: [], spawns: [],
 };
 
 export interface Bout { won: boolean; left: number; seconds: number; /** Seconds in each of the three parts. */ parts: number[]; hurt: number; hurts: number[]; by: Record<string, number>; acts: Record<string, number>; towers: number; cuts: number; shocks: number; air: number }

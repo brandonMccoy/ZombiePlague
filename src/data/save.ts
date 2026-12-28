@@ -122,7 +122,7 @@ function parseCarried(value: unknown): Carried {
   const saved = (Array.isArray(raw.weapons) ? raw.weapons : []).map(record);
   const weapons = WEAPON_ORDER.flatMap((id) => {
     const w = saved.find((s) => s.id === id), def: WeaponDef = WEAPONS[id];
-    if (!w && id !== PLAYER.startingWeapon) return [];
+    if ((!w && id !== PLAYER.startingWeapon) || (def.discard && !count(w?.mag) && !count(w?.reserve))) return [];
     // JSON has no Infinity, so endless ammo is known by the weapon.
     return [{ id, mag: w ? count(w.mag, 9999) : def.magSize, reserve: def.maxReserve === Infinity ? Infinity : count(w?.reserve, def.maxReserve) }];
   });

@@ -156,10 +156,13 @@ describe('the rides', () => {
   });
 
   it('pay out once at the shooting gallery', () => {
-    const { w, events, run } = at(83, -44), before = w.pickups.length;
+    const { w, events, run } = at(83, -44);
+    w.giveWeapon('shotgun');
     run(0.1);
+    const before = w.pickups.length;
     for (let i = 0; i < GALLERY.targets; i++) { w.fair!.shoot(w.fair!.target(i), -44, 0, -1, 6); }
     expect(w.fair!.gallery.won).toBe(true);
+    run(0.02);
     expect(w.pickups.length).toBe(before + 4);
     run(6);
     expect(events.filter((e) => e.type === 'prize')).toHaveLength(1);

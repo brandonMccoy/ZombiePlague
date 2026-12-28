@@ -119,7 +119,10 @@ export const FOREST: LevelDef = {
   ],
 
   weapons: [
-    { weapon: 'shotgun', x: 37, z: -34 }, { weapon: 'smg', x: 67, z: -65.6 }, { weapon: 'rifle', x: 21, z: -84.6 }, { weapon: 'flamethrower', x: -29.6, z: -153.6 }, { weapon: 'minigun', x: 28, z: -185 },
+    { weapon: 'shotgun', x: 37, z: -34 }, { weapon: 'rifle', x: 21, z: -84.6 },
+  ],
+  caches: [
+    { x: 67, z: -65.6 }, { x: -29.6, z: -153.6 }, { x: 28, z: -185 },
   ],
   throwables: [
     { throwable: 'frag', ...at([44, -3]) }, { throwable: 'ice', x: 57.6, z: -58.6 }, { throwable: 'frag', x: 47.6, z: -128 }, { throwable: 'molotov', x: 31, z: -111 }, { throwable: 'ice', ...at([232, 3]) },

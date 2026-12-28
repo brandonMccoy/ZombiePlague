@@ -8,6 +8,7 @@ import { DARK, WAKES, WRECK } from './data/rescue';
 import { loadRecords, NO_RECORD, storeRecords, withResult } from './data/records';
 import { loadScores, placeOf, storeScores, withScore, type Score } from './data/scores';
 import { bossStart, continued, fromTheStart, levelAfter, loadSave, lost, newGame, onward, reached, replayed, storeSave, tally, waveGame, won, type Session } from './data/save';
+import { WEAPONS } from './data/weapons';
 import { gather, loadBasics, needsOf } from './assets/supplies';
 import { Input } from './input/input';
 import { Discovery } from './sim/discovery';
@@ -428,6 +429,7 @@ function react(dt: number): void {
       case 'empty': hud.toast('Out of ammo'); sound.click(); break;
       case 'reloaded': sound.reloaded(e.weapon); break;
       case 'switch': sound.swap(); break;
+      case 'discard': hud.toast(`${WEAPONS[e.weapon].name} is empty`); sound.click(); break;
       case 'pickup':
         sound.pickup(e.kind);
         if ('weapon' in e.kind) hud.toast(`${e.label} found`);

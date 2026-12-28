@@ -190,10 +190,9 @@ export const WAY_OUT: LevelDef = {
 
   weapons: [
     { weapon: 'shotgun', x: -26, z: -15.5 },
-    { weapon: 'smg', x: 20, z: 1.6 },
-    { weapon: 'flamethrower', x: 69, z: 14.6 },
-    { weapon: 'rifle', x: 78.4, z: -42.6 },
-    { weapon: 'minigun', x: 115, z: -105 },
+  ],
+  caches: [
+    { x: 20, z: 1.6 }, { x: 69, z: 14.6 }, { x: 78.4, z: -42.6 }, { x: 115, z: -105 },
   ],
   throwables: [
     { throwable: 'frag', x: -20, z: 15 }, { throwable: 'molotov', x: -15, z: -24 }, { throwable: 'ice', x: 17, z: -30 },
@@ -212,7 +211,7 @@ export const WAY_OUT: LevelDef = {
     { item: 'ammo', x: 99.8, z: -108 }, { item: 'medkit', x: 85, z: -117 }, { item: 'armor', x: 71, z: -144.4 }, { item: 'ammo', x: 68.4, z: -124.4 },
     { item: 'medkit', x: 53.4, z: -122 }, { item: 'ammo', x: 53.4, z: -105 }, { item: 'medkit', x: 38.4, z: -108 },
     // In the corners of the lot, for the fight.
-    { item: 'medkit', x: -7, z: -105 }, { item: 'ammo', x: 33.4, z: -105.4 }, { item: 'medkit', x: 33.6, z: -76.6 }, { item: 'ammo', x: -7, z: -77 }, { item: 'armor', x: 14, z: -75.4 }, { item: 'ammo', x: 14, z: -106.4 },
+    { item: 'medkit', x: -7, z: -105 }, { item: 'allammo', x: 33.4, z: -105.4 }, { item: 'medkit', x: 33.6, z: -76.6 }, { item: 'allammo', x: -7, z: -77 }, { item: 'armor', x: 14, z: -75.4 }, { item: 'allammo', x: 14, z: -106.4 },
   ],
 
   zombies: [

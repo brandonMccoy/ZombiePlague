@@ -172,7 +172,7 @@ export const PARK: LevelDef = {
     { item: 'medkit', x: 8, z: -161.6 }, { item: 'ammo', x: 20.6, z: -166.8 }, { item: 'medkit', x: 53, z: -166.6 }, { item: 'ammo', x: 54.6, z: -168 }, { item: 'armor', x: 86.6, z: -166.6 }, { item: 'medkit', x: 83.4, z: -166.4 },
     { item: 'ammo', x: 109, z: -170 }, { item: 'medkit', x: 123.6, z: -167.4 }, { item: 'armor', x: 109, z: -187 }, { item: 'ammo', x: 123.6, z: -194 }, { item: 'medkit', x: 108.8, z: -181 },
     // In the ring, for the fight.
-    { item: 'ammo', x: 107, z: -215 }, { item: 'ammo', x: 125, z: -215 }, { item: 'medkit', x: 127.5, z: -224 },
+    { item: 'allammo', x: 107, z: -215 }, { item: 'allammo', x: 125, z: -215 }, { item: 'medkit', x: 127.5, z: -224 },
   ],
 
   zombies: [

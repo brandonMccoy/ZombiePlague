@@ -4,7 +4,7 @@ import type { Roof } from './attendant';
 import type { CityId } from './city';
 import type { FairId, Partition } from './funfair';
 import type { Lot } from './hauler';
-import type { ItemId } from './pickups';
+import type { PlacedItem } from './pickups';
 import type { Station } from './pumper';
 import type { PropId } from './props';
 import type { Den } from './ratking';
@@ -138,9 +138,12 @@ export interface LevelDef {
   /** Walls inside of the haunted house and the fun house. */
   partitions?: Partition[];
   props: PropPlacement[];
+  /** The guns that can be found by now, see src/data/levels.ts. One the player has gives way to supplies. */
   weapons: { weapon: WeaponId; x: number; z: number }[];
+  /** More places worth the way, such as the ends of dead ends. Ammo or a medkit lies there, whichever is farther from the next one of its kind. */
+  caches?: { x: number; z: number }[];
   throwables: { throwable: ThrowableId; x: number; z: number }[];
-  items: { item: ItemId; x: number; z: number }[];
+  items: { item: PlacedItem; x: number; z: number }[];
   zombies: { zombie: ZombieId; x: number; z: number; /** Which way it looks, in degrees. Left out, any way. */ facing?: number }[];
   spawns: { x: number; z: number }[];
 }

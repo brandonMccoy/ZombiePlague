@@ -12,10 +12,10 @@ import { floorOf, hasBoss, within, type LevelDef, type Rect } from '../data/leve
 import type { HeadAct, HeadId } from '../data/boss';
 import type { Carried } from '../data/save';
 import { elementalDamage, scaleElemental, type Affinity, type ElementId, type Elemental } from '../data/elements';
-import { DROPS, DROP_LIFETIME, ITEMS, type ItemId, type PickupKind } from '../data/pickups';
+import { DROPS, DROP_LIFETIME, ITEMS, STOCK_RANGE, type PickupKind, type PlacedKind } from '../data/pickups';
 import { DODGE, PLAYER } from '../data/player';
 import { GROUND_TICK, THROW, THROWABLES, THROWABLE_ORDER, type GroundDef, type ThrowableDef, type ThrowableId } from '../data/throwables';
-import { SPIN_DOWN, WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from '../data/weapons';
+import { SPIN_DOWN, WEAPONS, WEAPON_ORDER, hasRounds, type WeaponDef, type WeaponId } from '../data/weapons';
 import { OFFER, type Upgrade } from '../data/upgrades';
 import { WAVES, planWave, waveCrowd, waveInterval, waveStrength } from '../data/waves';
 import { OPENING, skipTo } from '../data/midtown';
@@ -271,6 +271,8 @@ export type GameEvent =
   | { type: 'reloaded'; weapon: WeaponId }
   | { type: 'empty' }
   | { type: 'switch'; weapon: WeaponId }
+  /** Thrown away because it is empty. */
+  | { type: 'discard'; weapon: WeaponId }
   | { type: 'zombieHit'; id: number; kind: ZombieId; x: number; z: number; heading: number; damage: number; /** False for fire and explosions. */ bullet: boolean }
   | { type: 'zombieDied'; id: number; kind: ZombieId; x: number; z: number; heading: number; push: number; xp: number; /** Metres the ice flies when a frozen body shatters. 0 for any other death. */ shatters: number }
   | { type: 'zombieAlert'; id: number; x: number; z: number }
@@ -529,6 +531,8 @@ export interface WaveState {
   rest: number;
   /** Seconds since a zombie last came or died. */
   quiet: number;
+  /** The last wave that brought a gun of the kind that is thrown away when empty. */
+  special?: number;
 }
 
 export class World {
@@ -538,6 +542,8 @@ export class World {
   readonly nav: NavGrid;
   zombies: Zombie[] = [];
   pickups: Pickup[] = [];
+  /** Boxes of ammo it is not settled yet which gun they are for, see stock(). */
+  stashes: { x: number; z: number; all: boolean }[] = [];
   puddles: Puddle[] = [];
   thrown: Thrown[] = [];
   patches: Patch[] = [];
@@ -650,6 +656,7 @@ export class World {
     for (const i of level.items) this.addPickup({ item: i.item }, i.x, i.z);
     // Last, because what lies in place of an owned gun depends on the supplies around it. The waves bring out the guns one by one.
     if (!this.wave) for (const w of level.weapons) this.addPickup({ weapon: w.weapon }, w.x, w.z);
+    for (const c of level.caches ?? []) this.addPickup(this.supplies(c.x, c.z), c.x, c.z);
     this.asleep = level.zombies;
     if (level.opening && !atBoss) this.opening = 0;
     this.aloft = atBoss ? [] : level.jumpers ?? [];
@@ -666,16 +673,20 @@ export class World {
       this.asleep = [];
     }
     this.rouse();
+    this.stock();
     if (level.boss) this.span = new Span(this, level.boss.x, level.boss.z);
     if ('reach' in level.goal) { const r = level.plaza?.lot ?? level.goal.reach; /* The park lies behind a gate that is still shut. */ this.wayOut = this.nav.distancesTo((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); }
   }
 
+  /** Metres from the player. From a ramp both of its floors can be seen. */
+  private seenFrom(): (o: { x: number; z: number }) => number {
+    const p = this.player, beyond = this.level.storeys?.ramps.find((r) => within(r, p.x, p.z))?.copy ?? 0;
+    return (o) => Math.min(Math.hypot(o.x - p.x, o.z - p.z), Math.hypot(o.x - p.x - beyond, o.z - p.z));
+  }
+
   /** Brings out the placed zombies near the player, and puts away those left standing far behind. */
   private rouse(): void {
-    const p = this.player, { wake = Infinity, storeys } = this.level;
-    // From a ramp both of its floors can be seen.
-    const beyond = storeys?.ramps.find((r) => within(r, p.x, p.z))?.copy ?? 0;
-    const away = (o: { x: number; z: number }) => Math.min(Math.hypot(o.x - p.x, o.z - p.z), Math.hypot(o.x - p.x - beyond, o.z - p.z));
+    const { wake = Infinity } = this.level, away = this.seenFrom();
     const near = this.asleep.filter((o) => away(o) <= wake);
     if (near.length) {
       this.asleep = this.asleep.filter((o) => away(o) > wake);
@@ -1062,7 +1073,9 @@ export class World {
     for (const c of this.colliders.filter((c) => c.x === pump.x && c.z === pump.z)) this.colliders.splice(this.colliders.indexOf(c), 1);
     this.patches = this.patches.filter((o) => Math.hypot(o.x - hole.x, o.z - hole.z) > hole.rx + 2.4);
     this.puddles = [];
-    this.pickups = this.pickups.filter((o) => ((o.x - hole.x) / hole.rx) ** 2 + ((o.z - hole.z) / hole.rz) ** 2 > 1);
+    const past = (o: { x: number; z: number }) => ((o.x - hole.x) / hole.rx) ** 2 + ((o.z - hole.z) / hole.rz) ** 2 > 1;
+    this.pickups = this.pickups.filter(past);
+    this.stashes = this.stashes.filter(past);
   }
 
   openRoof(): void { this.stairs = true; this.events.push({ type: 'roofOpens' }); }
@@ -1359,24 +1372,56 @@ export class World {
     return zombie;
   }
 
-  addPickup(kind: PickupKind, x: number, z: number, life = Infinity): Pickup {
-    const pickup = this.beside({ id: this.nextId++, kind: this.owns(kind) ? this.supplies(x, z) : kind, x, z, life });
+  /** Null for ammo that has to wait until the player is near and has a gun for it, or that nobody could use. */
+  addPickup(kind: PlacedKind, x: number, z: number, life = Infinity): Pickup | null {
+    if (this.owns(kind)) kind = this.supplies(x, z);
+    if ('item' in kind && (kind.item === 'ammo' || kind.item === 'allammo')) {
+      const stash = { x, z, all: kind.item === 'allammo' };
+      if (life === Infinity) { this.stashes.push(stash); return null; }
+      const ammo = this.ammoFor(stash);
+      if (!ammo) return null;
+      kind = { ammo };
+    }
+    const pickup = this.beside({ id: this.nextId++, kind: kind as PickupKind, x, z, life });
     this.pickups.push(pickup);
     return pickup;
   }
 
+  /** Settles which gun the boxes of ammo near the player are for. So none is ever for a gun they lack, and each is for the one that needs it most. */
+  private stock(): void {
+    if (!this.stashes.length || !this.fed.length) return;
+    const away = this.seenFrom(), near = this.stashes.filter((o) => away(o) < STOCK_RANGE);
+    if (!near.length) return;
+    this.stashes = this.stashes.filter((o) => !near.includes(o));
+    for (const o of near) this.addPickup({ ammo: this.ammoFor(o)! }, o.x, o.z);
+  }
+
+  /** The guns the player has that boxes of ammo are for. */
+  private get fed(): CarriedWeapon[] { return this.player.weapons.filter((w) => WEAPONS[w.id].ammoPerBox > 0); }
+
+  /** The gun with the least ammo for its size, counting the boxes that already lie nearby. Null if the player has none that takes any. */
+  private ammoFor({ x, z, all }: { x: number; z: number; all: boolean }): WeaponId | 'all' | null {
+    const lying = (id: WeaponId) => this.pickups.filter((o) => 'ammo' in o.kind && o.kind.ammo === id && Math.hypot(o.x - x, o.z - z) < STOCK_RANGE).length;
+    const [least] = this.fed.map(({ id, mag, reserve }) => ({ id, share: (mag + reserve + lying(id) * WEAPONS[id].ammoPerBox) / WEAPONS[id].maxReserve })).sort((a, b) => a.share - b.share);
+    return least ? (all ? 'all' : least.id) : null;
+  }
+
   /** A gun the player already has is never offered. */
-  private owns(kind: PickupKind): boolean { return 'weapon' in kind && this.player.weapons.some((w) => w.id === kind.weapon); }
+  private owns(kind: PlacedKind): boolean { return 'weapon' in kind && this.player.weapons.some((w) => w.id === kind.weapon); }
 
   /** What lies in place of such a gun: ammo or a medkit, whichever is farther from the next one of its kind. Armor stays rare. */
-  private supplies(x: number, z: number): PickupKind {
-    const away = (item: ItemId) => Math.min(...this.pickups.map((o) => ('item' in o.kind && o.kind.item === item ? Math.hypot(o.x - x, o.z - z) : Infinity)));
-    return { item: away('medkit') > away('ammo') ? 'medkit' : 'ammo' };
+  private supplies(x: number, z: number): PlacedKind {
+    const away = (list: { x: number; z: number }[]) => Math.min(...list.map((o) => Math.hypot(o.x - x, o.z - z)));
+    const medkits = this.pickups.filter((o) => 'item' in o.kind && o.kind.item === 'medkit'), ammo = [...this.stashes, ...this.pickups.filter((o) => 'ammo' in o.kind)];
+    return { item: away(medkits) > away(ammo) ? 'medkit' : 'ammo' };
   }
 
   /** Guns that still lie around when the player gets the same one turn into supplies, as something new for the picture. */
   private swapOwned(): void {
-    for (const [i, o] of this.pickups.entries()) if (this.owns(o.kind)) this.pickups[i] = { ...o, id: this.nextId++, kind: this.supplies(o.x, o.z) };
+    const owned = this.pickups.filter((o) => this.owns(o.kind));
+    if (!owned.length) return;
+    this.pickups = this.pickups.filter((o) => !owned.includes(o));
+    for (const o of owned) this.addPickup(o.kind, o.x, o.z, o.life);
   }
 
   // ---- level up
@@ -1637,9 +1682,10 @@ export class World {
 
     if (input.selectWeapon) {
       const at = p.weapons.findIndex((w) => w.id === input.selectWeapon);
-      if (at >= 0) this.switchTo(at);
+      if (at >= 0 && at !== p.current && !hasRounds(p.weapons[at])) this.events.push({ type: 'empty' });
+      else this.switchTo(at);
     } else if (input.cycleWeapon) {
-      this.switchTo((p.current + input.cycleWeapon + p.weapons.length) % p.weapons.length);
+      this.switchTo(this.nextLoaded(p.current, Math.sign(input.cycleWeapon)));
     }
     const { spinUp = 0 }: WeaponDef = WEAPONS[this.weapon.id], turning = input.fire && p.reloading === 0 && this.weapon.mag > 0;
     p.spin = spinUp ? clamp(p.spin + (turning ? dt / spinUp : -dt / SPIN_DOWN), 0, 1) : 0;
@@ -1659,6 +1705,24 @@ export class World {
     }
     if (input.reload || (this.weapon.mag === 0 && p.cooldown === 0)) this.startReload(input.fire);
     if (input.fire && p.reloading === 0 && p.cooldown === 0 && this.weapon.mag > 0 && (!spinUp || p.spin === 1)) this.fire(input.aimAssist, late);
+    if ((WEAPONS[this.weapon.id] as WeaponDef).discard && !hasRounds(this.weapon)) this.discard();
+  }
+
+  /** The next gun in line that has anything to fire. The one at `from` if there is no other. */
+  private nextLoaded(from: number, step: number): number {
+    const { weapons } = this.player, n = weapons.length;
+    for (let i = 1; i < n; i++) { const at = (from + step * i + n * i) % n; if (hasRounds(weapons[at])) return at; }
+    return from;
+  }
+
+  /** Throws the gun in hand away and draws another. */
+  private discard(): void {
+    const p = this.player, gone = this.weapon;
+    this.events.push({ type: 'discard', weapon: gone.id });
+    this.switchTo(this.nextLoaded(p.current, -1));
+    const drawn = this.weapon;
+    p.weapons = p.weapons.filter((w) => w !== gone);
+    p.current = p.weapons.indexOf(drawn);
   }
 
   private startReload(triggerHeld: boolean): void {
@@ -1900,6 +1964,7 @@ export class World {
 
   private collectPickups(): void {
     this.swapOwned();
+    this.stock();
     const p = this.player, r = this.progression.stats.pickupRadius;
     this.pickups = this.pickups.filter((item) => {
       if (Math.hypot(item.x - p.x, item.z - p.z) > r) return true;
@@ -1909,6 +1974,7 @@ export class World {
       return false;
     });
     this.swapOwned();
+    this.stock();
   }
 
   /** Returns the message to show, or null when the player has no use for it yet. */
@@ -1926,23 +1992,28 @@ export class World {
       p.throwables[id] = Math.min(carry, had + perPickup);
       return `+${p.throwables[id] - had} ${name}`;
     }
+    if ('ammo' in kind) {
+      if (kind.ammo === 'all') return this.addAmmo() ? 'Ammo for all guns' : null;
+      const { rounds } = WEAPONS[kind.ammo], had = this.reserveOf(kind.ammo);
+      return this.addAmmo(kind.ammo) ? `+${this.reserveOf(kind.ammo) - had} ${rounds}` : null;
+    }
     if (kind.item === 'medkit') {
       if (p.health >= stats.maxHealth) return null;
       const gain = this.heal(ITEMS.medkit.heal + (this.progression.effect('medkitBonus')?.heal ?? 0));
       return `+${Math.round(gain)} health`;
     }
-    if (kind.item === 'armor') {
-      if (p.armor >= stats.maxArmor) return null;
-      p.armor = Math.min(stats.maxArmor, p.armor + ITEMS.armor.armor);
-      return ITEMS.armor.name;
-    }
-    return this.addAmmo() ? ITEMS.ammo.name : null;
+    if (p.armor >= stats.maxArmor) return null;
+    p.armor = Math.min(stats.maxArmor, p.armor + ITEMS.armor.armor);
+    return ITEMS.armor.name;
   }
 
-  /** One ammo box for every weapon. Returns false when all of them are full. */
-  private addAmmo(): boolean {
+  private reserveOf(id: WeaponId): number { return this.player.weapons.find((w) => w.id === id)?.reserve ?? 0; }
+
+  /** One box of ammo for one gun, or for each that takes any. Returns false when there was no room for it. */
+  private addAmmo(only?: WeaponId): boolean {
     let filled = false;
-    for (const w of this.player.weapons) {
+    for (const w of this.fed) {
+      if (only && w.id !== only) continue;
       const def: WeaponDef = WEAPONS[w.id];
       if (w.reserve >= def.maxReserve) continue;
       w.reserve = Math.min(def.maxReserve, w.reserve + def.ammoPerBox);
@@ -2805,10 +2876,11 @@ export class World {
     wave.coming = planWave(n, this.rng);
     wave.quiet = this.spawnTimer = 0;
     this.strength = waveStrength(n);
-    const taken = (o: { x: number; z: number }) => this.pickups.some((p) => p.x === o.x && p.z === o.z);
+    const taken = (o: { x: number; z: number }) => [...this.pickups, ...this.stashes].some((p) => p.x === o.x && p.z === o.z);
     // Guns nobody took stay where they are.
-    const gun = WAVES.guns.find((id) => !this.player.weapons.some((w) => w.id === id) && !this.pickups.some((p) => 'weapon' in p.kind && p.kind.weapon === id)), at = this.hidingPlace();
+    const gun = WAVES.guns.find((id) => !((WEAPONS[id] as WeaponDef).discard && n < (wave.special ?? -Infinity) + WAVES.again) && !this.player.weapons.some((w) => w.id === id) && !this.pickups.some((p) => 'weapon' in p.kind && p.kind.weapon === id)), at = this.hidingPlace();
     if (at) this.addPickup(gun ? { weapon: gun } : { item: 'ammo' }, at.x, at.z);
+    if (at && gun && (WEAPONS[gun] as WeaponDef).discard) wave.special = n;
     const some = <T extends { x: number; z: number }>(list: T[], count: number) => list.filter((o) => !taken(o)).map((o) => ({ o, r: this.rng() })).sort((a, b) => a.r - b.r).slice(0, count).map(({ o }) => o);
     for (const o of some(this.level.items, WAVES.restock.items)) this.addPickup({ item: o.item }, o.x, o.z);
     for (const o of some(this.level.throwables, WAVES.restock.throwables)) this.addPickup({ throwable: o.throwable }, o.x, o.z);

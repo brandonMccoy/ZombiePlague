@@ -192,7 +192,10 @@ export const MIDTOWN: LevelDef = {
   ],
 
   weapons: [
-    { weapon: 'shotgun', x: 24.4, z: -112 }, { weapon: 'smg', x: 68, z: -106 }, { weapon: 'rifle', x: 125.4, z: -141 }, { weapon: 'flamethrower', x: 101, z: -195.4 }, { weapon: 'minigun', x: 96, z: -243.6 },
+    { weapon: 'shotgun', x: 24.4, z: -112 }, { weapon: 'smg', x: 68, z: -106 }, { weapon: 'rifle', x: 125.4, z: -141 }, { weapon: 'flamethrower', x: 101, z: -195.4 },
+  ],
+  caches: [
+    { x: 96, z: -243.6 },
   ],
   throwables: [
     { throwable: 'molotov', x: -19, z: 11 }, { throwable: 'frag', x: 20.6, z: -36 }, { throwable: 'ice', x: 10.6, z: -67 },
@@ -210,7 +213,7 @@ export const MIDTOWN: LevelDef = {
     { item: 'medkit', x: 81, z: -200 }, { item: 'ammo', x: 63, z: -211 }, { item: 'armor', x: 95.4, z: -245.4 }, { item: 'medkit', x: 97, z: -242 }, { item: 'ammo', x: 108, z: -212.6 }, { item: 'medkit', x: 127, z: -212.6 }, { item: 'ammo', x: 134.4, z: -230.6 }, { item: 'medkit', x: 150.6, z: -213 },
     { item: 'ammo', x: 172.8, z: -227 }, { item: 'medkit', x: 173.4, z: -250 }, { item: 'ammo', x: 154.6, z: -240 }, { item: 'armor', x: 164, z: -254.6 },
     // On the plaza, for the fight.
-    { item: 'ammo', x: STUDIO.x - 16, z: STUDIO.z + 12 }, { item: 'medkit', x: STUDIO.x + 20, z: STUDIO.z + 19.5 }, { item: 'ammo', x: STUDIO.x + 8, z: STUDIO.z + 19.5 },
+    { item: 'allammo', x: STUDIO.x - 16, z: STUDIO.z + 12 }, { item: 'medkit', x: STUDIO.x + 20, z: STUDIO.z + 19.5 }, { item: 'allammo', x: STUDIO.x + 8, z: STUDIO.z + 19.5 },
   ],
 
   zombies: [
