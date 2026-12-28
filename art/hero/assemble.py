@@ -16,7 +16,7 @@ from mathutils.kdtree import KDTree
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-from cloth import LIB, step, told
+from cloth import LIB, creases, step, told
 from kit import tree_of
 import people as P
 
@@ -143,7 +143,10 @@ def main():
     gear = bring('gear', lambda n: n.split('.')[0] in ('band', 'shades', 'belt') or n.startswith('jeans.loop')); extra = bring('details', lambda n: '.' in n); hair, = bring('hair', lambda n: n == 'hair')
     settle(shirt, jeans, get('shirt.collar'), [o for o in gear if o.name.startswith('band')])
     press(shirt, [o.name for o in extra if o.name.startswith(('shirt.pocketL', 'shirt.pocketR', 'shirt.placket'))], .012, .0028); press(shirt, ['band.back', 'band.front'], .030, .0062)
-    press(jeans, [o.name for o in extra if o.name.startswith('jeans')], .012, .0028)
+    me = jeans.data; ways = [v.normal.copy() for v in me.vertices]; much = creases([v.co for v in me.vertices]) * .0055
+    much = np.where([v.co.z < .24 for v in me.vertices], np.maximum(much, 0), much)   # the boots are right below
+    for v, w, d in zip(me.vertices, ways, much): v.co += w * float(d)
+    me.update(); press(jeans, [o.name for o in extra if o.name.startswith('jeans')], .012, .0028)
     # Weights first, from the whole skin.
     w, at = weights_of(body); co = [v.co.copy() for v in body.data.vertices]; faces = [tuple(p.vertices) for p in body.data.polygons if not (p.center.z < 1.2 and abs(p.center.x) > .33)]; skin = BVHTree.FromPolygons(co, faces)
     arms = np.array([at[b] for b in at if b[:-1] in ('fore', 'hand', 'grip')]); no_hands = w.copy(); W = {'body': w}; only = lambda b, n: np.eye(len(at))[[at[b]] * n]

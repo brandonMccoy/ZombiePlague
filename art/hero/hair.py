@@ -70,9 +70,11 @@ def main():
             t = (i + 1) / count; p = p + d * ds; hit, no, _, far = skull.find_nearest(p); out = (p - hit).dot(no); under = p.z < (1.672 if root.z > 1.64 else 1.60) and p.y > (.0 if root.z > 1.64 else -.03)
             if under:
                 # Below the ears it hangs from the width of the head and does not follow the neck.
-                a, b = np.interp(p.z, (1.485, 1.52, 1.575, 1.64, 1.68), (.150, .122, .097, .093, .088)), np.interp(p.z, (1.485, 1.52, 1.575, 1.64, 1.68), (.152, .120, .088, .092, .092)); e = math.hypot(p.x / a, (p.y + .035) / b); no = V((p.x / a / a, (p.y + .035) / b / b, 0)).normalized()
+                a, b = np.interp(p.z, (1.485, 1.52, 1.575, 1.64, 1.68), (.160, .134, .109, .098, .089)), np.interp(p.z, (1.485, 1.52, 1.575, 1.64, 1.68), (.160, .130, .094, .094, .092)); e = math.hypot(p.x / a, (p.y + .035) / b); no = V((p.x / a / a, (p.y + .035) / b / b, 0)).normalized()
                 if root.z > 1.64: hit = V((p.x / max(e, .01), (p.y + .035) / max(e, .01) - .035, p.z)); out = (p - hit).dot(no)
-            goal = comb(p, no, float(step(.0, .05, p.y)) * float(step(1.76, 1.66, p.z))) if not under else (V((0, 0, -1)) + no * (.05 + .75 * float(step(1.545, 1.505, p.z))) + V((np.sign(p.x) * min(1, abs(p.x) / .03) * (.04 + .55 * float(step(1.56, 1.51, p.z))), 0, 0))).normalized()
+            goal = comb(p, no, float(step(.0, .05, p.y)) * float(step(1.76, 1.66, p.z))) if not under else (V((0, 0, -1)) + no * (.05 + .75 * float(step(1.545, 1.505, p.z))) + V((np.sign(p.x) * min(1, abs(p.x) / .03) * (.04 + .38 * float(step(1.66, 1.60, p.z)) + .55 * float(step(1.56, 1.51, p.z))), 0, 0))).normalized()
+            # It falls in waves, and neighbors wave together.
+            if under: turn = math.atan2(p.x, p.y + .035); goal = goal + no * math.sin((1.655 - p.z) * 105 + 1.1 * math.sin(turn * 3) + phase * .18) * .85 + no.cross(goal) * math.sin((1.655 - p.z) * 80 + turn * 5 + phase * .25) * .75
             goal = goal + no.cross(goal) * math.sin(phase + t * 7) * sway * (1.6 if under else 1) + no * flare * max(0, t - .72) * (5 if under or root.z > 1.72 else 1)
             d = (d * .5 + goal.normalized() * .5).normalized()
             want = lift * min(1, .35 + t * 2.2) * (1 if not under else 1.0)
@@ -88,15 +90,15 @@ def main():
             w = width * (.55 + .45 * min(1, t * 4)) * (1 - .45 * t ** 3)
             for c, x in enumerate((-1, 0, 1)):
                 vs.append(q + side * x * w / 2 - up * abs(x) * w * .16); uv.append((tile + .02 + .96 * c / 2, 1 - t)); deep = min(1, lift / .017)
-                shade.append(min(1, (.52 + .48 * deep) * (.70 + .30 * min(1, t * 3)) * (.80 + .2 * float(step(1.55, 1.64, q.z)))))
+                shade.append(min(1, (.52 + .48 * deep) * (.70 + .30 * min(1, t * 3)) * (.90 + .1 * float(step(1.55, 1.64, q.z)))))
         for i in range(m - 1): a = base + i * 3; fs.extend([(a, a + 1, a + 4, a + 3), (a + 1, a + 2, a + 5, a + 4)])
     for k, (q, n) in enumerate(roots):
         x, y, z = abs(q.x), q.y, q.z; far = R.uniform(.86, 1.12); tile = int(R.integers(0, TILES - 2))
         if y < -.108 and z > 1.70: long, lift, flare, wild = R.uniform(.050, .086), R.uniform(.007, .014), .1, .20        # the fringe
         elif z > 1.755: long, lift, flare, wild = R.uniform(.075, .115), R.uniform(.012, .021), .1, .14                    # the top
         elif x > .045 and y < .012 and z > 1.66: long, lift, flare, wild = max(.05, .012 - y) + R.uniform(.02, .20) * float(step(-.09, -.03, y)), R.uniform(.007, .014), .0, .04         # over the ears
-        elif z > 1.69: long, lift, flare, wild = R.uniform(.11, .185), R.uniform(.012, .025), R.uniform(.1, .6), .09                      # the back of the head
-        else: long, lift, flare, wild = (z - 1.512) * R.uniform(.92, 1.10) + .010, R.uniform(.006, .022), R.uniform(.4, 1.3), .07  # down to the collar
+        elif z > 1.69: long, lift, flare, wild = R.uniform(.11, .180), R.uniform(.012, .025), R.uniform(.1, .6), .09                      # the back of the head
+        else: long, lift, flare, wild = (z - 1.522) * R.uniform(.86, 1.14) + .012, R.uniform(.006, .022), R.uniform(.4, 1.3), .07  # down to the collar
         lock(q, n, long * far, lift, R.uniform(.008, .0145), tile, wild, flare)
         # A close layer below, so that no skin shows.
         if k % 2 == 0: lock(q, n, long * .75, .0035, .024, int(R.integers(0, 3)), .03, .0)

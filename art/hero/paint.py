@@ -12,7 +12,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-from cloth import LIB, step, told
+from cloth import LIB, creases, step, told
 import details as D
 import people as P
 
@@ -116,6 +116,7 @@ def paint(part, look, d):
             # Whiskers fan out from the crotch, and folds lie behind the knee and over the boots.
             ang = np.arctan2(z - .90, np.maximum(.01, np.abs(x))); rays = np.sin(ang * 26 + cloud(p * 14) * 5); whisk = np.exp(-((z - .89) / .055) ** 2) * front * step(.02, .06, np.abs(x)) * (1 - step(.13, .19, np.abs(x)))
             fade = fade + whisk * step(.2, .9, rays) * .45; h += whisk * rays * .5; stack = np.exp(-((z - .22) / .10) ** 2) + .6 * np.exp(-((z - .52) / .07) ** 2) * ~front; h += folds(p, (0, 0, 1), 0, 0, 40) * (.5 + 1.2 * stack); fade = fade + stack * step(.55, .8, cloud(p * np.array([18, 18, 60]))) * .3
+            fold = creases(p); h += fold * 2.4; fade = fade + np.clip(fold, 0, 1) * .55; c = c * (1 - .34 * np.clip(-fold, 0, 1))[:, None]
             c, h = seam(c, h)
             hem = z < d.low + .022; c = mix(c, rgb(176, 198, 220), step(.45, .62, lump(flat(d.a * 70, e * 20))) * hem * .5 * (1 - step(.010, .020, e))); dirt = step(.30, .10, z) * (.35 + .65 * cloud(p * 22)); c = mix(c, rgb(112, 98, 78), dirt * .42)
             # The openings of the front pockets, which are cut in a curve from the belt to the side.
@@ -188,7 +189,7 @@ def folds(p, way, mid, wide, fine):
 def skin(d):
     """A weathered man in his thirties: tan, two days without a razor, lines on the forehead."""
     p = d.p; x, y, z = p.T; n = len(p); c = d.src[:, :3].copy(); lum = c.mean(1); head = z > 1.52; ax = np.abs(x)
-    c = c / np.maximum(.2, np.array([c[head, i].mean() for i in range(3)])) * rgb(178, 122, 92); c = mix(c, rgb(168, 98, 74), step(.45, .8, cloud(p * 26)) * .16)
+    c = c / np.maximum(.2, np.array([c[head, i].mean() for i in range(3)])) * rgb(172, 106, 70); c = mix(c, rgb(158, 84, 56), step(.45, .8, cloud(p * 26)) * .16)
     # Redder on nose, cheeks and ears, browner where the sun got to the arms and the throat.
     warm = np.exp(-(((ax - .0) / .018) ** 2 + ((z - 1.645) / .022) ** 2)) * (y < -.15) + .7 * np.exp(-(((ax - .046) / .022) ** 2 + ((z - 1.637) / .018) ** 2)) * (y < -.10) + (ax > .078) * (z > 1.6) * .7; c = mix(c, c * np.array([1.05, .82, .78]), np.clip(warm, 0, 1) * .42); c = mix(c, c * np.array([.93, .84, .77]), step(1.56, 1.44, z) * .4)
     pores = lump(p * 1500); fine = cloud(p * 700, 2); h = (.10 * (pores - .5) + .16 * (fine - .5)) * np.where(head, 1, .8); r = .50 + .10 * fine
@@ -289,7 +290,7 @@ def main():
             pic = pictures[look]; q = (S[T] * w).sum(1); m = len(pic); gx, gy = np.clip(q[:, 0] * m - .5, 0, m - 1.001), np.clip((1 - q[:, 1]) * m - .5, 0, m - 1.001); ix, iy = gx.astype(int), gy.astype(int); fx, fy = (gx - ix)[:, None], (gy - iy)[:, None]; src = (pic[iy, ix] * (1 - fx) + pic[iy, ix + 1] * fx) * (1 - fy) + (pic[iy + 1, ix] * (1 - fx) + pic[iy + 1, ix + 1] * fx) * fy
         import assemble as Z
         sharp = dots * Z.SHARP.get(look, 1); d = Dots(p=(C[T] * w).sum(1).astype(np.float32), s=f[:, 0], t=f[:, 1], src=src, e=near[Y, X] / sharp, a=along[Y, X] / sharp, low=.124); c, h, r, a = paint(name, look, d)
-        o = np.clip(shade[Y, X], 0, 1); deep = {'skin': .45, 'eyes': .25, 'brows': 0, 'lashes': 0, 'lens': .1, 'plastic': .2, 'seat': .35, 'coin': .35, 'fly': .45, 'pocket': .45, 'flap': .5}.get(look, .72); c = c * (1 - deep * (1 - o ** .8))[:, None]
+        o = np.clip(shade[Y, X], 0, 1); deep = {'skin': .45, 'eyes': .25, 'brows': 0, 'lashes': 0, 'lens': .1, 'plastic': .2, 'seat': .35, 'coin': .35, 'fly': .45, 'pocket': .45, 'flap': .5, 'hair': .45}.get(look, .72); c = c * (1 - deep * (1 - o ** .8))[:, None]
         if not (np.isfinite(c).all() and np.isfinite(h).all()): raise ValueError(f'{name}: a color or height is no number')
         color[Y, X], high[Y, X], rough[Y, X] = c, h * sharp / 1000 * (1.65 if look == 'skin' else 1), r
         if a is not None: solid[Y, X] = a

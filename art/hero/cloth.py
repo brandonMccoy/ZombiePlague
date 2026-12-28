@@ -21,6 +21,30 @@ def told(*what): print(f'HERO {time.time() - BEGAN:5.1f} s', *what, flush=True)
 def step(a, b, x): t = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
 
+def creases(p):
+    """Folds that wearing leaves in the jeans: over the thighs, around the knees and where the legs pile up on the boots. From -1, deep, to 1, high."""
+    x, y, z = np.asarray(p, float).T; high = np.zeros(len(x)); rng = np.random.default_rng(5)
+    for m in (-1, 1):
+        q = x * m; on = q > 0; mid = np.interp(z, (.10, .25, .40, .55, .70, .85, 1.0), (.200, .172, .174, .152, .126, .104, .095)); deep = np.interp(z, (.10, .40, .70, 1.0), (-.040, -.012, -.030, -.020))
+        around = np.arctan2(q - mid, -(y - deep)) * .078   # meters around the leg: 0 in front, more on the outside
+        def fold(a0, z0, a1, z1, wide, much):
+            """A ridge with a valley below it, from one spot to another, thinner toward its ends."""
+            nonlocal high
+            for turn in (-1, 0, 1):
+                da, dz = a1 - a0, z1 - z0; long = math.hypot(da, dz); a, b = around + turn * .078 * math.tau - (a0 + a1) / 2, z - (z0 + z1) / 2; s = (a * da + b * dz) / long; t = (b * da - a * dz) / long * (1 if da > 0 else -1) + .10 * long * (1 - (2 * s / long) ** 2)
+                high += on * np.clip(1 - (2 * s / long) ** 2, 0, 1) * much * (np.exp(-(t / wide) ** 2) - .85 * np.exp(-((t + wide * 1.7) / wide) ** 2))
+        # They fan out from the crotch.
+        for k, (up, far) in enumerate(((.955, .060), (.925, .075), (.895, .075), (.862, .070), (.825, .050))): fold(-.075, .880 - .012 * k, far * rng.uniform(.8, 1.1), up, .008, .55 * rng.uniform(.7, 1.1))
+        # Around the knee they run from both sides toward the front, and close together behind it.
+        for k in range(9): side = 1 if k % 2 else -1; z0 = .665 - .030 * k + rng.uniform(-.008, .008); fold(side * rng.uniform(.095, .125), z0 + rng.uniform(.005, .03), side * rng.uniform(.000, .035), z0 - rng.uniform(.012, .035), rng.uniform(.008, .012), rng.uniform(.6, 1.0))
+        for k in range(6): z0 = .610 - .033 * k + rng.uniform(-.006, .006); fold(.245 - rng.uniform(.075, .10), z0 + rng.uniform(-.012, .012), .245 + rng.uniform(.07, .10), z0 + rng.uniform(-.012, .012), .009, rng.uniform(.6, .95))
+        # Over the boots the legs are too long and pile up.
+        for k in range(10): z0 = .335 - .021 * k + rng.uniform(-.006, .006); a0 = rng.uniform(0, .078 * math.tau); far = rng.uniform(.10, .17); fold(a0, z0, a0 + far, z0 + rng.uniform(-.030, .030), rng.uniform(.008, .012), rng.uniform(.6, 1.0))
+        # Below the seat.
+        for k in range(3): fold(.150, .815 - .028 * k, .285, .835 - .034 * k, .009, .6 - .1 * k)
+    return np.clip(high, -1, 1.2)
+
+
 def cut(bm, spot, way, where, seam=True, clear=0):
     """Slits the cloth along a plane, where `where` says so of the middle of a face. `clear` 1 drops what lies in front of the plane."""
     faces = [f for f in bm.faces if where(f.calc_center_median())]
