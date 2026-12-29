@@ -5,6 +5,7 @@ import { ACTS, BOSS, DEATH, HEADS, type HeadAct } from '../../data/boss';
 import type { BossId } from '../../data/gallery';
 import { HAUL, HAULER, HAULER_ACTS, HAULER_DEATH } from '../../data/hauler';
 import { BEAR, BEAR_ACTS, BEAR_DEATH } from '../../data/polar';
+import { CAPTAIN, CAPTAIN_ACTS } from '../../data/captain';
 import { PUMPER, PUMPER_ACTS, PUMPER_DEATH } from '../../data/pumper';
 import { RAT_ACTS, RAT_SCENE, RATKING } from '../../data/ratking';
 import { ELEPHANT, ELEPHANT_ACTS, RING_ACTS, RING_DEATH, RING_SCENE, RINGMASTER } from '../../data/ringmaster';
@@ -15,6 +16,7 @@ import { AttendantBody } from '../attendant';
 import { BossBody, calm } from '../colossus';
 import { ElephantBody } from '../elephant';
 import { HaulerBody } from '../hauler';
+import { CaptainBody } from '../captain';
 import { PolarBody } from '../polar';
 import { PumperBody } from '../pumper';
 import { RatKingBody } from '../ratking';
@@ -100,6 +102,17 @@ export const KEEPERS: Record<BossId, Boss> = {
     tall: 3.9, wide: 6.6, stride: ELEPHANT.stride, acts: ELEPHANT_ACTS, rest: 'walk',
     moves: [{ name: 'Stand' }, { name: 'Walk', speed: ELEPHANT.walk }, act('Charge', 'charge', { lasts: 2, also: rush(11) }), act('Stomp', 'stomp'), act('Spray', 'spray'), act('Dazed', 'stunned'), act('Fall', 'fall', { lasts: 0.7 })],
     make: () => { const b = new ElephantBody(); return { root: b.root, pose: (dt, s) => b.pose(dt, { ...plain, ...s, act: s.act as never, battered: 0 }, s.time), dispose: () => b.dispose?.() }; },
+  },
+  captain: {
+    tall: CAPTAIN.tall, wide: 5.4, stride: CAPTAIN.stride, acts: CAPTAIN_ACTS, rest: 'move',
+    moves: [{ name: 'Stand' }, { name: 'Walk', speed: CAPTAIN.walk }, { name: 'Run', speed: CAPTAIN.run }, act('Swing', 'swing'), act('Slam', 'slam'), act('Pull', 'pull', { lasts: 0.5 }), act('Throw', 'throw'), act('Blow the horn', 'horn'), act('Rush', 'rush', { lasts: 0.8, also: rush(10) }), act('Tear off the nets', 'tear'), act('Dazed', 'stunned'), { name: 'Without the nets', anger: 3 }],
+    make: () => {
+      const b = new CaptainBody();
+      return {
+        root: b.root, dispose: () => b.dispose?.(),
+        pose: (dt, s) => b.pose(dt, { x: s.x, y: 0, lift: s.y, z: s.z, heading: s.heading, act: s.act as never, phase: s.phase, t: s.t, speed: s.speed, gait: s.gait, scene: -1, dead: -1, anger: s.anger, bared: s.anger ? 8 : 0, loose: s.anger > 2, way: s.heading, side: 1, hook: null, spot: s.act === 'slam' ? { x: s.x + Math.sin(s.heading) * 4.4, z: s.z + Math.cos(s.heading) * 4.4 } : null, tilt: 0, frozen: false, electric: false, burning: false, hurt: 0, health: s.health }, s.time),
+      };
+    },
   },
   polar: {
     tall: 4.3, wide: 5.6, stride: BEAR.stride, acts: BEAR_ACTS, rest: 'move',

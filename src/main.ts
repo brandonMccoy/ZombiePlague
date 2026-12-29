@@ -427,7 +427,7 @@ function react(dt: number): void {
       case 'shot': {
         sound.shot(e.weapon, world.progression.stats.fireRate);
         const heavy = e.weapon === 'shotgun';
-        input.rumble(heavy ? 0.8 : e.weapon === 'minigun' ? 0.5 : e.weapon === 'flamethrower' ? 0.18 : 0.3, heavy ? 140 : 60);
+        input.rumble(heavy ? 0.8 : e.weapon === 'minigun' ? 0.5 : e.weapon === 'flamethrower' || e.weapon === 'chainsaw' ? 0.18 : 0.3, heavy ? 140 : 60);
         break;
       }
       // Coming down again needs no announcement.
@@ -552,6 +552,19 @@ function react(dt: number): void {
       case 'anchorBeat': if (e.beat === 'bursts') input.rumble(1, 420); break;
       case 'plazaOpens': hud.toast('The way out is open'); break;
       case 'rinkShuts': input.rumble(0.4, 220); break;
+      case 'captainScene':
+        if (e.beat === 'rams') input.rumble(1, 500);
+        if (e.beat === 'still') hud.toast('Dodge to skip');
+        if (e.beat === 'anchor' || e.beat === 'hand' || e.beat === 'stands') input.rumble(0.9, 300);
+        if (e.beat === 'roars') hud.toast(bossName(world.level)!);
+        break;
+      case 'flukeSlams': case 'crateLands': case 'captainLands': case 'captainCrashes': case 'deckTears': case 'anchorPunches': input.rumble(0.8, 260); break;
+      case 'deckShakes': input.rumble(0.35, e.seconds * 1000); break;
+      case 'deckBreaks': case 'boatLies': input.rumble(1, 700); break;
+      case 'hornBlows': input.rumble(0.7, 900); break;
+      case 'captainDied': bossDead(); break;
+      case 'captainBeat': if (e.beat === 'tips' || e.beat === 'takes') input.rumble(0.8, 500); else if (e.beat === 'lands') input.rumble(1, 700); break;
+      case 'pierOpens': hud.toast('The way to the gate is open'); break;
       case 'bearScene':
         if (e.beat === 'stalks') hud.toast('Dodge to skip');
         if (e.beat === 'paw' || e.beat === 'slams') input.rumble(1, 260);
@@ -678,6 +691,7 @@ function frame(now: number): void {
   }
 
   sound.spin(screen === 'playing' ? world.player.spin : 0);
+  sound.chainsaw(screen === 'playing' && world.weapon.id === 'chainsaw' && !world.player.dead && !world.player.reloading ? view.saw : null);
   const still = screen === 'settings' ? settingsFrom : screen;
   sound.music(world, still === 'playing' ? 'play' : still === 'paused' || still === 'levelup' || still === 'map' ? 'held'
     : still === 'menu' || still === 'levels' || still === 'waves' ? 'menu' : still === 'gallery' ? gallery.mood : still === 'dead' || still === 'name' || still === 'over' ? 'quiet' : 'off', dt);

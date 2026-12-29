@@ -2,7 +2,7 @@ import { bossName, type LevelDef } from '../../data/level';
 import { BOSSES, metBoss, visited, type BossId } from '../../data/gallery';
 import { LEVELS } from '../../data/levels';
 import type { Save } from '../../data/save';
-import { anchorLayers, attendantLayers, bossLayers, haulerLayers, LAYERS, polarLayers, pumperLayers, ratKingLayers, ringmasterLayers, SCORES, SHELF, STREET, type Layer, type Score } from '../music';
+import { anchorLayers, attendantLayers, bossLayers, captainLayers, haulerLayers, LAYERS, polarLayers, pumperLayers, ratKingLayers, ringmasterLayers, SCORES, SHELF, STREET, type Layer, type Score } from '../music';
 
 /** A layer of a piece, or a piece that plays once, by the name of its file. */
 export interface Part { file: string; loud: number; /** Seconds it loops after. Without it, it plays once. */ loop?: number }
@@ -26,6 +26,7 @@ function pieceVersions(piece: Piece, parts: [string, Record<string, number>][]):
 }
 
 const FIGHT = { phase: 'fight', time: 0, tense: false, deadFor: -1 } as const, heads = (lost: number) => [0, 1, 2].map((i) => ({ dead: i < lost }));
+const HAND = { ...FIGHT, broken: false, loose: false };
 /** The parts of each fight, mixed by the same rules as in the fight itself. */
 const FIGHTS: Record<Exclude<BossId, 'elephant'>, [keyof typeof PIECES, [string, Record<string, number>][]]> = {
   colossus: ['COLOSSUS', [['Stalking', bossLayers({ phase: 'enter', heads: heads(0), charging: false })], ['Hunting', bossLayers({ phase: 'fight', heads: heads(0), charging: false })], ['Raging', bossLayers({ phase: 'fight', heads: heads(2), charging: false })]]],
@@ -36,6 +37,7 @@ const FIGHTS: Record<Exclude<BossId, 'elephant'>, [keyof typeof PIECES, [string,
   anchor: ['ANCHOR', [['Headlines', anchorLayers({ ...FIGHT, anger: 0, onAir: false, commercial: -1, perched: false })], ['On air', anchorLayers({ ...FIGHT, anger: 0, onAir: true, commercial: -1, perched: false })], ['The weather', anchorLayers({ ...FIGHT, anger: 1, onAir: false, commercial: -1, perched: false })], ['Static', anchorLayers({ ...FIGHT, anger: 2, onAir: false, commercial: -1, perched: false })], ['Commercial break', anchorLayers({ ...FIGHT, anger: 0, onAir: false, commercial: 0, perched: false })], ['On the lights', anchorLayers({ ...FIGHT, anger: 0, onAir: false, commercial: -1, perched: true })]]],
   ringmaster: ['RINGMASTER', [['The whip', ringmasterLayers({ ...FIGHT, anger: 0 })], ['The cannon', ringmasterLayers({ ...FIGHT, anger: 1 })], ['The elephant', ringmasterLayers({ ...FIGHT, anger: 2 })], ['Madness', ringmasterLayers({ ...FIGHT, anger: 3 })], ['Drum roll', ringmasterLayers({ ...FIGHT, anger: 0, tense: true })]]],
   polar: ['POLAR', [['The hunt', polarLayers({ ...FIGHT, anger: 0 })], ['Under the ice', polarLayers({ ...FIGHT, anger: 0, tense: true })], ['The train', polarLayers({ ...FIGHT, anger: 1 })], ['Broken ice', polarLayers({ ...FIGHT, anger: 2 })], ['Rage', polarLayers({ ...FIGHT, anger: 3 })]]],
+  captain: ['CAPTAIN', [['The crane', captainLayers({ ...HAND, anger: 0 })], ['The boat', captainLayers({ ...HAND, anger: 1 })], ['Under the pier', captainLayers({ ...HAND, anger: 2 })], ['Broken planks', captainLayers({ ...HAND, anger: 2, broken: true })], ['In the fog', captainLayers({ ...HAND, anger: 3, broken: true })], ['Without the nets', captainLayers({ ...HAND, anger: 3, broken: true, loose: true })]]],
 };
 
 /** Everything there is to hear. The street's own music belongs to the first level and to the wave mode. */

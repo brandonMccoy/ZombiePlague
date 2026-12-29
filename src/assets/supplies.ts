@@ -9,12 +9,13 @@ import { loadBoss } from './boss';
 import { loadNews } from './broadcast';
 import { loadCanvas } from './canvas';
 import { loadCrows } from './crows';
-import { loadDog } from './dog';
+import { loadDog, loadPoliceDog } from './dog';
 import { loadElephant } from './elephant';
 import { loadGhoul } from './ghoul';
 import { loadGlutton } from './glutton';
 import { loadHauler } from './hauler';
 import { loadHelicopter } from './helicopter';
+import { loadCaptain } from './captain';
 import { loadLion } from './lion';
 import { loadModels, loadScenery } from './models';
 import { once, putAway } from './packs';
@@ -30,13 +31,13 @@ import { loadZoo } from './zooanimals';
  * the game and its memory do not grow with the number of levels.
  */
 const SUPPLIES = {
-  gator: () => loadBeast('gator'), deer: () => loadBeast('deer'), rat: () => loadBeast('rat'), ghoul: loadGhoul, glutton: loadGlutton,
-  boss: loadBoss, hauler: loadHauler, attendant: loadAttendant, pumper: loadPumper, ratking: loadRatKing, anchor: loadAnchor, ringmaster: loadRingmaster, polar: loadPolar, elephant: loadElephant,
+  policedog: loadPoliceDog, gator: () => loadBeast('gator'), deer: () => loadBeast('deer'), rat: () => loadBeast('rat'), ghoul: loadGhoul, glutton: loadGlutton,
+  boss: loadBoss, hauler: loadHauler, attendant: loadAttendant, pumper: loadPumper, ratking: loadRatKing, anchor: loadAnchor, ringmaster: loadRingmaster, polar: loadPolar, captain: loadCaptain, elephant: loadElephant,
   heli: loadHelicopter, crow: loadCrows, canvas: loadCanvas, lion: loadLion, hyena: () => loadZoo('hyena'), chimp: () => loadZoo('chimp'), rhino: () => loadZoo('rhino'), python: () => loadZoo('python'), vulture: () => loadZoo('vulture'), penguin: () => loadZoo('penguin'), ads: loadAds, news: loadNews,
 } satisfies Record<string, () => Promise<unknown>>;
 type Supply = keyof typeof SUPPLIES;
 /** Names of the pictures that go with a supply, where they differ from it. */
-const PICTURES: Partial<Record<Supply, string[]>> = { ratking: ['ratking', 'ratling'], glutton: ['glutton', 'tentacle'] };
+const PICTURES: Partial<Record<Supply, string[]>> = { ratking: ['ratking', 'ratling'], glutton: ['glutton', 'tentacle'], deer: ['deer', 'deergreen'], hyena: ['hyena', 'hyenabones'] };
 
 interface Needs { supplies: Supply[]; folks: Folk[]; /** Folders of src/assets/sounds. */ sounds: string[] }
 
@@ -51,12 +52,17 @@ export function needsOf(level: LevelDef): Needs {
     for (const s of heard) sounds.add(s);
     for (const f of who) folks.add(f);
   };
-  bring(level.crew === 'town', [], [], ['townsman']);
+  bring(level.crew === 'town', [], [], ['townsman', 'townswoman', 'biker']);
+  bring((!level.crew || level.crew === 'town') && !level.without?.includes('runner'), [], [], ['marathoner']);
   bring(kinds.has('bloater') || !level.without?.includes('bloater'), [], [], ['gasbag']);
+  bring(kinds.has('matron') || !level.without?.includes('matron'), [], [], ['mother']);
+  bring(kinds.has('tarman'), [], [], ['tarman']);
   bring(level.crew === 'sewer', [], ['sewerfolk'], ['crew']);
+  bring(level.crew === 'city' && !level.without?.includes('dog'), ['policedog']);
   bring(level.crew === 'city', ['ads', 'news'], ['city'], ['citizens']);
   bring(level.crew === 'park', [], ['park', 'rides'], ['park']);
   bring(level.crew === 'zoo', ['lion', 'hyena', 'chimp', 'rhino', 'python', 'vulture', 'penguin'], ['zoo', 'zoopark', 'rides'], ['zoofolk']);
+  bring(level.crew === 'docks', [], ['docks'], ['dockfolk']);
   bring(level.boss, ['boss'], ['boss']);
   bring(level.lot, ['hauler'], ['hauler']);
   // The film with the helicopter starts on this roof.
@@ -67,6 +73,7 @@ export function needsOf(level: LevelDef): Needs {
   bring(level.plaza, ['anchor', 'ads', 'news'], ['anchor']);
   bring(level.ring, ['ringmaster', 'elephant'], ['ringmaster']);
   bring(level.rink, ['polar', 'lion'], ['polar']);
+  bring(level.pier, ['captain'], ['captain']);
   bring(level.finale === 'escape', ['ringmaster', 'canvas', 'lion']);
   return { supplies: [...supplies], folks: [...folks], sounds: [...sounds] };
 }
@@ -81,11 +88,11 @@ let last: Needs = { supplies: [], folks: [], sounds: [] };
  */
 export const gather = (level: LevelDef): Promise<() => void> => fetchNeeds(needsOf(level), [WAVES_ENTRY, ...LEVELS].find((l) => l.def === level)?.scenery ?? []);
 
-const FOLK: Record<NonNullable<LevelDef['crew']>, Folk> = { town: 'townsman', sewer: 'crew', city: 'citizens', park: 'park', zoo: 'zoofolk' };
+const FOLK: Record<NonNullable<LevelDef['crew']>, Folk> = { town: 'townsman', sewer: 'crew', city: 'citizens', park: 'park', zoo: 'zoofolk', docks: 'dockfolk' };
 /** The same for a single character of the gallery, dressed for one kind of level. Bosses go by their own names here, except the first one there was. */
 export function gatherFor(who: ZombieId | 'player', crew?: LevelDef['crew']): Promise<() => void> {
   const supply = who === 'colossus' ? 'boss' : who;
-  return fetchNeeds({ supplies: supply in SUPPLIES ? [supply as Supply] : [], folks: who === 'bloater' ? ['gasbag'] : crew ? [FOLK[crew]] : [], sounds: [] }, crew === 'city' ? ['citygear'] : crew === 'park' ? ['funfair'] : []);
+  return fetchNeeds({ supplies: who === 'dog' && crew === 'city' ? ['policedog'] : supply in SUPPLIES ? [supply as Supply] : [], folks: who === 'bloater' ? ['gasbag'] : who === 'matron' ? ['mother'] : who === 'tarman' ? ['tarman'] : who === 'runner' && !crew ? ['marathoner'] : crew === 'town' ? ['townsman', 'townswoman', 'biker'] : crew ? [FOLK[crew]] : [], sounds: [] }, crew === 'city' ? ['citygear'] : crew === 'park' ? ['funfair'] : []);
 }
 
 async function fetchNeeds(needs: Needs, scenery: LevelEntry['scenery']): Promise<() => void> {
