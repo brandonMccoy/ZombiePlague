@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
 import { PORTS } from '../assets/casings';
-import { actionAt, ejectsAfter } from '../assets/guns';
+import { ACTION, actionAt, ejectsAfter } from '../assets/guns';
 import { groundAt, groundTime, KERB, makeGround } from '../assets/ground';
 import { setNews, skyline, updateCity } from '../assets/city';
 import { OPENING } from '../data/midtown';
@@ -55,6 +55,7 @@ import { Acid } from './acid';
 import { EnemyBars } from './bars';
 import { PlayerBody, ROLL_SECONDS, ZombieBody, rollShare, tumble } from './acting';
 import { TIP } from './holds';
+import { dropMagazine, PistolDrill } from './pistol';
 import { Effects, MARK, Marks } from './effects';
 import { GHOUL_HEIGHT, GhoulBody } from './ghoul';
 import { Roaches } from './roaches';
@@ -568,6 +569,7 @@ export class SceneView {
     this.pumper.reset(world);
     this.ratking.reset(world);
     this.anchor.reset(world);
+    this.inHand = null;
     this.ring.reset(world);
     this.fair.reset(world);
     this.zoo.reset(world);
@@ -712,6 +714,7 @@ export class SceneView {
           if (e.kind === 'roaches') {
             this.roaches?.hit(e.id, e.heading);
             this.effects.splash(e.x, 0.05, e.z, e.heading, 1.2, 9, 1.8, 0x8a7a4a);
+          if (e.weapon === 'pistol') { if (this.inHand !== 'pistol') { this.inHand = 'pistol'; this.drill.draw(); } this.drill.shot(); }
             break;
           }
           // The hit sends a ripple through whatever is soft.
@@ -1159,6 +1162,10 @@ export class SceneView {
     if (this.hero) { this.actPlayer(dt, this.hero); this.eject(); this.lightPlayer(showLaser); return; }
     if (p.plunge) this.plunge(p.plunge);
     // The body faces the aim while the legs step the way the player walks, forward or backward.
+  /** The pistol is drawn when a level begins and whenever the player goes back to it. */
+  private readonly drill = new PistolDrill();
+  private inHand: WeaponId | null = null;
+  private readonly ready = new THREE.Vector3(); private readonly wrist = new THREE.Matrix4();
     let walk = speed > 0.3 ? angleDelta(p.heading, Math.atan2(p.vx, p.vz)) : 0, way = 1;
     if (Math.abs(walk) > Math.PI / 2 + 0.1) { walk = angleDelta(Math.PI, walk); way = -1; }
     this.legTurn += (walk - this.legTurn) * (1 - Math.exp(-14 * dt));
@@ -1242,8 +1249,10 @@ export class SceneView {
     this.bounce.position.set(p.x + sx * 0.7, y + 2.5, p.z + sz * 0.7 + 0.5);
     this.laser.visible = showLaser && !p.dead && !p.aiming && !this.roll && !p.climb && !p.roll?.leap;
     this.laser.position.set(p.x + sx * 0.9, y + GUN_HEIGHT, p.z + sz * 0.9);
-    const long = Math.max(0.1, this.world.sightLength() - 0.9), end = long + 0.9;
-    this.laser.rotation.set(-Math.atan2(this.baseAhead(p.x + sx * end, p.z + sz * end) - y, long), p.heading, 0, 'YXZ');
+    // It leaves under the barrel of the pistol, which is held higher than other guns, and ends where those of the others do.
+    const long = Math.max(0.1, this.world.sightLength() - 0.9), end = long + 0.9, high = this.hero && this.world.weapon.id === 'pistol' ? this.weapons.pistol.carry?.y ?? 0 : 0;
+    this.laser.position.y += high;
+    this.laser.rotation.set(-Math.atan2(this.baseAhead(p.x + sx * end, p.z + sz * end) - y - high, long), p.heading, 0, 'YXZ');
     this.laser.scale.z = long;
   }
 
@@ -1265,7 +1274,12 @@ export class SceneView {
     m.root.rotation.set(0, this.bodyHeading(), 0);
     this.kick = Math.max(0, this.kick - dt * 9);
     const reload = p.reloading > 0 ? Math.sin(this.world.reloadProgress * Math.PI) : 0, { action } = this.weapons[gun];
-    const slid = action ? actionAt(gun, this.since, 1 / (WEAPONS[gun].fireRate * this.world.progression.stats.fireRate), this.world.weapon.mag === 0) : 0;
+    let slid = action ? actionAt(gun, this.since, 1 / (WEAPONS[gun].fireRate * this.world.progression.stats.fireRate), this.world.weapon.mag === 0) : 0;
+    const drill = gun === 'pistol' && hero.person.fingers ? this.drill : undefined;
+    // Out of sight on a ladder or under a cover, he has it in his belt.
+    if (this.inHand !== gun || p.climb || this.world.opening !== null) { this.inHand = gun; this.drill.draw(); }
+    const falls = !!drill && !p.ailing.active.ice && drill.update(dt, p.reloading > 0 ? this.world.reloadProgress : null, this.world.weapon.mag === 0);
+    if (drill) slid = drill.slide(slid, ACTION.pistol!.travel);
     if (action) action.position.z = -slid;
     // Loading shell by shell, the gun stays tilted while the left hand goes back and forth.
     const { shells }: WeaponDef = WEAPONS[gun], tilt = shells ? Number(p.reloading > 0) : reload;
@@ -1274,7 +1288,7 @@ export class SceneView {
     m.hand.rotation.set(-this.kick * (long ? 0.05 : 0.16) + this.tilt * TIP[gun][0], 0, this.tilt * TIP[gun][1]);
     this.showAilments(p.ailing, p.x, p.z, 0.3, 1.3, 0.75, dt, p.vx, p.vz);
     this.tint(hero.person.material, p.ailing);
-    if (!p.ailing.active.ice) hero.pose(dt, { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, top: this.world.progression.stats.moveSpeed, weapon: gun, reload, kick: this.kick, slid, time: this.time, aim: this.aimed, swing: this.swing > 0 ? Math.sin((1 - this.swing / SWING) ** 0.6 * Math.PI) ** 0.7 : 0 }, m.hand);
+    if (!p.ailing.active.ice) hero.pose(dt, { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, top: this.world.progression.stats.moveSpeed, weapon: gun, reload, kick: drill ? 0 : this.kick, drill, slid, time: this.time, aim: this.aimed, swing: this.swing > 0 ? Math.sin((1 - this.swing / SWING) ** 0.6 * Math.PI) ** 0.7 : 0 }, m.hand);
     if (this.roll) hero.roll(this.roll.age, m.hand);
     const { ratking } = this.world, holder = ratking?.holder, deep = this.world.depthAt(p.x, p.z);
     if (p.climb) { m.hand.visible = false; m.root.position.y -= p.climb.up; climbLadder(m.root, hero.person, p.climb.up); }
@@ -1285,10 +1299,12 @@ export class SceneView {
     else if (deep > 0.1 && !p.roll) wade(m.root, hero.person, dt, deep, Math.hypot(p.vx, p.vz), angleDelta(m.root.rotation.y, Math.atan2(p.vx, p.vz)));
     hero.seize(dt, !!p.ailing.active.electric, this.time, m.hand);
     if (p.ailing.active.electric) this.shake = Math.max(this.shake, 0.1);
+    if (drill) { drill.place(m.hand, this.ready.set(-0.03 + carry!.x, GUN_HEIGHT + 0.02 + carry!.y, this.weapons.pistol.hold)); }
     if (this.world.opening !== null && climbOut(m.root, hero.person, this.world.opening)) m.hand.visible = false;
     if (p.plunge) { if (jumpInto) jumpInto(m.root, hero.person, p.plunge.t, p.plunge, { x: p.plunge.mx, z: p.plunge.mz }); else this.plunge(p.plunge); }
     if (p.aiming) {
       const held = this.throwing.held[p.throwable];
+    if (drill) { drill.carry(this.weapons.pistol.magazine, m.hand, hero.wristL(this.wrist)); if (falls) dropMagazine(this.effects, m.hand, p.heading, p.vx, p.vz); }
       hero.person.bones.gripR.getWorldPosition(held.position);
       held.position.y += 0.05;
       held.rotation.set(-0.3, p.heading, 0);

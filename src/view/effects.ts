@@ -250,7 +250,7 @@ export class Effects {
       b.bleeds = false;
     });
     const spent = (what: Spent) => { const { geometry, material } = CASINGS[what].make(); return new Scraps(scene, geometry, material, CASINGS[what].most, floor, () => {}, true); };
-    this.cases = { pistol: spent('pistol'), smg: spent('smg'), rifle: spent('rifle'), minigun: spent('minigun'), link: spent('link'), shotgun: spent('shotgun') };
+    this.cases = { pistol: spent('pistol'), smg: spent('smg'), rifle: spent('rifle'), minigun: spent('minigun'), link: spent('link'), magazine: spent('magazine'), shotgun: spent('shotgun') };
     scene.add(this.flash, this.fire);
     this.clear();
   }
@@ -316,6 +316,11 @@ export class Effects {
     if (weapon === 'minigun') { fly('minigun', 0.7 + Math.random() * 0.6, -0.4, 0.1); fly('link', 1.1 + Math.random() * 0.7, 0.3, -0.2); return; }
     const slow = weapon === 'shotgun' ? 0.75 : 1;
     fly(weapon, (1.8 + Math.random() * 1.2) * slow, (2 + Math.random()) * slow, 0.5);
+  }
+
+  /** An empty magazine slides out of the pistol at `at`, in the world, foot first along `way`. */
+  unload(at: THREE.Vector3, way: THREE.Vector3, heading: number, vx = 0, vz = 0): void {
+    this.cases.magazine.add({ x: at.x, y: at.y - this.stand(at.x, at.z), z: at.z, vx: vx * 0.8 + way.x * 0.7, vy: way.y * 0.9, vz: vz * 0.8 + way.z * 0.7, life: 20, size: CASINGS.magazine.radius / 0.4, bounce: 0.25 }, 0xffffff, new THREE.Euler(0, heading - Math.PI / 2, 1.2), new THREE.Vector3(r() * 2, r() * 3, -2.5 + r() * 2));
   }
 
   private spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: number): void {

@@ -8,7 +8,7 @@ import type { Rng } from '../sim/math';
 import { Ghoul, ghoulReady } from './ghoul';
 import { Glutton } from './glutton';
 import { Fingers } from './fingers';
-import { GUN_ENDS, gunReady, makeGun } from './guns';
+import { GUN_ENDS, gunReady, type Magazine, makeGun } from './guns';
 import { makeBody, reachFor, shapeOf, type Body } from './body';
 import { Kit, makePaint, type Paint } from './kit';
 import { hasModel, hasModels, variants } from './models';
@@ -271,7 +271,7 @@ function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
   return { ...rig, material };
 }
 
-export interface WeaponModel { /** How far in front of the chest it is held. */ hold: number; root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number; /** Metres from the grip up to the middle of the barrel. */ up: number; /** The part that turns when it fires. */ barrels?: THREE.Object3D; /** The part that slides back when it fires, see `actionAt`. */ action?: THREE.Object3D; /** Metres to the side and up from where other guns are held. */ carry?: { x: number; y: number } }
+export interface WeaponModel { /** Of a pistol that is loaded by hand. */ magazine?: Magazine; /** How far in front of the chest it is held. */ hold: number; root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number; /** Metres from the grip up to the middle of the barrel. */ up: number; /** The part that turns when it fires. */ barrels?: THREE.Object3D; /** The part that slides back when it fires, see `actionAt`. */ action?: THREE.Object3D; /** Metres to the side and up from where other guns are held. */ carry?: { x: number; y: number } }
 
 /** Matches where each Blender barrel ends. */
 const MUZZLE: Record<WeaponId, number> = { pistol: 0.32, shotgun: 0.84, smg: 0.52, rifle: 0.8, minigun: 0.92, flamethrower: 0.76 };
@@ -295,7 +295,8 @@ function makeMinigun(): Omit<WeaponModel, 'up'> & { up: number } {
 
 /** Where the modelled guns are held: in front of the chest, to the side and up. The stocks of the long ones rest against the shoulder. */
 const HELD: Record<WeaponId, { hold: number; carry?: { x: number; y: number } }> = {
-  pistol: { hold: HOLD.pistol }, shotgun: { hold: 0.455, carry: { x: -0.06, y: 0.08 } }, smg: { hold: 0.5, carry: { x: -0.05, y: -0.03 } }, rifle: { hold: 0.52, carry: { x: -0.06, y: 0 } },
+  // At the end of straight arms, with the sights just under the eyes.
+  pistol: { hold: 0.665, carry: { x: 0.015, y: 0.22 } }, shotgun: { hold: 0.455, carry: { x: -0.06, y: 0.08 } }, smg: { hold: 0.5, carry: { x: -0.05, y: -0.03 } }, rifle: { hold: 0.52, carry: { x: -0.06, y: 0 } },
   flamethrower: { hold: 0.387, carry: { x: -0.05, y: -0.03 } }, minigun: { hold: 0.155, carry: { x: -0.1, y: -0.3 } },
 };
 

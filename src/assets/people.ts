@@ -135,6 +135,7 @@ export class Person {
   readonly root = new THREE.Group();
   readonly bones = {} as Record<Joint, THREE.Bone>;
   readonly at: Shape['at'];
+const UNFIX = new THREE.Matrix4();
   readonly mesh: THREE.SkinnedMesh;
   readonly material: THREE.MeshStandardMaterial;
   /** What he wears that is a model of its own, by name. Each may be hidden. */
@@ -195,6 +196,12 @@ export class Person {
 
   dispose(): void { this.material.dispose(); this.worn.shades?.material && (this.worn.shades.material as THREE.Material).dispose(); this.mesh.skeleton.dispose(); }
 }
+
+  /** Where a joint is and how it is turned, measured the way `turn` takes it, in the space of the root. */
+  facing(j: Joint, out: THREE.Matrix4): THREE.Matrix4 {
+    this.bones.hips.updateWorldMatrix(true, true);
+    return out.copy(this.root.matrixWorld).invert().multiply(this.bones[j].matrixWorld).multiply(UNFIX.makeRotationFromQuaternion(this.shape.unfix[j]!));
+  }
 
 /** Skin, cloth and hair, and what death, dirt and bullets did to them. */
 function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], swell: { value: number } | null, lit = true): THREE.MeshStandardMaterial {

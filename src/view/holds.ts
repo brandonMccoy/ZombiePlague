@@ -50,7 +50,7 @@ export const HOLDS: Record<WeaponId, Record<Side, Hold>> = {
 };
 
 /** How far the chest turns side on, right shoulder back, so that the left hand reaches the front of a gun whose stock is at the right shoulder. */
-export const TWIST: Record<WeaponId, number> = { pistol: -0.18, shotgun: -0.75, smg: -0.6, rifle: -0.7, flamethrower: -0.6, minigun: -0.5 };
+export const TWIST: Record<WeaponId, number> = { pistol: -0.05, shotgun: -0.75, smg: -0.6, rifle: -0.7, flamethrower: -0.6, minigun: -0.5 };
 
 const ease = (a: number, b: number, t: number) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 /**

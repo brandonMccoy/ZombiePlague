@@ -94,7 +94,7 @@ export class Hero {
     this.kick = Math.max(0, this.kick - dt * 9);
     this.gun(true);
     const { carry } = weapons[this.weapon];
-    m.hand.position.set((long ? -0.1 : -0.03) + (carry?.x ?? 0) - low * 0.02, lerp(1.28 + (long ? 0.05 : 0.02) + this.kick * 0.012, 0.98, low), weapons[this.weapon].hold - this.kick * (long ? 0.05 : 0.075) + low * 0.02);
+    m.hand.position.set((long ? -0.1 : -0.03) + (carry?.x ?? 0) - low * 0.02, lerp(1.28 + (long ? 0.05 : 0.02 + (carry?.y ?? 0)) + this.kick * 0.012, 0.98, low), (long ? weapons[this.weapon].hold : lerp(weapons[this.weapon].hold, 0.5, low)) - this.kick * (long ? 0.05 : 0.075) + low * 0.02);
     m.hand.rotation.set(-this.kick * (long ? 0.05 : 0.16) + low * 0.75, low * 0.35, 0);
     if (!hero) return;
     hero.jolt.now.set(...this.bow);
