@@ -209,7 +209,8 @@ export class PumperStage {
 
   private nozzle(): THREE.Vector3 {
     const h = this.world.pumper!;
-    return this.body?.root.visible ? this.body.muzzle().at : new THREE.Vector3(h.nozzle.x, 1.1, h.nozzle.z);
+    // The lot is as high as a kerb, and he stands on it.
+    return this.body?.root.visible ? this.body.muzzle().at.setY(this.body.muzzle().at.y + this.group.position.y) : new THREE.Vector3(h.nozzle.x, 1.1, h.nozzle.z);
   }
 
   private jolt(force: number): void { this.shake = Math.max(this.shake, force); }
