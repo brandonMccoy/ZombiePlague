@@ -144,7 +144,7 @@ export class RatBody implements BeastBody {
     const set = (b: RatBone, x: number, y = 0, z = 0) => { const r = bones[b].rotation; r.x += (x - r.x) * slack * 0.24; r.y += (y - r.y) * slack * 0.2; r.z += (z - r.z) * slack * 0.2; };
     set('hips', 0.1); set('spine', 0.18, side * 0.1); set('chest', 0.2, side * 0.12); set('neck', -0.15, side * 0.15); set('head', 0.1, side * 0.2); set('jaw', 0.5);
     // On its side now, so that nodding curls the tail along the floor, and turning lets it down onto it.
-    TAILS.forEach((b, i) => set(b, 0.26 + kick(i) * 0.4, side * [0.05, 0, -0.08, -0.08, -0.02][i], 0));
+    TAILS.forEach((b, i) => set(b, 0.26 + kick(i) * 0.4, side * [0.02, -0.02, -0.14, -0.12, -0.06][i], 0));
     for (const S of ['L', 'R'] as const) {
       const o = S === 'L' ? 0 : 2;
       set(`arm${S}`, -0.4 + kick(o)); set(`fore${S}`, -0.5 + kick(o + 1)); set(`wrist${S}`, 0.7); set(`fingers${S}`, 0.4);
