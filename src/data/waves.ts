@@ -17,7 +17,7 @@ export const WAVES = {
     matron: { base: 0.05, perWave: 0.004, most: 0.09 },
   } as Partial<Record<ZombieId, { base: number; perWave: number; most: number }>>,
   /** Each wave puts the next of these somewhere in the street, and the player is not told which. One they carry never comes again, except a minigun they have emptied. Once all are out, a wave hides a box of ammo instead. */
-  guns: ['shotgun', 'smg', 'rifle', 'flamethrower', 'minigun'] as WeaponId[],
+  guns: ['shotgun', 'smg', 'rifle', 'flamethrower', 'minigun', 'chainsaw'] as WeaponId[],
   /** Waves until another minigun may come. */
   again: 5,
   /** Metres a new gun keeps from the player, from other guns, and from walls and wrecks. */

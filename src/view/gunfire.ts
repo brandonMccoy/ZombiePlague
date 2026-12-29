@@ -18,6 +18,7 @@ const STREET: Record<WeaponId, { gain: number; length: number }> = {
   minigun: { gain: 0.36, length: 2 },
   // Its fire is a loop, see audio.ts, so there are no shots to answer.
   flamethrower: { gain: 0, length: 1 },
+  chainsaw: { gain: 0, length: 1 },
 };
 
 /** Every recording of one gun, as WAV files for open(). */

@@ -3,7 +3,7 @@ import { hide, WOUNDS } from './dog';
 import { NOISE, readPart, type Part } from './sculpt';
 
 /**
- * The fat man who sits in the sewers, whole and burst open, and the tentacles that live in his belly, all made by art/glutton.py. Like the other
+ * The fat man who sits in the sewers, whole and burst open, and the tentacles that live in his belly, made by art/tripo_glutton.py and art/glutton.py. Like the other
  * models they are not in the repository, and without them plain ones of balls and boxes stand in.
  */
 const pictures = import.meta.glob<string>('./models/{glutton_whole,glutton_burst,tentacle}/*.webp', { query: '?url&pack', import: 'default', eager: true });
@@ -63,7 +63,9 @@ export class Glutton {
   private next = 0;
 
   constructor() {
-    const at = (b: GluttonBone) => new THREE.Vector3(BONES[b][1], BONES[b][2], BONES[b][3]);
+    // Another body brings joints of its own.
+    const own = parts.whole?.data.bones as Record<string, { at: [number, number, number] }> | undefined;
+    const at = (b: GluttonBone) => (own?.[b] ? new THREE.Vector3(...own[b].at) : new THREE.Vector3(BONES[b][1], BONES[b][2], BONES[b][3]));
     for (const b of NAMES) {
       const parent = BONES[b][0] as GluttonBone | '', bone = (this.bones[b] = new THREE.Bone());
       bone.position.copy(at(b));
@@ -113,7 +115,7 @@ export class Glutton {
       m.customProgramCacheKey = () => 'glutton';
     }
     if (this.materials.length) { m.color = this.materials[0].color; m.emissive = this.materials[0].emissive; } // One tint for all of him.
-    else m.color.setRGB(0.80, 0.86, 0.90).multiplyScalar(0.56);
+    else if (!parts.whole?.data.own) m.color.setRGB(0.80, 0.86, 0.90).multiplyScalar(0.56);
     this.materials.push(m);
     return m;
   }

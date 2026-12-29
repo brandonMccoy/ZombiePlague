@@ -15,6 +15,12 @@ describe('the dead made by Brandon', () => {
     expect(all.length).toBeGreaterThan(1);
     for (const { def } of all) expect(needsOf(def).folks).toContain('mother');
   });
+  it('bring the crawling babies wherever there is a matron to burst', () => {
+    for (const { def } of [WAVES_ENTRY, ...LEVELS]) expect(needsOf(def).folks.includes('baby')).toBe(needsOf(def).folks.includes('mother'));
+  });
+  it('send the jumper, the courier, the riot cop and the mascot into the city center only', () => {
+    for (const who of ['jumper', 'courier', 'riotcop', 'teddy'] as const) expect(LEVELS.filter((l) => needsOf(l.def).folks.includes(who)).map((l) => l.def.crew)).toEqual(['city']);
+  });
   it('run the marathon wherever runners have no trade', () => {
     expect([WAVES_ENTRY, ...LEVELS].filter((l) => needsOf(l.def).folks.includes('marathoner')).map((l) => l.def.crew)).toEqual([WAVES_ENTRY, ...LEVELS].filter((l) => !l.def.crew || l.def.crew === 'town').map((l) => l.def.crew));
   });

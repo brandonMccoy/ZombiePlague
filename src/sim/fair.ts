@@ -133,7 +133,7 @@ export class Fair {
   }
   private pulled(ride: 'swing' | 'bumpers' | 'striker', { x, z }: { x: number; z: number }): void { this.w.events.push({ type: 'rideStarts', ride, x, z }); }
   /** A shot along a unit vector, which would otherwise go `length` metres. Returns how far it gets. */
-  shoot(x: number, z: number, dx: number, dz: number, length: number): number {
+  shoot(x: number, z: number, dx: number, dz: number, length: number, _damage?: number): number {
     let first: { hit: () => void } | null = null, least = Infinity;
     for (const m of this.marks()) { const t = rayCircle(x, z, dx, dz, m.x, m.z, m.r); if (t < least && t < length + m.deep) { least = t; first = m; } }
     if (!first) return length;

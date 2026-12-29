@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { WeaponId } from '../data/weapons';
 import { GUN_ENDS, MAGAZINE, MAGAZINES } from './guns';
 
-export type Fires = Exclude<WeaponId, 'flamethrower'>;
+export type Fires = Exclude<WeaponId, 'flamethrower' | 'chainsaw'>;
 export type Spent = Fires | 'link' | 'magazine' | 'rifleMagazine' | 'smgMagazine';
 
 /** Larger than life, like the guns and a little more, or nobody would see them from up there. */

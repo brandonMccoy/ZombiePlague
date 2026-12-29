@@ -41,6 +41,8 @@ const FORE: Record<WeaponId, ReturnType<typeof holdAt>> = {
   shotgun: holdAt(0.012, -0.027, 0.32, new THREE.Vector3(-0.75, 0.05, 0.65), new THREE.Vector3(-0.35, 1, 0), 1.25),
   // Round the upright handle under the shroud.
   flamethrower: holdAt(0.02, -0.035, 0.53, new THREE.Vector3(-0.2, 0.1, 1), new THREE.Vector3(-1, 0.1, 0), 1.45),
+  // On the tube over the engine.
+  chainsaw: holdAt(0.0, 0.222, 0.226, new THREE.Vector3(-0.3, -0.2, 0.9), new THREE.Vector3(0, -1, 0), 1.5),
   // On the carry handle over the housing.
   minigun: holdAt(0.0, 0.236, 0.235, new THREE.Vector3(-0.85, -0.25, 0.45), new THREE.Vector3(0, -1, 0), 1.5),
   rifle: holdAt(0.012, -0.025, 0.33, new THREE.Vector3(-0.75, 0.05, 0.65), new THREE.Vector3(-0.35, 1, 0), 1.25),

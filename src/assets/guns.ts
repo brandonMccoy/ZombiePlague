@@ -14,7 +14,7 @@ const folder = (id: WeaponId) => (id === 'pistol' ? './models/pistol' : `./model
 /** Metres from the grip to the end of the barrel and up to its middle, as the scripts print them, and up to the line the minigun's barrels turn about. */
 export const GUN_ENDS: Record<WeaponId, { muzzle: number; up: number }> = {
   pistol: { muzzle: 0.2158, up: 0.034 }, shotgun: { muzzle: 0.7282, up: 0.0456 }, smg: { muzzle: 0.4367, up: 0.1014 }, rifle: { muzzle: 0.7681, up: 0.1029 },
-  minigun: { muzzle: 0.8786, up: 0.0207 }, flamethrower: { muzzle: 0.5144, up: 0.0893 },
+  minigun: { muzzle: 0.8786, up: 0.0207 }, flamethrower: { muzzle: 0.5144, up: 0.0893 }, chainsaw: { muzzle: 0.92, up: 0.012 },
 };
 
 /**

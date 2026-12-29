@@ -67,15 +67,15 @@ def posed(p, w, BONES, turns):
     joints = {b: whole[b][0] @ np.array(a) + whole[b][1] for b, (_, a, _) in BONES.items()}; return sum(w[:, [i]] * (p @ whole[b][0].T + whole[b][1]) for i, b in enumerate(BONES)), joints
 
 
-def write(name, p, f, uv, w, joints, BONES, pictures, scale, bright, more=lambda game: {}, tips={}, **sheets):
-    """As the game wants it: to its left, up, ahead, and the middle of its hips over the origin's line."""
+def write(name, p, f, uv, w, joints, BONES, pictures, scale, bright, more=lambda game: {}, tips={}, limb=False, **sheets):
+    """As the game wants it: to its left, up, ahead, and the middle of its hips over the origin's line. A `limb` keeps the place it has."""
     base, bump, rm = pictures; names = list(BONES); OUT = os.path.join(P.OUT, name)
-    mid = joints['hips'][0]; game = lambda q: np.stack([q[..., 0] - mid, q[..., 2], -q[..., 1]], -1) * scale; g = game(p); g[:, 1] -= g[:, 1].min()
+    mid = 0 if limb else joints['hips'][0]; game = lambda q: np.stack([q[..., 0] - mid, q[..., 2], -q[..., 1]], -1) * scale; g = game(p); g[:, 1] -= 0 if limb else g[:, 1].min()
     n = np.zeros_like(g); a = np.cross(g[f[:, 1]] - g[f[:, 0]], g[f[:, 2]] - g[f[:, 0]]); [np.add.at(n, f[:, j], a) for j in range(3)]; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-    corner = np.concatenate([f.reshape(-1, 1), np.round(uv.reshape(-1, 2) * 65535).astype(int)], 1); corner, index = np.unique(corner, axis=0, return_inverse=True); who = corner[:, 0]; spot = corner[:, 1:] / 65535; assert len(who) < 65536
+    corner = np.concatenate([f.reshape(-1, 1), np.round(uv.reshape(-1, 2) * 65535).astype(int)], 1); corner, index = np.unique(corner, axis=0, return_inverse=True); who = corner[:, 0]; spot = corner[:, 1:] / 65535; wide = len(who) > 65535
     top = np.argsort(-w[who], 1)[:, :4]; part = np.round(np.take_along_axis(w[who], top, 1) * 255).astype(int); part[:, 0] += 255 - part.sum(1); pack = lambda a, t: base64.b64encode(np.ascontiguousarray(a).astype(t).tobytes()).decode()
     data = {'bones': {b: {'parent': BONES[b][0], 'at': game(joints[b]).round(4).tolist(), **({'tip': game(tips[b]).round(4).tolist()} if b in tips else {})} for b in names}, **more(game), 'count': len(who), 'position': pack(g[who], '<f4'), 'normal': pack(np.round(n[who] * 32767), '<i2'), 'uv': pack(np.stack([spot[:, 0], 1 - spot[:, 1]], 1) * 65535, '<u2'),
-            'coat1': pack(np.full((len(who), 3), round(math.sqrt(bright) * 255)), 'u1'), 'joints': pack(top, 'u1'), 'weights': pack(part, 'u1'), 'index': pack(index.reshape(-1, 3), '<u2')}
+            'coat1': pack(np.full((len(who), 3), round(math.sqrt(bright) * 255)), 'u1'), 'joints': pack(top, 'u1'), 'weights': pack(part, 'u1'), 'index': pack(index.reshape(-1, 3), '<u4' if wide else '<u2'), **({'wide': True} if wide else {})}
     os.makedirs(OUT, exist_ok=True); json.dump(data, open(os.path.join(OUT, name + '.json'), 'w'))
     b = shrunk(bump, SIZE) * 2 - 1; b /= np.maximum(np.linalg.norm(b, axis=2, keepdims=True), 1e-6); relief = np.stack([b[..., 0] * .5 + .5, b[..., 1] * .5 + .5, shrunk(rm, SIZE)[..., 1]], -1)
     told(name, len(who), 'corners', len(f), 'triangles', g.min(0).round(2), g.max(0).round(2), {k: v['at'] for k, v in data['bones'].items() if k in ('hips', 'head', 'jaw')}, 'KB', [P.save(os.path.join(OUT, k + '.webp'), px[::-1], 92) // 1024 for k, px in (('coat1', shrunk(base, SIZE)), ('relief', relief), *sheets.items())])

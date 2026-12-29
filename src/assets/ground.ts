@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AREAS as ZOO_AREAS } from '../data/zoogear';
 import { denFloor } from './zoo';
+import { inRiver, RIVER } from '../data/docksgear';
 import { AREAS, BIG_TOP, CAROUSEL, SWINGS } from '../data/park';
 import { around, heightAt, within, type FloorPaint, type LevelDef, type Rect, type Road } from '../data/level';
 import { slopes } from './hills';
@@ -39,6 +40,17 @@ const intoStreet = (level: LevelDef, x: number, z: number) => { let best = -Infi
 /** Height of the street, floor or ramp under a spot. Feet ride over a kerb instead of jumping. */
 export const groundAt = (level: LevelDef, x: number, z: number): number => level.boss && x > level.boss.x - 1 && Math.abs(z - level.boss.z) < 9.6 ? 0 : level.sewer ? sewerHeight(level.sewer, x, z) : level.woods ? groundIn(level.woods, x, z) : level.zoo && Math.hypot(x, z) < 14.6 ? denFloor(x, z, KERB) : heightAt(level, x, z) ?? KERB * clamp(0.5 - intoStreet(level, x, z) / 0.36, 0, 1);
 
+/** Where the ground is cut along the river. */
+const SHORES: Rect[] = [...RIVER, { x0: -500, z0: 40, x1: 500, z1: 500 }, { x0: 26, z0: -500, x1: 500, z1: -50 }];
+/** The bank on which the river throws whatever it carries, down into the water to the south and the east. */
+function mudBank(material: THREE.Material): THREE.Mesh {
+  const x0 = -92, z0 = 8, nx = 80, nz = 56, step = 0.8, g = new THREE.PlaneGeometry(nx * step, nz * step, nx, nz).rotateX(-Math.PI / 2).translate(x0 + (nx * step) / 2, 0, z0 + (nz * step) / 2), p = g.getAttribute('position'), keep: number[] = [], out = (x: number, z: number) => Math.max(x + 34, z - 40);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), d = out(x, z) + 0.45 * Math.sin(x * 0.8 + z * 0.5) + 0.3 * Math.sin(x * 1.9 - z * 1.3), t = clamp((d + 0.6) / 6.5, 0, 1); p.setY(i, KERB - 0.03 - 3.2 * t * t * (2.2 - 1.2 * t) - (out(x, z) < 0 ? 0.05 : 0) + (t > 0.05 ? 0.07 * Math.sin(x * 2.3) * Math.sin(z * 2.9) : 0)); }
+  const at = g.getIndex()!; for (let i = 0; i < at.count; i += 3) { let near = false; for (let k = 0; k < 3; k++) near ||= out(p.getX(at.getX(i + k)), p.getZ(at.getX(i + k))) > -0.3; if (near) keep.push(at.getX(i), at.getX(i + 1), at.getX(i + 2)); }
+  g.setIndex(keep); g.computeVertexNormals(); g.setAttribute('zone', new THREE.BufferAttribute(new Float32Array(p.count).fill(-1), 1));
+  const o = new THREE.Mesh(g, material); o.receiveShadow = true; return o;
+}
+
 /** Pixels per metre of the picture that says where road paint and repairs are. */
 const PLAN = 14;
 
@@ -49,13 +61,13 @@ function texturedGround(level: LevelDef, rng: Rng): THREE.Object3D {
   const inside = (r: Rect, x: number, z: number) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
 
   // Cut along every edge there is, so each piece is one kind of ground.
-  const decks = level.storeys?.decks ?? [], ramps = level.storeys?.ramps ?? [], all = [...level.roads, ...level.sidewalks, ...level.lots, ...level.parks, ...(level.gravel ?? []), ...(level.wild ?? []), ...decks], streets = level.roads.filter((r) => !r.kind), rural = level.roads.filter((r) => r.kind);
+  const decks = level.storeys?.decks ?? [], ramps = level.storeys?.ramps ?? [], all = [...level.roads, ...level.sidewalks, ...level.lots, ...level.parks, ...(level.gravel ?? []), ...(level.wild ?? []), ...decks, ...(level.docks ? SHORES : [])], streets = level.roads.filter((r) => !r.kind), rural = level.roads.filter((r) => r.kind);
   const cuts = (from: number, to: number, list: number[]) => [...new Set([from, to, ...list.filter((v) => v > from && v < to)])].sort((a, b) => a - b);
   const xs = cuts(left, left + w, all.flatMap((r) => [r.x0, r.x1])), zs = cuts(top, top + h, all.flatMap((r) => [r.z0, r.z1]));
   const pieces: THREE.BufferGeometry[] = [];
   for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) {
     const x = (xs[i] + xs[i - 1]) / 2, z = (zs[j] + zs[j - 1]) / 2, is = (list: Rect[]) => list.some((r) => inside(r, x, z));
-    if (is(decks)) continue;
+    if (is(decks) || (level.docks && inRiver(x, z))) continue;
     // 0 is asphalt, 1 paving, 2 grass, 3 anything else. Below, 4 is a floor under a roof, 5 one under the sky, 6 a ramp. -1 is gravel and -2 a wooded hillside.
     const road = is(level.roads), zone = road || is(level.lots) ? 0 : is(level.sidewalks) ? 1 : is(level.parks) ? 2 : is(level.gravel ?? []) ? -1 : is(level.wild ?? []) ? -2 : level.wild && !level.sidewalks.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) ? 2 : 3;
     const g = new THREE.PlaneGeometry(xs[i] - xs[i - 1], zs[j] - zs[j - 1]).rotateX(-Math.PI / 2).translate(x, is(streets) ? 0 : KERB, z);
@@ -82,6 +94,7 @@ function texturedGround(level: LevelDef, rng: Rng): THREE.Object3D {
   const plan = roadPlan(level, rng, left, top, w, h);
   const surface = groundMaterial(plan, new THREE.Vector4(left, top, w, h), rural.length && streets.length ? streets : level.roads, rural, level.storeys?.pitch, level.fair, level.zoo, level.rink), ground = new THREE.Mesh(mergeGeometries(pieces), surface);
   if (level.wild?.length) group.add(...slopes(level, KERB, surface));
+  if (level.docks) group.add(mudBank(surface));
   ground.userData.own = plan; // Goes away with the street.
   ground.receiveShadow = true;
   group.add(ground);
@@ -102,7 +115,8 @@ function texturedGround(level: LevelDef, rng: Rng): THREE.Object3D {
       }
     }
   }
-  group.add(...inTiles(stones, makeSurface(), true), ...litter(level, rng));
+  const loose = [...inTiles(stones, makeSurface(), true), ...litter(level, rng)];
+  if (loose.length) group.add(...loose);
   return group;
 }
 

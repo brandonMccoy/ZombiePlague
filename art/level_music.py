@@ -10,6 +10,7 @@ sewer is slime, pipes and small feet, with three beats inside every beat, city i
 is the organ of a merry-go-round, a waltz whose motor is dying. park-inside is for its fun house, the parts called wheel for the Ferris wheel
 that comes loose, and park-carousel is a sound of the place itself: move it to src/assets/sounds/park/carousel1.ogg once it is packed.
 zoo is hand drums, a long flute and seven steps to the bar, with zoo-reptiles for the reptile house and the parts called lion for the one that hunts the player.
+docks is a shanty: a concertina, the crew that hums and hauls, sea boots on planks and a foghorn.
 Nothing here may knock or ring like a cowbell, which Brandon does not like.
 """
 import sys
@@ -893,6 +894,121 @@ def lion_flees():
     return x.hall(2.8, .45, 45, 4500).x
 
 
+# ---- the docks: B flat minor, 105 beats a minute, 42 bars in three verses of seven chords, so the last one is always a wave too many
+DOCKS = Song(105, 'Bbm Bbm Gb Ab Bbm Fm Gb  Bbm Db Ab Ebm Bbm Gb Fm  Ebm Bbm Gb Db Ebm Fm Fm', 7)
+
+
+def squeezebox(path, d, push=.5):
+    """A concertina with salt in it. `path` is seconds and notes, `push` how hard the bellows are leaned on."""
+    t = T(d); at, to = zip(*[(s, np.log2(hz(n))) for s, n in path]); f = 2 ** np.interp(t, at, to); x = 0
+    for det, g in ((.9955, 1), (1.0052, .9), (2.003, .3)):
+        w = np.cumsum(f * det) / SR + m.rng.random(); x = x + g * (2 * (w % 1) - 1 + .6 * np.sign(np.sin(2 * np.pi * w)))
+    bellows = .75 + .25 * np.sin(2 * np.pi * 3.3 * t + 6 * m.rng.random())
+    return (band(x, 170, 1500 + 1500 * push) + .4 * band(x, 1100, 1900)) * .3 * bellows * swell(t, .05, .12) + band(noise(d), 700, 3000) * .02 * swell(t, .05, .2)
+
+
+def crew(note, d, vowel=0., hard=0.):
+    """Eight men with no breath left. `vowel` goes from oh to ah, `hard` makes a shout of it."""
+    t = T(d); x = 0
+    for _ in range(8):
+        drift = .004 * np.sin(2 * np.pi * m.rng.uniform(.4, 1.1) * t + 6 * m.rng.random()) + m.rng.normal(0, .004) - hard * .12 * np.clip(t / d, 0, 1) ** 2
+        w = np.cumsum(hz(note) * (1 + drift)) / SR + m.rng.random(); x = x + 2 * (w % 1) - 1
+    x = x + noise(d) * (.5 + 1.5 * hard)
+    y = band(x, 90, 260) * .5 + band(x, 380 + 220 * vowel, 560 + 320 * vowel) + .5 * band(x, 800 + 250 * vowel, 1050 + 300 * vowel) + .12 * band(x, 2300, 2900)
+    return y * .16 * (np.minimum(1, t / .02) * np.exp(-t * 3 / d) if hard else swell(t, min(1.1, d * .3), min(1.3, d * .35)))
+
+
+def planks(d=.42):
+    """Sea boots coming down together on a deck with nothing under it. Dull, for nothing here may ring."""
+    t = T(d); return np.tanh((drum(58, d, .7, 11, .8, 1100) + band(noise(d), 90, 700) * np.exp(-t * 34) * .8) * 1.3) * np.minimum(1, (d - t) * 25)
+
+
+def heave(d=1.1):
+    """A rope as thick as an arm takes the weight."""
+    t = T(d); f = 88 + 40 * np.sin(np.pi * t / d) ** 2 + 7 * np.interp(t, np.arange(0, d + .1, .04), m.rng.standard_normal(len(np.arange(0, d + .1, .04))))
+    grains = (np.cumsum(f) / SR) % 1; return band(np.exp(-grains * 9) * noise(d) + np.exp(-grains * 14), 200, 2400) * np.sin(np.pi * t / d) ** 1.5 * .8
+
+
+def foghorn(note, d):
+    """A long way down the river, and it does not mean you."""
+    t = T(d); f = hz(note) * (1 - .03 * np.exp(-t * 3) - .05 * np.clip((t - d + .7) / .7, 0, 1)); w = np.cumsum(f) / SR
+    return band(sum(np.tanh(3 * np.sin(2 * np.pi * w * k)) / k for k in (1, 1.504, 2)), 40, 620) * swell(t, .35, .8) * .5
+
+
+def waves(many, lo, hi):
+    """Water against piles. Whole swells in the loop."""
+    t = np.arange(N) / SR; return band(m.rng.standard_normal(N), lo, hi) * (.12 + .88 * np.maximum(0, np.sin(2 * np.pi * many / 96 * t + 1.1 * np.sin(2 * np.pi * 5 / 96 * t))) ** 2.2)
+
+
+# The shanty: which eighth of the two bars, note of the chord, octave, how many eighths it is held.
+SHANTY = ([(0, 0, 4, 3), (3, 0, 4, 1), (4, 1, 4, 2), (6, 2, 4, 2), (8, 1, 4, 3), (11, 0, 4, 1), (12, 0, 4, 4)], [(0, 2, 4, 3), (3, 1, 4, 1), (4, 2, 4, 4), (8, 1, 4, 2), (10, 0, 4, 2), (12, 2, 3, 4)],
+          [(0, 0, 4, 2), (2, 1, 4, 2), (4, 2, 4, 3), (7, 1, 4, 1), (8, 0, 4, 6)], [(0, 1, 4, 3), (3, 2, 4, 1), (4, 1, 4, 2), (6, 0, 4, 2), (8, 2, 3, 8)])
+
+
+def docks_calm():
+    low, box, men, far = (Track(N) for _ in range(4)); t = np.arange(N) / SR; e8 = DOCKS.beat / 2
+    low.add(sum(np.sin(2 * np.pi * swings(f) * t) * g for f, g in ((58.27, .8), (58.6, .5), (29.1, .5), (87.3, .16))) * (.65 + .35 * np.sin(2 * np.pi * swings(.0625) * t)), 0, .17)
+    low.add(waves(14, 90, 900), 0, .12, -.4); low.add(waves(11, 120, 1300), 0, .08, .5)
+    for i, s, c, verse, at in DOCKS:
+        # They hum. In the third verse there are more of them.
+        for note, g, p in ((c[0] + '2', .5, -.4), (c[2] + '2', .3 + .1 * verse, .4)): men.add(crew(note, DOCKS.hold + .9), s - .4, g, p)
+        if at in (0, 1, 3, 4) or verse == 1:
+            for e, n, o, long in SHANTY[(at + verse) % 4]:
+                if verse == 2 and e > 7: break  # Whoever plays it does not get to the end any more.
+                box.add(squeezebox([(0, c[n] + str(o)), (9, c[n] + str(o))], long * e8 * .96, .3), s + e * e8 + m.rng.normal(0, .015), .2, .3)
+        if at in (2, 5): far.add(heave(1.6), s + 1.7, .13, (-.7, .7)[i % 2])
+        if at in (1, 4): far.add(planks(), s + DOCKS.beat * 4, .22, .5)
+    for s, note in ((3, 'Bb1'), (38, 'Bb1'), (70, 'Gb1')): far.add(foghorn(note, 5.2), s, .24, -.5)
+    return low.x + men.hall(3.6, .5).x + box.hall(3.2, .4).x + far.hall(5.5, .8, 60, 2200, .5).x
+
+
+def docks_tension():
+    low, box, men, deck = (Track(N) for _ in range(4)); b, e8, s16 = DOCKS.beat, DOCKS.beat / 2, DOCKS.s16; boots = [planks() for _ in range(5)]
+    for i, s, c, verse, at in DOCKS:
+        for step in range(16):
+            here, q = s + step * e8 + m.rng.normal(0, .004), step % 8
+            # Heave, and haul: everybody on the first beat, a few on the third, one who is late.
+            if q == 0: deck.add(pick(boots), here, .85); deck.add(drum(41, .7, .9, 6, .3, 700), here, .5)
+            if q == 4: deck.add(pick(boots), here, .55, .25); deck.add(h.clap(), here, .12 + .04 * verse, -.3)
+            if q == 5 and verse: deck.add(pick(boots), here, .22, -.5)
+            if q in (0, 3, 4, 6): low.add(take(bass, (c[0] if step < 12 else c[2]) + ('1' if NOTE[c[0] if step < 12 else c[2]] > 3 else '2'), e8 * .95, 280 + 50 * verse), here, .56 if q == 0 else .4)
+            # The box chugs between the beats, its bellows short of breath.
+            if step % 2: 
+                for n in (0, 1, 2): box.add(take(squeezebox, ((0, c[n] + ('4' if n == 0 else '3')), (9, c[n] + ('4' if n == 0 else '3'))), .15, .5), here, .1, .35)
+            deck.add(tick(3900, 80), here + e8 / 2, .05, .6)
+        if at % 2 == 0: men.add(crew(c[0] + '3', 1.1, .7, .5), s, .3, -.3); men.add(crew(c[2] + '2', .9, .7, .5), s + 4 * b, .3, .3)
+        if at % 2: deck.add(heave(1.0), s + 2 * b, .16, (-.6, .6)[verse % 2])
+        for note, p in ((c[0] + '3', -.7), (c[1] + '4', .7)): men.add(strings(note, DOCKS.hold + .7, 220, 1100 + 150 * at, 1.6, .7, 4), s - .3, .12, p)
+        if at == 6: men.add(foghorn('F1', DOCKS.hold * .9), s, .32)
+    return low.x + deck.hall(1.4, .3, 60, 4000).x + box.hall(1.5, .25).x + men.hall(2.6, .4).x
+
+
+def docks_fight():
+    drums, axes, box, men, brass = (Track(N) for _ in range(5)); s16 = DOCKS.s16
+    kick, snare, boots = [drum(50, .4, 1.6, 10, .9, 3000) for _ in range(3)], [np.tanh(band(noise(.42), 200, 6000) * np.exp(-T(.42) * 14) * 1.4 + drum(150, .42, .5, 15, .7)) for _ in range(4)], [planks() for _ in range(5)]
+    tom = {f: [drum(f, .65, .8, 7) for _ in range(3)] for f in (60, 76, 96)}
+    # The guitars haul: long on the one, then hand over hand.
+    RIFFS = ({0: 0, 3: 0, 6: 0, 8: 3, 10: 0, 12: 5, 14: 3}, {0: 0, 4: 0, 6: 3, 7: 2, 8: 0, 11: 0, 12: -2, 14: -2}, {0: 0, 2: 0, 3: 0, 6: 1, 8: 0, 10: 0, 11: 0, 12: 6, 14: 5})
+    JIG = (0, 3, 7, 12, 10, 7, 3, 7, 0, 3, 5, 7, 8, 7, 5, 3)
+    for i, s, c, verse, at in DOCKS:
+        low = low_root(c); riff = RIFFS[verse]; order = [*riff, 16]; last = at == 6
+        for step in range(32):
+            here, q, hard = s + step * s16 + m.rng.normal(0, .0025), step % 16, .86 + .14 * m.rng.random(); fill = step >= 24 and at in (3, 6)
+            if q in (0, 6, 8, 11) and not fill: drums.add(pick(kick), here, .8 * hard)
+            if q in (4, 12) and not fill: drums.add(pick(snare), here, .5 * hard)
+            if q == 0: drums.add(pick(boots), here, .7); drums.add(drum(37, .9, 1.2, 4.5, .4, 700), here, .4)
+            if fill: drums.add(pick(tom[(96, 76, 60)[(step - 24) // 3]]), here, (.4 + .05 * (step - 24)) * hard, .6 - .16 * (step - 24))
+            elif q in (3, 7, 14): drums.add(pick(tom[(60, 76, 96)[step % 3]]), here, .3 * hard, (.5, -.5)[step % 2])
+            if step % 2 == 0: drums.add(tick(4800 if step % 4 else 3700, 75), here, .09 if step % 4 else .14, .4)
+            if q in riff: axes.add(take(guitar, h.up(low, riff[q]), round(min(4, order[order.index(q) + 1] - q) * s16, 4), 4 if riff[q] else 13), here, .42 if riff[q] or q == 0 else .35)
+            # The same box as before, and now it is played by somebody who has seen what is coming over the rail.
+            if verse != 1 or step % 2 == 0: note = h.up(c[0] + '4', JIG[step % 16] if c[1] in ('Db', 'Ab', 'Gb') and c[0] in ('Bb', 'F', 'Eb') else (0, 4, 7, 12, 11, 7, 4, 7, 0, 4, 5, 7, 9, 7, 5, 4)[step % 16]); box.add(take(squeezebox, ((0, note), (9, note)), .13, .9), here, .22 if step % 4 else .3, -.4)
+        for k in (0, 1): men.add(crew(c[0] + '3', .8, 1, .9), s + k * DOCKS.bar, .5, (-.35, .35)[k]); men.add(crew(c[2] + '2', .8, 1, .9), s + k * DOCKS.bar, .4, (.35, -.35)[k])
+        if at in (0, 4): brass.add(braam(c[0] + '1'), s, .46); drums.add(drum(38, 1.6, 2.2, 2.7, 1.4, 1200), s, .55)
+        if last: brass.add(foghorn('F1', DOCKS.hold), s, .5)
+    return drums.hall(1.1, .28, 70, 5000).x + axes.hall(.7, .15).x + box.hall(1.3, .28).x + men.hall(1.8, .35).x + brass.hall(2.8, .45).x
+
+
 PARTS = {'garage-calm': garage_calm, 'garage-tension': garage_tension, 'garage-fight': garage_fight, 'forest-calm': forest_calm, 'forest-tension': forest_tension, 'forest-fight': forest_fight,
          'town-calm': town_calm, 'town-tension': town_tension, 'town-fight': town_fight,
          'sewer-calm': sewer_calm, 'sewer-tension': sewer_tension, 'sewer-fight': sewer_fight,
@@ -900,7 +1016,8 @@ PARTS = {'garage-calm': garage_calm, 'garage-tension': garage_tension, 'garage-f
          'park-calm': park_calm, 'park-tension': park_tension, 'park-fight': park_fight, 'park-inside': park_inside,
          'wheel-bolts': wheel_bolts, 'wheel-rolls': wheel_rolls, 'wheel-snaps': wheel_snaps, 'wheel-end': wheel_end, 'park-carousel': carousel,
          'zoo-calm': zoo_calm, 'zoo-tension': zoo_tension, 'zoo-fight': zoo_fight, 'zoo-reptiles': zoo_reptiles,
-         'lion-stalks': lion_stalks, 'lion-hunts': lion_hunts, 'lion-leaps': lion_leaps, 'lion-end': lion_flees}
+         'lion-stalks': lion_stalks, 'lion-hunts': lion_hunts, 'lion-leaps': lion_leaps, 'lion-end': lion_flees,
+         'docks-calm': docks_calm, 'docks-tension': docks_tension, 'docks-fight': docks_fight}
 ONCE = ('wheel-snaps', 'wheel-end', 'lion-leaps', 'lion-end')
 
 

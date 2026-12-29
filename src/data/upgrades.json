@@ -1,7 +1,7 @@
 {
   "version": 1,
   "xp": {
-    "perZombie": { "walker": 10, "runner": 15, "brute": 60, "bloater": 25, "matron": 30, "crawler": 3, "dog": 12, "gator": 35, "deer": 20, "ghoul": 60, "tarman": 60, "glutton": 70, "rat": 8, "roaches": 4, "courier": 25, "riot": 35, "mascot": 50, "jumper": 8, "vendor": 30, "strongman": 70, "clowncar": 40, "clown": 6, "stilts": 40, "knives": 30, "balloons": 30, "double": 25, "folded": 18, "lion": 90, "hyena": 16, "chimp": 18, "rhino": 110, "python": 30, "vulture": 12, "penguin": 5 },
+    "perZombie": { "walker": 10, "runner": 15, "brute": 60, "bloater": 25, "matron": 30, "crawler": 3, "dog": 12, "gator": 35, "deer": 20, "ghoul": 60, "tarman": 60, "glutton": 70, "rat": 8, "roaches": 4, "courier": 25, "riot": 35, "mascot": 50, "jumper": 8, "vendor": 30, "strongman": 70, "clowncar": 40, "clown": 6, "stilts": 40, "knives": 30, "balloons": 30, "double": 25, "folded": 18, "lion": 90, "hyena": 16, "chimp": 18, "rhino": 110, "python": 30, "vulture": 12, "penguin": 5, "fishmonger": 32, "drowned": 14, "diver": 45, "crab": 4 },
     "curve": { "base": 80, "linear": 45, "quadratic": 2 }
   },
   "rarities": {

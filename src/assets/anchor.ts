@@ -3,7 +3,7 @@ import { JOINTS, PARENT, TOWARD, type Joint, type Person } from './people';
 import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
 
 /**
- * The news anchor made by art/anchor.py: him, his hair, which outlives his head, and what is left on his collar.
+ * The news anchor made by art/tripo_anchor.py, or art/anchor.py before it: him, his hair, which outlives his head, and what is left on his collar.
  * Like the other models they are not in the repository, and without them the fight goes on with boxes, see view/anchorstage.ts.
  */
 const pictures = import.meta.glob<string>('./models/anchor_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
@@ -21,8 +21,12 @@ const parts = {} as Record<PartId, Part>;
 const hasAnchor = IDS.every((p) => `./models/anchor_${p}/anchor_${p}.json` in shapes);
 export async function loadAnchor(): Promise<void> {
   if (hasAnchor) await Promise.all(IDS.map(async (id) => { parts[id] ??= await readPart(`./models/anchor_${id}/`, `anchor_${id}`, shapes, pictures, ANCHOR_BONES); }));
+  // Cut from his body, these share its pictures.
+  if (parts.body?.data.own) for (const id of ['hair', 'stump'] as const) { parts[id].map = parts.body.map; parts[id].relief = parts.body.relief; }
 }
 export const anchorReady = (): boolean => IDS.every((p) => parts[p]);
+/** What the file knows about him: how far his mouth stands open in it, radians, where cables leave his jacket, and the middle of his hair. The one of art/anchor.py has none of this. */
+export const anchorOwn = (): { open: number; slots: [number, number, number][]; middle: [number, number, number] } | null => (parts.body?.data.own ? (parts.body.data as unknown as ReturnType<typeof anchorOwn>) : null);
 
 export interface AnchorSkin {
   ice: { value: number }; shock: { value: number }; burn: { value: number };
@@ -37,8 +41,9 @@ export interface AnchorSkin {
 }
 /** Up to here his neck stays. */
 const NECK = 1.586;
+const cut = (d: Part['data']): string => { const n = d.neck as unknown as [number, number] | undefined; return n ? `${n[0]} - ${n[1].toFixed(3)} * vRest.z + rough3 * 0.012` : `${NECK} + (rough3 - 0.5) * 0.03`; };
 
-function material({ map, relief }: Part, id: PartId, skin: AnchorSkin): THREE.MeshStandardMaterial {
+function material({ map, relief, data }: Part, id: PartId, skin: AnchorSkin): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map, normalMap: relief, side: THREE.DoubleSide, alphaTest: 0.4 });
   m.normalScale.set(1.1, -1.1);
   m.onBeforeCompile = (s) => {
@@ -48,7 +53,7 @@ function material({ map, relief }: Part, id: PartId, skin: AnchorSkin): THREE.Me
         varying vec3 vRest; uniform float ice, shock, burn, blood, gore, gone, sweat; float wet3 = 0.0; vec3 glow3 = vec3(0.0);${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float rough3 = lumps(vRest * 7.0) * 0.5 + lumps(vRest * 19.0) * 0.3 + lumps(vRest * 53.0) * 0.2;
-        ${id === 'body' ? `if (gone > 0.5 && vRest.y > ${NECK} + (rough3 - 0.5) * 0.03 && abs(vRest.x) < 0.16) discard;
+        ${id === 'body' ? `if (gone > 0.5 && vRest.y > ${cut(data)} && abs(vRest.x) < 0.16) discard;
         // It sprays up his front and drips from his chin.
         float front3 = smoothstep(-0.05, 0.08, vRest.z) * 0.10 + smoothstep(1.0, 1.5, vRest.y) * 0.10;
         float soaked = smoothstep(0.0, 0.10, blood * 0.62 + front3 * step(0.01, blood) - rough3);
@@ -100,12 +105,12 @@ export class AnchorMan {
   }
 
 /** With or without his head. */
-  lose(head: boolean): void { this.meshes.forEach((m, i) => { m.visible = IDS[i] === 'body' || (IDS[i] === 'stump') === head; }); }
+  lose(head: boolean): void { this.meshes.forEach((m, i) => { m.visible = IDS[i] === 'body' || (IDS[i] === 'stump' ? head : !head && !anchorOwn()); }); }
 
   /** His hair by itself, around the middle of it. */
   static hair(skin: AnchorSkin): THREE.Group {
     const part = parts.hair, mesh = new THREE.Mesh(part.shape, material(part, 'hair', skin)), group = new THREE.Group();
-    mesh.position.set(0, -1.75, -0.045); mesh.castShadow = true; group.add(mesh);
+    const [x, y, z] = anchorOwn()?.middle ?? [0, 1.75, 0.045]; mesh.position.set(-x, -y, -z); mesh.castShadow = true; group.add(mesh);
     return group;
   }
 

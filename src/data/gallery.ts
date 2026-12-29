@@ -11,14 +11,14 @@ import { DIRECTOR, KNOCKED_DOWN, ZOMBIES, type ZombieDef, type ZombieId } from '
 
 /** What a boss is fought in. A level that has the thing has the boss. */
 export const BOSSES = {
-  hauler: 'lot', attendant: 'roof', colossus: 'boss', pumper: 'station', ratking: 'den', anchor: 'plaza', ringmaster: 'ring', elephant: 'ring', polar: 'rink',
+  hauler: 'lot', attendant: 'roof', colossus: 'boss', pumper: 'station', ratking: 'den', anchor: 'plaza', ringmaster: 'ring', elephant: 'ring', polar: 'rink', captain: 'pier',
 } as const satisfies Partial<Record<ZombieId, keyof LevelDef>>;
 export type BossId = keyof typeof BOSSES;
 /** Pieces of a boss, and things that only count as zombies because they can be shot. */
 export const PARTS: readonly ZombieId[] = ['ratmass', 'rattail', 'newsgear', 'ringgear'];
 /** Those that come out of another one, and which. */
 /** Those that no level lists, as something in it lets them out: nests, mirrors, crates, the crowd. By who else walks about there. */
-const HIDDEN: Partial<Record<ZombieId, NonNullable<LevelDef['crew']>>> = { roaches: 'sewer', jumper: 'city', double: 'park', folded: 'park', lion: 'zoo' };
+const HIDDEN: Partial<Record<ZombieId, NonNullable<LevelDef['crew']>>> = { roaches: 'sewer', jumper: 'city', double: 'park', folded: 'park', lion: 'zoo', crab: 'docks', diver: 'docks' };
 const BORN: Partial<Record<ZombieId, ZombieId>> = { crawler: 'matron', clown: 'clowncar' };
 
 export const isBoss = (kind: ZombieId): kind is BossId => kind in BOSSES;
@@ -96,6 +96,8 @@ export function movesOf(kind: ZombieId): Move[] {
     case 'bloater': case 'matron': return [still, walk, { name: 'About to burst', steps: [{ state: 'windup', seconds: windup }, { state: 'idle', seconds: 1.4 }] }];
     case 'gator': case 'dog': case 'rat': case 'double': case 'folded': return [still, walk, strike('Leap', [{ state: 'leap', seconds: def.leaps?.seconds ?? 0.35, speed: def.leaps?.speed ?? 7 }]), die];
     case 'deer': return [still, walk, strike('Charge', [{ state: 'charge', seconds: 1.4, speed: 9 }]), die];
+    case 'crab': return [still, { ...walk, name: 'Scuttle' }, strike('Attack'), die];
+    case 'fishmonger': return [still, walk, strike('Throw a cleaver'), { name: 'Run with the hook', steps: [{ state: 'charge', seconds: 60, speed: 6 }] }, die];
     case 'courier': return [still, { ...walk, name: 'Ride' }, die];
     case 'mascot': return [still, walk, die];
     case 'tarman': return [still, { ...walk, name: 'Stalk' }, strike('Attack'), { name: 'Drop to a knee', steps: [{ state: 'kneel', seconds: def.kneels!.seconds + def.kneels!.rises }, { state: 'idle', seconds: IDLE }] }];

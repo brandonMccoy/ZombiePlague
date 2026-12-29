@@ -81,7 +81,7 @@ export class Hero {
   readonly weapon: WeaponId;
   readonly actor: Actor | null;
   constructor(private readonly on: FilmStage) {
-    this.weapon = on.weapon === 'minigun' || on.weapon === 'flamethrower' ? 'rifle' : on.weapon;
+    this.weapon = on.weapon === 'minigun' || on.weapon === 'flamethrower' || on.weapon === 'chainsaw' ? 'rifle' : on.weapon;
     this.actor = on.player.person ? new Actor(on.player.person) : null;
   }
   get root(): THREE.Group { return this.on.player.root; }

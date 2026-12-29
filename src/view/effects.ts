@@ -23,7 +23,7 @@ export const MARK = { splat: [0, 1, 5], spray: [2, 8], pool: [3, 4], hole: [6, 7
 const BLOOD = 0x3d0503, DARK = 0x240302;
 
 /** How each gun flashes: length in metres, brightness, and how much smoke follows. */
-const FLASH: Record<Exclude<WeaponId, 'flamethrower'>, { long: number; heat: number; smoke: number }> = {
+const FLASH: Record<Exclude<WeaponId, 'flamethrower' | 'chainsaw'>, { long: number; heat: number; smoke: number }> = {
   pistol: { long: 0.85, heat: 1, smoke: 1 },
   smg: { long: 0.8, heat: 0.9, smoke: 1 },
   rifle: { long: 1.5, heat: 1.25, smoke: 2 },

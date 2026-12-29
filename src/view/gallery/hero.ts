@@ -80,7 +80,7 @@ export class HeroShown implements Shown {
       if (this.frag.visible) { hero.person.bones.gripR.getWorldPosition(this.frag.position); this.frag.position.y += 0.05; this.frag.rotation.set(-0.3, h, 0); }
     }
     m.root.updateMatrixWorld(true);
-    if (this.spent && gun !== 'flamethrower' && this.since >= ejectsAfter(gun, 1 / def.fireRate)) {
+    if (this.spent && gun !== 'flamethrower' && gun !== 'chainsaw' && this.since >= ejectsAfter(gun, 1 / def.fireRate)) {
       this.spent = false;
       m.hand.updateWorldMatrix(true, false);
       effects.eject(new THREE.Vector3().copy(PORTS[gun]).applyMatrix4(m.hand.matrixWorld), h, gun, vx, vz);
@@ -95,6 +95,7 @@ export class HeroShown implements Shown {
     m.hand.updateWorldMatrix(true, false);
     const at = new THREE.Vector3(0, own.up, own.muzzle).applyMatrix4(m.hand.matrixWorld);
     if (gun === 'flamethrower') { effects.jet(at.x, at.y, at.z, h, 4); this.kick = 0.25; return; }
+    if (gun === 'chainsaw') { this.kick = 0.2; this.since = 0; return; }
     effects.muzzle(at.x, at.y, at.z, h, gun);
     this.kick = 1; this.since = 0; this.spent = true; this.drill?.shot();
   }

@@ -1,5 +1,6 @@
 import { LEVEL, type LevelDef, type SceneryId } from './level';
 import { PARK } from './fairground';
+import { DOCKS } from './dockslevel';
 import { FOREST } from './forest';
 import { GARAGE } from './garage';
 import { MERCY_GAP } from './mercygap';
@@ -21,7 +22,7 @@ export interface LevelEntry {
  * The level in which each gun can be found for the first time. One the player has not picked up lies in every later level too.
  * The minigun is the exception: a special find, only in some levels from its first one on.
  */
-export const FIRST_FOUND: Partial<Record<WeaponId, string>> = { shotgun: 'way-out', rifle: 'forest', flamethrower: 'sewer', smg: 'city', minigun: 'park' };
+export const FIRST_FOUND: Partial<Record<WeaponId, string>> = { shotgun: 'way-out', rifle: 'forest', flamethrower: 'sewer', smg: 'city', minigun: 'park', chainsaw: 'docks' };
 
 export const LEVELS: readonly LevelEntry[] = [
   { id: 'way-out', name: 'The Way Out', def: WAY_OUT, scenery: [] },
@@ -32,6 +33,7 @@ export const LEVELS: readonly LevelEntry[] = [
   { id: 'city', name: 'Prime Time', def: MIDTOWN, scenery: ['midtown', 'forest', 'cityvans', 'citygear'] },
   { id: 'park', name: 'The Happiest Night', def: PARK, scenery: ['funfair', 'forest', 'midtown'] },
   { id: 'zoo', name: 'Feeding Time', def: ZOO, scenery: ['zoo', 'forest'] },
+  { id: 'docks', name: 'Dead in the Water', def: DOCKS, scenery: ['docks', 'forest'] },
 ];
 
 /** The endless mode. It was the first level once, so older saves may name `crossroads` as beaten, which does no harm. */

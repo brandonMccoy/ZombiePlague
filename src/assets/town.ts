@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { cityLight, cityProp, citySigns } from './city';
 import { zooProp } from './zooworld';
+import { dockProp } from './docksworld';
 import { boardWall, fairLight, fairProp, fairSigns } from './funfair';
 import type { BuildingDef, LevelDef } from '../data/level';
 import { PROPS, type PropId } from '../data/props';
@@ -200,7 +201,7 @@ export function townLight(def: BuildingDef): TownLight | null {
 export function townProp(id: PropId, rng: Rng): THREE.Group | null {
   if (!hasModels) return PLAIN[id] ? plainProp(id) : null;
   if (!hasModel(`${id}1`)) return null;
-  const urban = cityProp(id, rng) ?? fairProp(id, rng) ?? zooProp(id, rng);
+  const urban = cityProp(id, rng) ?? fairProp(id, rng) ?? zooProp(id, rng) ?? dockProp(id, rng);
   if (urban) return urban;
   const on = (...signs: [THREE.Object3D, number, number, number, number?][]) => {
     const g = new Kit().model(`${id}1`).build();

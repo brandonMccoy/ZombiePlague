@@ -16,6 +16,8 @@ export const RELOADS: Record<WeaponId, readonly (readonly [at: number, clip: str
   shotgun: [[0.5, 'shotgun-shell']],
   rifle: [[0.35, 'rifle-out'], [0.67, 'rifle-in'], [0.79, 'rifle-bolt']],
   minigun: [[0.03, 'rifle-out'], [0.3, 'smg-out'], [0.62, 'rifle-in'], [0.87, 'smg-bolt']],
+  // The cap comes off, gas runs in, and one pull at the cord.
+  chainsaw: [[0.02, 'chainsaw-cap'], [0.12, 'chainsaw-pour'], [0.5, 'chainsaw-start']],
   flamethrower: [[0.04, 'smg-out'], [0.5, 'rifle-in'], [0.84, 'smg-bolt']],
 };
 

@@ -3,7 +3,7 @@ import { JOINTS, PARENT, TOWARD, type Joint, type Person } from './people';
 import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
 
 /**
- * The trucker made by art/hauler.py: his body, and three kinds of loose limbs that are drawn as many times as the fight needs.
+ * The trucker made by art/tripo_hauler.py, or art/hauler.py before it: his body, and three kinds of loose limbs that are drawn as many times as the fight needs.
  * Like the other models they are not in the repository, and without them the fight goes on with boxes, see view/haulerstage.ts.
  */
 const pictures = import.meta.glob<string>('./models/hauler_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
@@ -13,6 +13,8 @@ const shapes = import.meta.glob<string>('./models/hauler_*/*.json', { query: '?u
 export const HAULER_SCALE = 4.2 / 1.8;
 export type LimbKind = 'arm' | 'gaunt' | 'leg';
 export const LIMB_KINDS: readonly LimbKind[] = ['arm', 'gaunt', 'leg'];
+/** Whether this kind bends backward. Another trucker may have arms only. */
+export const isLeg = (kind: LimbKind): boolean => kind === 'leg' && !parts.leg?.data.own;
 type HaulerBone = Joint | 'jaw';
 const BONES: readonly HaulerBone[] = [...JOINTS, 'jaw'];
 /** A place on him, as he stands in the file, and the way out of his skin there. */
@@ -22,7 +24,12 @@ export interface GrownSpot extends Spot { name: string; kind: LimbKind; size: nu
 const parts = {} as Record<'body' | LimbKind, Part>;
 const hasHauler = (['body', ...LIMB_KINDS] as const).every((p) => `./models/hauler_${p}/hauler_${p}.json` in shapes);
 
-export async function loadHauler(): Promise<void> { if (hasHauler) await Promise.all((['body', ...LIMB_KINDS] as const).map(load)); }
+export async function loadHauler(): Promise<void> {
+  if (!hasHauler) return;
+  await Promise.all((['body', ...LIMB_KINDS] as const).map(load));
+  // Arms cut off his body share its pictures.
+  for (const k of LIMB_KINDS) if (parts[k].data.own) { parts[k].map = parts.body.map; parts[k].relief = parts.body.relief; }
+}
 
 export const haulerReady = (): boolean => !!parts.body && LIMB_KINDS.every((k) => parts[k]);
 
@@ -69,7 +76,7 @@ function bodyMaterial({ map, relief, data }: Part, skin: HaulerSkin): THREE.Mesh
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.012, 0.0022, 0.0018), vec3(0.055, 0.0036, 0.0028), smoothstep(0.35, 0.6, rough3)) * (0.45 + dot(diffuseColor.rgb, vec3(2.0))), soaked * 0.8);
         wet3 = soaked * 0.6;
         // Months of road and oil in his jeans.
-        float denim3 = smoothstep(1.02, 0.95, vRest.y) * smoothstep(0.0, 0.02, diffuseColor.b - diffuseColor.r * 0.95);
+        float denim3 = smoothstep(1.02, 0.95, vRest.y) * smoothstep(0.0, 0.02, diffuseColor.b - diffuseColor.r * 0.95) * ${data.own ? '0.0' : '1.0'};
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.44, 0.52) * (0.6 + 0.8 * rough3), denim3);
         // The holes shine from inside, and before a burst the green runs out from them under his skin.
         float near3 = 9.0; for (int i = 0; i < ${holes.length}; i++) near3 = min(near3, distance(vRest, holes[i]));
@@ -92,6 +99,8 @@ export class Trucker {
   readonly jaw = new THREE.Bone();
   readonly at: Record<string, THREE.Vector3> = {};
   readonly mesh: THREE.SkinnedMesh;
+  /** How far his jaw hangs open in the file, radians. */
+  readonly open: number;
   readonly grown: readonly GrownSpot[];
   readonly holes: readonly Spot[];
   readonly sites: readonly Spot[];
@@ -118,6 +127,7 @@ export class Trucker {
     this.root.scale.setScalar(HAULER_SCALE);
     this.mesh.bind(new THREE.Skeleton(BONES.map((b) => (b === 'jaw' ? this.jaw : bones[b])), BONES.map((b) => new THREE.Matrix4().makeTranslation(-at[b].x, -at[b].y, -at[b].z))), new THREE.Matrix4());
     const spots = <T extends Spot>(list: unknown) => (list as { at: number[]; way: number[] }[]).map((s) => ({ ...s, at: new THREE.Vector3(...s.at), way: new THREE.Vector3(...s.way).normalize() })) as unknown as T[];
+    this.open = Number(data.open ?? 0);
     this.grown = spots<GrownSpot>(data.grown); this.holes = spots(data.holes); this.sites = spots(data.sites);
   }
 
