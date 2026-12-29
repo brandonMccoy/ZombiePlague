@@ -45,10 +45,12 @@ const FORE: Record<WeaponId, ReturnType<typeof holdAt>> = {
   minigun: holdAt(0.0, 0.236, 0.235, new THREE.Vector3(-0.85, -0.25, 0.45), new THREE.Vector3(0, -1, 0), 1.5),
   rifle: holdAt(0.012, -0.025, 0.33, new THREE.Vector3(-0.75, 0.05, 0.65), new THREE.Vector3(-0.35, 1, 0), 1.25),
 };
+/** With the pistol both arms are nearly straight and the elbows hang down. */
+const HANGS: Record<'L' | 'R', THREE.Vector3> = { L: new THREE.Vector3(0.45, -1, 0), R: new THREE.Vector3(-0.45, -1, 0) };
 /** Where the elbow goes when the hand is at the holster. */
 const HIP = new THREE.Vector3(-0.25, -0.6, -1);
 /** The trigger finger straight along the frame. */
-const SAFE = [-0.3, 0.3, 0, 0], moving: Hold = { wrist: new THREE.Vector3(), turn: new THREE.Quaternion(), fingers: [] };
+const SAFE = [0.2, -0.38, 0.2, 0.05], moving: Hold = { wrist: new THREE.Vector3(), turn: new THREE.Quaternion(), fingers: [] };
 const RIGHT = new THREE.Vector3(-0.8, -1, -0.35), LEFT = new THREE.Vector3(0.75, -1, 0), POUCH = new THREE.Vector3(0.17, 1.02, 0.16);
 
 /** The throwing arm drawn back behind the head, and at full stretch. The other arm points the way. */
@@ -166,7 +168,7 @@ export class PlayerBody {
       let fingers = own.fingers;
       if (drill.hand(S, gun.matrix, moving)) fingers = moving.fingers;
       else { moving.wrist.copy(own.wrist).applyMatrix4(gun.matrix); moving.turn.copy(q).multiply(own.turn); }
-      armTo(p, S, moving.wrist, S === 'L' ? LEFT : elbowOut.copy(RIGHT).lerp(HIP, drill.hip), moving.turn, 0, 0.4);
+      armTo(p, S, moving.wrist, S === 'L' ? HANGS.L : elbowOut.copy(HANGS.R).lerp(HIP, drill.hip), moving.turn, 0, 0.4, 0.985);
       // Off the trigger until the sights are on the target.
       if (S === 'R' && drill.safe) fingers = fingers.map((f, i) => (i === 1 ? f.map((v, j) => lerp(v, SAFE[j], drill.safe)) : f) as unknown as typeof f);
       p.fingers!.close(S, fingers, 1);
@@ -207,9 +209,11 @@ export class PlayerBody {
     const hold = p.fingers ? HOLDS[s.weapon] : undefined, right = hold?.R ?? GRIP, fore = hold?.L ?? FORE[s.weapon];
     // Fingers bent one by one take over from the whole hand closing, as far as the hand is on the gun.
     const heldR = hold ? 1 - s.aim : 0, off = hold && lettingGo(s.reload, s.weapon === 'shotgun' || s.weapon === 'smg' || s.weapon === 'rifle'), heldL = off ? (1 - s.aim) * off.held : 0;
-    armTo(p, 'R', at.copy(right.wrist).applyMatrix4(gun.matrix).lerp(toss.copy(DRAWN.wrist).lerp(FLUNG.wrist, flung), s.aim), elbowOut.copy(RIGHT).lerp(BEHIND, s.aim), look.copy(q).multiply(right.turn).slerp(spun.copy(DRAWN.turn).slerp(FLUNG.turn, flung), s.aim), lerp(2.25, s.swing > 0.3 ? 0.4 : 1.5, s.aim) * (1 - heldR));
+    // The pistol in a film.
+    const hangs = hold && s.weapon === 'pistol';
+    armTo(p, 'R', at.copy(right.wrist).applyMatrix4(gun.matrix).lerp(toss.copy(DRAWN.wrist).lerp(FLUNG.wrist, flung), s.aim), elbowOut.copy(hangs ? HANGS.R : RIGHT).lerp(BEHIND, s.aim), look.copy(q).multiply(right.turn).slerp(spun.copy(DRAWN.turn).slerp(FLUNG.turn, flung), s.aim), lerp(2.25, s.swing > 0.3 ? 0.4 : 1.5, s.aim) * (1 - heldR), hangs && s.aim < 0.5 ? 0.4 : 0, 0.985);
     if (hold) p.fingers!.close('R', hold.R.fingers, heldR);
-    armTo(p, 'L', (off ? at.copy(fore.wrist).addScaledVector(ASIDE[s.weapon], off.aside) : at.copy(fore.wrist)).setZ(at.z - (s.weapon === 'shotgun' ? s.slid : 0)).applyMatrix4(gun.matrix).lerp(POUCH, off ? off.away : s.reload).lerp(toss.copy(POINT.wrist).setZ(POINT.wrist.z - flung * 0.3), s.aim), LEFT, look.copy(q).multiply(fore.turn).slerp(POINT.turn, s.aim), lerp(FORE[s.weapon].curl * (off ? off.fist : 1), POINT.curl, s.aim), hold && s.aim < 0.5 ? 0.4 : 0);
+    armTo(p, 'L', (off ? at.copy(fore.wrist).addScaledVector(ASIDE[s.weapon], off.aside) : at.copy(fore.wrist)).setZ(at.z - (s.weapon === 'shotgun' ? s.slid : 0)).applyMatrix4(gun.matrix).lerp(POUCH, off ? off.away : s.reload).lerp(toss.copy(POINT.wrist).setZ(POINT.wrist.z - flung * 0.3), s.aim), hangs ? HANGS.L : LEFT, look.copy(q).multiply(fore.turn).slerp(POINT.turn, s.aim), lerp(FORE[s.weapon].curl * (off ? off.fist : 1), POINT.curl, s.aim), hold && s.aim < 0.5 ? 0.4 : 0, hangs ? 0.985 : 0.95);
     this.weapon = s.weapon;
     if (hold) p.fingers!.close('L', hold.L.fingers, heldL, (1 - s.aim) * off!.thumb);
   }

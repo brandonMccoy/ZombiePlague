@@ -18,9 +18,9 @@ export function handAt(side: Side, wrist: [number, number, number], fingers: [nu
 export const HOLDS: Record<WeaponId, Record<Side, Hold>> = {
   pistol: {
     // Web of the hand under the tang, one finger on the trigger, three round the front, and the thumb forward along the left.
-    R: handAt('R', [-0.0151, -0.0172, -0.1107], [-0.31, -0.248, 1], [1, 0.173, 0.675], [[0.28, 0.3, 0.03, -0.21], [0, 0.37, 0.17, 0.34], [-0.17, 0.54, 0.68, 0.69], [-0.23, 0.65, 0.43, 0.64], [-0.42, 0.1, 0.74, 0.21]]),
+    R: handAt('R', [-0.066, -0.072, -0.081], [0.215, 0.315, 0.925], [0.913, 0.271, -0.305], [[0.48, 0.01, 0.34, -0.11], [0.6, -0.13, 0.16, 0.66], [0.2, 0.26, 0.92, 0.85], [-0.24, 0.56, 0.57, 1.2], [-0.4, 0.92, 0.49, -0.08]]),
     // The palm fills the left side, the fingers go over those of the right hand under the trigger guard.
-    L: handAt('L', [0.0432, -0.0468, -0.1012], [0.051, -0.119, 1], [-1, 0.264, -0.122], [[0.22, -0.53, -0.21, 0.2], [0.37, 0.19, 0.57, 0.54], [-0.09, 0.46, 0.75, 0.28], [-0.4, 0.6, 0.4, 0.51], [-0.47, 0.5, 0.02, 0.7]]),
+    L: handAt('L', [0.066, -0.105, -0.069], [-0.279, 0.148, 0.949], [-0.761, 0.568, -0.312], [[-0.02, -0.24, -0.22, -0.2], [0.39, 0.11, 0.67, 0.37], [0.19, 0.65, 0.83, -0.05], [-0.3, 0.84, 0.37, 1.52], [-0.52, 1.24, 0.05, -0.12]]),
   },
   shotgun: {
     // The wrist of the stock, and the wood of the pump from below.

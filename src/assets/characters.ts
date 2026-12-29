@@ -296,7 +296,7 @@ function makeMinigun(): Omit<WeaponModel, 'up'> & { up: number } {
 /** Where the modelled guns are held: in front of the chest, to the side and up. The stocks of the long ones rest against the shoulder. */
 const HELD: Record<WeaponId, { hold: number; carry?: { x: number; y: number } }> = {
   // At the end of straight arms, with the sights just under the eyes.
-  pistol: { hold: 0.665, carry: { x: 0.015, y: 0.22 } }, shotgun: { hold: 0.455, carry: { x: -0.06, y: 0.08 } }, smg: { hold: 0.5, carry: { x: -0.05, y: -0.03 } }, rifle: { hold: 0.52, carry: { x: -0.06, y: 0 } },
+  pistol: { hold: 0.7, carry: { x: 0.015, y: 0.22 } }, shotgun: { hold: 0.455, carry: { x: -0.06, y: 0.08 } }, smg: { hold: 0.5, carry: { x: -0.05, y: -0.03 } }, rifle: { hold: 0.52, carry: { x: -0.06, y: 0 } },
   flamethrower: { hold: 0.387, carry: { x: -0.05, y: -0.03 } }, minigun: { hold: 0.155, carry: { x: -0.1, y: -0.3 } },
 };
 
