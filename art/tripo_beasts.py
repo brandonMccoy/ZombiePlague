@@ -1,11 +1,11 @@
-"""Brings the dead animals that Brandon made in Tripo3D into the game: two dogs, an alligator, two deer and two hyenas.
+"""Brings the dead animals that Brandon made in Tripo3D into the game: two dogs, an alligator, two deer, two hyenas and the rat.
 
-    blender --background --python art/tripo_beasts.py -- dog policedog gator deer deergreen hyena hyenabones
+    blender --background --python art/tripo_beasts.py -- dog policedog gator deer deergreen hyena hyenabones rat
 
 Reads art/library/<name>/tripo/model.glb: one closed skin with three pictures and no bones. Gives it the bones that the game moves such an
 animal by, looks straight ahead, closes the mouth and lays the alligator's curled tail out straight, since the game measures every turn from
 there. Writes src/assets/models/<name>/: <name>.json with its bones, coat1.webp, relief.webp and glow.webp, which says where its eyes are.
-Some twenty seconds each. The dog, alligator, deer and hyena made by art/dog.py, gator.py, deer.py and zoo.py are kept in
+Some twenty seconds each. The dog, alligator, deer, hyena and rat made by art/dog.py, gator.py, deer.py, zoo.py and rat.py are kept in
 art/library/<name>/hand-made/. Copying their files back (and removing glow.webp) brings them back.
 """
 import math, os, sys
@@ -49,7 +49,27 @@ ALL = {
                   spine=[(.185, .20, .25), (.19, .13, .26), (.195, -.02, .26), (.205, -.15, .27)],
                   tail=[(.165, .285, .240), (.113, .361, .225), (-.016, .435, .190), (-.148, .414, .145), (-.274, .326, .090), (-.355, .204, .055), (-.394, .065, .050), (-.385, -.071, .045), (-.336, -.251, .020)], ends=.02,
                   fore=[(.085, -.07, .235), (.170, -.080, .130), (.185, -.150, .035), (.20, -.21, .01)], hind=([(.09, .20, .24), (.135, .20, .14), (.150, .27, .05), (.165, .17, .01)], [(.09, .20, .24), (.135, .19, .14), (.165, .25, .05), (.195, .15, .01)])),
+    # Its feet stand at `floor` in the file, and all heights here are counted from them. `curl` is the middle of its tail, from inside of the rump to the tip, which curls round to its left.
+    'rat': dict(yaw=0, bright=.36, scale=1.0, neck=-3, face=-16, skull=(-.100, -.245, .313), nose=.21, hinge=(.045, .273), corner=(.100, .285), lips=25, mouth=45, wide=.20, white=.44, crown=.378, eye=(.105, .051, .366),
+                spine=[(-.118, .20, .313), (-.118, .08, .343), (-.118, -.04, .323), (-.112, -.14, .303)], floor=-.213,
+                curl=[(-.09, .36, .183), (-.08, .41, .153), (-.03, .452, .103), (.05, .464, .068), (.123, .455, .045), (.182, .427, .023), (.234, .387, -.004), (.262, .332, -.018), (.274, .282, -.03), (.262, .22, -.033), (.241, .183, -.029), (.209, .105, -.023), (.192, .05, -.024), (.189, -.02, -.036), (.19, -.08, -.049)],
+                fore=[(.080, -.10, .253), (.100, -.06, .123), (.104, -.13, .038), (.104, -.165, .016), (.108, -.225, .006)],
+                hind=[(.080, .20, .263), (.120, .13, .133), (.122, .265, .041), (.126, .125, .015), (.130, .070, .006)]),
 }
+
+
+def uncurled(p, curl):
+    """Lays a curled tail out behind the animal, sinking to the floor, without a kink: every ring of it moves with the middle of the tail."""
+    c = np.array(curl); at = lambda q, n: np.stack([np.interp(np.linspace(0, len(q) - 1, n), np.arange(len(q)), q[:, k]) for k in range(3)], 1)
+    c = at(c, 600)
+    for _ in range(400): c[1:-1] = (c[:-2] + c[2:]) / 2 * .5 + c[1:-1] * .5
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]); long = s[-1]
+    drop = lambda y: .014 + .022 * np.exp(-y / .35) + (c[0, 2] - .036) * np.exp(-y / .20)
+    y = np.linspace(0, long, 2000); road = np.stack([y * 0 + c[0, 0], y + c[0, 1], drop(y)], 1); r = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(road, axis=0), axis=1))]); road = np.stack([np.interp(s, r, road[:, k]) for k in range(3)], 1)
+    def frames(q): t = np.gradient(q, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); a = np.cross(t, (0, 0, 1)); a /= np.linalg.norm(a, axis=1, keepdims=True); return np.stack([a, t, np.cross(a, t)], 1)
+    old, new = frames(c), frames(road); mine = np.nonzero((p[:, 1] > .34) | (p[:, 0] > .1))[0]; q = p[mine]; near = np.argmin(((q[:, None] - c[None, ::2]) ** 2).sum(2), 1) * 2
+    own = np.einsum('nij,nj->ni', old[near], q - c[near]); there = road[near] + np.einsum('nij,ni->nj', new[near], own); k = step(0, .05, s[near])[:, None]; p = p.copy(); p[mine] = q * (1 - k) + there * k
+    return p, [tuple(road[np.argmin(np.abs(s - x))]) for x in np.linspace(.055, long * .985, 6)]
 
 
 def slit(p, f, uv, w, s, u, v, cu, jaw, head, seen, fangs):
@@ -87,24 +107,28 @@ def slit(p, f, uv, w, s, u, v, cu, jaw, head, seen, fangs):
 
 def main(name):
     it = ALL[name]; NECK, FACE, NOD, LIPS, MOUTH = (math.radians(it.get(k, 0)) for k in ('neck', 'face', 'nod', 'lips', 'mouth')); SKULL = np.array(it['skull']); ahead = np.array([-math.sin(FACE), -math.cos(FACE), 0]); aside = np.array([math.cos(FACE), -math.sin(FACE), 0])
-    on = lambda u, w, z: tuple(SKULL + ahead * u + aside * w + (0, 0, z - SKULL[2])); mid = it['spine'][0][0]; reptile = name == 'gator'
+    on = lambda u, w, z: tuple(SKULL + ahead * u + aside * w + (0, 0, z - SKULL[2])); mid = it['spine'][0][0]; WIDE, WHITE = it.get('wide', .14), it.get('white', .60); reptile = name == 'gator'
     back = ('hips', 'spine', 'chest', 'neck', 'nape')[:len(it['spine'])]; ends = [*it['spine'], it['skull']]; BONES = {}
     for i, b in enumerate(back): BONES[b] = (back[i - 1] if i else None, ends[i], (ends[0][0], ends[0][1] + .08, ends[0][2]) if i == 0 else ends[i + 1])
     BONES['head'] = (back[-1], it['skull'], on(it['nose'] * .85, 0, SKULL[2] - .01)); (hu, hz), (cu, cz) = it['hinge'], it['corner']; BONES['jaw'] = ('head', on(hu, 0, hz), on(it['nose'] * .8, 0, hz - .06))
-    tail = it['tail']; names = ['tail'] if len(tail) == 2 and len(back) == 5 else [f'tail{i + 1}' for i in range(len(tail) - 1)]
+    p, f, uv, tone, pictures, seen = load(it.get('src', name), math.radians(it['yaw'])); base = pictures[0]
+    if 'curl' in it: p[:, 2] -= it['floor']; p, tail = uncurled(p, it['curl'])
+    else: tail = it['tail']
+    names = ['tail'] if len(tail) == 2 and len(back) == 5 else [f'tail{i + 1}' for i in range(len(tail) - 1)]
     for i, b in enumerate(names): BONES[b] = (names[i - 1] if i else 'hips', tail[i], tail[i + 1])
-    for top, legs, parts in (('chest', it['fore'], ('arm', 'fore', 'hand') if reptile else ('scap', 'arm', 'fore', 'wrist', 'fingers')), ('hips', it['hind'], ('thigh', 'shin', 'foot') if reptile else ('thigh', 'shin', 'hock', 'toes'))):
+    rat = 'curl' in it
+    for top, legs, parts in (('chest', it['fore'], ('arm', 'fore', 'hand') if reptile else ('arm', 'fore', 'wrist', 'fingers') if rat else ('scap', 'arm', 'fore', 'wrist', 'fingers')), ('hips', it['hind'], ('thigh', 'shin', 'foot') if reptile else ('thigh', 'shin', 'foot', 'toes') if rat else ('thigh', 'shin', 'hock', 'toes'))):
         for s, m, q in (('L', 1, legs[0] if isinstance(legs, tuple) else legs), ('R', -1, legs[1] if isinstance(legs, tuple) else legs)):
             q = [(mid + x * m, y, z) for x, y, z in q]
             for i, n in enumerate(parts): BONES[n + s] = (top if i == 0 else parts[i - 1] + s, q[i], q[i + 1])
 
-    p, f, uv, tone, pictures, seen = load(it.get('src', name), math.radians(it['yaw'])); base = pictures[0]; names = list(BONES); at = {b: i for i, b in enumerate(names)}
+    names = list(BONES); at = {b: i for i, b in enumerate(names)}
     smooth = smoother(p, f); w = smooth(heat(p, f, BONES, ('jaw',)), 3); d = p - SKULL; u, v, z = d @ ahead, d @ aside, p[:, 2]
     def give(b, t):
         nonlocal w
         w = w * (1 - t[:, None]) + np.eye(len(names))[at[b]] * t[:, None]
     # The skull is stiff, with its ears and antlers.
-    near = step(-.12, -.05, u) if it['crown'] < .62 else 1.0; give('head', np.maximum(step(-.02, .035, u) * step(.14, .11, np.abs(v)) * step(SKULL[2] - .22, SKULL[2] - .19, z), step(it['crown'] - .02, it['crown'] + .02, z) * near * step(.10, .05, p[:, 1])))
+    near = step(-.12, -.05, u) if it['crown'] < .62 else 1.0; give('head', np.maximum(step(-.02, .035, u) * step(WIDE, WIDE - .03, np.abs(v)) * step(SKULL[2] - .22, SKULL[2] - .19, z), step(it['crown'] - .02, it['crown'] + .02, z) * near * step(.10, .05, p[:, 1])))
     # All that lies under the middle of the mouth is jaw.
     line = cz - (u - cu) * math.tan(LIPS)
     if 'fangs' in it: s = z - line; p, f, uv, w = slit(p, f, uv, w, np.where(np.abs(s) < 1e-7, 1e-7, s), u, v, cu, at['jaw'], at['head'], seen, it['fangs'])
@@ -119,10 +143,10 @@ def main(name):
     # Its eyes are the pale spots in its face.
     r = np.array([(a, b, 1 - a - b) for a in np.linspace(0, 1, 9) for b in np.linspace(0, 1 - a, 9)]); face = np.nonzero((w[f][:, :, at['head']].min(1) > .5) & (np.linalg.norm(p[f].mean(1) - SKULL, axis=1) < .16))[0]; spots = np.einsum('rk,fkc->frc', r, p[f[face]]).reshape(-1, 3); t = np.einsum('rk,fkc->frc', r, uv[face]).reshape(-1, 2); c = seen(t); glow = np.zeros((512, 512, 3), np.float32); eu, ew, ez = it['eye']
     for m in (1, -1):
-        mine = (np.linalg.norm(spots - on(eu, ew * m, ez), axis=1) < .026) & (c.min(1) > .60) & (np.ptp(c, axis=1) < .16); best = spots[mine] if mine.any() else np.zeros((1, 3)); mid_ = np.median(best, 0); mine &= np.linalg.norm(spots - mid_, axis=1) < .013; told('eye', np.round([(mid_ - SKULL) @ ahead, (mid_ - SKULL) @ aside, mid_[2]], 3), int(mine.sum())); i = np.clip((t[mine] * 512).astype(int), 0, 511); glow[i[:, 1], i[:, 0]] = 1
+        mine = (np.linalg.norm(spots - on(eu, ew * m, ez), axis=1) < .026) & (c.min(1) > WHITE) & (np.ptp(c, axis=1) < .16); best = spots[mine] if mine.any() else np.zeros((1, 3)); mid_ = np.median(best, 0); mine &= np.linalg.norm(spots - mid_, axis=1) < .013; told('eye', np.round([(mid_ - SKULL) @ ahead, (mid_ - SKULL) @ aside, mid_[2]], 3), int(mine.sum())); i = np.clip((t[mine] * 512).astype(int), 0, 511); glow[i[:, 1], i[:, 0]] = 1
     p, joints = posed(p, w, BONES, turns)
     for _ in range(2): glow = np.maximum.reduce([glow, *[np.roll(glow, k, a) for k in (1, -1) for a in (0, 1)]])
-    glow = (np.repeat(np.repeat(glow, 2, 0), 2, 1) * step(.50, .95, shrunk(base, 1024).min(2))[..., None]) ** 1.5
+    glow = (np.repeat(np.repeat(glow, 2, 0), 2, 1) * step(WHITE - .10, min(.95, WHITE * 1.45), shrunk(base, 1024).min(2))[..., None]) ** 1.5
     write(name, p, f, uv, w, joints, BONES, pictures, it['scale'], it.get('bright', .62), glow=glow)
 
 

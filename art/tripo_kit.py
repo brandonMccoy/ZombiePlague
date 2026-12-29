@@ -21,8 +21,8 @@ def load(who, yaw=0):
     bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, 'library', who, 'tripo', 'model.glb')); src = next(o for o in bpy.data.objects if o.type == 'MESH'); me = src.data
     p = np.array([src.matrix_world @ v.co for v in me.vertices]) @ turn((0, 0, 1), yaw).T; f = np.array([q.vertices[:] for q in me.polygons]); uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 3, 2)
     _, first, back = np.unique(np.round(p * 1e5).astype(int), axis=0, return_index=True, return_inverse=True); p = p[first]; f = back.reshape(-1)[f]; good = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]); f, uv = f[good], uv[good]
-    def picture(end): i = next(i for i in bpy.data.images if end in i.name); a = np.empty(i.size[0] * i.size[1] * 4, np.float32); i.pixels.foreach_get(a); return a.reshape(i.size[1], i.size[0], 4)[..., :3]
-    base, bump, rm = picture('basecolor'), picture('normal'), picture('_rm'); wide = len(base)
+    def picture(*ends): i = next(i for i in bpy.data.images if any(e in i.name for e in ends)); a = np.empty(i.size[0] * i.size[1] * 4, np.float32); i.pixels.foreach_get(a); return a.reshape(i.size[1], i.size[0], 4)[..., :3]
+    base, bump, rm = picture('basecolor', 'Color_'), picture('normal', 'NormalGL_'), picture('_rm', 'ORM_'); wide = len(base)
     seen = lambda t: base[tuple(np.clip((t * wide).astype(int), 0, wide - 1).T[::-1])]
     tone = np.zeros((len(p), 3)); many = np.zeros(len(p)); [(np.add.at(tone, f[:, j], seen(uv[:, j])), np.add.at(many, f[:, j], 1)) for j in range(3)]; tone /= many[:, None]
     return p, f, uv, tone, (base, bump, rm), seen

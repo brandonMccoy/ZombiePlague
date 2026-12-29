@@ -4,9 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WOUNDS, hide } from './dog';
 
 /**
- * The undead alligator, two deer and the rat. The alligator and the deer are Brandon's own, see art/tripo_beasts.py, and those made by
- * art/gator.py and art/deer.py are kept in art/library. The rat is made by art/rat.py. Like the other models they are not in the
- * repository, and without them plain ones of boxes stand in.
+ * The undead alligator, two deer and the rat. They are Brandon's own, see art/tripo_beasts.py, and those made by art/gator.py, art/deer.py
+ * and art/rat.py are kept in art/library. Like the other models they are not in the repository, and without them plain ones of boxes
+ * stand in.
  */
 /** Those of boxes. Bone: its parent, where it turns, where it ends on the standing animal, and how thick it is. Metres. Same as in art/. */
 const GATOR = {
