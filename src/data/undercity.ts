@@ -154,7 +154,7 @@ export const UNDERCITY: LevelDef = {
 
   zombies: [
     // The first tunnel: the crew that was down here when it began, then the first rats and the first nest.
-    ...pack('walker', [17, 1], [24, -1], [33, 2], [38, -3], [52, 0]), ...pack('rat', [41, 3], [42.4, 4]), ...pack('runner', [58, -2]), ...pack('walker', [32, -22], [37, -27]), ...pack('rat', [42, -25], [41, -24]),
+    ...pack('walker', [17, 1], [24, -1], [33, 2], [38, -3], [52, 0]), ...pack('rat', [41, 3], [42.4, 4]), ...pack('runner', [58, -2]), ...pack('walker', [32, -22], [37, -27]), ...pack('tarman', [49, 1.5]), ...pack('rat', [42, -25], [41, -24]),
     // The shaft.
     ...pack('walker', [66, -14], [62, -20], [66, -31], [63, -46]), ...pack('gator', [64.4, -36]), ...pack('runner', [66, -42], [61, -50]), ...pack('rat', [67, -52], [66, -53.4], [68, -54], [66.8, -55]), ...pack('walker', [88, -31], [92, -37]), ...pack('ghoul', [92, -30]),
     // He sits on the north side, and the south side is out of his reach.

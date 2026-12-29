@@ -23,7 +23,7 @@ export const MARK = { splat: [0, 1, 5], spray: [2, 8], pool: [3, 4], hole: [6, 7
 const BLOOD = 0x3d0503, DARK = 0x240302;
 
 /** How each gun flashes: length in metres, brightness, and how much smoke follows. */
-const FLASH: Record<Exclude<WeaponId, 'flamethrower'>, { long: number; heat: number; smoke: number }> = {
+const FLASH: Record<Exclude<WeaponId, 'flamethrower' | 'chainsaw'>, { long: number; heat: number; smoke: number }> = {
   pistol: { long: 0.85, heat: 1, smoke: 1 },
   smg: { long: 0.8, heat: 0.9, smoke: 1 },
   rifle: { long: 1.5, heat: 1.25, smoke: 2 },
@@ -250,7 +250,7 @@ export class Effects {
       b.bleeds = false;
     });
     const spent = (what: Spent) => { const { geometry, material } = CASINGS[what].make(); return new Scraps(scene, geometry, material, CASINGS[what].most, floor, () => {}, true); };
-    this.cases = { pistol: spent('pistol'), smg: spent('smg'), rifle: spent('rifle'), minigun: spent('minigun'), link: spent('link'), shotgun: spent('shotgun') };
+    this.cases = { pistol: spent('pistol'), smg: spent('smg'), rifle: spent('rifle'), minigun: spent('minigun'), link: spent('link'), magazine: spent('magazine'), rifleMagazine: spent('rifleMagazine'), smgMagazine: spent('smgMagazine'), shotgun: spent('shotgun') };
     scene.add(this.flash, this.fire);
     this.clear();
   }
@@ -318,6 +318,11 @@ export class Effects {
     fly(weapon, (1.8 + Math.random() * 1.2) * slow, (2 + Math.random()) * slow, 0.5);
   }
 
+  /** An empty magazine slides out of a gun at `at`, in the world, foot first along `way`. */
+  unload(at: THREE.Vector3, way: THREE.Vector3, heading: number, vx = 0, vz = 0, what: 'magazine' | 'rifleMagazine' | 'smgMagazine' = 'magazine'): void {
+    this.cases[what].add({ x: at.x, y: at.y - this.stand(at.x, at.z), z: at.z, vx: vx * 0.8 + way.x * 0.7, vy: way.y * 0.9, vz: vz * 0.8 + way.z * 0.7, life: 20, size: CASINGS.magazine.radius / 0.4, bounce: 0.25 }, 0xffffff, new THREE.Euler(0, heading - Math.PI / 2, 1.2), new THREE.Vector3(r() * 2, r() * 3, -2.5 + r() * 2));
+  }
+
   private spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: number): void {
     this.sprites.add({ look: 'bits', cell: CELL.streak, x, y, z, vx, vy, vz, size: 0.09, wide: 0.22, flies: true, life: life * (0.5 + Math.random()), gravity: 9, drag: 1.5, color, heat: 7, glows: true });
   }
@@ -356,7 +361,7 @@ export class Effects {
     s.add({ look: 'blood', cell: CELL.burst + Math.floor(Math.random() * 4), x: x - dx * 0.5, y, z: z - dz * 0.5, vx: -dx, vz: -dz, size: 0.3, end: 0.55, life: 0.16, along: { x: -dx, y: 0.2, z: -dz }, wide: 0.8, color });
     for (let i = 0; i < 3; i++) s.add({ look: 'blood', cell: CELL.mist, x: x + dx * 0.1, y, z: z + dz * 0.1, vx: dx * (1 + Math.random() * 2) + r() * 0.4, vy: r() * 0.4, vz: dz * (1 + Math.random() * 2) + r() * 0.4, size: 0.3, end: 0.9 + force * 0.3, life: 0.35 + Math.random() * 0.25, turn: Math.random() * 6, drag: 3, color, alpha: 0.75, hold: 0 });
     for (let i = 0; i < 8 + force * 6; i++) this.drop(x, y, z, dx * (1.5 + Math.random() * 4.5) + r() * 1.1, 0.6 + Math.random() * 2.4, dz * (1.5 + Math.random() * 4.5) + r() * 1.1, color);
-    if (Math.random() < 0.3 + force * 0.3) {
+    if (color === BLOOD && Math.random() < 0.3 + force * 0.3) {
       const d = 0.9 + Math.random() * 1.1;
       this.marks.add(MARK.spray[Math.floor(Math.random() * 2)], x + dx * d, 0, z + dz * d, 0.2 + force * 0.14 + Math.random() * 0.14, heading - Math.PI / 2);
     }

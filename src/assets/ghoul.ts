@@ -5,7 +5,7 @@ import { JOINTS, PARENT, TOWARD, type Joint, type Person } from './people';
 import { readPart, type Part } from './sculpt';
 
 /**
- * The white thing of the sewers made by art/ghoul.py. Like the other models it is not in the repository, and without it a brute
+ * The white thing of the sewers, made by Brandon in Tripo3D and brought in by art/tripo_ghoul.py, or else the one made by art/ghoul.py. Like the other models it is not in the repository, and without it a brute
  * takes its place, see makeZombie.
  */
 const pictures = import.meta.glob<string>('./models/ghoul/*.webp', { query: '?url&pack', import: 'default', eager: true });
@@ -22,11 +22,12 @@ let part: Part | null = null;
 const coats: THREE.Texture[] = [];
 export async function loadGhoul(): Promise<void> {
   if (part || !('./models/ghoul/ghoul.json' in shapes)) return;
-  const second = openTexture(pictures['./models/ghoul/coat2.webp']);
+  // Only the older one has a second coat.
+  const spare = pictures['./models/ghoul/coat2.webp'], second = spare ? openTexture(spare) : undefined;
   part = await readPart('./models/ghoul/', 'ghoul', shapes, pictures, GHOUL_BONES);
   const other = await second;
-  other.flipY = false; other.anisotropy = 8; other.colorSpace = THREE.SRGBColorSpace;
-  coats.push(part.map, other);
+  coats.push(part.map);
+  if (other) { other.flipY = false; other.anisotropy = 8; other.colorSpace = THREE.SRGBColorSpace; coats.push(other); }
 }
 export const ghoulReady = (): boolean => !!part;
 

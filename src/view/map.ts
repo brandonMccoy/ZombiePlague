@@ -1,9 +1,11 @@
 import { DEN } from '../data/ratden';
 import { END } from '../data/bridge';
 import { floorOf, type LevelDef, type Rect } from '../data/level';
+import { PIER } from '../data/pier';
 import { PLAYER } from '../data/player';
 import type { FrameInput } from '../input/input';
 import { DECK } from '../sim/collision';
+import { RIVER } from '../data/docksgear';
 import type { Discovery } from '../sim/discovery';
 import { Outline, strip, type Loop } from '../sim/outline';
 import type { World } from '../sim/world';
@@ -32,9 +34,10 @@ const clamp = (v: number, least: number, most: number) => Math.min(most, Math.ma
 const pen = (canvas: HTMLCanvasElement) => canvas.getContext('2d')!;
 
 /** Where the level is left, as far as the player can know. */
-function wayOut({ level, ringmaster, anchor, ratking, pumper, hauler, attendant, span }: World): { x: number; z: number } | null {
+function wayOut({ level, captain, ringmaster, anchor, ratking, pumper, hauler, attendant, span }: World): { x: number; z: number } | null {
   const middle = (r: Rect) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 });
   if (ringmaster) return null;
+  if (captain) return captain.crossable ? { x: captain.pier.x + PIER.leave, z: captain.pier.z + (PIER.shore.z0 + PIER.shore.z1) / 2 } : null;
   if (anchor) return anchor.alive ? null : middle(anchor.plaza.leave);
   if (ratking) return ratking.open ? { x: ratking.den.x + DEN.ladder.x, z: ratking.den.z + DEN.ladder.z } : null;
   if (pumper) return pumper.alive ? null : level.station!.hole;
@@ -139,6 +142,7 @@ function plan(g: Pen, world: World, outline: Outline, floor: number, lines: Line
     g.restore();
     g.fillRect(boss.x + BRIDGE_CUT, boss.z - DECK + PLAYER.radius, far, (DECK - PLAYER.radius) * 2);
   } else {
+    if (level.docks) { g.fillStyle = TONE.water; for (const r of RIVER) g.fillRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0); }
     g.fillStyle = TONE.ground;
     g.fill(lines.ground, 'evenodd');
   }

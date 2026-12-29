@@ -72,6 +72,19 @@ export class NavGrid {
     this.link();
   }
 
+  /** Several things came to stand here at once. */
+  shutAll(list: readonly Collider[], clearance = 0.45): void {
+    for (const c of list) {
+      const r = (c.kind === 'woods' ? Infinity : c.kind === 'circle' ? c.r : Math.hypot(c.hx, c.hz)) + clearance + 1, from = (v: number) => Math.max(0, Math.floor(v - r));
+      for (let cz = from(c.z - this.bounds.z0); cz < Math.min(this.h, c.z - this.bounds.z0 + r); cz++) for (let cx = from(c.x - this.bounds.x0); cx < Math.min(this.w, c.x - this.bounds.x0 + r); cx++) {
+        const i = cz * this.w + cx;
+        if (!this.blocked[i] && distanceTo(c, this.cellX(i), this.cellZ(i)) < clearance) this.blocked[i] = 1;
+      }
+    }
+    this.targetCell = -1;
+    this.link();
+  }
+
   isOpen(x: number, z: number): boolean {
     const i = this.indexAt(x, z);
     return i >= 0 && !this.blocked[i];

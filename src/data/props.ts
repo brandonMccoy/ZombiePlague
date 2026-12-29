@@ -302,6 +302,31 @@ export const PROPS = {
   iceberg: { size: [5, 3.4], surface: 'brick' },
   iceblock: { size: [2.2, 1.6], low: true },
   fishcrate: { size: [1.2, 1], low: true },
+  // For the docks, see src/assets/docksworld.ts.
+  dockstack: { size: [6.1, 2.5], surface: 'metal' },
+  dockcrane: { size: [1.6, 1.6], surface: 'metal' },
+  floodtower: { size: [0.5, 0.5], round: true, surface: 'pole' },
+  forklift: { size: [3, 1.3], surface: 'metal' },
+  pallets: { harm: WOOD(90, 18), size: [1.5, 1.2], low: true },
+  bollard: { size: [0.6, 0.6], round: true, low: true },
+  ropecoil: { size: [1.2, 1.2], solid: false },
+  netheap: { size: [2.4, 1.6], low: true },
+  crabpots: { size: [2.4, 1.1], surface: 'metal' },
+  wreckboat: { harm: WOOD(200, 30), size: [5, 1.9], surface: 'wood' },
+  pierpile: { size: [0.6, 0.6], round: true, surface: 'wood' },
+  zoojunk: { size: [1.8, 1.2], low: true },
+  fishstall: { size: [3.6, 1.4], low: true },
+  hangfish: { size: [3, 0.4], surface: 'flesh' },
+  catchbox: { size: [1.2, 0.9], low: true },
+  dockreel: { size: [1.2, 1.2], round: true, low: true },
+  dockcone: { size: [0.5, 0.5], solid: false },
+  icebin: { size: [2, 1.3], low: true },
+  marketlamp: { size: [0.3, 0.3], round: true, surface: 'pole' },
+  // A great broken trap. Crabs keep crawling out of it until it is shot to pieces.
+  crabtrap: {
+    harm: { health: 170, tolerance: 40, affinity: { ice: 0.5, electric: 1.5 } }, size: [2, 2], round: true, surface: 'metal',
+    nests: { kind: 'crab', near: 13, first: 0.6, every: 3.2, most: 5, xp: 25 },
+  },
 } satisfies Record<string, PropDef>;
 
 export type PropId = keyof typeof PROPS;

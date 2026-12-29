@@ -10,7 +10,7 @@ import { join, relative } from 'node:path';
 import type { Plugin } from 'vite';
 
 /** People share one folder. The first letters of their pictures say which file their bodies are in. */
-const PEOPLE: Record<string, string> = { se: 'crew', ci: 'citizens', pa: 'park', zo: 'zoofolk', so: 'soldiers' };
+const PEOPLE: Record<string, string> = { se: 'crew', ci: 'citizens', pa: 'park', zo: 'zoofolk', do: 'dockfolk', so: 'soldiers' };
 
 /** The pack a file goes into. `path` starts at src/assets. */
 export function packOf(path: string): string {

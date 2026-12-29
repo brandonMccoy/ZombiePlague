@@ -38,6 +38,8 @@ export interface WeaponDef {
   spinUp?: number;
   /** Share of walking speed left while the barrels turn at full speed. */
   spinMove?: number;
+  /** Has no bullets: whoever is within `range` and this many degrees to either side is cut, and held up by it. `bogs` is the share of walking speed left in something large. */
+  cuts?: { arc: number; bogs: number };
 }
 
 export const WEAPONS = {
@@ -72,6 +74,12 @@ export const WEAPONS = {
     name: 'Flamethrower', damage: 1, elemental: { fire: 3 }, fireRate: 12, magSize: 100, reloadTime: 2.4,
     startReserve: 100, maxReserve: 300, ammoPerBox: 50, rounds: 'flamethrower fuel',
     pellets: 3, spread: 9, range: 8.5, knockback: 0.5, pierce: 8, kick: 0.05, noise: 15, flames: true,
+  },
+  // A round is a twelfth of a second of gas. It reaches no farther than its bar, but whatever stands there comes apart.
+  chainsaw: {
+    name: 'Chainsaw', damage: 17, fireRate: 12, magSize: 120, reloadTime: 2.2,
+    startReserve: 120, maxReserve: 360, ammoPerBox: 60, rounds: 'chainsaw gas',
+    pellets: 1, spread: 0, range: 2.1, knockback: 0.7, pierce: 8, kick: 0.12, noise: 24, cuts: { arc: 52, bogs: 0.62 },
   },
 } satisfies Record<string, WeaponDef>;
 

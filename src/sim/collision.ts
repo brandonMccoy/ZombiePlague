@@ -85,6 +85,7 @@ export function buildColliders(level: LevelDef): Collider[] {
   }
   for (const w of level.partitions ?? []) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, false, w.look === 'mirror' || w.look === 'bars' || w.look === 'glass' ? 'metal' : w.look === 'haunt' ? 'wood' : 'brick'));
   if (level.zoo) out.push(...zooWalls());
+  for (const w of level.water ?? []) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, true));
   if (level.storeys) {
     for (const w of level.storeys.walls) out.push(box((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2, (w.x1 - w.x0) / 2, (w.z1 - w.z0) / 2, 0, w.h < 1.3));
     for (const [list, low] of [[level.storeys.rails, true], [level.storeys.sides, false]] as const) for (const r of list) out.push(box((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, (r.x1 - r.x0) / 2, (r.z1 - r.z0) / 2, 0, low));

@@ -1,6 +1,6 @@
 """Brings the dead that Brandon made in Tripo3D into the game.
 
-    blender --background --python art/tripo.py -- gasbag townsman
+    blender --background --python art/tripo.py -- gasbag townsman mother townswoman marathoner tarman
 
 Reads art/library/<from>/tripo/model.glb: one closed skin with three pictures and no bones. Gives it the skeleton of the game where it stands,
 since the game knows for each body which way its limbs were made, and works out what each bone moves. Writes src/assets/models/<name>.glb with
@@ -27,6 +27,21 @@ WHO = {
     # The walker of the first two levels.
     'townsman': dict(src='walker', tall=1.78, hips=(0, .012, .515), spine=(0, .02, .575), chest=(0, .02, .655), neck=(0, .015, .835), head=(0, .0, .880), top=(0, .0, 1.0),
                      clav=(.02, .815), arm=(.095, .800), fore=(.180, .675), hand=(.243, .562), grip=(.262, .515), tip=(.277, .455), thigh=(.052, .495), calf=(.105, .290), foot=(.148, .062), toe=(.165, -.075, .015)),
+    # The woman who walks beside him.
+    'townswoman': dict(src='walkerwoman', tall=1.70, hips=(0, .012, .515), spine=(0, .02, .575), chest=(0, .02, .655), neck=(0, .015, .835), head=(0, .0, .875), top=(0, .0, 1.0),
+                       clav=(.02, .815), arm=(.092, .800), fore=(.172, .655), hand=(.238, .545), grip=(.258, .500), tip=(.272, .450), thigh=(.055, .490), calf=(.090, .290), foot=(.138, .065), toe=(.160, -.075, .015)),
+    # She was running a marathon. One of the runners of the town, the forest edge and Zombie Waves.
+    'marathoner': dict(src='runnerwoman', tall=1.72, hips=(0, .012, .515), spine=(0, .02, .575), chest=(0, .02, .655), neck=(0, .015, .835), head=(0, .0, .875), top=(0, .0, 1.0),
+                       clav=(.02, .815), arm=(.090, .795), fore=(.175, .655), hand=(.240, .540), grip=(.262, .495), tip=(.275, .450), thigh=(.055, .485), calf=(.095, .285), foot=(.138, .065), toe=(.160, -.075, .015), legs=.425),
+    # He cannot be killed. Tar runs down him, and his skirt of it hangs between his legs.
+    'tarman': dict(src='tarman', tall=1.88, hips=(0, .050, .530), spine=(0, .060, .590), chest=(0, .045, .665), neck=(0, -.005, .845), head=(0, -.035, .885), top=(0, -.04, 1.0),
+                   clav=(.025, .825), arm=(.125, .812), fore=(.179, .695), hand=(.242, .566), grip=(.263, .516), tip=(.271, .449), thigh=(.078, .495), calf=(.181, .325), foot=(.222, .069), toe=(.246, -.120, .015)),
+    # He rode with the Grave-Taders. The brute of the first two levels.
+    'biker': dict(src='biker', tall=2.12, hips=(0, .005, .510), spine=(0, .010, .575), chest=(0, .010, .655), neck=(0, -.005, .855), head=(0, -.022, .885), top=(0, -.02, 1.0),
+                  clav=(.025, .825), arm=(.128, .800), fore=(.178, .655), hand=(.232, .545), grip=(.250, .500), tip=(.268, .442), thigh=(.062, .490), calf=(.100, .285), foot=(.143, .066), toe=(.153, -.065, .015)),
+    # The matron of every level that has any.
+    'mother': dict(src='matron', tall=1.84, hips=(0, .055, .335), spine=(0, .06, .41), chest=(0, .055, .50), neck=(0, .035, .685), head=(0, .01, .725), top=(0, .0, .84),
+                   clav=(.03, .675), arm=(.150, .672), fore=(.268, .628), hand=(.390, .615), grip=(.431, .600), tip=(.480, .572), thigh=(.085, .305), calf=(.138, .200), foot=(.150, .062), toe=(.165, -.085, .02), belly=(.300, .360)),
 }
 
 
@@ -73,6 +88,7 @@ def make(name, who):
     w = np.where(w >= np.maximum(np.sort(w, 1)[:, -4][:, None], .01), w, 0); w /= w.sum(1, keepdims=True)
     # What it is made of, by colour and place: skin, cloth, leather or hair.
     n = base.shape[0]; t = np.clip((uv.mean(1) * n).astype(int), 0, n - 1); c = base[t[:, 1], t[:, 0]]; mid = p[f].mean(1); warm = c[:, 0] - c[:, 2]; high = mid[:, 2] > joints['neck'].z; bare = high | (np.abs(mid[:, 0]) > abs(joints['foreL'].x) + .02); kind = np.ones(len(f)); kind[bare | ((c[:, 0] - c[:, 1] > .1) & (warm > .08))] = 0; kind[mid[:, 2] < joints['footL'].z] = 2; kind[high & (mid[:, 2] > joints['head'].z + .08) & (mid[:, 1] > joints['head'].y - .02) & (c.max(1) < .45)] = 3
+    if 'legs' in who: kind[(mid[:, 2] < who['legs'] * grow) & (kind == 1)] = 0   # Bare below that height.
     of = np.zeros((len(p), 4)); [np.add.at(of, (f[:, j], kind.astype(int)), 1) for j in range(3)]; told('skin, cloth, leather, hair', np.bincount(kind.astype(int)).tolist()); stuff = of.argmax(1)
     # As the game wants it.
     bpy.ops.wm.read_factory_settings(use_empty=True); rig = P.skeleton(name, joints, tips); plain = bpy.data.materials.new('person'); made = []

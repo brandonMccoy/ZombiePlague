@@ -119,16 +119,16 @@ export const onChest = (place: THREE.Vector3): THREE.Vector3 => place.applyQuate
 export const chestFrame = (out: THREE.Matrix4): THREE.Matrix4 => out.compose(chestAt, chestTurn, ONE);
 
 /** Bends an arm to put its wrist at a spot, the hand turned as told. All in the space of the root; needs chestOf() first. */
-export function armTo(p: Person, S: Side, target: THREE.Vector3, elbowWay: THREE.Vector3, hand: THREE.Quaternion, curl: number, stretch = 0): void {
+export function armTo(p: Person, S: Side, target: THREE.Vector3, elbowWay: THREE.Vector3, hand: THREE.Quaternion, curl: number, stretch = 0, straight = 0.95): void {
   const { at } = p, arm = `arm${S}` as const, fore = `fore${S}` as const, out = S === 'L' ? 1 : -1;
-  // The shoulder blade follows a far reach.
+  // The shoulder blade follows a far reach, once the arm is as straight as `straight`.
   const upper = at[arm].distanceTo(at[fore]), lower = at[fore].distanceTo(at[`hand${S}`]);
   const blade = (far: number) => {
     bend(q4, 0, out * (-0.16 - far), out * 0.05);
     shoulder.copy(at[arm]).sub(at[`clav${S}`]).applyQuaternion(q4).add(at[`clav${S}`]).sub(at.chest).applyQuaternion(chestTurn).add(chestAt);
     return reach.copy(target).sub(shoulder).length();
   };
-  const need = blade(0) - (upper + lower) * 0.95;
+  const need = blade(0) - (upper + lower) * straight;
   if (stretch && need > 0) blade(Math.min(stretch, need * 7));
   p.turn(`clav${S}`, q4);
   const d = clamp(reach.length(), 0.12, (upper + lower) * 0.995);

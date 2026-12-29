@@ -45,10 +45,14 @@ export class GhoulBody implements BeastBody {
   private last: Map<GhoulBone, THREE.Quaternion> | null = null;
   private readonly hips = new THREE.Vector3();
   private readonly scale: number;
+  /** 1 for a body whose arms are too short to reach the ground without bending deeper. */
+  private readonly short: number;
 
   constructor(readonly ghoul: Ghoul, id: number) {
     this.step = (id * 0.618034) % 1;
     this.side = id % 2 ? 1 : -1;
+    const { at: a } = ghoul;
+    this.short = clamp((0.85 - a.armL.distanceTo(a.foreL) - a.foreL.distanceTo(a.handL)) / 0.23, 0, 1);
     this.scale = 0.97 + ((id * 0.37) % 1) * 0.1;
     ghoul.root.scale.setScalar(this.scale);
     ghoul.root.rotation.order = 'YXZ';
@@ -76,6 +80,7 @@ export class GhoulBody implements BeastBody {
     for (const key of Object.keys(now) as (keyof Stance)[]) now[key] += (want[key] - now[key]) * ease;
 
     const stride = 1.62 * k, going = smooth(0.08, 0.9, this.pace);
+    const low = smooth(0.85, 1.2, now.pitch) * this.short, pitch = now.pitch + low * 0.22, crouch = now.crouch + low * 0.2;
     this.step = (this.step + moved / stride) % 1;
     const wave = this.step * TAU, spin = this.facing === null || dt <= 0 ? 0 : wrap(ghoul.root.rotation.y - this.facing) / dt;
     this.facing = ghoul.root.rotation.y;
@@ -85,12 +90,12 @@ export class GhoulBody implements BeastBody {
     // Weight goes over from fist to fist.
     const roll = Math.sin(wave) * 0.13 * going + Math.sin(t * 0.7) * 0.06 * (1 - going), twist = Math.cos(wave) * 0.16 * going * now.knuckles;
 
-    legs.pose(p, { way: 0, face: 0, step: this.step, going, stride, ground: 0.6, lift: 0.17, crouch: now.crouch + 0.012 * breath, lean: now.pitch * 0.85, wide: now.wide, lame: 0, lameSide: 'L', sway: 1.7, bow: 0.3 });
-    const over = now.pitch * 0.7 + j.x;
+    legs.pose(p, { way: 0, face: 0, step: this.step, going, stride, ground: 0.6, lift: 0.17, crouch: crouch + 0.012 * breath, lean: pitch * 0.85, wide: now.wide, lame: 0, lameSide: 'L', sway: 1.7, bow: 0.3 });
+    const over = pitch * 0.7 + j.x;
     spine(p, over + breath * 0.02 - Math.cos(wave * 2) * 0.05 * going, twist + this.bend * 0.5 + j.y + shiver * 0.03, roll * 0.7 + j.z + shiver * 0.02);
     // The face stays on its prey, however low the back is.
     const twitch = Math.max(0, Math.sin(t * 0.9) * Math.sin(t * 2.7) - 0.7) * 2.6, sniff = z.state === 'idle' ? Math.sin(t * 0.55) : 0;
-    head(p, now.chin - now.pitch * 0.93 - j.x * 0.6 + twitch * 0.25, -twist * 0.8 + this.bend * 0.5 + sniff * 0.5 + shiver * 0.05, -roll * 0.6 + this.side * 0.08 + twitch * 0.5);
+    head(p, now.chin - pitch * 0.93 - j.x * 0.6 + twitch * 0.25, -twist * 0.8 + this.bend * 0.5 + sniff * 0.5 + shiver * 0.05, -roll * 0.6 + this.side * 0.08 + twitch * 0.5);
     ghoul.turn('jaw', turn(now.jaw + 0.05 * breath + shiver * 0.06 + twitch * 0.2));
 
     chestOf(p);

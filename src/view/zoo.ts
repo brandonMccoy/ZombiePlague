@@ -4,7 +4,7 @@ import type { ZombieDef } from '../data/zombies';
 import { clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import type { BeastBody } from './hound';
-import { bendLeg, flat, less, plus, smooth, turned, wrap, type Flat } from './limb';
+import { bendLeg, flat, less, plus, smooth, stands, turned, wrap, type Flat } from './limb';
 import { Grip, shake, surge } from './seizure';
 
 /** Height of their bodies, where bullets meet them. */
@@ -153,7 +153,7 @@ class Prowler implements BeastBody {
       if (front && kind === 'lion' && !z.charging && (S === 'L') === this.side > 0) { const up2 = winds ? smooth(0, 0.7, done(def.windup)) : 0, hit = state === 'recover' && this.pawed ? smooth(0.2, 0.62, z.timer / def.recover) : 0; raise += up2 * 0.38 + hit * 0.12; off += up2 * 0.36 + hit * 0.42; bones[upper].rotation.z = (S === 'L' ? 1 : -1) * (up2 * 0.35 - hit * 0.45); }
       // A foot scrapes the ground before it runs.
       if (front && paws && (S === 'L') === this.side > 0) { const s = (time * 1.9) % 1; off += s < 0.45 ? lerp(0.13, -0.17, smooth(0, 0.45, s)) : lerp(-0.17, 0.13, smooth(0.45, 1, s)); raise += s < 0.45 ? 0 : Math.sin(((s - 0.45) / 0.55) * Math.PI) * 0.09; }
-      const rest = flat(at[paw]), foot: Flat = [rest[0] + up + raise, rest[1] + along + off]; let from: Flat, base: number;
+      const rest = stands(at, paw), foot: Flat = [rest[0] + up + raise, rest[1] + along + off]; let from: Flat, base: number;
       if (girdle) { const top = plus(chest, turned(less(flat(at[girdle]), flat(at.chest)), g.chest)); g[girdle] = g.chest - clamp((along + off) * 0.65 + raise * 0.5, -0.6, 0.9); from = plus(top, turned(less(flat(at[upper]), flat(at[girdle])), g[girdle])); base = g[girdle]; }
       else { from = plus(pelvis, turned(less(flat(at[upper]), flat(at.hips)), g.hips)); base = g.hips; }
       const heavy = kind === 'rhino' ? 0.5 : 1, high = smooth(0.4, 0.8, raise), fold = lerp(clamp(-(along + off) * 1.2 * heavy, -0.35, 0.8) + (up + Math.min(raise, 0.3) * 0.4) * (front ? 5.5 : 3) * heavy, -2.5, high);

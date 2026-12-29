@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { openText, openTexture } from './packs';
+import { type Breed, breedOf, hasBreed, lightEyes, loadBreed, pickBreed } from './breeds';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-/** The undead dog made by art/dog.py. Like the other models it is not in the repository, and without it a plain one of boxes stands in. */
-const pictures = import.meta.glob<string>('./models/dog/*.webp', { query: '?url&pack', import: 'default', eager: true });
-const shape = Object.values(import.meta.glob<string>('./models/dog/dog.json', { query: '?url&pack', import: 'default', eager: true }))[0] as string | undefined;
-export const hasDog = !!shape;
+/**
+ * The undead dog and the police dog of the city center. Both are Brandon's own, see art/tripo_beasts.py. The dog made by art/dog.py is kept
+ * in art/library/dog/hand-made/. Like the other models they are not in the repository, and without them a plain one of boxes stands in.
+ */
+export const hasDog = hasBreed('dog');
 
-/** Bone: its parent, where it turns and where it ends on the standing dog, metres. Same as in art/dog.py. */
+/** The dog of boxes. Bone: its parent, where it turns and where it ends on the standing dog, metres. Same as in art/dog.py. */
 const LAYOUT = {
   hips: ['', 0, 0.61, -0.3, 0, 0.61, -0.42], spine: ['hips', 0, 0.62, -0.24, 0, 0.6, -0.1], chest: ['spine', 0, 0.6, -0.04, 0, 0.57, 0.2],
   neck: ['chest', 0, 0.65, 0.27, 0, 0.78, 0.4], head: ['neck', 0, 0.81, 0.425, 0, 0.825, 0.64], jaw: ['head', 0, 0.795, 0.47, 0, 0.735, 0.61],
@@ -24,34 +25,11 @@ const LAYOUT = {
 export type DogBone = keyof typeof LAYOUT;
 export const DOG_BONES = Object.keys(LAYOUT) as DogBone[];
 export const parentOf = (b: DogBone) => (LAYOUT[b][0] || null) as DogBone | null;
-export const AT = Object.fromEntries(DOG_BONES.map((b) => [b, new THREE.Vector3(LAYOUT[b][1], LAYOUT[b][2], LAYOUT[b][3])])) as Record<DogBone, THREE.Vector3>;
-export const TIP = Object.fromEntries(DOG_BONES.map((b) => [b, new THREE.Vector3(LAYOUT[b][4], LAYOUT[b][5], LAYOUT[b][6])])) as Record<DogBone, THREE.Vector3>;
+const AT = Object.fromEntries(DOG_BONES.map((b) => [b, new THREE.Vector3(LAYOUT[b][1], LAYOUT[b][2], LAYOUT[b][3])])) as Record<DogBone, THREE.Vector3>;
+const TIP = Object.fromEntries(DOG_BONES.map((b) => [b, new THREE.Vector3(LAYOUT[b][4], LAYOUT[b][5], LAYOUT[b][6])])) as Record<DogBone, THREE.Vector3>;
 
-const COATS = ['coat1', 'coat2'] as const;
-const bodies: THREE.BufferGeometry[] = [];
-const maps: { coats: THREE.Texture[]; relief: THREE.Texture | null } = { coats: [], relief: null };
-
-export async function loadDog(): Promise<void> {
-  if (!hasDog || bodies.length) return;
-  const data = JSON.parse(await openText(shape!)) as Record<string, string>;
-  const raw = (key: string) => { const text = atob(data[key]), out = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i); return out.buffer; };
-  const position = new THREE.BufferAttribute(new Float32Array(raw('position')), 3), normal = new THREE.BufferAttribute(new Int16Array(raw('normal')), 3, true), uv = new THREE.BufferAttribute(new Uint16Array(raw('uv')), 2, true);
-  const joints = new THREE.BufferAttribute(new Uint8Array(raw('joints')), 4), weights = new THREE.BufferAttribute(new Uint8Array(raw('weights')), 4, true), index = new THREE.BufferAttribute(new Uint16Array(raw('index')), 1);
-  for (const coat of COATS) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', position); g.setAttribute('normal', normal); g.setAttribute('uv', uv); g.setAttribute('skinIndex', joints); g.setAttribute('skinWeight', weights);
-    g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(raw(coat)), (v) => (v / 255) ** 2), 3));
-    g.setIndex(index);
-    bodies.push(g);
-  }
-  const picture = async (name: string, color: boolean) => {
-    const t = await openTexture(pictures[`./models/dog/${name}`]);
-    t.flipY = false; t.anisotropy = 4;
-    if (color) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-  [maps.relief, ...maps.coats] = await Promise.all([picture('relief.webp', false), ...COATS.map((c) => picture(`${c}.webp`, true))]);
-}
+export const loadDog = (): Promise<void> => loadBreed('dog');
+export const loadPoliceDog = (): Promise<void> => loadBreed('policedog');
 
 /** One box along each bone. */
 function boxes(): THREE.BufferGeometry {
@@ -68,6 +46,8 @@ function boxes(): THREE.BufferGeometry {
   }));
 }
 
+const plain = (): Breed => ({ coats: [{ shape: boxes(), map: null }], relief: null, shine: null, names: DOG_BONES, at: AT, parent: Object.fromEntries(DOG_BONES.map((b) => [b, parentOf(b)])) });
+
 /** Clouded eyes that throw the torch back, as a dog's do. */
 const eyes = mergeGeometries([-1, 1].map((m) => new THREE.SphereGeometry(0.0112, 10, 8).translate(m * 0.0375, 0.857, 0.5305)));
 const eyeball = new THREE.MeshStandardMaterial({ color: 0xb9b48c, roughness: 0.12, emissive: 0x9aa64a, emissiveIntensity: 0.4 });
@@ -80,27 +60,34 @@ export class Dog {
   readonly bones = {} as Record<DogBone, THREE.Bone>;
   readonly material: THREE.MeshStandardMaterial;
   readonly mesh: THREE.SkinnedMesh;
+  /** Where its bones turn while it stands. */
+  readonly at: Record<DogBone, THREE.Vector3>;
   private readonly wounds = Array.from({ length: WOUNDS }, () => new THREE.Vector4(0, 0, 0, 0));
   private next = 0;
 
-  constructor(rng: () => number) {
-    if (!bodies.length) bodies.push(boxes());
-    const coat = Math.floor(rng() * bodies.length);
+  /** The police's own, where its body is there. */
+  constructor(rng: () => number, police = false) {
+    const breed = pickBreed(police && breedOf('policedog') ? ['policedog'] : ['dog'], rng, plain), { at } = breed, coat = breed.coats[Math.floor(rng() * breed.coats.length)];
+    this.at = at as Record<DogBone, THREE.Vector3>;
     for (const b of DOG_BONES) {
       const parent = parentOf(b), bone = (this.bones[b] = new THREE.Bone());
-      bone.position.copy(AT[b]);
-      if (parent) { bone.position.sub(AT[parent]); this.bones[parent].add(bone); }
+      bone.position.copy(at[b]);
+      if (parent) { bone.position.sub(at[parent]); this.bones[parent].add(bone); }
     }
-    this.material = hide(maps.coats[coat] ?? null, maps.relief, this.wounds);
-    this.material.color.setHSL(0.6, 0.06, 0.4 + rng() * 0.14);
-    this.mesh = new THREE.SkinnedMesh(bodies[coat], this.material);
+    this.material = hide(coat.map, breed.relief, this.wounds);
+    const painted = lightEyes(this.material, breed, 0x9aa64a, 0.8);
+    if (painted) this.material.color.setHSL(0.09, 0.05, 0.62 + rng() * 0.2); else this.material.color.setHSL(0.6, 0.06, 0.4 + rng() * 0.14);
+    this.mesh = new THREE.SkinnedMesh(coat.shape, this.material);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 2);
     this.mesh.add(this.bones.hips);
     this.root.add(this.mesh);
-    this.mesh.bind(new THREE.Skeleton(DOG_BONES.map((b) => this.bones[b]), DOG_BONES.map((b) => new THREE.Matrix4().makeTranslation(-AT[b].x, -AT[b].y, -AT[b].z))), new THREE.Matrix4());
+    // The bones of a file stand in an order of their own.
+    this.mesh.bind(new THREE.Skeleton(breed.names.map((b) => this.bones[b as DogBone]), breed.names.map((b) => new THREE.Matrix4().makeTranslation(-at[b].x, -at[b].y, -at[b].z))), new THREE.Matrix4());
+    if (police && !breedOf('policedog')) dressDog(this, coat.shape);
+    if (painted) return;
     const look = new THREE.Mesh(eyes, eyeball);
-    look.position.copy(AT.head).negate();
+    look.position.copy(at.head).negate();
     this.bones.head.add(look);
   }
 
@@ -110,12 +97,12 @@ export class Dog {
   dispose(): void { this.material.dispose(); this.mesh.skeleton.dispose(); }
 }
 
-// ---- the police dogs of the city center
+// ---- a dog in the vest of the police, for want of their own
 
 let vest: { geometry: THREE.BufferGeometry; material: THREE.Material } | null = null;
 /** A vest cut to the dog: rings round its trunk, as wide as the trunk is there and a finger's breadth more. */
-function makeVest(): NonNullable<typeof vest> {
-  const rings = 13, round = 28, from = -0.2, to = 0.235, mid = 0.585, p = bodies[0].getAttribute('position'), found: number[][] = Array.from({ length: rings * round }, () => []);
+function makeVest(trunk: THREE.BufferGeometry): NonNullable<typeof vest> {
+  const rings = 13, round = 28, from = -0.2, to = 0.235, mid = 0.585, p = trunk.getAttribute('position'), found: number[][] = Array.from({ length: rings * round }, () => []);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i) - mid, z = p.getZ(i), ring = Math.round(((z - from) / (to - from)) * (rings - 1)), a = Math.atan2(x, y);
     // Legs do not count, only the trunk they hang from.
@@ -154,9 +141,8 @@ function makeVest(): NonNullable<typeof vest> {
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   return { geometry: g, material: new THREE.MeshStandardMaterial({ map, roughness: 0.82, side: THREE.DoubleSide }) };
 }
-/** Makes it one of the police's. */
-export function dressDog(dog: Dog): void {
-  vest ??= makeVest();
+function dressDog(dog: Dog, trunk: THREE.BufferGeometry): void {
+  vest ??= makeVest(trunk);
   const m = new THREE.SkinnedMesh(vest.geometry, vest.material);
   m.castShadow = m.receiveShadow = true; m.boundingSphere = dog.mesh.boundingSphere;
   dog.root.add(m); m.bind(dog.mesh.skeleton, new THREE.Matrix4());

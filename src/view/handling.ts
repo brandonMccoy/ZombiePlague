@@ -9,11 +9,15 @@ export const clips = (): [string, string][] =>
 
 /** What is heard during each reload, and how far through it, from 0 to 1. Faster reloads close the gaps. The shotgun runs through its list once per shell. */
 export const RELOADS: Record<WeaponId, readonly (readonly [at: number, clip: string])[]> = {
-  pistol: [[0.02, 'pistol-out'], [0.4, 'pistol-in'], [0.68, 'pistol-rack'], [0.85, 'pistol-slide']],
-  smg: [[0.03, 'smg-out'], [0.42, 'smg-in'], [0.65, 'smg-pull'], [0.83, 'smg-bolt']],
+  // The slide stands open and is only let go, so nobody pulls it. See RELOAD_AT in pistol.ts.
+  pistol: [[0.12, 'pistol-out'], [0.5, 'pistol-in'], [0.76, 'pistol-slide']],
+  // These follow the left hand, see LOAD_AT in longgun.ts.
+  smg: [[0.35, 'smg-out'], [0.67, 'smg-in'], [0.79, 'smg-bolt']],
   shotgun: [[0.5, 'shotgun-shell']],
-  rifle: [[0.03, 'rifle-out'], [0.48, 'rifle-in'], [0.82, 'rifle-bolt']],
+  rifle: [[0.35, 'rifle-out'], [0.67, 'rifle-in'], [0.79, 'rifle-bolt']],
   minigun: [[0.03, 'rifle-out'], [0.3, 'smg-out'], [0.62, 'rifle-in'], [0.87, 'smg-bolt']],
+  // The cap comes off, gas runs in, and one pull at the cord.
+  chainsaw: [[0.02, 'chainsaw-cap'], [0.12, 'chainsaw-pour'], [0.5, 'chainsaw-start']],
   flamethrower: [[0.04, 'smg-out'], [0.5, 'rifle-in'], [0.84, 'smg-bolt']],
 };
 
