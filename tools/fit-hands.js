@@ -1,11 +1,13 @@
-// Fits both hands to the pistol, with the wrists as straight as it allows. Run it after clip.js and a page script that has the player holding
-// the pistol, through shoot.mjs. fitHands(game, want) gives the wrist, the two directions for handAt and the finger bends of holds.ts.
+// Fits both hands to a gun, with the wrists as straight as it allows. Run it after clip.js and a page script that has the player holding
+// it, through shoot.mjs. fitHands(game, want) gives the wrist, the two directions for handAt and the finger bends of holds.ts.
 // `want` is, for each hand, the way the forearm points in the space of the gun.
 // `tips` gives fingertips a place to reach for, by hand and finger: { L: { 0: [x, y, z] } }.
-function fitHands(game, want, seconds = 16, tips = {}) {
+// `slack` is how many radians each wrist may bend for free, and `sides` the hands to fit. The left hand on the pistol lies over the right one.
+function fitHands(game, want, seconds = 16, tips = {}, { slack = { R: 0.1, L: 0.1 }, sides = ['R', 'L'], start = {} } = {}) {
+  const gun = game.world.weapon.id;
   const { view } = game, P = view.hero.person, { mesh } = P, g = mesh.geometry, V = view.camera.position.constructor, M = mesh.matrixWorld.constructor, Q = view.player.hand.quaternion.constructor;
   const hand = view.player.hand, inv = hand.matrixWorld.clone().invert(), sk = g.attributes.skinIndex, sw = g.attributes.skinWeight, end = g.userData.fine ?? g.index.count;
-  const cell = 0.002, lo = [-0.12, -0.16, -0.16], n = [120, 120, 150], size = n[0] * n[1] * n[2], id = (i, j, k) => (i * n[1] + j) * n[2] + k;
+  const cell = 0.002, long = gun !== 'pistol'; let lo = [-0.12, -0.16, -0.16]; const n = [120, 120, 150], size = n[0] * n[1] * n[2], id = (i, j, k) => (i * n[1] + j) * n[2] + k;
   /** Distance from the surface for every cell, below 0 inside. */
   const field = (solid) => {
     const sweep = (on) => {
@@ -43,18 +45,18 @@ function fitHands(game, want, seconds = 16, tips = {}) {
       for (let h = 0; h < hits.length - 1; h++) { deep -= hits[h][1]; if (deep > 0) for (let i = Math.max(0, Math.ceil((hits[h][0] - lo[0]) / cell - 0.5)); i <= Math.min(n[0] - 1, (hits[h + 1][0] - lo[0]) / cell - 0.5); i++) solid[id(i, Math.floor(key / 4096), key % 4096)] = 1; }
     }
   };
-  const solid = new Uint8Array(size), tris = [], v = new V();
-  view.weapons.pistol.root.traverse((o) => { if (!o.isMesh || !o.visible || !o.parent.visible) return; const p = o.geometry.attributes.position, ix = o.geometry.index, m = inv.clone().multiply(o.matrixWorld); for (let i = 0; i < ix.count; i++) { v.fromBufferAttribute(p, ix.getX(i)).applyMatrix4(m); tris.push(v.x, v.y, v.z); } });
-  fill(solid, tris);
+  let solid = new Uint8Array(size); const tris = [], v = new V();
+  view.weapons[gun].root.traverse((o) => { if (!o.isMesh || !o.visible || !o.parent.visible) return; const p = o.geometry.attributes.position, ix = o.geometry.index, m = inv.clone().multiply(o.matrixWorld); for (let i = 0; i < ix.count; i++) { v.fromBufferAttribute(p, ix.getX(i)).applyMatrix4(m); tris.push(v.x, v.y, v.z); } });
+  if (!long) fill(solid, tris);
   const strongest = (i) => { let b = 0; for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, b)) b = k; return sk.getComponent(i, b); };
   const seen = new Set(); for (let i = 0; i < end; i++) seen.add(g.index.getX(i));
   const result = {};
-  let dist = field(solid);
-  for (const [s, S] of ['R', 'L'].entries()) {
+  let dist = long ? null : field(solid);
+  for (const S of sides) {
     const first = 21 + (S === 'R' ? 15 : 0), parts = [[], [], [], [], [], []];
     for (const i of seen) { const j = strongest(i), f = j >= first && j < first + 15 ? Math.floor((j - first) / 3) : (S === 'R' ? [13, 14] : [8, 9]).includes(j) ? 5 : -1; if (f >= 0) parts[f].push([i, f < 5 ? (j - first) % 3 : 0]); }
     const pick = parts.map((l, f) => { const most = f < 5 ? 110 : 500, step = Math.max(1, l.length / most), out = []; for (let k = 0; k < l.length; k += step) out.push(l[Math.floor(k)]); return out; });
-    const hold = view.holds.pistol[S], pose = hold.fingers.map((f, i) => (i ? [...f] : f.map((x) => Math.max(-0.2, x))));
+    const hold = { ...view.holds[gun][S], ...start[S] }, pose = hold.fingers.map((f, i) => (i ? [...f] : f.map((x) => Math.max(-0.2, x))));
     /** The skin of one part in the space of the hand, with the fingers as in `pose`. */
     const local = (f, bends) => {
       if (f < 5) { const all = pose.map((x, i) => (i === f ? bends : x)); P.fingers.close(S, all, 1); }
@@ -67,6 +69,10 @@ function fitHands(game, want, seconds = 16, tips = {}) {
     P.fingers.bones[S][6].getWorldPosition(knuckle).applyMatrix4(F0).normalize();
     const T = { w: hold.wrist.clone(), q: hold.turn.clone() }, m = new M(), one = new V(1, 1, 1), way = new V(...want[S]).normalize(), line = new V();
     const tip = (l, m) => { const c = new V(); let k = 0; for (const [x, y, z, j] of l) if (j === 2) { c.add(v.set(x, y, z).applyMatrix4(m)); k++; } return c.multiplyScalar(1 / k); };
+    if (long) { // Only the gun around this hand.
+      const mid = v.copy(knuckle).multiplyScalar(0.085).applyQuaternion(T.q).add(T.w); lo = [mid.x - 0.12, mid.y - 0.12, mid.z - 0.15];
+      solid = new Uint8Array(size); fill(solid, tris); dist = field(solid);
+    }
     m.compose(T.w, T.q, one);
     // The trigger finger and the thumbs stay where they lie on the gun.
     const keep = skin.slice(0, 5).map((l) => tip(l, m)), hard = pose.map((f) => [...f]);
@@ -86,7 +92,7 @@ function fitHands(game, want, seconds = 16, tips = {}) {
       return c;
     };
     const bend = (q) => line.copy(knuckle).applyQuaternion(q).angleTo(way);
-    const whole = (w, q) => { m.compose(w, q, one); const a = bend(q); let c = 1500 * Math.max(0, a - 0.1) ** 2; for (let f = 0; f < 6; f++) c += touch(skin[f], m, f, pose[f]); return c; };
+    const whole = (w, q) => { m.compose(w, q, one); const a = bend(q); let c = 1500 * Math.max(0, a - slack[S]) ** 2; for (let f = 0; f < 6; f++) c += touch(skin[f], m, f, pose[f]); return c; };
     const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
     // It starts with the wrist nearly straight, turned about the palm.
     const palm = knuckle.clone().multiplyScalar(0.085), centre = palm.clone().applyQuaternion(T.q).add(T.w);
@@ -111,7 +117,7 @@ function fitHands(game, want, seconds = 16, tips = {}) {
     }
     const r = (a) => a.map((x) => +x.toFixed(4)), x = new V(1, 0, 0).applyQuaternion(T.q), y = new V(0, 1, 0).applyQuaternion(T.q);
     result[S] = { began: +began.toFixed(2), cost: +best.toFixed(2), rounds: round, bend: +(bend(T.q) * 57.3).toFixed(1), wrist: r(T.w.toArray()), fingers: r(y.negate().toArray()), palm: r((S === 'R' ? x : x.negate()).toArray()), bends: pose.map((f) => f.map((q) => +q.toFixed(2))) };
-    if (S === 'L') break;
+    if (S === 'L' || long) continue;
     // The left hand lies over the right one, so that belongs to what it must not enter.
     m.compose(T.w, T.q, one); P.fingers.close('R', pose, 1); view.player.root.updateMatrixWorld(true);
     const to = m.clone().multiply(P.facing('handR', new M()).invert()).multiply(P.root.matrixWorld.clone().invert()).multiply(mesh.matrixWorld), arm = [];

@@ -5,14 +5,15 @@ import { ROLL_SECONDS } from '../acting';
 import { PORTS } from '../../assets/casings';
 import { ACTION, actionAt, ejectsAfter } from '../../assets/guns';
 import { TIP } from '../holds';
-import { DRAW_SECONDS, dropMagazine, PistolDrill } from '../pistol';
+import { drillsOf } from '../drills';
+import { DRAW_SECONDS, dropMagazine, type GunDrill } from '../pistol';
 import type { FilmStage } from '../film/stage';
 import { Ragdoll } from '../motion';
 import { makeThrowable } from '../throwing';
 import type { Shown } from './shown';
 
 const MOVES = ['Stand', 'Walk', 'Run', 'Shoot', 'Reload', 'Throw', 'Dodge roll', 'Die', 'Draw'] as const;
-/** Only the pistol is drawn. */
+/** Only guns with a drill are drawn. */
 const OTHERS = MOVES.slice(0, -1);
 const TOP = 5.2, ROUND = 80, UP = 1.28, SWING = 0.4;
 
@@ -21,12 +22,12 @@ export class HeroShown implements Shown {
   readonly tall = 1.95; readonly wide = 1.9;
   readonly moves: readonly string[];
   x = 0; z = 0; heading = 0;
-  private move: (typeof MOVES)[number] = 'Stand'; private readonly drill: PistolDrill | null; private readonly ready = new THREE.Vector3(); private readonly wrist = new THREE.Matrix4();
+  private move: (typeof MOVES)[number] = 'Stand'; private readonly drill: GunDrill | null; private readonly ready = new THREE.Vector3(); private readonly wrist = new THREE.Matrix4();
   private age = 0; private kick = 0; private since = 9; private spent = false; private tilt = 0; private aim = 0; private shots = 0; private fall: Ragdoll | null = null;
   private readonly frag = makeThrowable('frag');
   private readonly rng = makeRng(5);
 
-  constructor(private readonly on: FilmStage, private readonly gun: WeaponId, group: THREE.Object3D) { this.drill = gun === 'pistol' && on.hero?.person.fingers ? new PistolDrill() : null; this.moves = this.drill ? MOVES : OTHERS; this.frag.visible = false; group.add(this.frag); }
+  constructor(private readonly on: FilmStage, private readonly gun: WeaponId, group: THREE.Object3D) { this.drill = (on.hero?.person.fingers && drillsOf()[gun]) || null; this.moves = this.drill ? MOVES : OTHERS; this.frag.visible = false; group.add(this.frag); }
   get root(): THREE.Object3D { return this.on.player.root; }
 
   begin(i: number): void { this.move = MOVES[i]; this.age = this.shots = 0; this.fall = null; if (this.move === 'Draw') this.drill?.draw(); }
@@ -53,7 +54,7 @@ export class HeroShown implements Shown {
     let slid = own.action ? actionAt(gun, this.since, 1 / def.fireRate) : 0;
     if (move === 'Draw' && this.age > DRAW_SECONDS + 1) { this.age = 0; this.drill?.draw(); }
     const loads = move === 'Reload' && this.age < Math.max(1.2, def.reloadTime), falls = this.drill?.update(dt, loads ? this.age / Math.max(1.2, def.reloadTime) : null, true);
-    if (this.drill) slid = this.drill.slide(slid, ACTION.pistol!.travel);
+    if (this.drill) slid = this.drill.slide(slid, ACTION[gun]!.travel);
     if (own.action) own.action.position.z = -slid;
 
     let reload = 0;
@@ -70,11 +71,11 @@ export class HeroShown implements Shown {
     for (const id of WEAPON_ORDER) weapons[id].root.visible = id === gun && this.aim < 0.5;
     m.hand.position.set((long ? -0.1 : -0.03) + (carry?.x ?? 0), UP + (long ? 0.05 : 0.02) + (carry?.y ?? 0) + this.kick * 0.012, own.hold - this.kick * (long ? 0.05 : 0.075));
     m.hand.rotation.set(-this.kick * (long ? 0.05 : 0.16) + this.tilt * TIP[gun][0], 0, this.tilt * TIP[gun][1]);
-    this.drill?.place(m.hand, this.ready.set(-0.03 + (carry?.x ?? 0), UP + 0.02 + (carry?.y ?? 0), own.hold));
+    this.drill?.place(m.hand, long ? this.ready.copy(m.hand.position) : this.ready.set(-0.03 + (carry?.x ?? 0), UP + 0.02 + (carry?.y ?? 0), own.hold), this.kick);
     if (hero) {
-      hero.pose(dt, { x: this.x, z: this.z, heading: h, vx, vz, top: TOP, weapon: gun, reload, kick: this.drill ? 0 : this.kick, drill: this.drill ?? undefined, slid, time, aim: this.aim, swing }, m.hand);
+      hero.pose(dt, { x: this.x, z: this.z, heading: h, vx, vz, top: TOP, weapon: gun, reload, kick: this.drill && !long ? 0 : this.kick, drill: this.drill ?? undefined, slid, time, aim: this.aim, swing }, m.hand);
       if (rolls) hero.roll(this.age, m.hand);
-      if (this.drill) { this.drill.carry(own.magazine, m.hand, hero.wristL(this.wrist)); if (falls) dropMagazine(effects, m.hand, h); }
+      if (this.drill) { this.drill.carry(own.magazine, m.hand, hero.wristL(this.wrist)); if (falls) dropMagazine(effects, m.hand, h, 0, 0, gun); }
       this.frag.visible = throws && swing === 0 && this.aim > 0.3;
       if (this.frag.visible) { hero.person.bones.gripR.getWorldPosition(this.frag.position); this.frag.position.y += 0.05; this.frag.rotation.set(-0.3, h, 0); }
     }

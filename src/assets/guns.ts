@@ -70,6 +70,38 @@ function wholeMagazine(foot: THREE.BufferGeometry, material: THREE.Material): TH
   return root;
 }
 
+/** The magazines of the long guns are loose pieces of the model: the space they lie in, their middle, and the way they go in. */
+export const MAGAZINES = {
+  rifle: { from: [-0.018, -0.075, 0.095], to: [0.018, 0.05, 0.2], middle: new THREE.Vector3(0, -0.012, 0.148), way: new THREE.Vector3(0, 1, 0), size: [0.026, 0.103, 0.086] },
+  smg: { from: [-0.018, -0.14, 0.13], to: [0.018, 0.06, 0.24], middle: new THREE.Vector3(0, -0.04, 0.18), way: new THREE.Vector3(0, 0.985, -0.17), size: [0.026, 0.18, 0.05] },
+} as const;
+
+/** Takes the pieces that lie wholly in the space of the magazine out of a gun's shape. */
+function looseMagazine(g: THREE.BufferGeometry, { from, to }: (typeof MAGAZINES)[keyof typeof MAGAZINES]): THREE.BufferGeometry {
+  const p = g.getAttribute('position'), index = g.index!, first = new Map<string, number>(), root: number[] = [];
+  const find = (i: number) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; };
+  for (let i = 0; i < p.count; i++) { const key = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 2e4)).join(); root[i] = first.get(key) ?? i; if (root[i] === i) first.set(key, i); }
+  for (let i = 0; i < index.count; i += 3) { const a = find(index.getX(i)); root[find(index.getX(i + 1))] = a; root[find(index.getX(i + 2))] = a; }
+  const out = new Set<number>();
+  for (let i = 0; i < p.count; i++) if ([p.getX(i), p.getY(i), p.getZ(i)].some((v, a) => v < from[a] || v > to[a])) out.add(find(i));
+  const rest: number[] = [], own: number[] = [];
+  for (let i = 0; i < index.count; i++) (out.has(find(index.getX(i))) ? rest : own).push(index.getX(i));
+  const made = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) made.setAttribute(name, a);
+  made.setIndex(own); g.setIndex(rest);
+  return made;
+}
+
+/** A shell on its way into the shotgun from below, drawn where it lies when it is in. */
+function shell(): THREE.Group {
+  const root = new THREE.Group(), at = new THREE.Group(); root.add(at);
+  at.position.set(0, -0.012, 0.185); at.rotation.x = -0.3;
+  const add = (r: number, long: number, z: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, long, 16).rotateX(Math.PI / 2), m); o.position.z = z; o.castShadow = true; at.add(o); };
+  add(0.0101, 0.05, 0.008, new THREE.MeshStandardMaterial({ color: 0x8e1712, roughness: 0.45 }));
+  add(0.0106, 0.016, -0.025, new THREE.MeshStandardMaterial({ color: 0xc89a48, roughness: 0.3, metalness: 0.9 }));
+  return root;
+}
+
 interface Gun { foot?: THREE.BufferGeometry; body: THREE.BufferGeometry; barrels?: THREE.BufferGeometry; action?: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }
 const guns = new Map<WeaponId, Gun>();
 
@@ -83,7 +115,7 @@ export async function loadGuns(): Promise<void> {
     const shapes: THREE.BufferGeometry[] = [];
     let barrels: THREE.BufferGeometry | undefined, action: THREE.BufferGeometry | undefined;
     scene.traverse((o) => { if (o instanceof THREE.Mesh) { if (o.name.startsWith('barrels')) barrels = o.geometry as THREE.BufferGeometry; else if (o.name.startsWith('action')) action = o.geometry as THREE.BufferGeometry; else shapes.push(o.geometry as THREE.BufferGeometry); } });
-    guns.set(id, { foot: id === 'pistol' ? unload(shapes[0]) : undefined, body: shapes[0], barrels, action, material: finish(skin, relief) });
+    guns.set(id, { foot: id === 'pistol' ? unload(shapes[0]) : id === 'rifle' || id === 'smg' ? looseMagazine(shapes[0], MAGAZINES[id]) : undefined, body: shapes[0], barrels, action, material: finish(skin, relief) });
   }));
 }
 
@@ -112,6 +144,7 @@ export function makeGun(id: WeaponId): { root: THREE.Group; magazine?: Magazine;
   const barrels = turning && add(turning);
   if (barrels) barrels.position.y = GUN_ENDS[id].up;
   let magazine: Magazine | undefined;
-  if (foot) { magazine = { foot: add(foot), spare: wholeMagazine(foot, material) }; magazine.spare.visible = false; root.add(magazine.spare); }
+  if (foot) { magazine = { foot: add(foot), spare: id === 'pistol' ? wholeMagazine(foot, material) : add(foot) }; magazine.spare.visible = false; root.add(magazine.spare); }
+  if (id === 'shotgun') { magazine = { foot: new THREE.Group(), spare: shell() }; magazine.spare.visible = false; root.add(magazine.spare); }
   return { root, barrels, magazine, action: sliding && add(sliding) };
 }

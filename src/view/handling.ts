@@ -11,9 +11,10 @@ export const clips = (): [string, string][] =>
 export const RELOADS: Record<WeaponId, readonly (readonly [at: number, clip: string])[]> = {
   // The slide stands open and is only let go, so nobody pulls it. See RELOAD_AT in pistol.ts.
   pistol: [[0.12, 'pistol-out'], [0.5, 'pistol-in'], [0.76, 'pistol-slide']],
-  smg: [[0.03, 'smg-out'], [0.42, 'smg-in'], [0.65, 'smg-pull'], [0.83, 'smg-bolt']],
+  // These follow the left hand, see LOAD_AT in longgun.ts.
+  smg: [[0.35, 'smg-out'], [0.67, 'smg-in'], [0.79, 'smg-bolt']],
   shotgun: [[0.5, 'shotgun-shell']],
-  rifle: [[0.03, 'rifle-out'], [0.48, 'rifle-in'], [0.82, 'rifle-bolt']],
+  rifle: [[0.35, 'rifle-out'], [0.67, 'rifle-in'], [0.79, 'rifle-bolt']],
   minigun: [[0.03, 'rifle-out'], [0.3, 'smg-out'], [0.62, 'rifle-in'], [0.87, 'smg-bolt']],
   flamethrower: [[0.04, 'smg-out'], [0.5, 'rifle-in'], [0.84, 'smg-bolt']],
 };

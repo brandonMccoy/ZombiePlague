@@ -55,7 +55,8 @@ import { Acid } from './acid';
 import { EnemyBars } from './bars';
 import { PlayerBody, ROLL_SECONDS, ZombieBody, rollShare, tumble } from './acting';
 import { TIP } from './holds';
-import { dropMagazine, PistolDrill } from './pistol';
+import { drillsOf } from './drills';
+import { dropMagazine } from './pistol';
 import { Effects, MARK, Marks } from './effects';
 import { GHOUL_HEIGHT, GhoulBody } from './ghoul';
 import { Roaches } from './roaches';
@@ -201,7 +202,7 @@ export class SceneView {
   private readonly hero?: PlayerBody;
   private heroFalls?: Ragdoll;
   private readonly weapons = {} as Record<WeaponId, WeaponModel>;
-  private readonly laser: THREE.Mesh;
+  private readonly laser: THREE.Mesh; private readonly laserEnd = new THREE.Vector3();
   private readonly dynamic = new THREE.Group();
   private readonly zombies = new Map<number, ZombieView>();
   private readonly pickups = new Map<number, THREE.Group>();
@@ -702,7 +703,7 @@ export class SceneView {
           }
           this.effects.muzzle(mx, up, mz, e.heading, e.weapon);
           this.kick = 1; this.since = 0; this.spent = Math.min(3, this.spent + 1);
-          if (e.weapon === 'pistol') { if (this.inHand !== 'pistol') { this.inHand = 'pistol'; this.drill.draw(); } this.drill.shot(); }
+          { const drill = this.drills[e.weapon]; if (this.inHand !== e.weapon) { this.inHand = e.weapon; drill?.draw(); } drill?.shot(); }
           this.shake = Math.max(this.shake, WEAPONS[e.weapon].kick * 0.32);
           break;
         }
@@ -1149,8 +1150,8 @@ export class SceneView {
   }
 
   private tilt = 0;
-  /** The pistol is drawn when a level begins and whenever the player goes back to it. */
-  private readonly drill = new PistolDrill();
+  /** A gun is drawn when a level begins and whenever the player goes back to it. */
+  private readonly drills = drillsOf();
   private inHand: WeaponId | null = null;
   private readonly ready = new THREE.Vector3(); private readonly wrist = new THREE.Matrix4();
 
@@ -1254,6 +1255,16 @@ export class SceneView {
     this.laser.position.y += high;
     this.laser.rotation.set(-Math.atan2(this.baseAhead(p.x + sx * end, p.z + sz * end) - y - high, long), p.heading, 0, 'YXZ');
     this.laser.scale.z = long;
+    // From the end of the barrel of a gun that is lowered or carried low, to the same place.
+    if (this.hero && this.drills[this.world.weapon.id] && this.world.weapon.id !== 'pistol') {
+      const gun = this.weapons[this.world.weapon.id], from = this.laser.position, to = this.laserEnd.set(p.x + sx * end, this.baseAhead(p.x + sx * end, p.z + sz * end) + GUN_HEIGHT, p.z + sz * end);
+      this.player.hand.updateWorldMatrix(true, false);
+      from.set(0, gun.up - 0.02, gun.muzzle).applyMatrix4(this.player.hand.matrixWorld);
+      to.sub(from);
+      const flat = Math.max(0.1, to.x * sx + to.z * sz);
+      this.laser.rotation.set(-Math.atan2(to.y, flat), flat > 0.1 ? Math.atan2(to.x, to.z) : p.heading, 0, 'YXZ');
+      this.laser.scale.z = flat > 0.1 ? to.length() : 0.1;
+    }
   }
 
   private actPlayer(dt: number, hero: PlayerBody): void {
@@ -1275,23 +1286,23 @@ export class SceneView {
     this.kick = Math.max(0, this.kick - dt * 9);
     const reload = p.reloading > 0 ? Math.sin(this.world.reloadProgress * Math.PI) : 0, { action } = this.weapons[gun];
     let slid = action ? actionAt(gun, this.since, 1 / (WEAPONS[gun].fireRate * this.world.progression.stats.fireRate), this.world.weapon.mag === 0) : 0;
-    const drill = gun === 'pistol' && hero.person.fingers ? this.drill : undefined;
+    const drill = hero.person.fingers ? this.drills[gun] : undefined;
     // Out of sight on a ladder or under a cover, he has it in his belt.
-    if (this.inHand !== gun || p.climb || this.world.opening !== null) { this.inHand = gun; this.drill.draw(); }
+    if (this.inHand !== gun || p.climb || this.world.opening !== null) { this.inHand = gun; drill?.draw(); }
     const falls = !!drill && !p.ailing.active.ice && drill.update(dt, p.reloading > 0 ? this.world.reloadProgress : null, this.world.weapon.mag === 0);
-    if (drill) slid = drill.slide(slid, ACTION.pistol!.travel);
+    if (drill) slid = drill.slide(slid, ACTION[gun]!.travel);
     if (action) action.position.z = -slid;
     // Loading shell by shell, the gun stays tilted while the left hand goes back and forth.
     const { shells }: WeaponDef = WEAPONS[gun], tilt = shells ? Number(p.reloading > 0) : reload;
     this.tilt += (tilt - this.tilt) * (1 - Math.exp(-16 * dt));
     m.hand.position.set((long ? -0.1 : -0.03) + (carry?.x ?? 0), GUN_HEIGHT + (long ? 0.05 : 0.02) + (carry?.y ?? 0) + this.kick * 0.012, this.weapons[gun].hold - this.kick * (long ? 0.05 : 0.075));
     m.hand.rotation.set(-this.kick * (long ? 0.05 : 0.16) + this.tilt * TIP[gun][0], 0, this.tilt * TIP[gun][1]);
-    if (drill) { drill.place(m.hand, this.ready.set(-0.03 + carry!.x, GUN_HEIGHT + 0.02 + carry!.y, this.weapons.pistol.hold)); }
+    if (drill) drill.place(m.hand, gun === 'pistol' ? this.ready.set(-0.03 + carry!.x, GUN_HEIGHT + 0.02 + carry!.y, this.weapons.pistol.hold) : this.ready.copy(m.hand.position), this.kick);
     this.showAilments(p.ailing, p.x, p.z, 0.3, 1.3, 0.75, dt, p.vx, p.vz);
     this.tint(hero.person.material, p.ailing);
-    if (!p.ailing.active.ice) hero.pose(dt, { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, top: this.world.progression.stats.moveSpeed, weapon: gun, reload, kick: drill ? 0 : this.kick, drill, slid, time: this.time, aim: this.aimed, swing: this.swing > 0 ? Math.sin((1 - this.swing / SWING) ** 0.6 * Math.PI) ** 0.7 : 0 }, m.hand);
+    if (!p.ailing.active.ice) hero.pose(dt, { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, top: this.world.progression.stats.moveSpeed, weapon: gun, reload, kick: gun === 'pistol' && drill ? 0 : this.kick, drill, slid, time: this.time, aim: this.aimed, swing: this.swing > 0 ? Math.sin((1 - this.swing / SWING) ** 0.6 * Math.PI) ** 0.7 : 0 }, m.hand);
     if (this.roll) hero.roll(this.roll.age, m.hand);
-    if (drill) { drill.carry(this.weapons.pistol.magazine, m.hand, hero.wristL(this.wrist)); if (falls) dropMagazine(this.effects, m.hand, p.heading, p.vx, p.vz); }
+    if (drill) { drill.carry(this.weapons[gun].magazine, m.hand, hero.wristL(this.wrist)); if (falls) dropMagazine(this.effects, m.hand, p.heading, p.vx, p.vz, gun); }
     const { ratking } = this.world, holder = ratking?.holder, deep = this.world.depthAt(p.x, p.z);
     if (p.climb) { m.hand.visible = false; m.root.position.y -= p.climb.up; climbLadder(m.root, hero.person, p.climb.up); }
     else if (p.roll?.leap) leapOver(m.root, hero.person, p.roll.done);
