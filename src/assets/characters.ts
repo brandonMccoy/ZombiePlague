@@ -1,5 +1,5 @@
 import { Beast } from './beast';
-import { Dog, dressDog } from './dog';
+import { Dog } from './dog';
 import * as THREE from 'three';
 import type { LevelDef } from '../data/level';
 import type { WeaponId } from '../data/weapons';
@@ -137,6 +137,7 @@ function localsOf(kind: ZombieId, crew: LevelDef['crew']): string[] {
   if (kind === 'matron') return folkReady('mother') ? looksOf('mother') : [];
   // Every other runner without a trade ran the marathon.
   if (kind === 'runner' && (!crew || crew === 'town')) { const men = looksOf('runner'); return folkReady('marathoner') ? [...men, ...men.map(() => 'marathoner')] : []; }
+  if (crew === 'town' && kind === 'brute') return folkReady('biker') ? looksOf('biker') : [];
   if (crew === 'town') return kind === 'walker' ? (['townsman', 'townswoman'] as const).filter(folkReady).flatMap((n) => looksOf(n)) : [];
   // The double wears what the player wears.
   if (kind === 'double') return looksOf('player');
@@ -156,8 +157,7 @@ export function makeZombie(kind: ZombieId, rng: Rng, crew?: LevelDef['crew']): Z
     return { root: beast.root, material: beast.material, [kind]: beast, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
   if (kind === 'dog') {
-    const dog = new Dog(rng), none = new THREE.Object3D();
-    if (crew === 'city') dressDog(dog);
+    const dog = new Dog(rng, crew === 'city'), none = new THREE.Object3D();
     return { root: dog.root, material: dog.material, dog, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
   if (kind === 'glutton') {

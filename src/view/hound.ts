@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { AT, DOG_BONES, parentOf, type Dog, type DogBone } from '../assets/dog';
+import { DOG_BONES, parentOf, type Dog, type DogBone } from '../assets/dog';
 import type { ZombieDef } from '../data/zombies';
 import { clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
-import { bendLeg, flat, less, plus, smooth, turned, wrap, type Flat } from './limb';
+import { bendLeg, flat, less, plus, smooth, stands, turned, wrap, type Flat } from './limb';
 import { Grip, shake, surge } from './seizure';
 
 /** Drawn a little larger than life, or it is lost among grown people. */
@@ -91,7 +91,7 @@ export class DogBody implements BeastBody {
   }
 
   pose(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number): void {
-    const { dog, now } = this, k = dog.root.scale.x, t = time + z.id * 1.7;
+    const { dog, now } = this, AT = dog.at, k = dog.root.scale.x, t = time + z.id * 1.7;
     this.pace += ((dt > 0 ? moved / dt : 0) - this.pace) * (1 - Math.exp(-10 * dt));
     const run = clamp(this.pace / this.topSpeed, 0, 1), done = (total: number) => 1 - clamp(z.timer / total, 0, 1);
     const seized = this.grip.update(dt, !!z.ailing.active.electric);
@@ -142,7 +142,7 @@ export class DogBody implements BeastBody {
       else { const s = (p - duty) / (1 - duty); along = -0.5 + smooth(0, 1, s); up = Math.sin(s * Math.PI) ** 1.3 * lerp(0.07, front ? 0.2 : 0.17, bound); }
       const n = 10 + LIMBS.indexOf(limb) * 2;
       along = along * reach * going + j(n) * 0.07; up = up * going + Math.max(0, j(n + 1)) * 0.07;
-      const rest = flat(AT[paw]), off = front ? now.reachF : now.reachH, raise = front ? now.liftF : now.liftH;
+      const rest = stands(AT, paw), off = front ? now.reachF : now.reachH, raise = front ? now.liftF : now.liftH;
       const foot: Flat = [rest[0] + up + raise, rest[1] + along + off];
       let from: Flat, base: number;
       if (girdle) {

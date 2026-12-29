@@ -36,6 +36,9 @@ WHO = {
     # He cannot be killed. Tar runs down him, and his skirt of it hangs between his legs.
     'tarman': dict(src='tarman', tall=1.88, hips=(0, .050, .530), spine=(0, .060, .590), chest=(0, .045, .665), neck=(0, -.005, .845), head=(0, -.035, .885), top=(0, -.04, 1.0),
                    clav=(.025, .825), arm=(.125, .812), fore=(.179, .695), hand=(.242, .566), grip=(.263, .516), tip=(.271, .449), thigh=(.078, .495), calf=(.181, .325), foot=(.222, .069), toe=(.246, -.120, .015)),
+    # He rode with the Grave-Taders. The brute of the first two levels.
+    'biker': dict(src='biker', tall=2.12, hips=(0, .005, .510), spine=(0, .010, .575), chest=(0, .010, .655), neck=(0, -.005, .855), head=(0, -.022, .885), top=(0, -.02, 1.0),
+                  clav=(.025, .825), arm=(.128, .800), fore=(.178, .655), hand=(.232, .545), grip=(.250, .500), tip=(.268, .442), thigh=(.062, .490), calf=(.100, .285), foot=(.143, .066), toe=(.153, -.065, .015)),
     # The matron of every level that has any.
     'mother': dict(src='matron', tall=1.84, hips=(0, .055, .335), spine=(0, .06, .41), chest=(0, .055, .50), neck=(0, .035, .685), head=(0, .01, .725), top=(0, .0, .84),
                    clav=(.03, .675), arm=(.150, .672), fore=(.268, .628), hand=(.390, .615), grip=(.431, .600), tip=(.480, .572), thigh=(.085, .305), calf=(.138, .200), foot=(.150, .062), toe=(.165, -.085, .02), belly=(.300, .360)),

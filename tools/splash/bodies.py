@@ -266,8 +266,12 @@ CHASE = dict(rise=-.045, pitch=0, neck=.42, head=-.3, jaw=.02, tail=.75, reachF=
 LEAP = dict(rise=.07, pitch=-.22, neck=.3, head=-.12, jaw=.55, tail=1.15, reachF=.36, liftF=.3, reachH=-.36, liftH=.13, gait=0)
 
 
+# The film was made with the dog of art/dog.py.
+DOGS = os.path.join(MODELS, '..', '..', '..', 'art', 'library', 'dog', 'hand-made')
+
+
 def dog_mesh(coat):
-    d = json.load(open(os.path.join(MODELS, 'dog', 'dog.json')))
+    d = json.load(open(os.path.join(DOGS, 'dog.json')))
     raw = lambda k, t: np.frombuffer(base64.b64decode(d[k]), t)
     co, uv, bone, w, idx = raw('position', np.float32).reshape(-1, 3), raw('uv', np.uint16).reshape(-1, 2) / 65535, raw('joints', np.uint8).reshape(-1, 4), raw('weights', np.uint8).reshape(-1, 4) / 255, raw('index', np.uint16).reshape(-1, 3)
     me = bpy.data.meshes.new('dog')
@@ -285,8 +289,8 @@ def dog_mesh(coat):
         for c in range(4):
             for v in np.nonzero((bone[:, c] == i) & (w[:, c] > 0))[0]: g.add([int(v)], float(w[v, c]), 'ADD')
     k = Net('coat')
-    pic = k.picture(os.path.join(MODELS, 'dog', f'{coat}.webp'), out=None)
-    rel = k.node('ShaderNodeSeparateColor', None, i0=k.picture(os.path.join(MODELS, 'dog', 'relief.webp'), False))
+    pic = k.picture(os.path.join(DOGS, f'{coat}.webp'), out=None)
+    rel = k.node('ShaderNodeSeparateColor', None, i0=k.picture(os.path.join(DOGS, 'relief.webp'), False))
     x, y = k.sub(k.mul(rel.outputs[0], 2), 1), k.sub(1, k.mul(rel.outputs[1], 2))
     z = k.math('SQRT', k.max(.05, k.sub(1, k.add(k.mul(x, x), k.mul(y, y)))))
     half = lambda v: k.add(k.mul(v, .5), .5)

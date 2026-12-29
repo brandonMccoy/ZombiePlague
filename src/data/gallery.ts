@@ -52,7 +52,7 @@ export interface Exhibit {
 }
 
 /** Kinds that look different from level to level. */
-const DRESSED: readonly ZombieId[] = ['walker', 'runner', 'brute'];
+const DRESSED: readonly ZombieId[] = ['walker', 'runner', 'brute', 'dog'];
 
 /** Everybody, in the order they are met. */
 export function cast(save: Pick<Save, 'beaten' | 'bosses'>, all = false): Exhibit[] {
@@ -61,7 +61,7 @@ export function cast(save: Pick<Save, 'beaten' | 'bosses'>, all = false): Exhibi
     const boss = isBoss(id), home = everywhere(id) || (BORN[id] && everywhere(BORN[id])) ? null : LEVELS.find((l) => livesIn(l, id)) ?? null;
     return {
       id, name: ZOMBIES[id].name, group: boss ? 'boss' : 'dead', home, open: all || !home || (boss ? metBoss(save, home.id) : visited(save, home.id)),
-      crews: DRESSED.includes(id) ? LEVELS.filter((l, i) => l.def.crew && (all || visited(save, l.id)) && (l.def.crew !== 'town' || (id === 'walker' && LEVELS.findIndex((o) => o.def.crew === 'town') === i))).map((level) => ({ crew: level.def.crew!, level })) : [],
+      crews: DRESSED.includes(id) ? LEVELS.filter((l, i) => l.def.crew && (id !== 'dog' || l.def.crew === 'city') && (all || visited(save, l.id)) && (l.def.crew !== 'town' || (id !== 'runner' && LEVELS.findIndex((o) => o.def.crew === 'town') === i))).map((level) => ({ crew: level.def.crew!, level })) : [],
     };
   });
   const at = (e: Exhibit) => (e.home ? LEVELS.indexOf(e.home) + 1 : 0);

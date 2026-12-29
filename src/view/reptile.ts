@@ -10,7 +10,7 @@ import { Grip, shake, surge } from './seizure';
 /** Height of its body, where bullets meet it. */
 export const GATOR_HEIGHT = 0.34;
 
-const TAU = Math.PI * 2, TAIL = ['tail1', 'tail2', 'tail3', 'tail4', 'tail5'] as const;
+const TAU = Math.PI * 2;
 
 const STAND = { rise: 0, pitch: 0, head: 0, jaw: 0, curl: 0, tuck: 0, stiff: 0 };
 type Stance = typeof STAND;
@@ -37,10 +37,13 @@ export class GatorBody implements BeastBody {
   private facing: number | null = null;
   private jolt = 0;
   private readonly grip = new Grip();
+  /** From the root to the tip. */
+  private readonly tail: GatorBone[];
 
   /** `depth` says how many metres of water it is in, 0 on land. */
   constructor(readonly gator: Beast<'gator'>, id: number, private readonly depth: (x: number, z: number) => number) {
     this.phase = (id * 0.618034) % 1;
+    this.tail = gator.names.filter((b) => b.startsWith('tail'));
     this.side = id % 2 ? 1 : -1;
     gator.root.scale.setScalar(0.96 + ((id * 0.37) % 1) * 0.14);
     gator.root.rotation.order = 'YXZ';
@@ -50,7 +53,7 @@ export class GatorBody implements BeastBody {
 
   get chains(): THREE.Object3D[][] {
     const { bones: b } = this.gator, back = [b.chest, b.spine, b.hips];
-    return [[b.jaw, b.head, b.neck, ...back, b.tail1, b.tail2, b.tail3], [b.handL, b.foreL, b.armL, ...back, b.thighR, b.shinR, b.footR], [b.handR, b.foreR, b.armR, ...back, b.thighL, b.shinL, b.footL], [b.tail5, b.tail3, b.tail1, ...back.slice().reverse(), b.neck, b.head]];
+    return [[b.jaw, b.head, b.neck, ...back, b.tail1, b.tail2, b.tail3], [b.handL, b.foreL, b.armL, ...back, b.thighR, b.shinR, b.footR], [b.handR, b.foreR, b.armR, ...back, b.thighL, b.shinL, b.footL], [b[this.tail[this.tail.length - 1]], b.tail3, b.tail1, ...back.slice().reverse(), b.neck, b.head]];
   }
 
   struck(_heading: number, force: number): void { this.jolt = Math.min(1.2, this.jolt + force); }
@@ -91,7 +94,9 @@ export class GatorBody implements BeastBody {
     set('jaw', Math.max(0, now.jaw + Math.sin(t * 2.3) * 0.03 + this.jolt * 0.16 + Math.max(0, j(10)) * 0.3), 0);
     // The wave runs down the tail and grows. It swims with that, and swings it when it bites.
     const beatTail = lerp(beat, time * 7 + z.id, now.tuck * (1 - going)), sweep = lerp(0.1 + 0.13 * going, 0.24, now.tuck) * loose;
-    TAIL.forEach((b, i) => set(b, (i === 0 ? 0.05 : -0.015) - now.rise * 0.25 + j(12 + i) * 0.1, Math.sin(beatTail - 0.9 - i * 0.75) * sweep * (0.55 + i * 0.2) - this.turn * 0.35 - coil * 0.2 + Math.sin(time * 13 - i * 0.8) * tear * 0.2 + Math.sin(t * 0.9 - i * 0.6) * 0.05 + j(18 + i) * 0.22));
+    // Written for five bones. One with more bends each of them less.
+    const part = 5 / this.tail.length;
+    this.tail.forEach((b, n) => { const i = n * part; set(b, ((n === 0 ? 0.05 : -0.015) - now.rise * 0.25 + j(12 + n) * 0.1) * part, (Math.sin(beatTail - 0.9 - i * 0.75) * sweep * (0.55 + i * 0.2) - this.turn * 0.35 - coil * 0.2 + Math.sin(time * 13 - i * 0.8) * tear * 0.2 + Math.sin(t * 0.9 - i * 0.6) * 0.05 + j(18 + n) * 0.22) * part); });
 
     // Legs: diagonal pairs, each pushing back while it is down and swinging forward through the air.
     const duty = 0.62;
@@ -122,7 +127,8 @@ export class GatorBody implements BeastBody {
     root.rotation.x *= 0.85; root.rotation.z += (side * 0.09 + Math.sin(age * 12) * 0.3 * lash * (1 - down * 0.5) - root.rotation.z) * 0.25;
     const set = (b: GatorBone, x: number, y: number, z = 0) => { const r = bones[b].rotation; r.x += (x - r.x) * slack * 0.2; r.y += (y - r.y) * slack * 0.2; r.z += (z - r.z) * slack * 0.2; };
     set('spine', 0, side * 0.12); set('chest', 0, side * 0.1); set('neck', 0.08, side * -0.18); set('head', 0.06, side * -0.14, side * 0.2); set('jaw', 0.2, 0);
-    TAIL.forEach((b, i) => set(b, 0.0, side * 0.16 + Math.sin(age * 11 - i * 0.8) * 0.4 * lash));
+    const part = 5 / this.tail.length;
+    this.tail.forEach((b, i) => set(b, 0, (side * 0.16 + Math.sin(age * 11 - i * part * 0.8) * 0.4 * lash) * part));
     for (const [S, m] of [['L', 1], ['R', -1]] as const) { set(`arm${S}`, 0, m * 0.35, m * 0.33); set(`fore${S}`, 0, 0, m * 0.2); set(`hand${S}`, 0.3, 0); set(`thigh${S}`, 0, m * 0.4, m * 0.33); set(`shin${S}`, 0, 0, m * 0.1); set(`foot${S}`, 0.3, 0); }
   }
 

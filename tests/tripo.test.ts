@@ -5,7 +5,7 @@ import { LEVELS, WAVES_ENTRY } from '../src/data/levels';
 
 describe('the dead made by Brandon', () => {
   it('walk only the first two levels', () => {
-    for (const who of ['townsman', 'townswoman'] as const) expect(LEVELS.map((l) => needsOf(l.def).folks.includes(who))).toEqual(LEVELS.map((_, i) => i < 2));
+    for (const who of ['townsman', 'townswoman', 'biker'] as const) expect(LEVELS.map((l) => needsOf(l.def).folks.includes(who))).toEqual(LEVELS.map((_, i) => i < 2));
   });
   it('bring the bloater wherever there may be one', () => {
     for (const { def } of [WAVES_ENTRY, ...LEVELS]) if (def.zombies.some((z) => z.zombie === 'bloater') || !def.without?.includes('bloater')) expect(needsOf(def).folks).toContain('gasbag');
@@ -18,8 +18,14 @@ describe('the dead made by Brandon', () => {
   it('run the marathon wherever runners have no trade', () => {
     expect([WAVES_ENTRY, ...LEVELS].filter((l) => needsOf(l.def).folks.includes('marathoner')).map((l) => l.def.crew)).toEqual([WAVES_ENTRY, ...LEVELS].filter((l) => !l.def.crew || l.def.crew === 'town').map((l) => l.def.crew));
   });
-  it('are one more look of the walker in the gallery, and of nobody else', () => {
+  it('send the police dog into the city center, and the other dog everywhere else', () => {
+    const dogs = LEVELS.filter(({ def }) => !def.without?.includes('dog'));
+    expect(LEVELS.filter((l) => needsOf(l.def).supplies.includes('policedog')).map((l) => l.id)).toEqual(['city']);
+    expect(dogs.length).toBeGreaterThan(1);
+    expect(cast({ beaten: [], bosses: {} }, true).find((e) => e.id === 'dog')!.crews.map((c) => c.crew)).toContain('city');
+  });
+  it('are one more look of the walker and the brute in the gallery, and not of the runner', () => {
     const looks = (id: string) => cast({ beaten: [], bosses: {} }, true).find((e) => e.id === id)!.crews.filter((c) => c.crew === 'town').length;
-    expect([looks('walker'), looks('runner'), looks('brute')]).toEqual([1, 0, 0]);
+    expect([looks('walker'), looks('runner'), looks('brute')]).toEqual([1, 0, 1]);
   });
 });

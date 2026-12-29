@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import { joints, parentIn, type Beast, type DeerBone } from '../assets/beast';
+import type { Beast, DeerBone } from '../assets/beast';
 import type { ZombieDef } from '../data/zombies';
 import { clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import type { BeastBody } from './hound';
-import { bendLeg, flat, less, plus, smooth, turned, wrap, type Flat } from './limb';
+import { bendLeg, flat, less, plus, smooth, stands, turned, wrap, type Flat } from './limb';
 import { Grip, shake, surge } from './seizure';
 
 /** Height of its body, where bullets meet it. */
 export const DEER_HEIGHT = 0.95;
 
-const TAU = Math.PI * 2, AT = joints('deer'), BONES = Object.keys(AT) as DeerBone[];
+const TAU = Math.PI * 2;
 
 interface Limb { bones: [girdle: DeerBone | null, upper: DeerBone, lower: DeerBone, cannon: DeerBone, hoof: DeerBone]; front: boolean; /** Share of a stride by which it lags, galloping and walking. */ gallop: number; walk: number }
 const LIMBS: Limb[] = [
@@ -69,7 +69,7 @@ export class DeerBody implements BeastBody {
   }
 
   pose(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number): void {
-    const { deer, now, g } = this, k = deer.root.scale.x, t = time + z.id * 1.7, run = def.charges!;
+    const { deer, now, g } = this, AT = deer.at, k = deer.root.scale.x, t = time + z.id * 1.7, run = def.charges!;
     this.pace += ((dt > 0 ? moved / dt : 0) - this.pace) * (1 - Math.exp(-10 * dt));
     const speed = clamp(this.pace / run.speed, 0, 1), rears = z.state === 'windup' && !z.charging, lowers = z.state === 'windup' && z.charging;
     // `charging` stays set after a run, so the blow that ends in a recovery can be told from it.
@@ -119,7 +119,7 @@ export class DeerBody implements BeastBody {
       if (front && rears) { const paw = Math.sin(time * 11 + z.id + (left ? 0 : 2.4)); off += paw * 0.17 * (raise / 0.86); raise += Math.cos(time * 11 + z.id + (left ? 0 : 2.4)) * 0.15 * (raise / 0.86); }
       // One hoof scrapes the ground before it runs.
       if (front && lowers && left === this.side > 0) { const s = (time * 2.6) % 1; off += lerp(0.16, -0.26, smooth(0, 0.45, s)) * (s < 0.45 ? 1 : 0) + (s < 0.45 ? 0 : lerp(-0.26, 0.16, smooth(0.45, 1, s))); raise += s < 0.45 ? 0 : Math.sin(((s - 0.45) / 0.55) * Math.PI) * 0.17; }
-      const rest = flat(AT[hoof]), foot: Flat = [rest[0] + up + raise, rest[1] + along + off];
+      const rest = stands(AT, hoof), foot: Flat = [rest[0] + up + raise, rest[1] + along + off];
       let from: Flat, base: number;
       if (girdle) {
         const top = plus(chest, turned(less(flat(AT[girdle]), flat(AT.chest)), g.chest));
@@ -130,7 +130,7 @@ export class DeerBody implements BeastBody {
       bendLeg(AT, g, [upper, lower, cannon, hoof], from, base, foot, fold, front);
       g[hoof] = fold * (up + raise > 0.03 ? 1.25 : 0);
     });
-    for (const b of BONES) { const parent = parentIn('deer', b); bones[b].rotation.x = g[b] - (parent ? g[parent] : 0); }
+    for (const b of deer.names) { const parent = deer.parent[b]; bones[b].rotation.x = g[b] - (parent ? g[parent] : 0); }
     const look = z.state === 'idle' ? 1 : 0.25;
     bones.neck.rotation.y = Math.sin(t * 0.7) * 0.16 * look + this.lean * 0.5; bones.nape.rotation.y = Math.sin(t * 0.7 - 0.5) * 0.14 * look + this.lean * 0.4;
     bones.head.rotation.z = this.side * 0.1 + twitch * 0.3 + j(20) * 0.4; bones.head.rotation.y = twitch * 0.2 + this.jolt * this.joltSide * 0.4 + j(21) * 0.35;

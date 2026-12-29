@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { joints, parentIn, type Beast, type RatBone } from '../assets/beast';
+import type { Beast, RatBone } from '../assets/beast';
 import type { ZombieDef } from '../data/zombies';
 import { clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
@@ -12,7 +12,7 @@ export const RAT_SCALE = 1.2;
 /** Height of its body, where bullets meet it. */
 export const RAT_HEIGHT = 0.3;
 
-const TAU = Math.PI * 2, AT = joints('rat'), BONES = Object.keys(AT) as RatBone[];
+const TAU = Math.PI * 2;
 const TAILS = ['tail1', 'tail2', 'tail3', 'tail4', 'tail5'] as const;
 interface Limb { bones: readonly [upper: RatBone, lower: RatBone, cannon: RatBone, paw: RatBone]; front: boolean; /** Share of a stride by which it lags, bounding and scuttling. */ bound: number; walk: number }
 const LIMBS: Limb[] = [
@@ -67,7 +67,7 @@ export class RatBody implements BeastBody {
   }
 
   pose(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number): void {
-    const { rat, now } = this, k = rat.root.scale.x, t = time + z.id * 1.7;
+    const { rat, now } = this, AT = rat.at, k = rat.root.scale.x, t = time + z.id * 1.7;
     this.pace += ((dt > 0 ? moved / dt : 0) - this.pace) * (1 - Math.exp(-12 * dt));
     const run = clamp(this.pace / this.topSpeed, 0, 1), done = (total: number) => 1 - clamp(z.timer / total, 0, 1);
     const seized = this.grip.update(dt, !!z.ailing.active.electric);
@@ -117,7 +117,7 @@ export class RatBody implements BeastBody {
       bendLeg(AT, g, limb.bones, from, front ? g.chest : g.hips, foot, fold, front);
       g[paw] = up + raise > 0.015 ? fold * 1.1 : 0;
     });
-    for (const b of BONES) { const parent = parentIn('rat', b); bones[b].rotation.x = g[b] - (parent ? g[parent] : 0); }
+    for (const b of rat.names) { const parent = rat.parent[b]; bones[b].rotation.x = g[b] - (parent ? g[parent] : 0); }
     const look = still * Math.sin(t * 0.8) * 0.35;
     bones.neck.rotation.set(bones.neck.rotation.x, look + this.lean * 0.7 + tear * 0.35, tear * 0.2);
     bones.head.rotation.set(bones.head.rotation.x, look * 0.6 + tear * 0.35 + this.jolt * this.joltSide * 0.5 + j(30) * 0.5, tear * 0.5 + this.side * 0.08 + j(31) * 0.5);

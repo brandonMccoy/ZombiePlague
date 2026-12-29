@@ -9,7 +9,7 @@ import { stack } from './surface';
  * Real human bodies in real clothes, made by art/people.py. Like the other models they are not in the repository, and
  * without them the older figures stand in.
  */
-const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/zoofolk.glb', './models/soldiers.glb', './models/hero.glb', './models/gasbag.glb', './models/townsman.glb', './models/mother.glb', './models/townswoman.glb', './models/marathoner.glb', './models/tarman.glb', './models/people/*.webp', './models/{hero,gasbag,townsman,mother,townswoman,marathoner,tarman}/*.webp'], { query: '?url&pack', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/zoofolk.glb', './models/soldiers.glb', './models/hero.glb', './models/gasbag.glb', './models/townsman.glb', './models/mother.glb', './models/townswoman.glb', './models/marathoner.glb', './models/tarman.glb', './models/biker.glb', './models/people/*.webp', './models/{hero,gasbag,townsman,mother,townswoman,marathoner,tarman,biker}/*.webp'], { query: '?url&pack', import: 'default', eager: true });
 export const hasPeople = './models/people.glb' in files;
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
@@ -57,9 +57,9 @@ const noise3 = { value: lumps() };
 interface Sheets { faces: { value: THREE.DataArrayTexture | null }; bumps: { value: THREE.DataArrayTexture | null } }
 
 /** Files of people. `people` are the dead of every street and the player. The others are those who worked in the sewers, the dead of the city center and of the amusement park, and the crew of the helicopter, made by art/crew.py, art/citizens.py, art/park.py, art/zoofolk.py and art/soldiers.py. The hero, by art/hero, takes the place of the player among the people. */
-export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'zoofolk' | 'soldiers' | 'hero' | 'gasbag' | 'townsman' | 'mother' | 'townswoman' | 'marathoner' | 'tarman';
+export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'zoofolk' | 'soldiers' | 'hero' | 'gasbag' | 'townsman' | 'mother' | 'townswoman' | 'marathoner' | 'tarman' | 'biker';
 /** Made by Brandon in Tripo3D and brought in by art/tripo.py: the bloater, the matron, the two walkers of the first two levels, a runner, and the tar man. One sheet each, painted with all their dirt, blood and rot, so the shader only adds wounds. */
-const PAINTED: Partial<Record<Folk, number>> = { hero: 4096, gasbag: 2048, townsman: 2048, mother: 2048, townswoman: 2048, marathoner: 2048, tarman: 2048 };
+const PAINTED: Partial<Record<Folk, number>> = { hero: 4096, gasbag: 2048, townsman: 2048, mother: 2048, townswoman: 2048, marathoner: 2048, tarman: 2048, biker: 2048 };
 const folks = new Map<Folk, { names: string[]; sheets: Sheets }>();
 
 /** Reads a file of people, and their pictures if these were put away. */
