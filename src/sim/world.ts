@@ -969,6 +969,7 @@ export class World {
       this.sealed = 0;
       this.asleep = [];
       if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
+      this.voyage?.abandon();
       this.captain = new Captain(this, at);
       this.zombies = this.zombies.filter((z) => z === this.captain!.zombie);
       this.puddles = []; this.patches = []; this.thrown = [];

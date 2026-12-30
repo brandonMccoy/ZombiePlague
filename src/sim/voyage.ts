@@ -80,6 +80,9 @@ export class Voyage {
     return shape;
   }
 
+  /** The boss has the boat now, and it moves on without this. Its rails, cabin and crates must not stay in the air where it landed. */
+  abandon(): void { for (const o of [...this.parts, ...this.crates]) this.w.dropCollider(o.shape); }
+
   /** Whether a spot is on the deck, by so many metres more or less. */
   on(x: number, z: number, more = 0): boolean { const a = x - this.x, b = z - this.z; return a > D.a0 - more && a < D.a1 + more && b > D.b0 - more && b < D.b1 + more; }
   /** Under way, where nobody but those from the river joins in. */
