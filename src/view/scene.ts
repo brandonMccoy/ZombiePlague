@@ -78,7 +78,7 @@ import { climbOut, parkShare, watchNews } from './opening';
 import { makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield } from '../assets/citygear';
 import { crawl } from './crawler';
 import { Citizen, felled, GAIT, hugged, isCitizen, limp, Litter } from './citizens';
-import { castOf, fightThrough, parade, keepPrograms, PATIENCE, Scout } from './rehearsal';
+import { arrive, castOf, fightThrough, parade, keepPrograms, PATIENCE, Scout } from './rehearsal';
 import { climbLadder, held, leapOver, wade } from './wading';
 import { wakes } from './water';
 import { CREEK } from '../data/woods';
@@ -594,15 +594,15 @@ export class SceneView {
     const round = async (each: (at: number) => (() => void) | null) => {
       let at = 0;
       this.portrait = false;
-      for (const play of [parade, fightThrough]) {
+      for (const play of [arrive, parade, fightThrough]) {
         const world = make(play === fightThrough);
         this.reset(world);
         try {
           for (const dt of play(world)) { this.handle(world.drainEvents()); this.instead = each(at++); this.render(dt, false); await breathe(); }
         } catch (error) {
-          // The boss matters more than someone in the street who cannot be drawn.
+          // The boss matters more than the way in, or someone in the street who cannot be drawn.
           if (play === fightThrough) throw error;
-          console.error('Not everyone in the level could be shown', error);
+          console.error('Not all of the level could be shown', error);
         }
       }
     };

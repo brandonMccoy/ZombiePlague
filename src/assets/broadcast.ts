@@ -41,8 +41,18 @@ export function drawLowerThird(g: G, headline: string, sub: string, w: number, h
   g.fillStyle = 'rgba(10,17,48,.95)'; g.fillRect(0, y + h * 0.125, w, h * 0.06); g.fillStyle = '#ffd84a'; line(g, sub, w * 0.03, y + h * 0.17, w * 0.8, h * 0.043, FONT, 0.02, 600, 'left'); g.restore();
 }
 
+let snow: { c: OffscreenCanvas; g: OffscreenCanvasRenderingContext2D; data: ImageData } | undefined;
+/** Gray squares, `cells` in a row. One small picture that is blown up, as thousands of squares one by one take far too long. */
 function noise(g: G, w: number, h: number, k: number, cells = 90): void {
-  const s = w / cells; for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) { const v = Math.random() * 190; g.fillStyle = `rgba(${v},${v},${v * 1.05},${k})`; g.fillRect(x, y, s + 1, s + 1); }
+  const s = w / cells, rows = Math.ceil(h / s);
+  if (snow?.c.width !== cells || snow.c.height !== rows) {
+    const c = new OffscreenCanvas(cells, rows), ink = c.getContext('2d', { willReadFrequently: true })!;
+    snow = { c, g: ink, data: ink.createImageData(cells, rows) };
+  }
+  const { data } = snow.data;
+  for (let i = 0; i < data.length; i += 4) { const v = Math.random() * 190; data[i] = data[i + 1] = v; data[i + 2] = v * 1.05; data[i + 3] = k * 255; }
+  snow.g.putImageData(snow.data, 0, 0);
+  g.save(); g.imageSmoothingEnabled = false; g.drawImage(snow.c, 0, 0, cells, rows, 0, 0, cells * s, rows * s); g.restore();
 }
 
 /** Bars of color and an apology, `t` seconds after the picture broke off. */
