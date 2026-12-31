@@ -7,6 +7,8 @@ const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(posit
 const TAPE = /* glsl */`
   varying vec2 vUv; uniform sampler2D map; uniform float time, held;
   const float LINES = 480.0;
+  // How worn the tape is. 1 is a tape that was rented out for years, 0 is a new one.
+  const float WORN = 0.75;
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -16,32 +18,32 @@ const TAPE = /* glsl */`
   void main() {
     float row = floor(vUv.y * LINES), tick = mod(floor(time * 30.0), 997.0);
     // Now and then the tracking slips, and a band of noise climbs the picture. A paused tape shows one that stays.
-    float turn = time / 13.0, slip = step(0.3, hash(vec2(floor(turn), 7.0))), at = fract(turn) * 13.0 / 1.7;
+    float turn = time / 13.0, slip = step(0.5, hash(vec2(floor(turn), 7.0))), at = fract(turn) * 13.0 / 1.7;
     float band = slip * step(at, 1.0) * exp(-pow((vUv.y - mix(-0.1, 1.1, at)) / 0.03, 2.0));
     band = max(band, held * exp(-pow((vUv.y - 0.13 - 0.01 * sin(time * 2.0)) / 0.035, 2.0)));
     // The lowest lines are where the player changes from one head to the other.
-    float change = 1.0 - smoothstep(0.008, 0.022, vUv.y), rough = hash(vec2(row, tick)) - 0.5;
+    float change = 1.0 - smoothstep(0.008 * WORN, 0.022 * WORN, vUv.y), rough = hash(vec2(row, tick)) - 0.5;
     float shift = (noise(vec2(row * 0.035, time * 1.7)) - 0.5) * 0.0013 + rough * 0.0005 + band * (rough * 0.02 + 0.006) + change * (0.025 + rough * 0.02);
-    vec2 uv = vec2(vUv.x + shift, vUv.y);
+    vec2 uv = vec2(vUv.x + shift * WORN, vUv.y);
     float y = 0.0, sum = 0.0;
-    for (int i = -3; i <= 3; i++) { float o = float(i), w = exp(-o * o * 0.22); y += seen(uv + vec2(o * 0.00052, 0.0)).x * w; sum += w; }
+    for (int i = -3; i <= 3; i++) { float o = float(i), w = exp(-o * o * 0.22); y += seen(uv + vec2(o * 0.00052 * WORN, 0.0)).x * w; sum += w; }
     y /= sum;
     // The player sharpens what the tape made soft, which leaves a faint edge beside everything bright.
-    y += clamp((y - seen(uv - vec2(0.0032, 0.0)).x) * 0.28, -0.08, 0.1);
+    y += clamp((y - seen(uv - vec2(0.0032, 0.0)).x) * 0.28 * WORN, -0.08, 0.1);
     vec2 tint = vec2(0.0); sum = 0.0;
-    for (int i = -5; i <= 5; i++) { float w = 6.0 - abs(float(i)); tint += seen(uv + vec2(float(i) * 0.0016 - 0.0034, 1.5 / LINES)).yz * w; sum += w; }
+    for (int i = -5; i <= 5; i++) { float w = 6.0 - abs(float(i)); tint += seen(uv + vec2(float(i) * 0.0016 - 0.0034, 1.5 / LINES) * WORN).yz * w; sum += w; }
     tint /= sum;
-    y += (noise(vec2(vUv.x * 260.0 + tick * 17.0, row + tick * 31.0)) - 0.5) * 0.05;
+    y += (noise(vec2(vUv.x * 260.0 + tick * 17.0, row + tick * 31.0)) - 0.5) * 0.05 * WORN;
     // Colour noise grows with the light, so that the dead still stand out in the dark.
-    tint += (vec2(noise(vec2(vUv.x * 34.0 + tick * 5.0, row * 0.22 + tick * 3.0)), noise(vec2(vUv.x * 30.0 - tick * 7.0, row * 0.2 + tick * 11.0))) - 0.5) * (0.007 + 0.03 * clamp(y, 0.0, 1.0));
+    tint += (vec2(noise(vec2(vUv.x * 34.0 + tick * 5.0, row * 0.22 + tick * 3.0)), noise(vec2(vUv.x * 30.0 - tick * 7.0, row * 0.2 + tick * 11.0))) - 0.5) * (0.007 + 0.03 * clamp(y, 0.0, 1.0)) * WORN;
     // Specks of tape that lost their coating.
     float luck = hash(vec2(row * 1.7, tick + 300.0)), from = hash(vec2(row, tick + 91.0)), along = (vUv.x - from) / (0.02 + 0.1 * hash(vec2(tick, row)));
-    if (luck > 0.9988 && along > 0.0 && along < 1.0) y += 0.5 * (1.0 - along);
+    if (luck > 1.0 - 0.0012 * WORN && along > 0.0 && along < 1.0) y += 0.5 * WORN * (1.0 - along);
     float snow = hash(vec2(floor(vUv.x * 300.0) + tick * 3.0, row + tick * 13.0));
-    y = mix(y, snow * 0.85, max(band * step(0.55, hash(vec2(floor(vUv.x * 40.0), row + tick))) * 0.7, change * 0.55));
+    y = mix(y, snow * 0.85, max(band * step(0.55, hash(vec2(floor(vUv.x * 40.0), row + tick))) * 0.7, change * 0.55) * WORN);
     tint *= 1.0 - max(band, change) * 0.8;
     // Black is never quite black on a tape.
-    vec3 c = toRgb(vec3(y * 0.93 + 0.035, tint * 1.15 + vec2(0.006, 0.0)));
+    vec3 c = toRgb(vec3(y * mix(1.0, 0.93, WORN) + 0.035 * WORN, tint * 1.15 + vec2(0.006, 0.0)));
     gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
   }`;
 
