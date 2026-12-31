@@ -261,7 +261,7 @@ Two switches in the settings, both off at first. While the tape is on, a slider 
 - `src/view/curve.ts` lays the words on the screen along the curve, and `#tape` in `index.html` smears them.
 - `src/view/tube.ts` holds the shape of the curve. The mouse goes through it too, so shots land where the crosshair is.
 
-A copy of the game with `trial` in its `package.json` shows that text beside the version, and keeps its saves, records and settings apart from the real game's (`src/data/shelf.ts`). Take that line out before this goes into the real game.
+A copy of the game with `trial` in its `package.json` shows that text beside the version, and keeps its saves, records and settings apart from the real game's (`src/data/shelf.ts`).
 
 ## Map
 
