@@ -49,6 +49,26 @@ export function* parade(w: World): Generator<number> {
   }
 }
 
+/** The way into a level that starts with a scene of its own, such as the look up at the news. Stops where a picture is due. */
+export function* arrive(w: World): Generator<number> {
+  for (let since = 0; w.opening !== null;) {
+    w.step(NO_INPUT, STEP); since += STEP;
+    if (since >= LOOKS.scene) { yield since; since = 0; }
+  }
+}
+
+/** Behind the plaza the view turns up to the lights beyond the park as the player walks out. */
+function* leave(w: World): Generator<number> {
+  const { plaza } = w.level, p = w.player;
+  if (!plaza) return;
+  for (let k = 0; k <= 1; k += 0.125) {
+    p.x = (plaza.exit.x0 + plaza.exit.x1) / 2; p.z = plaza.exit.z + 3 - k * 11;
+    let since = 0;
+    for (; since < LOOKS.scene; since += STEP) w.step(NO_INPUT, STEP);
+    yield since;
+  }
+}
+
 /** Fights the boss of a world that was made for this. Stops wherever a picture is due, with the seconds since the last one. */
 export function* fightThrough(w: World): Generator<number> {
   const p = w.player, { level } = w, seen = new Set<string>();
@@ -71,7 +91,7 @@ export function* fightThrough(w: World): Generator<number> {
     since += STEP;
     // Whatever happens for the first time may bring something new.
     const news = w.events.some((e) => { const name = `${e.type} ${'beat' in e ? e.beat : ''}`, fresh = !seen.has(name); seen.add(name); return fresh; });
-    if (foe && foe.deadFor > RESTS) return;
+    if (foe && foe.deadFor > RESTS) { yield* leave(w); return; }
     if (met && (news || since >= (foe?.phase === 'fight' && foe.deadFor < 0 ? LOOKS.fight : LOOKS.scene))) { yield since; since = 0; }
   }
 }

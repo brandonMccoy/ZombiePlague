@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { hasBoss } from '../src/data/level';
 import { LEVELS } from '../src/data/levels';
+import { looksUp } from '../src/data/midtown';
 import { World } from '../src/sim/world';
-import { castOf, fightThrough, parade } from '../src/view/rehearsal';
+import { arrive, castOf, fightThrough, parade } from '../src/view/rehearsal';
 
 /** What the graphics card was seen to halt at, by level. */
 const LATE: Record<string, string[]> = {
@@ -32,4 +33,16 @@ describe('the rehearsal of a boss', () => {
     expect([...thrown]).toEqual(expect.arrayContaining(['shot', 'zombieDied', 'blast']));
     expect(w.player.dead).toBe(false);
   });
+
+  it('looks up at the news and back, and at the lights beyond the park', async () => {
+    const { parkShare } = await import('../src/view/opening');
+    const city = LEVELS.find((l) => l.id === 'city')!.def, start = new World(city, 1, null, false), up: number[] = [];
+    for (const dt of arrive(start)) { expect(dt).toBeLessThan(1); up.push(looksUp(start.opening)); }
+    expect(Math.max(...up)).toBe(1); expect(start.opening).toBeNull();
+    const w = new World(city, 1, null, true); let park = 0;
+    for (const _ of fightThrough(w)) park = Math.max(park, parkShare(w));
+    expect(park).toBeGreaterThan(0.95);
+  });
+
+  it('has no way in to show where a level starts at once', () => { expect([...arrive(new World(LEVELS[0].def, 1, null, false))]).toEqual([]); });
 });
