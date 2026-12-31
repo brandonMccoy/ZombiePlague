@@ -3,6 +3,7 @@ import { ACTS, ATTACKS, BOSS, HEADS, type HeadAct, type HeadId, type HeadPhase }
 import { CAR_LOOKS, LANES } from '../data/bridge';
 import { explosive } from '../data/props';
 import { bridgeCar, bridgeEnd, bridgeSection } from '../assets/bridge';
+import { leaveBank } from '../assets/woods';
 import { makeProp } from '../assets/props';
 import { clamp, lerp, makeRng } from '../sim/math';
 import type { GameEvent, World, Zombie } from '../sim/world';
@@ -49,12 +50,10 @@ export class BossStage {
   /** `fires` is every place in the level that burns. Those of the bridge come and go with its pieces. */
   constructor(scene: THREE.Scene, private readonly effects: Effects, private readonly fires: unknown[]) { scene.add(this.group); }
 
-  /** The far bank takes the place of the forest's ground, so the level has to be built again. */
-  get spoiled(): boolean { return !!this.end; }
-
   reset(world: World): void {
     this.world = world;
     for (const o of [...this.sections.values(), ...(this.end ? [this.end] : [])]) this.dowse(o);
+    if (this.end) leaveBank();
     this.group.clear();
     for (const map of [this.sections, this.cars, this.crates]) map.clear();
     this.flat = []; this.end = null; this.body = null;
