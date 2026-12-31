@@ -19,6 +19,8 @@ const FINE = 2;
 const FULL = 0.9;
 /** Metres across the minimap. */
 const ACROSS = 100;
+/** How many times larger than the minimap its plan is kept, and how many pixels of it make up one of the minimap's. */
+const SPARE = 1.6, CRISP = 2;
 /** Pixels for each metre on the large map, on a window 1080 pixels high. */
 const ZOOM = { start: 9, least: 2.5, most: 26 };
 /** Pixels a second the large map moves at full stick, and how many times larger it gets in a second. */
@@ -196,6 +198,8 @@ export class MapView {
   private readonly place = document.getElementById('map-place')!;
   private readonly floors = document.getElementById('menu-map')!;
   private readonly layer = document.createElement('canvas');
+  /** The plan round the player for the minimap, finer than it is shown, and what it was drawn from. */
+  private readonly sheet = { canvas: document.createElement('canvas'), x: 0, z: 0, of: '' };
   private mask!: Mask;
   private world!: World;
   private outline!: Outline;
@@ -215,7 +219,8 @@ export class MapView {
     this.mask = new Mask(found, world.level);
     this.outline = new Outline(world.level, world.colliders);
     this.lines.clear();
-    // Measured now, while the level loads.
+    this.sheet.of = '';
+    // Drawn now, while the level loads.
     this.outline.update(world.player.x, world.player.z);
     this.outline.loops(floorOf(world.level, world.player.x));
     this.zoom = ZOOM.start;
@@ -275,6 +280,22 @@ export class MapView {
     return false;
   }
 
+  /** Lays the kept plan under the minimap. It is drawn again only when something in it has changed, or once the player gets near its edge. */
+  private lay(g: Pen, lines: Lines, floor: number, { x, z, w, h, s, sharp }: { x: number; z: number; w: number; h: number; s: number; sharp: number }): void {
+    const { sheet, outline } = this, wide = Math.max(w, h) * SPARE * CRISP, half = wide / 2 / (s * CRISP), left = half - Math.max(w, h) / 2 / s;
+    let of = `${lines.version} ${floor} ${s} ${wide}`;
+    for (const c of outline.loose) of += ` ${c.x.toFixed(2)},${c.z.toFixed(2)}`;
+    if (sheet.of !== of || Math.abs(sheet.x - x) > left || Math.abs(sheet.z - z) > left) {
+      Object.assign(sheet, { of, x, z });
+      const { canvas } = sheet, to = pen(canvas), fine = s * CRISP;
+      canvas.width = canvas.height = Math.ceil(wide); // This wipes it as well.
+      to.setTransform(fine, 0, 0, fine, wide / 2 - x * fine, wide / 2 - z * fine);
+      plan(to, this.world, outline, floor, lines, sharp / s, 0.8);
+    }
+    const size = sheet.canvas.width / (s * CRISP);
+    g.drawImage(sheet.canvas, sheet.x - half, sheet.z - half, size, size);
+  }
+
   /** `scale` is pixels of the page for each metre, and `marks` the size of the signs on the map. */
   private draw(canvas: HTMLCanvasElement, box: { width: number; height: number }, x: number, z: number, scale: number, floor: number, marks: number): void {
     const sharp = devicePixelRatio, w = Math.round(box.width * sharp), h = Math.round(box.height * sharp), s = scale * sharp;
@@ -287,7 +308,8 @@ export class MapView {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, w, h);
     g.setTransform(s, 0, 0, s, w / 2 - x * s, h / 2 - z * s);
-    plan(g, world, this.outline, floor, lines!, sharp / s, canvas === this.large ? 1.25 : 0.8);
+    if (canvas === this.large) plan(g, world, this.outline, floor, lines!, sharp / s, 1.25);
+    else this.lay(g, lines!, floor, { x, z, w, h, s, sharp });
     this.mask.cut(g);
 
     const out = pen(canvas), mark = marks * sharp, at = (o: { x: number; z: number }) => [w / 2 + (o.x - x) * s, h / 2 + (o.z - z) * s] as const;

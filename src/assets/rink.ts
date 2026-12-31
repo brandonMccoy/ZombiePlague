@@ -82,18 +82,22 @@ function chunk(luck: Luck, w: number, h: number, d: number, detail = 1): THREE.B
 
 // ---- the floor
 
-/** Cracks that run straight and branch at corners, and a star of them round a spot. Goes after GRAIN. */
+/**
+ * Cracks that run straight and branch at corners, and a star of them round a spot. Goes after GRAIN. The loops here and in the floor end at
+ * `few`, whose answer Direct3D's compiler cannot tell beforehand. Where it can, it writes out every round, and the floor took it seconds.
+ */
 const SEAMS = /* glsl */ `
+  int few(int most) { return min(most, int(abs(cameraPosition.y)) + 99); }
   vec2 spot9(vec2 i) { ivec2 at = ivec2(i) & ${CELLS - 1}; return vec2(texelFetch(grain, ivec3(at, 1), 0).r, texelFetch(grain, ivec3(at, 7), 0).r); }
   float seam(vec2 p, float wide) {
     p += (vec2(lumps(vec3(p * 3.1, 1.0)), lumps(vec3(p * 3.1, 8.0))) - 0.5) * 0.10; vec2 i = floor(p), f = p - i, near = vec2(0.0); float best = 9.0, edge = 9.0;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), d = o + spot9(i + o) - f; float l = dot(d, d); if (l < best) { best = l; near = d; } }
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), d = o + spot9(i + o) - f, e = d - near; if (dot(e, e) > 0.0001) edge = min(edge, dot(0.5 * (d + near), normalize(e))); }
+    for (int c = 0, n = few(9); c < n; c++) { vec2 o = vec2(float(c % 3 - 1), float(c / 3 - 1)), d = o + spot9(i + o) - f; float l = dot(d, d); if (l < best) { best = l; near = d; } }
+    for (int c = 0, n = few(9); c < n; c++) { vec2 o = vec2(float(c % 3 - 1), float(c / 3 - 1)), d = o + spot9(i + o) - f, e = d - near; if (dot(e, e) > 0.0001) edge = min(edge, dot(0.5 * (d + near), normalize(e))); }
     return 1.0 - smoothstep(0.0, wide, edge);
   }
   float rays(vec2 d, float seed, float reach) {
     float r = length(d), n = 11.0, a = (atan(d.y, d.x) / 6.28318 + 0.5) * n, k = r * 1.1, j = floor(k), out9 = 0.0;
-    for (int m = -1; m <= 1; m++) { float id = mod(floor(a) + float(m) + n, n), far = reach * (0.45 + 0.6 * hash3(vec3(id, seed, 2.0))), mid = floor(a) + float(m) + 0.5 + mix(hash3(vec3(id, j, seed)) - 0.5, hash3(vec3(id, j + 1.0, seed)) - 0.5, k - j) * 1.1; out9 = max(out9, (1.0 - smoothstep(0.012, 0.05, abs(a - mid) * 6.28318 / n * r)) * (1.0 - smoothstep(far * 0.85, far, r))); }
+    for (int m = -1, last = few(2); m < last; m++) { float id = mod(floor(a) + float(m) + n, n), far = reach * (0.45 + 0.6 * hash3(vec3(id, seed, 2.0))), mid = floor(a) + float(m) + 0.5 + mix(hash3(vec3(id, j, seed)) - 0.5, hash3(vec3(id, j + 1.0, seed)) - 0.5, k - j) * 1.1; out9 = max(out9, (1.0 - smoothstep(0.012, 0.05, abs(a - mid) * 6.28318 / n * r)) * (1.0 - smoothstep(far * 0.85, far, r))); }
     return out9;
   }`;
 
@@ -110,36 +114,41 @@ export interface IceState {
   /** Light from the tank, until it is empty. */
   glow: { value: number };
 }
+/** Whole, the floor has holes in it, and its pieces have none. Both share one program. */
 function floorMaterial(state: IceState, holed: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2, envMapIntensity: 1.2 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, state, { grain: { value: grain() } });
+    Object.assign(s.uniforms, state, { grain: { value: grain() }, holed: { value: Number(holed) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRink; attribute vec3 home;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRink = home;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vRink; uniform float glow; uniform vec4 shade, cracks[${MOST_CRACKS}]; uniform vec3 holes[${MOST_HOLES}]; uniform float time;${GRAIN}
+      varying vec3 vRink; uniform float glow, holed; uniform vec4 shade, cracks[${MOST_CRACKS}]; uniform vec3 holes[${MOST_HOLES}]; uniform float time;${GRAIN}
       ${SEAMS}
       float bearAt(vec2 p) {
         // Seen from above: a long body, four legs that paddle, and a narrow head.
         vec2 d = p - shade.xy; float c = cos(shade.z), s = sin(shade.z); vec2 q = vec2(d.x * c - d.y * s, d.x * s + d.y * c); q += (vec2(lumps(vec3(p * 1.3, time * 0.7)), lumps(vec3(p * 1.3, 9.0 + time * 0.7))) - 0.5) * 0.7;
         q.x += sin(q.y * 0.8 - time * 4.0) * 0.16; float body = length(q / vec2(1.35, 2.5)); body = min(body, length((q - vec2(0.0, 2.7)) / vec2(0.62, 1.35)));
-        for (int i = 0; i < 4; i++) { float m = i < 2 ? 1.0 : -1.0, f = mod(float(i), 2.0) < 0.5 ? 1.5 : -1.7; body = min(body, length((q - vec2(m * 1.45, f + sin(time * 5.0 + float(i) * 1.9) * 0.55)) / vec2(0.8, 0.5))); }
+        for (int i = 0, n = few(4); i < n; i++) { float m = i < 2 ? 1.0 : -1.0, f = mod(float(i), 2.0) < 0.5 ? 1.5 : -1.7; body = min(body, length((q - vec2(m * 1.45, f + sin(time * 5.0 + float(i) * 1.9) * 0.55)) / vec2(0.8, 0.5))); }
         return 1.0 - smoothstep(0.55, 1.35, body);
       }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       vec2 at5 = vRink.xz; float ragged = (lumps(vec3(at5 * 2.2, 1.0)) - 0.5) * 0.9 + (lumps(vec3(at5 * 6.0, 1.0)) - 0.5) * 0.3, lip = 9.0;
-      ${holed ? `for (int i = 0; i < ${MOST_HOLES}; i++) if (holes[i].z > 0.02) lip = min(lip, distance(at5, holes[i].xy) - holes[i].z * (1.0 + ragged * 0.5));
-      if (lip < 0.0) discard;` : ''}`)
+      if (holed > 0.5) for (int i = 0, n = few(${MOST_HOLES}); i < n; i++) if (holes[i].z > 0.02) lip = min(lip, distance(at5, holes[i].xy) - holes[i].z * (1.0 + ragged * 0.5));
+      if (lip < 0.0) discard;`)
       .replace('#include <roughnessmap_fragment>', `
       bool top5 = vRink.y > -0.01; float roughnessFactor = roughness;
       vec2 t5 = mat2(0.80, 0.60, -0.60, 0.80) * at5; t5 += (vec2(lumps(vec3(t5 * 1.9, 4.0)), lumps(vec3(t5 * 1.9, 9.0))) - 0.5) * 0.8; float cloud5 = lumps(vec3(t5 * 0.35, 0.0)) * 0.5 + lumps(vec3(t5.yx * 1.1, 2.0)) * 0.3 + lumps(vec3(t5 * 4.3, 5.0)) * 0.2, snow5 = smoothstep(0.56, 0.76, cloud5 + (lumps(vec3(t5.yx * 11.0, 1.0)) - 0.5) * 0.16 + (lumps(vec3(t5 * 27.0, 1.0)) - 0.5) * 0.10);
       vec3 deep5 = mix(vec3(0.007, 0.024, 0.033), vec3(0.050, 0.100, 0.118), cloud5);
       // Old cracks, white where the light catches in them, and deeper ones that look shifted.
-      float old5 = max(seam(at5 * 0.17, 0.010) * smoothstep(0.40, 0.55, lumps(vec3(at5 * 0.33, 3.0))), seam(at5 * 0.52 + 7.0, 0.020) * smoothstep(0.50, 0.62, lumps(vec3(at5 * 0.4, 6.0))) * 0.7); vec2 eye5 = normalize(cameraPosition.xz - at5 + 0.001) * 0.16; float under5 = max(seam((at5 + eye5) * 0.17, 0.035) * smoothstep(0.40, 0.55, lumps(vec3(at5 * 0.33, 3.0))), seam((at5 + eye5) * 0.52 + 7.0, 0.06) * smoothstep(0.50, 0.62, lumps(vec3(at5 * 0.4, 6.0))) * 0.6);
+      vec2 eye5 = normalize(cameraPosition.xz - at5 + 0.001) * 0.16;
+      vec3 seams5[5] = vec3[5](vec3(at5 * 0.17, 0.010), vec3(at5 * 0.52 + 7.0, 0.020), vec3((at5 + eye5) * 0.17, 0.035), vec3((at5 + eye5) * 0.52 + 7.0, 0.06), vec3(at5 * 0.75 + 3.0, 0.03)); float seam5[5];
+      for (int i = 0, n = few(5); i < n; i++) seam5[i] = seam(seams5[i].xy, seams5[i].z);
+      float wide5 = smoothstep(0.40, 0.55, lumps(vec3(at5 * 0.33, 3.0))), fine5 = smoothstep(0.50, 0.62, lumps(vec3(at5 * 0.4, 6.0)));
+      float old5 = max(seam5[0] * wide5, seam5[1] * fine5 * 0.7), under5 = max(seam5[2] * wide5, seam5[3] * fine5 * 0.6);
       // Claw marks and the tracks of whatever slid here.
       vec2 turned5 = vec2(at5.x * 0.8 + at5.y * 0.6, at5.y * 0.8 - at5.x * 0.6); float scratch5 = smoothstep(0.70, 0.86, lumps(vec3(turned5.x * 17.0, turned5.y * 0.55, 2.0))) * smoothstep(0.45, 0.65, lumps(vec3(at5 * 0.5, 8.0)));
       vec3 ice5 = deep5 + vec3(0.10, 0.18, 0.21) * under5 * 0.5; float dark5 = shade.w > 0.0 ? bearAt(at5 + eye5 * 1.6) * shade.w : 0.0;
       ice5 *= 1.0 - 0.93 * dark5; ice5 = mix(ice5, vec3(0.30, 0.37, 0.41), old5 * 0.6 + scratch5 * 0.22);
-      float new5 = 0.0, web5 = seam(at5 * 0.75 + 3.0, 0.03); for (int i = 0; i < ${MOST_CRACKS}; i++) { vec4 c = cracks[i]; if (c.w <= 0.0) continue; vec2 d = at5 - c.xy; float r = length(d); if (r > c.z * 1.3) continue; new5 = max(new5, max(rays(d, c.x, c.z * c.w), web5 * 0.75 * (1.0 - smoothstep(c.z * c.w * 0.45, c.z * c.w * 0.75, r + (lumps(vec3(at5 * 0.9, c.y)) - 0.5) * 3.0)))); }
+      float new5 = 0.0, web5 = seam5[4]; for (int i = 0, n = few(${MOST_CRACKS}); i < n; i++) { vec4 c = cracks[i]; if (c.w <= 0.0) continue; vec2 d = at5 - c.xy; float r = length(d); if (r > c.z * 1.3) continue; new5 = max(new5, max(rays(d, c.x, c.z * c.w), web5 * 0.75 * (1.0 - smoothstep(c.z * c.w * 0.45, c.z * c.w * 0.75, r + (lumps(vec3(at5 * 0.9, c.y)) - 0.5) * 3.0)))); }
       ice5 = mix(ice5, vec3(0.80, 0.90, 0.95), new5 * 0.9);
       ice5 = mix(ice5, vec3(0.27, 0.30, 0.33) * (0.6 + 0.7 * lumps(vec3(at5 * 14.0, 3.0))) * mix(vec3(1.0), vec3(0.62, 0.55, 0.44), smoothstep(0.5, 0.75, lumps(vec3(at5 * 0.6, 12.0)))), snow5 * 0.8 * (1.0 - dark5 * 0.55)); ice5 = mix(ice5, vec3(0.52, 0.66, 0.72), 1.0 - smoothstep(0.0, 0.16, lip));
       if (!top5) ice5 = mix(vec3(0.13, 0.35, 0.42), vec3(0.42, 0.62, 0.68), smoothstep(-${THICK.toFixed(2)}, 0.0, vRink.y) * 0.8 + 0.3 * (lumps(vec3(vRink * vec3(3.0, 9.0, 3.0))) - 0.5));
@@ -150,7 +159,7 @@ function floorMaterial(state: IceState, holed: boolean): THREE.MeshStandardMater
         // The tank mirrored in the ice.
         else totalEmissiveRadiance += vec3(0.004, 0.085, 0.082) * exp(-max(0.0, at5.y + 10.5) * 0.30) * smoothstep(17.0, 11.0, abs(at5.x)) * (1.0 - snow5 * 0.7) * (0.6 + 0.8 * lumps(vec3(at5.x * 1.6, at5.y * 0.25, 9.0))) * glow;`);
   };
-  m.customProgramCacheKey = () => `rink-floor-${holed}`;
+  m.customProgramCacheKey = () => 'rink-floor';
   return m;
 }
 /** A sheet of ice with a side all round. `home` keeps where it was when it moves. */

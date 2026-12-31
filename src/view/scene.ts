@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { BREEDS } from '../assets/beast';
+import { picturesOf } from '../assets/breeds';
+import { PACKS } from '../assets/zooanimals';
 import { makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
 import { PORTS } from '../assets/casings';
 import { ACTION, actionAt, ejectsAfter } from '../assets/guns';
@@ -75,7 +78,7 @@ import { climbOut, parkShare, watchNews } from './opening';
 import { makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield } from '../assets/citygear';
 import { crawl } from './crawler';
 import { Citizen, felled, GAIT, hugged, isCitizen, limp, Litter } from './citizens';
-import { fightThrough, parade, keepPrograms, Scout } from './rehearsal';
+import { castOf, fightThrough, parade, keepPrograms, Scout } from './rehearsal';
 import { climbLadder, held, leapOver, wade } from './wading';
 import { wakes } from './water';
 import { CREEK } from '../data/woods';
@@ -89,6 +92,9 @@ import { Post, type Join } from './post';
 import { Television } from './tv';
 import { Rain } from './sprites';
 import { makeThrowable, Throwing } from './throwing';
+
+/** What lies under everything that can be picked up. */
+const RING = new THREE.RingGeometry(0.66, 0.7, 48).rotateX(-Math.PI / 2), DISC = new THREE.CircleGeometry(1.8, 24).rotateX(-Math.PI / 2);
 
 /** The body of the parking lot's boss. Loaded this way so the game also runs without it. */
 const BODY = Object.values(import.meta.glob<new () => HaulerLook>('./hauler.ts', { eager: true, import: 'HaulerBody' }))[0];
@@ -215,7 +221,7 @@ export class SceneView {
   private readonly litter = new Litter(this.dynamic, (x, z) => this.floor(x, z));
   private readonly scenery: THREE.Group[] = [];
   /** Scenery colours from before anything was charred, for the next run. */
-  private readonly unburnt = new Map<THREE.BufferAttribute, ArrayLike<number>>();
+  private readonly unburnt: { colors: THREE.BufferAttribute; from: number; was: Float32Array }[] = [];
   private readonly plain = new WeakMap<THREE.Material, THREE.Color>();
   private readonly effects: Effects;
   private readonly acid: Acid;
@@ -468,10 +474,7 @@ export class SceneView {
     this.scene.updateMatrixWorld();
     this.street = this.scene.children.filter((o) => !before.has(o));
     for (const o of this.street) if (o instanceof THREE.Group) o.traverse((c) => { c.matrixAutoUpdate = false; });
-    this.unsent = [];
-    if (storeys) for (const o of this.street) o.traverse((c) => { if (c instanceof THREE.Mesh && c.frustumCulled) this.unsent.push(c); });
-    const west = new Map(this.unsent.map((m) => [m, new THREE.Box3().setFromObject(m).min.x]));
-    this.unsent.sort((a, b) => west.get(b)! - west.get(a)!);
+    this.unsent = true;
   }
 
   private plants: Plants[] = [];
@@ -497,14 +500,18 @@ export class SceneView {
     for (const { model } of this.corpses) if (model.person) yield model.person;
   }
 
-  /** What the graphics card may not have yet of a level with floors, the lowest last. The next floor comes into sight all at once, so it is sent ahead, one thing a frame. */
-  private unsent: THREE.Mesh[] = [];
-  private sending?: THREE.Mesh;
-  private sendAhead(): void {
-    if (this.sending) this.sending.frustumCulled = true;
-    this.sending = this.unsent.pop();
+  /** While `yes`, plants and people are drawn even where none is in sight. */
+  private showKinds(yes: boolean): void { this.throngs.whole = yes; for (const p of this.plants) p.whole = yes; }
+  /** Whether the graphics card may not have all of the street yet. */
+  private unsent = true;
+  /** Draws the first picture of a level, and hands the graphics card all that stands in it. Otherwise each block would be sent, and hold up the game, when it first comes into sight. */
+  private sendAll(picture: () => void): void {
+    this.unsent = false;
+    const all: THREE.Object3D[] = [];
     // Whatever is not left out for being off screen is drawn, and so sent.
-    if (this.sending) this.sending.frustumCulled = false;
+    this.scene.traverseVisible((o) => { if (o instanceof THREE.Mesh && o.frustumCulled) { o.frustumCulled = false; all.push(o); } });
+    this.showKinds(true);
+    try { picture(); } finally { for (const o of all) o.frustumCulled = true; this.showKinds(false); }
   }
 
   /** What the first days of the outbreak left on the street. */
@@ -521,6 +528,11 @@ export class SceneView {
   }
 
   private lives(kind: ZombieId): boolean { const { sends, zombies } = this.world.level; return !!sends?.[kind] || zombies.some((z) => z.zombie === kind); }
+  /** Animals differ by chance in breed and coat. Sends every picture that one of this level may wear, so that none is sent when it runs into sight. */
+  private sendCoats(): void {
+    const { world } = this, packs: Partial<Record<ZombieId, readonly string[]>> = { ...BREEDS, ...PACKS, dog: world.level.crew === 'city' ? ['policedog'] : ['dog'] };
+    for (const kind of castOf(world)) for (const id of packs[kind] ?? []) for (const t of picturesOf(id)) this.renderer.initTexture(t);
+  }
   /** Whether this level has some that the street behind the menu has not, so that warmUp() is worth its time. */
   strangers(): boolean { return this.lives('gator') || this.lives('deer'); }
 
@@ -547,6 +559,7 @@ export class SceneView {
     this.renderer.compile(this.scene, this.camera);
     material.transparent = false;
     material.needsUpdate = true;
+    this.post.ask(); this.tv.ask();
     // The graphics driver works on them all at once, away from the page. Older ones cannot say how far they are, and make the page wait below.
     const shaders = this.renderer.extensions.has('KHR_parallel_shader_compile') ? [...(this.renderer.info.programs ?? [])] as unknown as { isReady(): boolean }[] : [];
     for (let ready = 0; ready < shaders.length;) {
@@ -593,13 +606,14 @@ export class SceneView {
     this.film = null;
     try {
       this.instead = () => {};
-      await round((at) => () => { this.renderer.setRenderTarget(this.post.target); if (scout.look()) due.add(at); this.renderer.setRenderTarget(null); });
+      await round((at) => () => { this.renderer.setRenderTarget(this.post.target); this.scene.updateMatrixWorld(); this.camera.updateMatrixWorld(); this.showKinds(!at); this.gatherFor(this.camera); if (scout.look()) due.add(at); this.renderer.setRenderTarget(null); });
       await scout.ready();
+      this.sendCoats(); scout.send();
       this.instead = null;
       // What came between two pictures may be in sight only in the later one.
       await round((at) => (due.has(at) || due.has(at - 1) ? null : () => {}));
       keepPrograms(this.renderer);
-    } finally { this.instead = null; this.film = film; }
+    } finally { this.instead = null; this.film = film; this.showKinds(false); }
   }
 
   /** Points the view at a fresh World after a restart. */
@@ -612,8 +626,9 @@ export class SceneView {
     this.zombies.clear();
     this.pickups.clear();
     this.corpses = [];
-    for (const [colors, before] of this.unburnt) { (colors.array as Float32Array).set(before); colors.clearUpdateRanges(); colors.needsUpdate = true; }
-    this.unburnt.clear();
+    // The last one first, as two may overlap.
+    for (const { colors, from, was } of this.unburnt.reverse()) { (colors.array as Float32Array).set(was, from); colors.clearUpdateRanges(); colors.needsUpdate = true; }
+    this.unburnt.length = 0;
     this.effects.clear();
     this.acid.clear();
     this.throwing.clear();
@@ -1056,10 +1071,10 @@ export class SceneView {
     this.post.ground = this.focus.y;
     this.lightAir(dt);
     if (this.instead) { this.instead(); return; }
-    this.sendAhead();
     const join = this.ramp && this.joins(this.ramp);
     if (join) this.renderBeyond(this.ramp!, join);
-    this.post.render(this.scene, this.camera, this.time, join);
+    const picture = () => this.post.render(this.scene, this.camera, this.time, join);
+    if (this.unsent && !this.portrait) this.sendAll(picture); else picture();
     this.anchor.film(this.renderer, this.camera);
     this.drawBars();
   }
@@ -1096,6 +1111,13 @@ export class SceneView {
   private near(o: Spot, w: number, d: number): boolean {
     const x = o.x - this.focus.x;
     return Math.abs(o.z - this.focus.z) < d && (Math.abs(x) < w || (!!this.ramp && Math.abs(x - this.ramp.copy) < w));
+  }
+
+  /** A level is strewn with things that stay where they are. Those far from the view are taken out of the scene, which is gone through several times for every picture. */
+  private attend(o: THREE.Object3D): boolean {
+    const here = this.near(o.position, 48, 48);
+    if (here !== !!o.parent) { if (here) this.dynamic.add(o); else this.dynamic.remove(o); }
+    return here;
   }
 
   /** How the ramp's two floors share the picture, or nothing while only the one the player is on is in it. */
@@ -1144,7 +1166,7 @@ export class SceneView {
       s.x = l.position.x; s.y = l.position.y; s.z = l.position.z; s.cone = cone;
       s.color.copy(l.color); s.power = l.intensity * share;
     };
-    this.lampLights.forEach((l, i) => show(i, l, i === LAMP_LIGHTS - 1 && this.sought > 0.5 ? 0 : 0.0024, true));
+    this.lampLights.forEach((l, i) => show(i, l, (i === LAMP_LIGHTS - 1 && this.sought > 0.5) || (i === 2 && this.onEngine) ? 0 : 0.0024, true));
     this.fireLights.forEach((l, i) => show(LAMP_LIGHTS + i, l, 0.0016, false));
     show(LAMP_LIGHTS + FIRE_LIGHTS, this.beacon, 0.0011, false);
     this.effects.lights(lights.slice(LAMP_LIGHTS + FIRE_LIGHTS + 1));
@@ -1158,6 +1180,8 @@ export class SceneView {
 
   /** How far one of the lamps has turned to the boss of the parking lot, 0 to 1. */
   private sought = 0;
+  /** Whether the engine of the zoo has one of the street's lights, which then leaves no haze in the air. */
+  private onEngine = false;
 
   /** Moves the few real lights to whatever is nearest, and dims each before it has to jump. */
   private lightStreet(dt: number): void {
@@ -1199,6 +1223,14 @@ export class SceneView {
       light.color.setHex(l.color ?? (l.cold ? 0xcfe0c4 : 0xffb066));
       light.intensity = (l.power ?? (l.cold ? 44 : 62)) * stutter * clamp((32 - away(l)) / 8, 0, 1) * (1 - dim * 2 > 0 ? 1 - dim * 2 : 0) * (1 - dark);
     });
+    // The engine of the zoo takes over the third while it is about.
+    const { train } = this.zoo;
+    this.onEngine = false;
+    if (train?.root.visible) {
+      const light = this.lampLights[2], off = away(train.cars[0].position), taken = this.onEngine = off < 48;
+      if (taken) train.headlight(light, clamp((48 - off) / 8, 0, 1)); else light.intensity *= clamp((off - 48) / 8, 0, 1);
+      light.penumbra = taken ? 0.7 : 0.9; light.decay = taken ? 1.7 : 1.2;
+    }
     const car = [...this.patrolCars].sort((a, b) => away(a) - away(b))[0];
     if (car) {
       const beat = (this.time * 1.7) % 1;
@@ -1594,14 +1626,13 @@ export class SceneView {
         model.position.set(o.x, this.floor(o.x, o.z), o.z);
         model.rotation.y = o.shape.kind === 'box' ? Math.atan2(o.shape.sin, o.shape.cos) : o.id * 2.4;
         this.barrels.set(o.id, model);
-        this.dynamic.add(model);
       }
       if (nesting(o.prop)) {
         let n = this.nests.get(o.id);
         if (!n) {
           n = { nest: o.prop === 'crabtrap' ? makeTrap(o.id) : makeNest(o.id), gone: 0 };
           n.nest.group.position.set(o.x, this.floor(o.x, o.z), o.z);
-          this.nests.set(o.id, n); this.dynamic.add(n.nest.group);
+          this.nests.set(o.id, n);
         }
         n.nest.hit(clamp(o.health / (PROPS[o.prop] as PropDef).harm!.health, 0, 1));
       }
@@ -1614,6 +1645,8 @@ export class SceneView {
         this.showAilments(o.ailing, o.x + ox, o.z + oz, 0.5, tall, 1.1, dt);
       }
     }
+    for (const o of this.barrels.values()) this.attend(o);
+    for (const { nest } of this.nests.values()) this.attend(nest.group);
   }
 
   /** The place in the street of one of a power unit's terminals. */
@@ -1710,14 +1743,18 @@ export class SceneView {
       const { center, radius } = mesh.geometry.boundingSphere!;
       if (Math.abs(center.x - o.x) > radius + 7 || Math.abs(center.z - o.z) > radius + 7) continue;
       const reach = o.prop === 'tree' ? 1.8 : 0.12;
-      let touched = false, first = 0, last = 0;
-      for (let i = 0; i < at.count; i++) {
-        if (Math.abs(at.getX(i) - o.x) > 7 || Math.abs(at.getZ(i) - o.z) > 7 || distanceTo(o.shape, at.getX(i), at.getZ(i)) > reach) continue;
-        if (!touched) { touched = true; first = i; if (!this.unburnt.has(colors)) this.unburnt.set(colors, (colors.array as Float32Array).slice()); }
-        colors.setXYZ(i, colors.getX(i) * 0.12, colors.getY(i) * 0.11, colors.getZ(i) * 0.1);
-        last = i;
+      // Straight from the lists, as there may be a million corners.
+      const spots = at instanceof THREE.BufferAttribute && at.array instanceof Float32Array ? at.array : Float32Array.from({ length: at.count * 3 }, (_, i) => at.getComponent((i / 3) | 0, i % 3)), tints = colors.array as Float32Array, found: number[] = [], { x: ox, z: oz } = o;
+      for (let i = 0, n = at.count * 3; i < n; i += 3) {
+        const x = spots[i], z = spots[i + 2];
+        if (x - ox > 7 || ox - x > 7 || z - oz > 7 || oz - z > 7 || distanceTo(o.shape, x, z) > reach) continue;
+        found.push(i / 3);
       }
-      if (touched) { colors.addUpdateRange(first * colors.itemSize, (last - first + 1) * colors.itemSize); colors.needsUpdate = true; }
+      if (!found.length) continue;
+      const size = colors.itemSize, from = found[0] * size, end = (found[found.length - 1] + 1) * size;
+      this.unburnt.push({ colors, from, was: tints.slice(from, end) });
+      for (const i of found) { tints[i * size] *= 0.12; tints[i * size + 1] *= 0.11; tints[i * size + 2] *= 0.1; }
+      colors.addUpdateRange(from, end - from); colors.needsUpdate = true;
     }
   }
 
@@ -1925,9 +1962,9 @@ export class SceneView {
       if (!group) {
         group = this.makePickup(p);
         this.pickups.set(p.id, group);
-        this.dynamic.add(group);
       }
       group.position.x = p.x; group.position.z = p.z; // Its ramp may have gone over to another floor, or its ice sunk.
+      if (!this.attend(group)) continue;
       const spinner = group.children[0];
       spinner.position.y = 0.85 + Math.sin(this.time * 2.4 + p.id) * 0.1;
       spinner.rotation.y = this.time * 1.5 + p.id;
@@ -1951,12 +1988,12 @@ export class SceneView {
     model.scale.setScalar(weapon ? THREE.MathUtils.clamp(1.45 / long, 1.2, 1.7) : 'throwable' in p.kind ? 2.2 : 1);
     if (weapon) model.rotation.z = 0.25;
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.66, 0.7, 48).rotateX(-Math.PI / 2),
+      RING,
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false }),
     );
     ring.position.y = 0.04;
     const halo = new THREE.Mesh(
-      new THREE.CircleGeometry(1.8, 24).rotateX(-Math.PI / 2), spill(color, 3.2),
+      DISC, spill(color, 3.2),
     );
     halo.position.y = 0.035;
     halo.rotation.x = ring.rotation.x = -Math.atan(slopeAt(this.world.level, p.x, p.z));

@@ -81,4 +81,12 @@ describe('the outlines on the map', () => {
     out.update(LEVEL.start.x, LEVEL.start.z);
     expect(out.loose).toEqual([bus]);
   });
+  it('are the same after things went one by one as if they had never stood there', () => {
+    for (const { id, def } of LEVELS) {
+      const colliders = buildColliders(def), out = new Outline(def, colliders), lines = (o: Outline) => { o.update(def.start.x, def.start.z); return o.loops(0); };
+      lines(out);
+      for (let i = 0; i < 6; i++) colliders.splice((i * 37) % colliders.length, 1), out.update(def.start.x, def.start.z);
+      expect(lines(out), id).toEqual(lines(new Outline(def, colliders)));
+    }
+  });
 });

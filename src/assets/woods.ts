@@ -12,7 +12,7 @@ import { bridgeEntrance } from './bridge';
 import { wreckFires } from './helicopter';
 import { textPlane } from './kit';
 import { firstSheet, getModel, hasModel, variants } from './models';
-import { makeSurface, sheets, slotOf } from './surface';
+import { LAST, makeSurface, sheets, slotOf } from './surface';
 
 /**
  * Draws a level in the woods: its ground and water, the forest that fills whatever cannot be walked on, its fires, and the bridge.
@@ -144,6 +144,7 @@ export function carpet(area: Rect, size: number, height: (x: number, z: number) 
     g.setIndex(index);
     const mesh = new THREE.Mesh(g, material);
     mesh.receiveShadow = true;
+    if (material === stuff?.soil) mesh.renderOrder = LAST.soil;
     out.push(mesh);
   }
   return out;
@@ -467,6 +468,7 @@ export class Stand {
         // What is lower than a boot throws no shadow worth its price.
         mesh.castShadow = !/^(grass|fern|bush|thicket|deadwood|rock)/.test(name);
         if (leaf) mesh.customDepthMaterial = stuff!.shadow;
+        if (mesh.material === stuff!.grass) mesh.renderOrder = LAST.grass;
         mesh.computeBoundingSphere();
         out.push(asPlants(mesh));
       }

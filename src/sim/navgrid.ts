@@ -59,17 +59,31 @@ export class NavGrid {
 
   /** Something that stood here is gone. `colliders` are the ones still standing. */
   open(gone: Collider, colliders: readonly Collider[], clearance = 0.45): void {
-    for (let i = 0; i < this.blocked.length; i++) {
-      const x = this.cellX(i), z = this.cellZ(i);
-      if (this.blocked[i] && distanceTo(gone, x, z) < clearance && !colliders.some((c) => distanceTo(c, x, z) < clearance)) { this.blocked[i] = 0; this.targetCell = -1; }
+    const at = this.around(gone, clearance), { blocked } = this;
+    let changed = false;
+    for (let cz = at.z0; cz < at.z1; cz++) for (let cx = at.x0; cx < at.x1; cx++) {
+      const i = cz * this.w + cx, x = this.cellX(i), z = this.cellZ(i);
+      if (blocked[i] && distanceTo(gone, x, z) < clearance && !colliders.some((c) => distanceTo(c, x, z) < clearance)) { blocked[i] = 0; changed = true; }
     }
-    this.link();
+    if (changed) { this.targetCell = -1; this.link(at); }
   }
 
   /** Something came to stand here. */
   shut(by: Collider, clearance = 0.45): void {
-    for (let i = 0; i < this.blocked.length; i++) if (!this.blocked[i] && distanceTo(by, this.cellX(i), this.cellZ(i)) < clearance) { this.blocked[i] = 1; this.targetCell = -1; }
-    this.link();
+    const at = this.around(by, clearance), { blocked } = this;
+    let changed = false;
+    for (let cz = at.z0; cz < at.z1; cz++) for (let cx = at.x0; cx < at.x1; cx++) {
+      const i = cz * this.w + cx;
+      if (!blocked[i] && distanceTo(by, this.cellX(i), this.cellZ(i)) < clearance) { blocked[i] = 1; changed = true; }
+    }
+    if (changed) { this.targetCell = -1; this.link(at); }
+  }
+
+  /** The columns and rows of cells that something may reach. */
+  private around(c: Collider, clearance: number): Rect {
+    const { bounds, w, h } = this, r = (c.kind === 'woods' ? Infinity : c.kind === 'circle' ? c.r : Math.hypot(c.hx, c.hz)) + clearance + 1;
+    const x = c.x - bounds.x0, z = c.z - bounds.z0;
+    return { x0: Math.max(0, Math.floor(x - r)), z0: Math.max(0, Math.floor(z - r)), x1: Math.min(w, Math.ceil(x + r)), z1: Math.min(h, Math.ceil(z + r)) };
   }
 
   /** Several things came to stand here at once. */
@@ -149,11 +163,12 @@ export class NavGrid {
     return found;
   }
 
-  /** Notes which neighbours can be walked to from a cell. Never across the corner of something solid. */
-  private link(): void {
+  /** Notes which neighbours can be walked to from a cell. Never across the corner of something solid. Only cells in and next to `at`, if that is all that changed. */
+  private link(at?: Rect): void {
     const { w, h, blocked } = this;
-    for (let i = 0; i < blocked.length; i++) {
-      const cx = i % w, cz = (i / w) | 0;
+    const x0 = Math.max(0, (at?.x0 ?? 0) - 1), x1 = Math.min(w, (at?.x1 ?? w) + 1), z0 = Math.max(0, (at?.z0 ?? 0) - 1), z1 = Math.min(h, (at?.z1 ?? h) + 1);
+    for (let cz = z0; cz < z1; cz++) for (let cx = x0; cx < x1; cx++) {
+      const i = cz * w + cx;
       let open = 0;
       if (!blocked[i]) NEIGHBOURS.forEach(([dx, dz], n) => {
         const nx = cx + dx, nz = cz + dz;

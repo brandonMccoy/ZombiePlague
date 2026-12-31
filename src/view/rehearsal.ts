@@ -89,11 +89,14 @@ const materials = ({ material }: Drawn): THREE.Material[] => (material ? [materi
 export class Scout {
   private readonly asked = new Set<string>();
   private readonly shown = new Set<unknown>();
+  private readonly known = new Set<THREE.Material>();
+  /** Every picture that somebody or something wears, also what was hidden the whole time, such as an open belly. */
+  private readonly pictures = new Set<THREE.Texture>();
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.Camera) {}
 
   /** Whether something new is in sight. */
   look(): boolean {
-    const { renderer, scene, camera, asked, shown } = this, fresh: Drawn[] = [];
+    const { renderer, scene, camera, asked, shown, known } = this, fresh: Drawn[] = [];
     // Not what is hidden: its moment comes later in the fight, or never, and programs nobody needs hold up the others.
     scene.traverseVisible((o: Drawn) => { for (const m of materials(o)) { const name = `${o.id} ${m.id} ${m.version}`; if (!asked.has(name)) { asked.add(name); fresh.push(o); } } });
     if (fresh.length) {
@@ -104,6 +107,13 @@ export class Scout {
       for (const o of fresh) for (const m of materials(o)) asked.add(`${o.id} ${m.id} ${m.version}`);
       keepPrograms(renderer);
     }
+    scene.traverse((o: Drawn) => {
+      for (const m of materials(o)) {
+        if (known.has(m)) continue;
+        known.add(m);
+        for (const v of Object.values(m)) if (v instanceof THREE.Texture && !v.isRenderTargetTexture && v.image && !(v instanceof THREE.VideoTexture)) this.pictures.add(v);
+      }
+    });
     let news = false;
     const see = (thing: unknown) => { if (thing && !shown.has(thing)) { shown.add(thing); news = true; } };
     scene.traverseVisible((o: Drawn) => {
@@ -114,6 +124,9 @@ export class Scout {
     });
     return news;
   }
+
+  /** Hands the graphics card all pictures that were met. */
+  send(): void { for (const t of this.pictures) this.renderer.initTexture(t); }
 
   /** Waits until the driver has built all that came into sight. The rest may never be needed. Older drivers cannot say, and make the page wait at the first picture instead. */
   async ready(): Promise<void> {

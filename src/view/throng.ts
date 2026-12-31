@@ -87,9 +87,9 @@ class Throng {
   }
 
   /** Writes down how everyone stands. */
-  end(): void {
+  end(whole: boolean): void {
     const { inside } = this;
-    this.mesh.visible = inside.length > 0;
+    this.mesh.visible = whole || inside.length > 0;
     if (!inside.length) return;
     // What is near hides what is behind it, which then costs less.
     inside.sort((a, b) => a.away - b.away);
@@ -132,6 +132,8 @@ class Throng {
  * throws their shadows. Alone, each of them takes three.
  */
 export class Throngs {
+  /** Draws every throng, even with nobody in it, which hands the card its bodies and pictures. */
+  whole = false;
   private readonly all = new Map<Folk, Throng>();
   private readonly views: THREE.Frustum[] = [new THREE.Frustum()];
   private readonly project = new THREE.Matrix4();
@@ -172,7 +174,7 @@ export class Throngs {
       }
       person.mesh.layers.mask = alone ? 1 : 0;
     }
-    for (const t of this.all.values()) t.end();
+    for (const t of this.all.values()) t.end(this.whole);
   }
 }
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, makeRng } from '../sim/math';
 import { clouds } from '../view/post';
-import { layerOf, sheets } from './surface';
+import { LAST, layerOf, sheets } from './surface';
 import { landOf, Stand, woodsStuff } from './woods';
 
 /** The lion enclosure next to the amusement park, where the film after the seventh level ends. Metres, the pool in the middle, the park toward +z. */
@@ -173,7 +173,7 @@ export function makeZoo(open?: number): Zoo {
   // The ledge he bounces off, and a few blocks of the same stuff.
   const block = (x: number, y: number, z: number, w: number, h: number, d: number, seed: number) => solid(grid(26, 44, (r, c) => { const v = r / 25, a = c / 44 * Math.PI * 2, up = Math.min(1, v * 1.35), in_ = v > 0.74 ? 1 - (v - 0.74) / 0.26 : 1, s = Math.sin(a), q = Math.cos(a), k = (0.86 + 0.24 * up + (rough(s * 2.4 + seed, up * 2.6, q * 2.4) - 0.5) * 0.7) * in_, sq = 1 / Math.max(Math.abs(s), Math.abs(q)) ** 0.55; return [x + s * k * sq * w, y - h + up * h + (rough(s * in_ * 3, seed, q * in_ * 3) - 0.5) * 0.24, z + q * k * sq * d]; }, true));
   root.add(block(LEDGE.x, LEDGE.y, LEDGE.z + 1.6, 2.5, 3.1, 2.0, 3), block(5.6, 0.9, 6.2, 1.5, 1.4, 1.1, 8), block(-7.6, 0.75, 4.2, 1.2, 1.2, 1.5, 13), block(8.6, 1.5, -6.4, 1.9, 2, 1.5, 21), block(-3.2, 0.6, -10.6, 1.0, 1.1, 0.8, 34));
-  const ground = new THREE.Mesh(grid(170, 170, (r, c) => { const x = (c / 169 - 0.5) * 44, z = (r / 169 - 0.5) * 44; return [x, land(x, z), z]; }, false), woodsStuff().soil); ground.geometry.index!.array.reverse(); ground.geometry.computeVertexNormals(); ground.receiveShadow = true; root.add(ground);
+  const ground = new THREE.Mesh(grid(170, 170, (r, c) => { const x = (c / 169 - 0.5) * 44, z = (r / 169 - 0.5) * 44; return [x, land(x, z), z]; }, false), woodsStuff().soil); ground.geometry.index!.array.reverse(); ground.geometry.computeVertexNormals(); ground.receiveShadow = true; ground.renderOrder = LAST.soil; root.add(ground);
   if (live) { trim(ground.geometry, (x, _, z) => Math.hypot(x, z) < 14.9); trim(root.children[0] instanceof THREE.Mesh ? root.children[0].geometry : ground.geometry, (x, _, z) => !(z < -13.4 && Math.abs(x - 1.6) < 2.1)); }
   // Behind the rock the ground lies as high as its top, dark, with the trees of the zoo on it.
   const outside = new THREE.Mesh(grid(12, 90, (r, c) => { const a = c / 90 * Math.PI * 2, R = 17.6 + (r / 11) ** 2 * 80; return [Math.sin(a) * R, topOf(a) - 1.4 + 0.3 * r / 11, Math.cos(a) * R]; }, true), woodsStuff().soil); outside.receiveShadow = true; if (!live) root.add(outside);

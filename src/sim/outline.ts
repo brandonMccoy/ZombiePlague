@@ -24,6 +24,14 @@ export function strip({ bounds: b, storeys, boss }: LevelDef, floor: number): Re
   return boss ? { ...b, x1: boss.x + 4 } : b;
 }
 
+/** From which side to which a line crosses a square, for each choice of corners with ground: 0 is the top, 1 the right, 2 the bottom and 3 the left. */
+const WAYS: readonly (readonly number[])[] = [[], [3, 0], [0, 1], [3, 1], [1, 2], [3, 0, 1, 2], [0, 2], [3, 2], [2, 3], [2, 0], [0, 1, 2, 3], [2, 1], [1, 3], [1, 0], [0, 3], []];
+const side = (which: number, T: number, R: number, B: number, L: number) => (which === 0 ? T : which === 1 ? R : which === 2 ? B : L);
+
+/** Something the lines go round, and where it stood when they were drawn. */
+interface Stand { c: Collider; x: number; z: number; r: number }
+type Box = [number, number, number, number];
+
 /** One floor, measured on a grid. Holds metres of room for the player's middle at each point, below zero where they cannot be. */
 class Sheet {
   readonly w: number;
@@ -31,20 +39,38 @@ class Sheet {
   private readonly room: Float32Array;
   private readonly reached: Uint8Array;
 
-  constructor(private readonly area: Rect, colliders: Iterable<Collider>) {
+  constructor(private readonly area: Rect, colliders: Iterable<Stand>) {
     this.w = Math.floor((area.x1 - area.x0) / GRID) + 1;
     this.h = Math.floor((area.z1 - area.z0) / GRID) + 1;
     this.room = new Float32Array(this.w * this.h).fill(1);
     this.reached = new Uint8Array(this.w * this.h);
-    for (const c of colliders) {
-      const r = reach(c) + PLAYER.radius + 1;
-      const [i0, i1] = this.span(c.x - r - area.x0, c.x + r - area.x0, this.w), [j0, j1] = this.span(c.z - r - area.z0, c.z + r - area.z0, this.h);
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const at = j * this.w + i;
-        // Where there is no room already, less of it changes nothing.
-        if (this.room[at] > -1) this.room[at] = Math.min(this.room[at], distanceTo(c, area.x0 + i * GRID, area.z0 + j * GRID) - PLAYER.radius);
-      }
+    for (const o of colliders) this.take(o, this.box(o));
+  }
+
+  /** The points a thing has any say in, as the first and last column and the first and last row. */
+  private box({ x, z, r }: { x: number; z: number; r: number }): Box {
+    const { area } = this;
+    r += PLAYER.radius + 1;
+    return [...this.span(x - r - area.x0, x + r - area.x0, this.w), ...this.span(z - r - area.z0, z + r - area.z0, this.h)];
+  }
+
+  /** Takes away the room that something stands in, as far as it lies in a box. */
+  private take({ c, ...at }: Stand, [i0, i1, j0, j1]: Box): void {
+    const { area, room, w } = this, own = this.box(at);
+    i0 = Math.max(i0, own[0]); i1 = Math.min(i1, own[1]); j0 = Math.max(j0, own[2]); j1 = Math.min(j1, own[3]);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const at = j * w + i;
+      // Where there is no room already, less of it changes nothing.
+      if (room[at] > -1) room[at] = Math.min(room[at], distanceTo(c, area.x0 + i * GRID, area.z0 + j * GRID) - PLAYER.radius);
     }
+  }
+
+  /** Something is gone, and only `left` still stand. Measures again just where it was. Nothing counts as reached any more. */
+  free(gone: Stand, left: readonly Stand[]): void {
+    const box = this.box(gone), [i0, i1, j0, j1] = box;
+    for (let j = j0; j <= j1; j++) this.room.fill(1, j * this.w + i0, Math.max(j * this.w + i0, j * this.w + i1 + 1));
+    for (const o of left) this.take(o, box);
+    this.reached.fill(0);
   }
 
   private span(from: number, to: number, size: number): [number, number] { return [Math.max(0, Math.ceil(from / GRID)), Math.min(size - 1, Math.floor(to / GRID))]; }
@@ -82,19 +108,20 @@ class Sheet {
   /** The edges of what was reached, by marching squares. */
   loops(): Loop[] {
     const { w, h, room, reached, area } = this, wide = w + 2;
-    const value = (i: number, j: number) => { if (i < 0 || j < 0 || i >= w || j >= h) return -0.05; const at = j * w + i, v = room[at]; return reached[at] ? v : Math.min(-0.01, -Math.abs(v)); };
+    // The room at every point, with one more row of points on each side. Below zero wherever nobody gets to.
+    const level = new Float64Array(wide * (h + 2)).fill(-0.05);
+    for (let j = 0, at = 0; j < h; j++) for (let i = 0; i < w; i++, at++) level[(j + 1) * wide + i + 1] = reached[at] ? room[at] : Math.min(-0.01, -Math.abs(room[at]));
     // Every step of a line leads from one side of a square to another, with the ground always on the same hand. Sides are numbered by the point they start at.
     const next = new Map<number, number>();
-    for (let j = -1; j < h; j++) for (let i = -1; i < w; i++) {
-      const kind = Number(value(i, j) > 0) + Number(value(i + 1, j) > 0) * 2 + Number(value(i + 1, j + 1) > 0) * 4 + Number(value(i, j + 1) > 0) * 8;
+    for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) {
+      const at = j * wide + i, kind = (level[at] > 0 ? 1 : 0) + (level[at + 1] > 0 ? 2 : 0) + (level[at + wide + 1] > 0 ? 4 : 0) + (level[at + wide] > 0 ? 8 : 0);
       if (kind === 0 || kind === 15) continue;
-      const at = (j + 1) * wide + i + 1, T = at * 2, L = at * 2 + 1, B = (at + wide) * 2, R = (at + 1) * 2 + 1;
-      const steps: Record<number, number[]> = { 1: [L, T], 2: [T, R], 3: [L, R], 4: [R, B], 5: [L, T, R, B], 6: [T, B], 7: [L, B], 8: [B, L], 9: [B, T], 10: [T, R, B, L], 11: [B, R], 12: [R, L], 13: [R, T], 14: [T, L] };
-      const s = steps[kind];
-      for (let k = 0; k < s.length; k += 2) next.set(s[k], s[k + 1]);
+      const T = at * 2, L = at * 2 + 1, B = (at + wide) * 2, R = (at + 1) * 2 + 1;
+      const s = WAYS[kind];
+      for (let k = 0; k < s.length; k += 2) next.set(side(s[k], T, R, B, L), side(s[k + 1], T, R, B, L));
     }
     const spot = (side: number) => {
-      const at = side >> 1, i = (at % wide) - 1, j = Math.floor(at / wide) - 1, down = side & 1, a = value(i, j), b = down ? value(i, j + 1) : value(i + 1, j), t = a / (a - b);
+      const at = side >> 1, i = (at % wide) - 1, j = Math.floor(at / wide) - 1, down = side & 1, a = level[at], b = level[at + (down ? wide : 1)], t = a / (a - b);
       return { x: area.x0 + (i + (down ? 0 : t)) * GRID, z: area.z0 + (j + (down ? t : 0)) * GRID };
     };
     const out: Loop[] = [];
@@ -136,38 +163,56 @@ export class Outline {
   /** Goes up whenever the lines have changed. */
   version = 0;
   loose: Collider[] = [];
-  /** What the lines go round, and where it stood when they were drawn. */
-  private fixed: Map<Collider, number>;
-  private readonly sheets = new Map<number, { sheet: Sheet; loops: Loop[] }>();
+  /** What the lines go round. */
+  private fixed: Stand[];
+  /** Everything that stood there at the last look. */
+  private last: Collider[];
+  /** Measured floors. Without lines, something has changed since they were drawn. */
+  private readonly sheets = new Map<number, { sheet: Sheet; loops: Loop[] | null }>();
   private readonly visited = new Map<number, { x: number; z: number }[]>();
 
   constructor(private readonly level: LevelDef, private readonly colliders: readonly Collider[]) {
-    this.fixed = new Map(colliders.filter(counts).map((c) => [c, c.x + c.z]));
+    this.fixed = colliders.filter(counts).map((c) => ({ c, x: c.x, z: c.z, r: reach(c) }));
+    this.last = [...colliders];
+    // Measured now, while the level loads, or the first step onto a floor would stop the game.
+    for (let floor = 0; floor < (level.storeys?.decks.length ?? 1); floor++) this.sheets.set(floor, { sheet: new Sheet(strip(level, floor), this.fixed), loops: null });
   }
 
   /** The player stands here. */
   update(x: number, z: number): void {
-    const now = new Set(this.colliders), stands = [...this.fixed].filter(([c, at]) => now.has(c) && c.x + c.z === at);
-    if (stands.length < this.fixed.size) { this.fixed = new Map(stands); this.sheets.clear(); this.version++; }
-    this.loose = this.colliders.filter((c) => !this.fixed.has(c) && c.surface !== 'flesh' && counts(c));
-    const floor = floorOf(this.level, x), area = strip(this.level, floor), seen = this.visited.get(floor) ?? [];
-    if (x > area.x1) return; // Out on the bridge.
-    if (seen.length && this.sheet(floor).sheet.has(x, z)) return;
-    this.visited.set(floor, [...seen, { x, z }]);
-    this.sheets.delete(floor);
+    this.look();
+    const floor = floorOf(this.level, x), seen = this.visited.get(floor);
+    if (x > strip(this.level, floor).x1) return; // Out on the bridge.
+    if (seen && this.drawn(floor).sheet.has(x, z)) return;
+    if (seen) seen.push({ x, z }); else this.visited.set(floor, [{ x, z }]);
+    this.sheets.get(floor)!.loops = null;
     this.version++;
   }
 
-  loops(floor: number): Loop[] { return this.sheet(floor).loops; }
-
-  private sheet(floor: number): { sheet: Sheet; loops: Loop[] } {
-    let made = this.sheets.get(floor);
-    if (!made) {
-      const area = strip(this.level, floor), near = (c: Collider) => { const r = reach(c) + 2; return c.x + r > area.x0 && c.x - r < area.x1; };
-      const sheet = new Sheet(area, [...this.fixed.keys()].filter(near));
-      for (const s of this.visited.get(floor) ?? []) sheet.flood(s.x, s.z);
-      this.sheets.set(floor, (made = { sheet, loops: sheet.loops() }));
+  /** Looks for what has come, gone or moved. Nearly always that is nothing. */
+  private look(): void {
+    const { colliders, last } = this, stood = ({ c, x, z }: Stand) => c.x === x && c.z === z;
+    if (last.length === colliders.length && last.every((c, i) => c === colliders[i]) && this.fixed.every(stood)) return;
+    this.last = [...colliders];
+    const now = new Set(colliders), left: Stand[] = [], gone: Stand[] = [];
+    for (const o of this.fixed) (now.has(o.c) && stood(o) ? left : gone).push(o);
+    if (gone.length) {
+      this.fixed = left;
+      for (const made of this.sheets.values()) { for (const o of gone) made.sheet.free(o, left); made.loops = null; }
+      this.version++;
     }
-    return made;
+    const fixed = new Set(left.map((o) => o.c));
+    this.loose = colliders.filter((c) => !fixed.has(c) && c.surface !== 'flesh' && counts(c));
+  }
+
+  loops(floor: number): Loop[] { return this.drawn(floor).loops; }
+
+  private drawn(floor: number): { sheet: Sheet; loops: Loop[] } {
+    const made = this.sheets.get(floor)!;
+    if (!made.loops) {
+      for (const s of this.visited.get(floor) ?? []) made.sheet.flood(s.x, s.z);
+      made.loops = made.sheet.loops();
+    }
+    return made as { sheet: Sheet; loops: Loop[] };
   }
 }

@@ -21,6 +21,8 @@ interface Herd { mesh: THREE.InstancedMesh; at: Float32Array; tint: Float32Array
  * Before each picture it fills in the patches that the camera or a light with shadows can see, the nearest first.
  */
 export class Plants {
+  /** Draws every kind, even one of which nothing is in sight, so that the graphics card gets to know them all. */
+  whole = false;
   private readonly herds: Herd[] = [];
   private readonly patches: Patch[] = [];
   private readonly views = [new THREE.Frustum()];
@@ -42,7 +44,7 @@ export class Plants {
       const like = list[0], total = list.reduce((n, m) => n + m.count, 0), mesh = new THREE.InstancedMesh(like.geometry, like.material, 1);
       const tint = new Float32Array(total * 3).fill(1), herd: Herd = { mesh, at: new Float32Array(total * 16), tint, lots: [], stale: true, loads: [] };
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
-      mesh.castShadow = like.castShadow; mesh.receiveShadow = like.receiveShadow; mesh.customDepthMaterial = like.customDepthMaterial;
+      mesh.castShadow = like.castShadow; mesh.receiveShadow = like.receiveShadow; mesh.renderOrder = like.renderOrder; mesh.customDepthMaterial = like.customDepthMaterial;
       mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.count = 0; mesh.visible = false;
       const places = new Map<string, [THREE.InstancedMesh, number][]>();
       for (const m of list) for (let i = 0; i < m.count; i++) {
@@ -97,7 +99,10 @@ export class Plants {
         if (now !== l.seen) { l.seen = now; l.herd.stale = true; }
       }
     }
-    for (const h of this.herds) if (h.stale) this.fill(h);
+    for (const h of this.herds) {
+      if (h.stale) this.fill(h);
+      if (this.whole && !h.mesh.visible) h.mesh.visible = h.stale = true;
+    }
   }
 
   private fill(h: Herd): void {

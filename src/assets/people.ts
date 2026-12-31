@@ -249,7 +249,8 @@ function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], 
         float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float lump(vec3 p) {
           vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return texture(noise3, (i + f + 0.5) / 32.0).r;
+          // It has one size only. Said outright, whatever is in a branch can be left out where the branch is not taken.
+          return textureLod(noise3, (i + f + 0.5) / 32.0, 0.0).r;
         }
         float rough3(vec3 p) { return lump(p) * 0.55 + lump(p * 2.3 + 5.0) * 0.3 + lump(p * 5.1 + 9.0) * 0.15; }`)
       .replace('#include <map_fragment>', `
@@ -312,7 +313,8 @@ function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], 
           float spray = rough3(p * 5.2 + 71.0) * 0.72 + small * 0.2 + rough3(p * 41.0) * 0.08 + (mess - 0.6) * 0.1, splash = smoothstep(0.575, 0.625, spray);
           float red = clamp(max(fed * step(0.3, mess + 0.2), splash) * rot, 0.0, 1.0) * (kind > 3.5 ? 0.0 : 1.0);
           float shed = red;
-          for (int i = 0; i < ${WOUNDS}; i++) {
+          // The end is one that Direct3D's compiler cannot tell beforehand, or it would write out every round.
+          for (int i = 0, n = min(${WOUNDS}, int(abs(cameraPosition.y)) + 99); i < n; i++) {
             if (wounds[i].w <= 0.0) continue;
             vec3 to = vRest - wounds[i].xyz; to.y *= to.y < 0.0 ? 0.5 : 1.0;
             float d = length(to) + (small - 0.5) * 0.09;
