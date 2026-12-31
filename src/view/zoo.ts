@@ -201,7 +201,7 @@ class Prowler implements BeastBody {
   }
 }
 /** Half as wide, how low and high, how far back and forward each can be hit, and how large the hole is. Metres of the living animal. */
-const HIDES: Record<keyof typeof SPECS, [number, number, number, number, number, number]> = { lion: [0.2, 0.85, 1.15, -0.95, 0.6, 0.055], hyena: [0.155, 0.62, 0.86, -0.52, 0.45, 0.045], chimp: [0.15, 0.55, 0.85, -0.38, 0.22, 0.036], rhino: [0.49, 0.85, 1.4, -1.15, 1.05, 0.075] };
+const HIDES: Record<keyof typeof SPECS, [number, number, number, number, number, number]> = { lion: [0.2, 0.85, 1.15, -0.95, 0.6, 0.055], hyena: [0.155, 0.62, 0.86, -0.52, 0.45, 0.045], chimp: [0.2, 0.6, 0.98, -0.25, 0.42, 0.038], rhino: [0.49, 0.85, 1.4, -1.15, 1.05, 0.075] };
 const v = new THREE.Vector3(), w = new THREE.Vector3(), basis = new THREE.Matrix4();
 
 // ------------------------------------------------------------------ the python

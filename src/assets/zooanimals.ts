@@ -6,14 +6,14 @@ import { LION_BONES, LION_SIZE, lionPart, lionShine, loadLion } from './lion';
 import { readPart, type Part } from './sculpt';
 
 /**
- * The dead animals of the zoo, made by art/zoo.py, the two hyenas of art/tripo_beasts.py and the lion of art/tripo_lion.py. Like the other models they are not in the repository,
+ * The dead animals of the zoo, made by art/zoo.py, the two hyenas of art/tripo_beasts.py, the chimp of art/tripo_chimp.py and the lion of art/tripo_lion.py. Like the other models they are not in the repository,
  * and without them dogs stand in. Their bones are listed in their own files.
  */
 export const ZOO_IDS = ['lion', 'hyena', 'chimp', 'rhino', 'python', 'vulture', 'penguin'] as const;
 export type ZooId = (typeof ZOO_IDS)[number];
 export const isZoo = (kind: string): kind is ZooId => (ZOO_IDS as readonly string[]).includes(kind);
-const pictures = import.meta.glob<string>('./models/{chimp,rhino,python,vulture,penguin}/*.webp', { query: '?url&pack', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/{chimp,rhino,python,vulture,penguin}/*.json', { query: '?url&pack', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/{rhino,python,vulture,penguin}/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/{rhino,python,vulture,penguin}/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 /** The models are this many times smaller than the living animals. Same as in art/zoo.py. */
 export const ZOO_SIZE: Record<ZooId, number> = { lion: LION_SIZE, hyena: 1.35, chimp: 1.2, rhino: 2.6, python: 1.5, vulture: 1, penguin: 1 };
@@ -30,19 +30,19 @@ const EYES: Record<ZooId, { r: number; at: [number, number, number]; color: numb
 
 /** A body, and what makes its eyes shine if these are painted on. */
 interface Body { shape: THREE.BufferGeometry; map: THREE.Texture | null; relief: THREE.Texture | null; shine: THREE.Texture | null; names: readonly string[]; at: Record<string, THREE.Vector3>; parent: Record<string, string | null> }
-const PACK = ['hyena', 'hyenabones'], stock = new Map<ZooId, Body>();
+const PACKS: Partial<Record<ZooId, readonly string[]>> = { hyena: ['hyena', 'hyenabones'], chimp: ['chimp'] }, stock = new Map<ZooId, Body>();
 function body(part: Part, shine: THREE.Texture | null, names?: readonly string[]): Body {
   const made = part.data.bones as Record<string, { parent: string | null; at: number[] }>, all = names ?? Object.keys(made);
   return { shape: part.shape, map: part.map, relief: part.relief, shine, names: all, at: Object.fromEntries(all.map((b) => [b, new THREE.Vector3(...made[b].at)])), parent: Object.fromEntries(all.map((b) => [b, made[b].parent])) };
 }
 export async function loadZoo(kind: ZooId): Promise<void> {
   if (kind === 'lion') { await loadLion(); return; }
-  if (kind === 'hyena') { await Promise.all(PACK.map(loadBreed)); return; }
+  const pack = PACKS[kind]; if (pack) { await Promise.all(pack.map(loadBreed)); return; }
   if (!stock.has(kind) && `./models/${kind}/${kind}.json` in shapes) stock.set(kind, body(await readPart(`./models/${kind}/`, kind, shapes, pictures), null));
 }
 /** Every body that animals of a kind can have. */
 function bodiesOf(kind: ZooId): Body[] {
-  if (kind === 'hyena') return PACK.flatMap((id) => { const b = breedOf(id); return b ? [{ ...b, ...b.coats[0] }] : []; });
+  const pack = PACKS[kind]; if (pack) return pack.flatMap((id) => { const b = breedOf(id); return b ? [{ ...b, ...b.coats[0] }] : []; });
   if (kind === 'lion' && !stock.has(kind)) { const part = lionPart(); if (part) stock.set(kind, body(part, lionShine() ?? null, LION_BONES)); }
   const one = stock.get(kind); return one ? [one] : [];
 }
