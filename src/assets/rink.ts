@@ -18,14 +18,35 @@ export const WATER = 0.42, THICK = 0.55;
 
 // ---- ice
 
+const CELLS = 64;
+let grains: THREE.Data3DTexture | undefined;
+/**
+ * The numbers `hash3` of NOISE gives for whole cells, kept in a texture. The floor asks for hundreds of them, and Direct3D
+ * took over ten seconds to build it when each was worked out on the spot.
+ */
+function grain(): THREE.Data3DTexture {
+  if (grains) return grains;
+  const f = Math.fround, fract = (n: number) => f(n - Math.floor(n)), side = Array.from({ length: CELLS }, (_, i) => f(fract(f(f((i < CELLS / 2 ? i : i - CELLS) * f(0.3183)) + f(0.1))) * 17)), data = new Uint8Array(CELLS ** 3);
+  for (let z = 0, n = 0; z < CELLS; z++) for (let y = 0; y < CELLS; y++) for (let x = 0; x < CELLS; x++) data[n++] = fract(f(f(f(side[x] * side[y]) * side[z]) * f(f(side[x] + side[y]) + side[z]))) * 255;
+  grains = new THREE.Data3DTexture(data, CELLS, CELLS, CELLS); grains.format = THREE.RedFormat;
+  grains.wrapS = grains.wrapT = grains.wrapR = THREE.RepeatWrapping; grains.minFilter = grains.magFilter = THREE.LinearFilter; grains.needsUpdate = true;
+  return grains;
+}
+/** NOISE with its numbers read from `grain`. The pattern is the same as far as 32 cells from the origin, and repeats after that. */
+const GRAIN = /* glsl */ `
+  uniform highp sampler3D grain;
+  float hash3(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float lumps(vec3 p) { vec3 i = floor(p), f = p - i; return textureLod(grain, (i + f * f * (3.0 - 2.0 * f) + 0.5) / ${CELLS}.0, 0.0).r; }`;
+
 let ice: THREE.MeshStandardMaterial | undefined;
 /** Clear hard ice with cracks and bubbles in it, for his armour, the icebergs and whatever breaks off. */
 export function iceMaterial(): THREE.MeshStandardMaterial {
   if (ice) return ice;
   ice = new THREE.MeshStandardMaterial({ color: '#7f9fae', roughness: 0.2, metalness: 0, flatShading: true, envMapIntensity: 1.5 });
   ice.onBeforeCompile = (s) => {
+    s.uniforms.grain = { value: grain() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIce;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvIce = position * vec3(length(modelMatrix[0].xyz));');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vIce;${NOISE}${SEAMS}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vIce;${GRAIN}${SEAMS}`)
       .replace('#include <roughnessmap_fragment>', `float mist4 = lumps(vIce * 2.3) * 0.6 + lumps(vIce * 7.0) * 0.4, crack4 = seam(vec2(vIce.x + vIce.z * 0.8, vIce.y * 0.8 + vIce.z * 0.3) * 1.1, 0.03) * smoothstep(0.42, 0.6, lumps(vIce * 1.3 + 4.0));
         diffuseColor.rgb *= mix(0.30, 1.05, mist4); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.87, 0.93), crack4 * 0.5);
         float roughnessFactor = mix(roughness, 0.7, smoothstep(0.55, 0.8, mist4));`)
@@ -61,9 +82,9 @@ function chunk(luck: Luck, w: number, h: number, d: number, detail = 1): THREE.B
 
 // ---- the floor
 
-/** Cracks that run straight and branch at corners, and a star of them round a spot. Goes after NOISE. */
+/** Cracks that run straight and branch at corners, and a star of them round a spot. Goes after GRAIN. */
 const SEAMS = /* glsl */ `
-  vec2 spot9(vec2 i) { return vec2(hash3(vec3(i, 1.0)), hash3(vec3(i, 7.0))); }
+  vec2 spot9(vec2 i) { ivec2 at = ivec2(i) & ${CELLS - 1}; return vec2(texelFetch(grain, ivec3(at, 1), 0).r, texelFetch(grain, ivec3(at, 7), 0).r); }
   float seam(vec2 p, float wide) {
     p += (vec2(lumps(vec3(p * 3.1, 1.0)), lumps(vec3(p * 3.1, 8.0))) - 0.5) * 0.10; vec2 i = floor(p), f = p - i, near = vec2(0.0); float best = 9.0, edge = 9.0;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), d = o + spot9(i + o) - f; float l = dot(d, d); if (l < best) { best = l; near = d; } }
@@ -92,10 +113,10 @@ export interface IceState {
 function floorMaterial(state: IceState, holed: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2, envMapIntensity: 1.2 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, state);
+    Object.assign(s.uniforms, state, { grain: { value: grain() } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRink; attribute vec3 home;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRink = home;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vRink; uniform float glow; uniform vec4 shade, cracks[${MOST_CRACKS}]; uniform vec3 holes[${MOST_HOLES}]; uniform float time;${NOISE}
+      varying vec3 vRink; uniform float glow; uniform vec4 shade, cracks[${MOST_CRACKS}]; uniform vec3 holes[${MOST_HOLES}]; uniform float time;${GRAIN}
       ${SEAMS}
       float bearAt(vec2 p) {
         // Seen from above: a long body, four legs that paddle, and a narrow head.
@@ -274,9 +295,9 @@ function waterMaterial(time: { value: number }): THREE.MeshStandardMaterial {
 /** The glass of the aquarium: green water behind it, with things that hang and drift in there. `break_` runs cracks over it. */
 function glassMaterial(state: { time: { value: number }; crack: { value: number }; low: { value: number } }): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: state, transparent: true,
+    uniforms: { ...state, grain: { value: grain() } }, transparent: true,
     vertexShader: 'varying vec2 at; varying vec3 eye; void main() { at = position.xy; eye = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec2 at; varying vec3 eye; uniform float time, crack, low;${NOISE}${SEAMS}
+    fragmentShader: `varying vec2 at; varying vec3 eye; uniform float time, crack, low;${GRAIN}${SEAMS}
       float fish(vec2 p, float size9) { p.x += 0.0; p.y += sin(p.x * 1.6 / size9 + time * 1.3) * 0.07 * size9; float d = length(p / vec2(size9, size9 * 0.23)) - 1.0; d = min(d, length((p - vec2(-size9 * 1.12, 0.0)) / vec2(size9 * 0.12, size9 * 0.38)) - 1.0); d = min(d, length((p - vec2(size9 * 0.05, size9 * 0.26)) / vec2(size9 * 0.14, size9 * 0.2)) - 1.0); return 1.0 - smoothstep(-0.1, 0.35, d); }
       void main() {
         // What is behind the pane shifts as the view goes by.
