@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { crowsReady } from '../../assets/crows';
 import { heliReady } from '../../assets/helicopter';
 import { ESCAPE_BEATS } from '../../data/escape';
@@ -5,13 +6,14 @@ import { BEATS } from '../../data/rescue';
 import { canvasReady } from '../../assets/canvas';
 import { Escape, hasEscape } from './escape/escape';
 import { open } from '../../assets/packs';
+import { Scout } from '../rehearsal';
 import { hasRescue, Rescue } from './rescue';
 import type { Film, FilmStage } from './stage';
 
 export { hasEscape, hasRescue };
 
 /** One film: it is told what time it is and draws that moment. */
-export interface Movie { /** Makes one that was shown before ready to be shown again. Without this a new one is built for each showing. */ again?(): void; rehearse(): Iterable<void>; to(t: number, dt?: number): void; show(): void; stop(): void }
+export interface Movie { /** Makes one that was shown before ready to be shown again. Without this a new one is built for each showing. */ again?(): void; /** Sets every shot up in turn without drawing it. */ looks(): Iterable<{ scene: THREE.Scene; camera: THREE.Camera }>; rehearse(): Iterable<void>; to(t: number, dt?: number): void; show(): void; stop(): void }
 export type Title = 'rescue' | 'escape';
 /** `black` is when the picture goes for good. */
 const TITLES: Record<Title, { black: number; sfx: string; score: string; make(on: FilmStage): Movie }> = {
@@ -146,7 +148,16 @@ export async function rehearse(on: FilmStage, title: Title = 'rescue'): Promise<
   const movie = TITLES[title].make(on); rehearsed.set(title, movie);
   // Its pictures are on their way to the graphics card.
   await new Promise((r) => setTimeout(r, 300));
-  for (const _ of movie.rehearse()) await new Promise((r) => requestAnimationFrame(r));
+  // First without pictures, so that the driver builds the shaders of all shots side by side, as it does for a boss.
+  const { renderer, post } = on, scouts = new Map<THREE.Scene, Scout>(), breathe = () => new Promise((r) => setTimeout(r));
+  for (const { scene, camera } of movie.looks()) {
+    let scout = scouts.get(scene);
+    if (!scout) scouts.set(scene, (scout = new Scout(renderer, scene, camera)));
+    renderer.setRenderTarget(post.target); scout.look(); renderer.setRenderTarget(null);
+    await breathe();
+  }
+  for (const scout of scouts.values()) await scout.ready();
+  for (const _ of movie.rehearse()) await breathe();
 }
 
 /** The sound of coming to, and the seconds since. */
