@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hasBoss } from '../src/data/level';
 import { LEVELS } from '../src/data/levels';
 import { World } from '../src/sim/world';
-import { fightThrough } from '../src/view/rehearsal';
+import { castOf, fightThrough, parade } from '../src/view/rehearsal';
 
 /** What the graphics card was seen to halt at, by level. */
 const LATE: Record<string, string[]> = {
@@ -21,6 +21,15 @@ describe('the rehearsal of a boss', () => {
     expect([...phases]).toEqual(expect.arrayContaining(['enter', 'fight', 'dying']));
     expect(w.foe!.deadFor).toBeGreaterThan(10);
     for (const late of LATE[id] ?? []) expect([...seen]).toContain(late);
+    expect(w.player.dead).toBe(false);
+  });
+
+  for (const { id, def } of LEVELS.filter((l) => hasBoss(l.def))) it(`shows everyone who lives in ${id}`, () => {
+    const w = new World(def, 1, null, false), cast = castOf(w), shown = new Set<string>(), thrown = new Set<string>();
+    expect(cast.length).toBeGreaterThan(3);
+    for (const dt of parade(w)) { expect(dt).toBeLessThan(1); for (const z of w.zombies) shown.add(z.kind); for (const e of w.drainEvents()) thrown.add(e.type); }
+    for (const kind of cast) expect([...shown]).toContain(kind);
+    expect([...thrown]).toEqual(expect.arrayContaining(['shot', 'zombieDied', 'blast']));
     expect(w.player.dead).toBe(false);
   });
 });

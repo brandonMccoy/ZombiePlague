@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { NO_INPUT, type World } from '../sim/world';
+import { livesIn, isBoss, PARTS } from '../data/gallery';
+import { LEVELS, WAVES_ENTRY } from '../data/levels';
+import { THROWABLE_ORDER } from '../data/throwables';
+import { WEAPON_ORDER } from '../data/weapons';
+import { DIRECTOR, type ZombieId } from '../data/zombies';
+import { NO_INPUT, type PlayerInput, type World } from '../sim/world';
 
 /**
  * The first time the graphics card is shown something new, the whole game waits while its driver builds a program for it, for as long as
@@ -11,6 +16,38 @@ const STEP = 1 / 60;
 const LOOKS = { scene: 0.2, fight: 0.5 };
 /** Seconds it may take to meet him, to wear him down, and to watch what is left of him. */
 const MEETS = 40, WEARS = 24, LONGEST = 70, RESTS = 11;
+
+/** Everyone but its boss who can be met in a level. */
+export function castOf({ level }: World): ZombieId[] {
+  const entry = [WAVES_ENTRY, ...LEVELS].find((l) => l.def === level);
+  if (!entry) return [];
+  const placed = (kind: ZombieId) => level.zombies.some((z) => z.zombie === kind) || !!level.sends?.[kind];
+  return (Object.keys(DIRECTOR.weights) as ZombieId[]).filter((kind) => !isBoss(kind) && !PARTS.includes(kind) && livesIn(entry, kind) && (placed(kind) || !level.without?.includes(kind)));
+}
+
+/**
+ * Everyone who walks about in the level, and all that the player may carry, at its start. They stand there, burn, freeze and fall, and then
+ * each weapon is fired and each throwable thrown. Stops where a picture is due, as fightThrough() does.
+ */
+export function* parade(w: World): Generator<number> {
+  w.opening = null;
+  const p = w.player, cast = castOf(w).map((kind, i) => w.addZombie(kind, p.x + ((i % 6) - 2.5) * 1.7, p.z - 3 - Math.floor(i / 6) * 1.8, 'idle'));
+  const run = (seconds: number, input: Partial<PlayerInput> = {}) => { p.health = 1e5; for (let t = 0; t < seconds; t += STEP) w.step({ ...NO_INPUT, aimZ: -1, ...input }, STEP); return seconds; };
+  for (const z of cast) z.under = false;
+  yield run(STEP);
+  cast.forEach((z, i) => w.damageZombie(z, 1, 0, 0, null, { [(['fire', 'ice', 'electric', 'acid'] as const)[i % 4]]: z.fullHealth * 0.5 }));
+  yield run(0.2);
+  for (const z of cast) if (w.zombies.includes(z)) w.damageZombie(z, 1e6, Math.PI, 4, 'shotgun');
+  yield run(0.1);
+  yield run(0.4);
+  for (const id of WEAPON_ORDER) { w.giveWeapon(id); p.current = p.weapons.findIndex((o) => o.id === id); yield run(0.1); yield run(0.2, { fire: true }); }
+  for (const id of THROWABLE_ORDER) {
+    p.throwables[id] = 1; p.throwable = id;
+    yield run(0.2, { aimThrow: true });
+    yield run(0.1, { aimThrow: true, fire: true });
+    yield run(0.6); yield run(0.6); yield run(0.8);
+  }
+}
 
 /** Fights the boss of a world that was made for this. Stops wherever a picture is due, with the seconds since the last one. */
 export function* fightThrough(w: World): Generator<number> {

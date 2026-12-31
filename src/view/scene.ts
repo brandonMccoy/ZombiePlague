@@ -75,7 +75,7 @@ import { climbOut, parkShare, watchNews } from './opening';
 import { makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield } from '../assets/citygear';
 import { crawl } from './crawler';
 import { Citizen, felled, GAIT, hugged, isCitizen, limp, Litter } from './citizens';
-import { fightThrough, keepPrograms, Scout } from './rehearsal';
+import { fightThrough, parade, keepPrograms, Scout } from './rehearsal';
 import { climbLadder, held, leapOver, wade } from './wading';
 import { wakes } from './water';
 import { CREEK } from '../data/woods';
@@ -569,20 +569,28 @@ export class SceneView {
   /** Takes the place of the picture during the first round of a rehearsal. */
   private instead: (() => void) | null = null;
   /**
-   * Fights the boss of a level before play, see rehearsal.ts: first without pictures, to learn all that will be shown and let the driver
+   * Shows everyone in a level and fights its boss before play, see rehearsal.ts: first without pictures, to learn all that will be shown and let the driver
    * work on it side by side, and then again with only the pictures that show something new. The view needs a reset() after.
    */
-  async rehearse(make: () => World): Promise<void> {
+  async rehearse(make: (atBoss: boolean) => World): Promise<void> {
     const { film } = this, scout = new Scout(this.renderer, this.scene, this.camera), due = new Set<number>();
     let pause = 0;
     // The page stays alive meanwhile.
     const breathe = async () => { if (performance.now() > pause) { await new Promise((done) => setTimeout(done)); pause = performance.now() + 100; } };
     const round = async (each: (at: number) => (() => void) | null) => {
-      const world = make();
-      this.reset(world);
-      this.portrait = false;
       let at = 0;
-      for (const dt of fightThrough(world)) { this.handle(world.drainEvents()); this.instead = each(at++); this.render(dt, false); await breathe(); }
+      this.portrait = false;
+      for (const play of [parade, fightThrough]) {
+        const world = make(play === fightThrough);
+        this.reset(world);
+        try {
+          for (const dt of play(world)) { this.handle(world.drainEvents()); this.instead = each(at++); this.render(dt, false); await breathe(); }
+        } catch (error) {
+          // The boss matters more than someone in the street who cannot be drawn.
+          if (play === fightThrough) throw error;
+          console.error('Not everyone in the level could be shown', error);
+        }
+      }
     };
     this.film = null;
     try {
