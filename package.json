@@ -1,6 +1,6 @@
 {
   "name": "zombieplague",
-  "version": "0.33.3",
+  "version": "0.33.5",
   "private": true,
   "type": "module",
   "scripts": {
