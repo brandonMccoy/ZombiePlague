@@ -31,8 +31,9 @@ const TAPE = /* glsl */`
     vec2 tint = vec2(0.0); sum = 0.0;
     for (int i = -5; i <= 5; i++) { float w = 6.0 - abs(float(i)); tint += seen(uv + vec2(float(i) * 0.0016 - 0.0034, 1.5 / LINES)).yz * w; sum += w; }
     tint /= sum;
-    y += (noise(vec2(vUv.x * 260.0 + tick * 17.0, row + tick * 31.0)) - 0.5) * 0.075;
-    tint += (vec2(noise(vec2(vUv.x * 34.0 + tick * 5.0, row * 0.22 + tick * 3.0)), noise(vec2(vUv.x * 30.0 - tick * 7.0, row * 0.2 + tick * 11.0))) - 0.5) * 0.045;
+    y += (noise(vec2(vUv.x * 260.0 + tick * 17.0, row + tick * 31.0)) - 0.5) * 0.05;
+    // Colour noise grows with the light, so that the dead still stand out in the dark.
+    tint += (vec2(noise(vec2(vUv.x * 34.0 + tick * 5.0, row * 0.22 + tick * 3.0)), noise(vec2(vUv.x * 30.0 - tick * 7.0, row * 0.2 + tick * 11.0))) - 0.5) * (0.007 + 0.03 * clamp(y, 0.0, 1.0));
     // Specks of tape that lost their coating.
     float luck = hash(vec2(row * 1.7, tick + 300.0)), from = hash(vec2(row, tick + 91.0)), along = (vUv.x - from) / (0.02 + 0.1 * hash(vec2(tick, row)));
     if (luck > 0.9988 && along > 0.0 && along < 1.0) y += 0.5 * (1.0 - along);

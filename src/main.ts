@@ -44,6 +44,7 @@ const glass = new Glass(), curve = new Curve();
 function television(): void {
   const crt = settings.crt === 'on';
   glass.show(crt); curve.show(crt);
+  document.body.classList.toggle('crt', crt);
   document.body.classList.toggle('vhs', settings.vhs === 'on');
 }
 television();

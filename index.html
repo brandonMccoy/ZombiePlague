@@ -10,8 +10,8 @@
   <canvas id="game"></canvas>
   <!-- What a video tape does to words: the red lags behind the rest. -->
   <svg width="0" height="0" style="position:fixed" aria-hidden="true"><filter id="tape" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
-    <feColorMatrix in="SourceGraphic" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/><feGaussianBlur stdDeviation="1.3 0"/><feOffset dx="1.6" result="red"/>
-    <feColorMatrix in="SourceGraphic" values="0 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"/><feGaussianBlur stdDeviation=".55 0" result="rest"/><feBlend in="red" in2="rest" mode="screen"/>
+    <feColorMatrix in="SourceGraphic" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/><feGaussianBlur stdDeviation="2 .3"/><feOffset dx="2.2" result="red"/>
+    <feColorMatrix in="SourceGraphic" values="0 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"/><feGaussianBlur stdDeviation=".95 .3" result="rest"/><feBlend in="red" in2="rest" mode="screen"/>
   </filter></svg>
   <div id="hurt"></div>
 
