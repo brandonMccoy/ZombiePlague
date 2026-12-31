@@ -81,7 +81,12 @@ export class Scout {
   /** Waits until the driver has built all that came into sight. The rest may never be needed. Older drivers cannot say, and make the page wait at the first picture instead. */
   async ready(): Promise<void> {
     if (!this.renderer.extensions.has('KHR_parallel_shader_compile')) return;
-    const programs = [...(this.renderer.info.programs ?? [])] as unknown as { cacheKey: string; isReady(): boolean }[];
-    while (!programs.every((p) => !this.shown.has(p.cacheKey) || p.isReady())) await new Promise((done) => setTimeout(done, 20));
+    let programs = [...(this.renderer.info.programs ?? [])] as unknown as { cacheKey: string; isReady(): boolean; getUniforms(): unknown }[];
+    for (;;) {
+      // Asking for its uniforms ends the build. The browser keeps nothing for the next start of a program that was built and never used.
+      programs = programs.filter((p) => { if (!p.isReady()) return true; p.getUniforms(); return false; });
+      if (!programs.some((p) => this.shown.has(p.cacheKey))) return;
+      await new Promise((done) => setTimeout(done, 20));
+    }
   }
 }
