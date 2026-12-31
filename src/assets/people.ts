@@ -96,7 +96,7 @@ export function putAwayFolk(folk: Folk): void {
 
 /** Takes in everyone of one file. */
 function enter(scene: THREE.Object3D, fine = false): { names: string[]; sheets: Sheets } {
-  const names: string[] = [], rough = new Map<string, THREE.BufferGeometry>(), worn = new Map<string, THREE.BufferGeometry>(), sheets: Sheets = { faces: { value: null }, bumps: { value: null } };
+  const names: string[] = [], rough = new Map<string, THREE.BufferGeometry>(), middle = new Map<string, THREE.BufferGeometry>(), worn = new Map<string, THREE.BufferGeometry>(), sheets: Sheets = { faces: { value: null }, bumps: { value: null } };
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
@@ -114,18 +114,21 @@ function enter(scene: THREE.Object3D, fine = false): { names: string[]; sheets: 
     }
     const full = (o.userData.name as string | undefined) ?? o.name;
     if (full.endsWith('.low')) { rough.set(full.slice(0, -4), g); return; }
+    if (full.endsWith('.mid')) { middle.set(full.slice(0, -4), g); return; }
     const name = full.replace(/[._]\d+$/, '');
     if (fine && name.includes('.')) { worn.set(name.split('.')[1], g); return; }
     shapes.set(name, { geometry: g, at, fix, unfix, layer: names.push(name) - 1, sheets, worn, fine });
   });
-  for (const [name, low] of rough) shapes.get(name)!.geometry = withShadow(shapes.get(name)!.geometry, low);
+  for (const [name, low] of rough) shapes.get(name)!.geometry = withShadow(shapes.get(name)!.geometry, low, middle.get(name));
   return { names, sheets };
 }
 
-/** Puts a rough copy behind the fine one. Only the first is normally drawn; see Person. */
-function withShadow(fine: THREE.BufferGeometry, low: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = mergeGeometries([fine, low]);
-  g.userData.fine = fine.index!.count;
+/** Puts a rough copy behind the fine one, and behind that the one for crowds, if there is any. Only the first is normally drawn; see Person and Throng. */
+function withShadow(fine: THREE.BufferGeometry, low: THREE.BufferGeometry, middle?: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = mergeGeometries(middle ? [fine, low, middle] : [fine, low]);
+  g.userData.fine = fine.index!.count; g.userData.low = low.index!.count;
+  // A crowd has no use for the points of the fine one then.
+  g.userData.spare = middle ? fine.getAttribute('position').count : 0;
   g.setDrawRange(0, fine.index!.count);
   return g;
 }
@@ -168,7 +171,7 @@ export class Person {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     const { geometry } = shape, fine = geometry.userData.fine as number | undefined;
     if (fine) {
-      this.mesh.onBeforeShadow = () => geometry.setDrawRange(fine, Infinity);
+      this.mesh.onBeforeShadow = () => geometry.setDrawRange(fine, geometry.userData.low as number);
       this.mesh.onAfterShadow = () => geometry.setDrawRange(0, fine);
     }
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);

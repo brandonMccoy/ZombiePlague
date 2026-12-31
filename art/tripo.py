@@ -4,7 +4,7 @@
 
 Reads art/library/<from>/tripo/model.glb: one closed skin with three pictures and no bones. Gives it the skeleton of the game where it stands,
 since the game knows for each body which way its limbs were made, and works out what each bone moves. Writes src/assets/models/<name>.glb with
-a rough copy for shadows, and color.webp and relief.webp in <name>/. About half a minute each. The word `show` also saves <from>/tripo/rig.blend.
+a rough copy for shadows, a middle one for whoever comes in crowds, and color.webp and relief.webp in <name>/. About half a minute each. The word `show` also saves <from>/tripo/rig.blend.
 """
 import os, sys
 import bpy
@@ -16,7 +16,9 @@ sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import people as P
 
-SIZE, SHADOW = 2048, 3500
+SIZE, SHADOW, CROWD = 2048, 3500, 10000
+# They come by the dozen in the first levels, and stand about a hundred pixels tall there.
+MANY = ('townsman', 'townswoman', 'marathoner', 'biker')
 told = lambda *a: print('TRIPO', *a, flush=True)
 step = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
 # Joints in the units of the file: across, back, up. Left side; the depth of limbs is measured. `tip` is where the hand ends.
@@ -128,13 +130,13 @@ def make(name, who):
     of = np.zeros((len(p), 4)); [np.add.at(of, (f[:, j], kind.astype(int)), 1) for j in range(3)]; told('skin, cloth, leather, hair', np.bincount(kind.astype(int)).tolist()); stuff = of.argmax(1)
     # As the game wants it.
     bpy.ops.wm.read_factory_settings(use_empty=True); rig = P.skeleton(name, joints, tips); plain = bpy.data.materials.new('person'); made = []
-    for title in (name, name + '.low'):
+    for title in (name, *([name + '.mid'] if name in MANY and len(f) > CROWD else []), name + '.low'):
         m = bpy.data.meshes.new(title); m.from_pydata(p.tolist(), [], f.tolist()); m.polygons.foreach_set('use_smooth', [True] * len(f)); m.uv_layers.new(name='UVMap').data.foreach_set('uv', uv.ravel()); m.materials.append(plain); k = m.color_attributes.new('Kind', 'FLOAT_COLOR', 'POINT'); k.data.foreach_set('color', np.stack([stuff / 4, stuff * 0, stuff * 0, stuff * 0 + 1], 1).astype(np.float32).ravel()); m.color_attributes.active_color = k
         o = bpy.data.objects.new(title, m); bpy.context.scene.collection.objects.link(o)
         for j, b in enumerate(bones):
             g = o.vertex_groups.new(name=b)
             for v in np.nonzero(w[:, j])[0]: g.add([int(v)], float(w[v, j]), 'REPLACE')
-        if title != name: bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; o.modifiers.new('d', 'DECIMATE').ratio = who.get('low', SHADOW) / len(f); bpy.ops.object.modifier_apply(modifier='d')
+        if title != name: bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; o.modifiers.new('d', 'DECIMATE').ratio = (CROWD if title.endswith('.mid') else who.get('low', SHADOW)) / len(f); bpy.ops.object.modifier_apply(modifier='d')
         o.parent = rig; o.modifiers.new('Armature', 'ARMATURE').object = rig; made.append(o)
     bpy.ops.object.select_all(action='DESELECT'); [x.select_set(True) for x in (rig, *made)]; path = os.path.join(P.OUT, name + '.glb')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_texcoords=True, export_normals=True, export_materials='NONE', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_skins=True, export_animations=False, export_extras=False)

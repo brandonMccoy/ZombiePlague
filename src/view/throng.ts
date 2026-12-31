@@ -55,21 +55,22 @@ class Throng {
 
   /** One geometry of all shapes. Behind each lies its rough copy, which casts the shadow. */
   private join(shapes: { name: string; geometry: THREE.BufferGeometry }[]): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry(), points = shapes.reduce((n, s) => n + s.geometry.getAttribute('position').count, 0);
+    const g = new THREE.BufferGeometry(), spare = (s: THREE.BufferGeometry) => (s.userData.spare as number | undefined) ?? 0, points = shapes.reduce((n, s) => n + s.geometry.getAttribute('position').count - spare(s.geometry), 0);
     for (const [name, like] of Object.entries(shapes[0].geometry.attributes) as [string, THREE.BufferAttribute][]) {
       const out = new (like.array.constructor as new (n: number) => THREE.TypedArray)(points * like.itemSize);
       let at = 0;
-      for (const { geometry } of shapes) { const { array } = geometry.getAttribute(name) as THREE.BufferAttribute; out.set(array, at); at += array.length; }
+      for (const { geometry } of shapes) { const { array } = geometry.getAttribute(name) as THREE.BufferAttribute, used = array.subarray(spare(geometry) * like.itemSize); out.set(used, at); at += used.length; }
       g.setAttribute(name, new THREE.BufferAttribute(out, like.itemSize, like.normalized));
     }
-    const index = new Uint32Array(shapes.reduce((n, s) => n + s.geometry.index!.count, 0));
+    const index = new Uint32Array(shapes.reduce((n, s) => n + s.geometry.index!.count - (spare(s.geometry) && (s.geometry.userData.fine as number)), 0));
     let at = 0, first = 0;
     for (const { name, geometry } of shapes) {
-      const { array, count } = geometry.index!, fine = (geometry.userData.fine as number | undefined) ?? 0;
-      for (let i = 0; i < count; i++) index[at + i] = array[i] + first;
-      this.fine.set(name, { start: at, count: fine || count });
-      this.rough.set(name, { start: at + fine, count: count - fine });
-      at += count; first += geometry.getAttribute('position').count;
+      const fine = (geometry.userData.fine as number | undefined) ?? 0, skip = spare(geometry), low = (geometry.userData.low as number | undefined) ?? 0, array = geometry.index!.array.subarray(skip && fine), { length: count } = array;
+      for (let i = 0; i < count; i++) index[at + i] = array[i] - skip + first;
+      // With a copy made for crowds, the one for shadows comes first.
+      this.fine.set(name, skip ? { start: at + low, count: count - low } : { start: at, count: fine || count });
+      this.rough.set(name, skip ? { start: at, count: low } : { start: at + fine, count: count - fine });
+      at += count; first += geometry.getAttribute('position').count - skip;
     }
     g.setIndex(new THREE.BufferAttribute(index, 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
