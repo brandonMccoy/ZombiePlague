@@ -90,6 +90,9 @@ import { Television } from './tv';
 import { Rain } from './sprites';
 import { makeThrowable, Throwing } from './throwing';
 
+/** What lies under everything that can be picked up. */
+const RING = new THREE.RingGeometry(0.66, 0.7, 48).rotateX(-Math.PI / 2), DISC = new THREE.CircleGeometry(1.8, 24).rotateX(-Math.PI / 2);
+
 /** The body of the parking lot's boss. Loaded this way so the game also runs without it. */
 const BODY = Object.values(import.meta.glob<new () => HaulerLook>('./hauler.ts', { eager: true, import: 'HaulerBody' }))[0];
 
@@ -1098,6 +1101,13 @@ export class SceneView {
     return Math.abs(o.z - this.focus.z) < d && (Math.abs(x) < w || (!!this.ramp && Math.abs(x - this.ramp.copy) < w));
   }
 
+  /** A level is strewn with things that stay where they are. Those far from the view are taken out of the scene, which is gone through several times for every picture. */
+  private attend(o: THREE.Object3D): boolean {
+    const here = this.near(o.position, 48, 48);
+    if (here !== !!o.parent) { if (here) this.dynamic.add(o); else this.dynamic.remove(o); }
+    return here;
+  }
+
   /** How the ramp's two floors share the picture, or nothing while only the one the player is on is in it. */
   private joins(r: Ramp): Join | undefined {
     // Narrow windows see further.
@@ -1601,14 +1611,13 @@ export class SceneView {
         model.position.set(o.x, this.floor(o.x, o.z), o.z);
         model.rotation.y = o.shape.kind === 'box' ? Math.atan2(o.shape.sin, o.shape.cos) : o.id * 2.4;
         this.barrels.set(o.id, model);
-        this.dynamic.add(model);
       }
       if (nesting(o.prop)) {
         let n = this.nests.get(o.id);
         if (!n) {
           n = { nest: o.prop === 'crabtrap' ? makeTrap(o.id) : makeNest(o.id), gone: 0 };
           n.nest.group.position.set(o.x, this.floor(o.x, o.z), o.z);
-          this.nests.set(o.id, n); this.dynamic.add(n.nest.group);
+          this.nests.set(o.id, n);
         }
         n.nest.hit(clamp(o.health / (PROPS[o.prop] as PropDef).harm!.health, 0, 1));
       }
@@ -1621,6 +1630,8 @@ export class SceneView {
         this.showAilments(o.ailing, o.x + ox, o.z + oz, 0.5, tall, 1.1, dt);
       }
     }
+    for (const o of this.barrels.values()) this.attend(o);
+    for (const { nest } of this.nests.values()) this.attend(nest.group);
   }
 
   /** The place in the street of one of a power unit's terminals. */
@@ -1932,9 +1943,9 @@ export class SceneView {
       if (!group) {
         group = this.makePickup(p);
         this.pickups.set(p.id, group);
-        this.dynamic.add(group);
       }
       group.position.x = p.x; group.position.z = p.z; // Its ramp may have gone over to another floor, or its ice sunk.
+      if (!this.attend(group)) continue;
       const spinner = group.children[0];
       spinner.position.y = 0.85 + Math.sin(this.time * 2.4 + p.id) * 0.1;
       spinner.rotation.y = this.time * 1.5 + p.id;
@@ -1958,12 +1969,12 @@ export class SceneView {
     model.scale.setScalar(weapon ? THREE.MathUtils.clamp(1.45 / long, 1.2, 1.7) : 'throwable' in p.kind ? 2.2 : 1);
     if (weapon) model.rotation.z = 0.25;
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.66, 0.7, 48).rotateX(-Math.PI / 2),
+      RING,
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false }),
     );
     ring.position.y = 0.04;
     const halo = new THREE.Mesh(
-      new THREE.CircleGeometry(1.8, 24).rotateX(-Math.PI / 2), spill(color, 3.2),
+      DISC, spill(color, 3.2),
     );
     halo.position.y = 0.035;
     halo.rotation.x = ring.rotation.x = -Math.atan(slopeAt(this.world.level, p.x, p.z));
