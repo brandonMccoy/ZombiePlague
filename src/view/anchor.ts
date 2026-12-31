@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AnchorMan, anchorReady, type AnchorSkin } from '../assets/anchor';
+import { AnchorMan, anchorOwn, anchorReady, type AnchorSkin } from '../assets/anchor';
 import { ANCHOR, ANCHOR_ACTS, ANCHOR_DEATH as END, ANCHOR_SCENE as SCENE } from '../data/anchor';
 import { clamp, lerp, makeRng } from '../sim/math';
 import type { AnchorLook, AnchorPose } from './anchorlook';
@@ -167,6 +167,8 @@ class RealAnchor implements AnchorLook {
   private readonly man = new AnchorMan(this.skin);
   /** What comes down by itself once there is no head under it. */
   private readonly wig = AnchorMan.hair(this.skin);
+  private readonly own = anchorOwn();
+  private readonly slots = this.own?.slots ?? SLOTS;
   private readonly cables = new Cables();
   private readonly now: Shape = between(STAND, STAND, 0);
   private readonly rng = makeRng(1807);
@@ -246,7 +248,9 @@ class RealAnchor implements AnchorLook {
     const tic = dead || scene ? 0 : Math.max(0, shake(time * 1.5, 52) - 0.6) * 2, snap = Math.sign(shake(Math.floor(time * 11) * 3.7, 53));
     head(p, nx + j(8) * 0.4 - gx * 0.4 + word * phrase * 0.10 + roar(8) * 0.05, ny + talks * 0.10 * shake(time * 0.7, 51) + j(9) * 0.5 + tic * 0.35 * snap, nz + talks * 0.05 * shake(time * 0.9, 56) + j(10) * 0.3 + tic * 0.55 * snap + gz * 0.3);
     const open = clamp(n.jaw[0] + word * 0.16 + tic * 0.3 + roar(11) * 0.06 + j(11) * 0.3, 0, 1.1), apart = clamp(n.jaw[1] + tic * 0.35 + roar(12) * 0.08 + word * n.jaw[1] * 0.15, 0, 1.15);
-    for (const [side, m] of SIDES) man.turn(`jaw${side}`, turned(q2, open * 0.62 + apart * 0.10, m * apart * 0.62, m * apart * 0.34));
+    // The jaw of Brandon's model is one piece and stands open in the file: from a thin line to far wider than that.
+    const made = this.own, gapes = made ? lerp(-made.open, 0.40, Math.min(1, open)) + apart * 0.08 : 0;
+    for (const [side, m] of SIDES) man.turn(`jaw${side}`, made ? turned(q2, gapes) : turned(q2, open * 0.62 + apart * 0.10, m * apart * 0.62, m * apart * 0.34));
     man.turn('tongue', turned(q2, open * 0.30 + loud * 0.15 * shake(time * 13, 58), 0.2 * open * shake(time * 3, 57), 0));
     // His head fills up before it goes.
     const fat = 1 + swells * 0.20 + swells * 0.05 * Math.sin(time * 38);
@@ -292,7 +296,7 @@ class RealAnchor implements AnchorLook {
     const from = (x: number, y: number, z: number) => V(x, y, z).applyQuaternion(flat).add(v2.set(b.x, b.y, b.z));
     const gait = b.gait * Math.PI * 2, moves = clamp(b.speed / ANCHOR.walk, 0, 1.6), falls = dead ? over(d, END.falls - 0.1, END.falls + 0.2) : 0;
     for (let i = 0; i < CABLES; i++) {
-      const w = wishes[i], m = i % 2 ? 1 : -1, row = i >> 1, slot = SLOTS[i];
+      const w = wishes[i], m = i % 2 ? 1 : -1, row = i >> 1, slot = this.slots[i];
       this.spot('chest', slot[0], slot[1], slot[2], w.from);
       w.out.set(m * (0.55 + row * 0.25), [0.75, 0.15, -0.35][row], -1).normalize().applyQuaternion(chest);
       w.taut = 0; w.limp = 0; w.quick = 8; delete w.via;

@@ -9,7 +9,7 @@ const rms = (s: Float32Array, from: number, to: number) => {
 };
 
 describe('gunshots', () => {
-  for (const id of WEAPON_ORDER.filter((w) => w !== 'flamethrower')) {
+  for (const id of WEAPON_ORDER.filter((w) => w !== 'flamethrower' && w !== 'chainsaw')) {
     it(`${id} has several takes that hit at once, never overload, and fade to silence`, async () => {
       const takes = await Promise.all(recordings(id).map(open));
       expect(takes.length).toBeGreaterThanOrEqual(3);

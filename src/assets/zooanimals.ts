@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { breedOf, lightEyes, loadBreed } from './breeds';
 import { WOUNDS, hide } from './dog';
-import { LION_BONES, LION_SIZE, lionPart, loadLion } from './lion';
+import { LION_BONES, LION_SIZE, lionPart, lionShine, loadLion } from './lion';
 import { readPart, type Part } from './sculpt';
 
 /**
- * The dead animals of the zoo, made by art/zoo.py, and the lion of art/lion.py. Like the other models they are not in the repository,
+ * The dead animals of the zoo, made by art/zoo.py, the two hyenas of art/tripo_beasts.py, the chimp of art/tripo_chimp.py and the lion of art/tripo_lion.py. Like the other models they are not in the repository,
  * and without them dogs stand in. Their bones are listed in their own files.
  */
 export const ZOO_IDS = ['lion', 'hyena', 'chimp', 'rhino', 'python', 'vulture', 'penguin'] as const;
 export type ZooId = (typeof ZOO_IDS)[number];
 export const isZoo = (kind: string): kind is ZooId => (ZOO_IDS as readonly string[]).includes(kind);
-const pictures = import.meta.glob<string>('./models/{hyena,chimp,rhino,python,vulture,penguin}/*.webp', { query: '?url&pack', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/{hyena,chimp,rhino,python,vulture,penguin}/*.json', { query: '?url&pack', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/{rhino,python,vulture,penguin}/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/{rhino,python,vulture,penguin}/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 /** The models are this many times smaller than the living animals. Same as in art/zoo.py. */
 export const ZOO_SIZE: Record<ZooId, number> = { lion: LION_SIZE, hyena: 1.35, chimp: 1.2, rhino: 2.6, python: 1.5, vulture: 1, penguin: 1 };
@@ -27,13 +28,25 @@ const EYES: Record<ZooId, { r: number; at: [number, number, number]; color: numb
   penguin: { r: 0.0118, at: [0.045, 0.89, 0.07], color: 0x8a1a10, glow: 0xe02a10, bright: 1.1 },
 };
 
-const stock = new Map<ZooId, Part>();
+/** A body, and what makes its eyes shine if these are painted on. */
+interface Body { shape: THREE.BufferGeometry; map: THREE.Texture | null; relief: THREE.Texture | null; shine: THREE.Texture | null; names: readonly string[]; at: Record<string, THREE.Vector3>; parent: Record<string, string | null> }
+const PACKS: Partial<Record<ZooId, readonly string[]>> = { hyena: ['hyena', 'hyenabones'], chimp: ['chimp'] }, stock = new Map<ZooId, Body>();
+function body(part: Part, shine: THREE.Texture | null, names?: readonly string[]): Body {
+  const made = part.data.bones as Record<string, { parent: string | null; at: number[] }>, all = names ?? Object.keys(made);
+  return { shape: part.shape, map: part.map, relief: part.relief, shine, names: all, at: Object.fromEntries(all.map((b) => [b, new THREE.Vector3(...made[b].at)])), parent: Object.fromEntries(all.map((b) => [b, made[b].parent])) };
+}
 export async function loadZoo(kind: ZooId): Promise<void> {
   if (kind === 'lion') { await loadLion(); return; }
-  if (!stock.has(kind) && `./models/${kind}/${kind}.json` in shapes) stock.set(kind, await readPart(`./models/${kind}/`, kind, shapes, pictures));
+  const pack = PACKS[kind]; if (pack) { await Promise.all(pack.map(loadBreed)); return; }
+  if (!stock.has(kind) && `./models/${kind}/${kind}.json` in shapes) stock.set(kind, body(await readPart(`./models/${kind}/`, kind, shapes, pictures), null));
 }
-const partOf = (kind: ZooId): Part | undefined => (kind === 'lion' ? lionPart() : stock.get(kind));
-export const zooReady = (kind: ZooId): boolean => !!partOf(kind);
+/** Every body that animals of a kind can have. */
+function bodiesOf(kind: ZooId): Body[] {
+  const pack = PACKS[kind]; if (pack) return pack.flatMap((id) => { const b = breedOf(id); return b ? [{ ...b, ...b.coats[0] }] : []; });
+  if (kind === 'lion' && !stock.has(kind)) { const part = lionPart(); if (part) stock.set(kind, body(part, lionShine() ?? null, LION_BONES)); }
+  const one = stock.get(kind); return one ? [one] : [];
+}
+export const zooReady = (kind: ZooId): boolean => bodiesOf(kind).length > 0;
 
 const balls = new Map<ZooId, { shape: THREE.BufferGeometry; look: THREE.MeshStandardMaterial }>();
 function eyesOf(kind: ZooId): THREE.Mesh {
@@ -51,8 +64,8 @@ export class ZooBeast {
   readonly root = new THREE.Group();
   readonly bones: Record<string, THREE.Bone> = {};
   /** Where each bone turns, in the measures of the model. */
-  readonly at: Record<string, THREE.Vector3> = {};
-  readonly parent: Record<string, string | null> = {};
+  readonly at: Record<string, THREE.Vector3>;
+  readonly parent: Record<string, string | null>;
   readonly names: readonly string[];
   readonly material: THREE.MeshStandardMaterial;
   readonly mesh: THREE.SkinnedMesh;
@@ -60,14 +73,15 @@ export class ZooBeast {
   private next = 0;
 
   constructor(readonly kind: ZooId, rng: () => number) {
-    const part = partOf(kind)!, made = part.data.bones as Record<string, { parent: string | null; at: number[] }>, names = (this.names = kind === 'lion' ? LION_BONES : Object.keys(made));
-    for (const b of names) this.at[b] = new THREE.Vector3(...made[b].at);
+    const all = bodiesOf(kind), part = all[all.length > 1 ? Math.floor(rng() * all.length) : 0], { names } = part;
+    this.names = names; this.at = part.at; this.parent = part.parent;
     this.material = hide(part.map, part.relief, this.wounds);
     this.material.color.setHSL(0.09, 0.06, 0.62 + rng() * 0.2);
+    const painted = lightEyes(this.material, part, EYES[kind].glow, EYES[kind].bright);
     this.mesh = new THREE.SkinnedMesh(part.shape, this.material);
     for (const b of names) {
-      const { parent } = made[b], bone = (this.bones[b] ??= new THREE.Bone());
-      this.parent[b] = parent; bone.position.copy(this.at[b]); bone.rotation.order = 'YXZ';
+      const parent = part.parent[b], bone = (this.bones[b] ??= new THREE.Bone());
+      bone.position.copy(this.at[b]); bone.rotation.order = 'YXZ';
       if (parent) { bone.position.sub(this.at[parent]); (this.bones[parent] ??= new THREE.Bone()).add(bone); } else this.mesh.add(bone);
     }
     this.mesh.castShadow = this.mesh.receiveShadow = true;
@@ -76,6 +90,7 @@ export class ZooBeast {
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 2.4);
     this.root.add(this.mesh);
     this.mesh.bind(new THREE.Skeleton(names.map((b) => this.bones[b]), names.map((b) => new THREE.Matrix4().makeTranslation(-this.at[b].x, -this.at[b].y, -this.at[b].z))), new THREE.Matrix4());
+    if (painted) return;
     const eyes = eyesOf(kind); eyes.position.copy(this.at.head).negate(); this.bones.head.add(eyes);
   }
 

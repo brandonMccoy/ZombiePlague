@@ -4,6 +4,7 @@ import { WEAPONS, WEAPON_ORDER, type WeaponDef, type WeaponId } from './weapons'
 import { PLAYER } from './player';
 import { LEVELS, WAVES_ENTRY, type LevelEntry } from './levels';
 import type { Tally } from './records';
+import { shelf } from './shelf';
 
 /** What the player takes from one level into the next. Health starts full again. */
 export interface Carried {
@@ -46,7 +47,7 @@ export interface Save {
 export interface Session { level: LevelEntry; carried: Carried | null; beaten: string[]; replay: boolean; /** Starts where the boss waits. */ atBoss?: boolean; /** Of a start at the boss: what the way there came to, if the whole level still counts for its records. */ sofar?: Tally }
 
 export const EMPTY_SAVE: Readonly<Save> = { beaten: [], run: null, bosses: {} };
-const KEY = 'zombieplague.save';
+const KEY = shelf('save');
 
 export const newGame = (): Session => ({ level: LEVELS[0], carried: null, beaten: [], replay: false });
 

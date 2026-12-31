@@ -22,7 +22,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-event
 #ailments { display: grid; gap: 4px; }
 .ailment { display: grid; grid-template-columns: 84px 1fr 38px; align-items: center; gap: 8px; font-size: 16px; color: var(--dim); }
 .ailment .bar { height: 5px; } .ailment i { background: var(--element); } .ailment.on { color: var(--element); } .ailment.on .bar { height: 10px; }
-#progress { top: 24px; left: 50%; width: min(420px, 46vw); transform: translateX(-50%); }
+#progress { top: 24px; left: 50%; width: min(420px, 46vw); translate: -50%; }
 #progress .row { display: flex; justify-content: space-between; margin-bottom: 4px; }
 #xp-text { font-size: 16px; }
 #xp i { background: var(--amber); transition: width .2s; }
@@ -109,7 +109,7 @@ body[data-device="gamepad"] :is(.keys, #crosshair), body[data-device="keyboard"]
 body[data-screen="playing"][data-device="keyboard"] { cursor: none; }
 body[data-device="gamepad"] { cursor: none; }
 body:not([data-screen="playing"]) #crosshair { display: none; }
-@media (max-width: 700px) { #vitals, #weapon { bottom: 16px; } #vitals { left: 16px; } #weapon, #score { right: 16px; } #progress { left: 16px; transform: none; } }
+@media (max-width: 700px) { #vitals, #weapon { bottom: 16px; } #vitals { left: 16px; } #weapon, #score { right: 16px; } #progress { left: 16px; translate: none; } }
 
 #menu-levelup { position: fixed; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   padding: 2vh 2vw; background: radial-gradient(ellipse at center, rgba(6, 6, 8, .66), rgba(4, 4, 6, .93) 80%); text-align: center; text-shadow: 0 1px 4px #000; }
@@ -184,7 +184,7 @@ body[data-screen="loading"] #loading { display: flex; }
 /* The picture of the level or boss that is selected, with the records under it. It covers the hero of the menu, so the street goes dark. */
 #menu-levels { background: linear-gradient(90deg, rgba(20, 14, 18, .93), rgba(20, 14, 18, .8) 45%, rgba(20, 14, 18, .72)); }
 #menu-levels .list { width: min(460px, 42vw); }
-#dossier { position: absolute; right: 6vw; top: 50%; transform: translateY(-50%); width: min(100vw - 13vw - min(460px, 42vw) - 3vw, 112vh, 1100px); pointer-events: none; text-shadow: 0 1px 4px #000; }
+#dossier { position: absolute; right: 6vw; top: 50%; translate: 0 -50%; width: min(100vw - 13vw - min(460px, 42vw) - 3vw, 112vh, 1100px); pointer-events: none; text-shadow: 0 1px 4px #000; }
 #dossier canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #0d0a0d; box-shadow: 0 0 0 1px rgba(246, 234, 210, .22), 0 1.4vh 5vh rgba(0, 0, 0, .8); opacity: 0; }
 #dossier canvas.on { opacity: 1; transition: opacity .25s; }
 #dossier h3 { margin-top: 2vh; font-size: clamp(26px, 5vmin, 54px); line-height: 1; text-transform: uppercase; }
@@ -214,8 +214,8 @@ body[data-screen="settings"] #menu-settings { display: flex; }
 #menu-settings h2 { font-size: clamp(36px, 7vmin, 72px); line-height: .95; text-transform: uppercase; }
 #menu-settings .start { font-size: 18px; color: var(--dim); }
 #settings-rows { width: min(720px, 100%); padding: 6px 18px 14px; background: var(--steel) 0 0 / 740px, #141315; border: 1px solid #3a3733; box-shadow: 0 14px 34px #000; }
-#settings-rows h3 { margin: 12px 14px 4px; font-size: 18px; color: var(--amber); }
-.setting { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 18px; min-height: 46px; padding: 5px 14px; font-size: 21px; color: #d8ccb6; }
+#settings-rows h3 { margin: min(12px, 1.2vh) 14px min(4px, .4vh); font-size: 18px; color: var(--amber); }
+.setting { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 18px; min-height: min(46px, 4.7vh); padding: min(5px, .6vh) 14px; font-size: min(21px, 2.6vh); color: #d8ccb6; }
 .setting.volume { grid-template-columns: 150px 1fr 56px; }
 .setting.on { color: var(--bone); background: rgba(246, 234, 210, .09); box-shadow: inset 0 0 0 1px var(--bone); }
 .setting.action { cursor: pointer; }
@@ -228,8 +228,8 @@ body[data-screen="settings"] #menu-settings { display: flex; }
 .setting.on .track i { background: var(--amber); }
 .setting .number { text-align: right; font-variant-numeric: tabular-nums; }
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.option { padding: 5px 12px; text-align: center; color: var(--dim); background: #2a2724; cursor: pointer; }
-.options .option:hover { color: var(--bone); }
+.option { padding: min(5px, .4vh) 12px; text-align: center; color: var(--dim); background: #2a2724; cursor: pointer; }
+.options .option:not(.on):hover { color: var(--bone); }
 .option.on { color: #17130f; background: #a79c88; text-shadow: none; }
 .setting.on .option.on { background: var(--amber); }
 .setting.on.action .option { color: var(--bone); }
@@ -261,7 +261,7 @@ body[data-screen="gallery"] #perf { display: none; }
 .chip { padding: 5px 12px; border: 0; font: inherit; font-stretch: inherit; font-size: clamp(15px, 2.1vmin, 21px); color: var(--bone); background: rgba(40, 36, 34, .82); cursor: pointer; }
 .chip:hover { background: rgba(74, 66, 58, .9); } .chip.on { color: #17130f; background: var(--amber); }
 #menu-gallery .wave, #menu-gallery .place, #menu-gallery .clock { display: none; }
-#menu-gallery[data-page="music"] .show { width: min(50vw, 1100px); bottom: auto; top: 50%; transform: translateY(-50%); }
+#menu-gallery[data-page="music"] .show { width: min(50vw, 1100px); bottom: auto; top: 50%; translate: 0 -50%; }
 #menu-gallery[data-page="music"] .wave { display: block; width: 100%; height: auto; }
 #menu-gallery[data-page="music"] .place { display: block; height: 4px; margin-top: 10px; background: #3a342e; }
 #menu-gallery .place i { display: block; width: 0; height: 100%; background: var(--amber); }
@@ -280,3 +280,14 @@ body[data-screen="gallery"] #perf { display: none; }
 #gallery-veil { display: none; position: fixed; inset: 0; background: #06080d; opacity: 0; pointer-events: none; }
 body[data-screen="gallery"] #gallery-veil { display: block; }
 @media (prefers-reduced-motion: reduce) { #menu-gallery .easel img.on { transition: none; } }
+
+/* The front of the television, see view/glass.ts. Only what says that the game is broken lies above it. */
+#glass { position: fixed; z-index: 8; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+body.vhs :is(#hud > section, #minimap, #toast, #perf, #version, main > :not(#bigmap, .easel)) { filter: url(#tape); }
+/* Small grey words would drown in the lines of the tube and the noise of the tape. */
+body:is(.crt, .vhs) { --dim: #e6dac4; }
+body:is(.crt, .vhs) .item.off { color: #a89d8c; }
+body:is(.crt, .vhs) #menu-main .credit { opacity: 1; font-size: 13px; }
+body:is(.crt, .vhs) #hud :is(#throwables, #slots) .none { opacity: .75; }
+/* While the strength of the tape is being set, the street has to be seen. */
+#menu-settings.clear { background: rgba(6, 6, 8, .12); }

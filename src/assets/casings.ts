@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { WeaponId } from '../data/weapons';
-import { GUN_ENDS } from './guns';
+import { GUN_ENDS, MAGAZINE, MAGAZINES } from './guns';
 
-export type Fires = Exclude<WeaponId, 'flamethrower'>;
-export type Spent = Fires | 'link';
+export type Fires = Exclude<WeaponId, 'flamethrower' | 'chainsaw'>;
+export type Spent = Fires | 'link' | 'magazine' | 'rifleMagazine' | 'smgMagazine';
 
 /** Larger than life, like the guns and a little more, or nobody would see them from up there. */
 const SIZE = 1.6 / 1000;
@@ -50,6 +50,20 @@ function link(): THREE.BufferGeometry {
   return g;
 }
 
+/** An empty magazine of the pistol, lying on its side along x with the foot behind. As large as the gun, 0.4 to half its width. */
+const THIN = 0.01175;
+function emptied(long = MAGAZINE.long, deep = 0.034): THREE.BufferGeometry {
+  const part = (x: number, y: number, z: number, at: number, shade: number) => {
+    const g = new THREE.BoxGeometry(x, y, z).translate(at, 0, 0);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(shade), 3));
+    return g;
+  };
+  // The follower shows at the open end.
+  const tongue = part(0.004, 0.014, deep - 0.01, long / 2, 0.3);
+  const g = mergeGeometries([part(long, THIN * 2, deep, 0, 0.05), part(0.008, 0.03, deep + 0.01, -long / 2, 0.02), tongue])!, k = 0.4 / THIN;
+  return g.scale(k, k, k);
+}
+
 const metal = (over: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.9, envMapIntensity: 3, ...over });
 
 /** What each gun leaves behind: its shape, its radius in metres, and how many may lie about. */
@@ -64,6 +78,9 @@ export const CASINGS: Record<Spent, { radius: number; most: number; make: () => 
   // The neck keeps the colours of the heat it was softened with.
   rifle: { radius: 5.97 * SIZE, most: 90, make: () => ({ geometry: turned({ rows: long(BURNT, BRASS), sides: 16, radius: 5.97 }), material: metal() }) },
   minigun: { radius: 5.97 * SIZE, most: 260, make: () => ({ geometry: turned({ rows: long(DULL, DULL), sides: 12, radius: 5.97 }), material: metal({ roughness: 0.42 }) }) },
+  magazine: { radius: THIN, most: 14, make: () => ({ geometry: emptied(), material: metal({ roughness: 0.4 }) }) },
+  rifleMagazine: { radius: THIN, most: 10, make: () => ({ geometry: emptied(MAGAZINES.rifle.size[1], MAGAZINES.rifle.size[2]), material: metal({ roughness: 0.4 }) }) },
+  smgMagazine: { radius: THIN, most: 10, make: () => ({ geometry: emptied(MAGAZINES.smg.size[1], MAGAZINES.smg.size[2]), material: metal({ roughness: 0.4 }) }) },
   link: { radius: 6.4 * SIZE, most: 260, make: () => ({ geometry: link(), material: metal({ side: THREE.DoubleSide, roughness: 0.5 }) }) },
   // Red plastic in a brass cup. The crimp that closed it stands open in six folds.
   shotgun: { radius: 10.3 * SIZE, most: 40, make: () => {

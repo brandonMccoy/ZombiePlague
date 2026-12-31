@@ -2,13 +2,14 @@ import { ANCHOR_SCENE } from '../data/anchor';
 import { RAT_SCENE } from '../data/ratking';
 import { RING_SCENE } from '../data/ringmaster';
 import { BEAR_SCENE } from '../data/polar';
+import { CAPTAIN_SCENE } from '../data/captain';
 import { within, type LevelDef } from '../data/level';
 import { LEVELS } from '../data/levels';
 import type { ZombieId } from '../data/zombies';
 import type { World } from '../sim/world';
 import { open } from '../assets/packs';
 
-/** Composed by the scripts called music in art. `menu` is a piece of its own, `boss` is the Colossus, `hauler` the Long Hauler, `attendant` the one on the garage roof, `pumper` the one at the gas station, `ratking` the one in the sewers, `anchor` the one of the news, `ringmaster` the one in the big top, `wheel` the Ferris wheel that comes loose, `lion` the one that hunts the player through the zoo, `polar` the bear at the end of it, `tent` and `rescue` belong to films that play them themselves, and the others are the layers of a level's music, see SCORES. */
+/** Composed by the scripts called music in art. `menu` is a piece of its own, `boss` is the Colossus, `hauler` the Long Hauler, `attendant` the one on the garage roof, `pumper` the one at the gas station, `ratking` the one in the sewers, `anchor` the one of the news, `ringmaster` the one in the big top, `wheel` the Ferris wheel that comes loose, `lion` the one that hunts the player through the zoo, `captain` the giant of the docks, `polar` the bear at the end of it, `tent` and `rescue` belong to films that play them themselves, and the others are the layers of a level's music, see SCORES. */
 const files = import.meta.glob<string>('../assets/sounds/music/*.ogg', { query: '?url&pack', import: 'default', eager: true });
 
 /** `play` follows the fight, `held` is a pause or a choice of cards, `quiet` is the end, `menu` is the main menu with its own piece, `off` is silence. */
@@ -34,6 +35,7 @@ export const SCORES: Record<string, Score> = {
   city: { files: 'city-', loop: 96, bar: 1.5, verse: 24 },
   park: { files: 'park-', loop: 96, bar: 1.5, verse: 24 },
   zoo: { files: 'zoo-', loop: 96, bar: 2, verse: 32 },
+  docks: { files: 'docks-', loop: 96, bar: 16 / 7, verse: 32 },
 };
 export const scoreOf = (level: LevelDef): Score => SCORES[LEVELS.find((l) => l.def === level)?.id ?? ''] ?? STREET;
 
@@ -48,7 +50,7 @@ const DUCK = { from: 0.03, full: 0.16, most: 0.5 };
 const RISE = 1.2, FALL = 6;
 
 /** Bosses and the lion are not here: they have their own music. */
-const WEIGHT: Partial<Record<ZombieId, number>> = { walker: 1, runner: 1.4, brute: 3, bloater: 2, matron: 3, dog: 1.6, gator: 2.5, deer: 2, crawler: 0.5, ghoul: 3, glutton: 2, rat: 1.2, roaches: 0.8, riot: 2, mascot: 2.5, jumper: 1, vendor: 2.5, courier: 1.6, strongman: 5, stilts: 5, clowncar: 3, clown: 0.7, knives: 2, balloons: 2, double: 3, folded: 1.5, hyena: 1, chimp: 1, rhino: 2.6, python: 1.4, vulture: 0.7, penguin: 0.35 };
+const WEIGHT: Partial<Record<ZombieId, number>> = { walker: 1, runner: 1.4, brute: 3, bloater: 2, matron: 3, dog: 1.6, gator: 2.5, deer: 2, crawler: 0.5, ghoul: 3, tarman: 3, glutton: 2, rat: 1.2, roaches: 0.8, riot: 2, mascot: 2.5, jumper: 1, vendor: 2.5, courier: 1.6, strongman: 5, stilts: 5, clowncar: 3, clown: 0.7, knives: 2, balloons: 2, double: 3, folded: 1.5, hyena: 1, chimp: 1, rhino: 2.6, python: 1.4, vulture: 0.7, penguin: 0.35, fishmonger: 2.5, drowned: 1.3, diver: 3.5, crab: 0.4 };
 /** Metres at which a zombie counts in full, and no longer at all. */
 const CLOSE = 6, FAR = 22;
 
@@ -113,6 +115,9 @@ export interface FairCue { wheel?: { state: string } | null; inside?: string | n
 export interface PolarCue { phase: BossCue['phase']; time: number; anger: number; tense: boolean; deadFor: number }
 /** What the music needs to know of the zoo: what the lion is up to, and which of the houses the player is in. */
 export interface ZooCue { lion?: { mood: string } | null; inside?: string | null }
+/** The same for the Captain. `anger` is 1 while he drags the boat about and 2 under the pier, `broken` once that is in pieces, `tense` lasts while he is in the river, and `loose` once his nets are off. */
+export interface CaptainCue { phase: BossCue['phase']; time: number; anger: number; broken: boolean; tense: boolean; loose: boolean; deadFor: number }
+export type CaptainLayer = 'haul' | 'drag' | 'under' | 'deck' | 'fog' | 'loose';
 export type PolarLayer = 'hunt' | 'under' | 'train' | 'broken' | 'rage' | 'heart';
 export type RingmasterLayer = 'parade' | 'whip' | 'cannon' | 'elephant' | 'mad' | 'roll';
 export type BossLayer = 'stalk' | 'hunt' | 'rage';
@@ -174,6 +179,10 @@ const WHEEL: Piece = {
 const POLAR: Piece = {
   files: 'polar', bar: 1.5, opens: { with: 'scene', lasts: BEAR_SCENE.ends }, release: 'burst', after: 16,
   layers: { hunt: { loud: 0.46, loop: 96 }, under: { loud: 0.44, loop: 12 }, train: { loud: 0.46, loop: 12, fresh: true }, broken: { loud: 0.44, loop: 96 }, rage: { loud: 0.46, loop: 96 }, heart: { loud: 0.4, loop: 96 } }, once: { scene: 0.5, burst: 0.5, head: 0.5, end: 0.5 },
+};
+const CAPTAIN: Piece = {
+  files: 'captain', bar: 1.5, opens: { with: 'scene', lasts: CAPTAIN_SCENE.ends }, release: 'board', after: 17,
+  layers: { haul: { loud: 0.46, loop: 96 }, drag: { loud: 0.46, loop: 96 }, under: { loud: 0.44, loop: 12 }, deck: { loud: 0.44, loop: 96 }, fog: { loud: 0.44, loop: 96 }, loose: { loud: 0.46, loop: 96 } }, once: { scene: 0.5, board: 0.5, head: 0.5, end: 0.5 },
 };
 /** The lion once he leaps. Before that he is only heard in the level's own music. */
 const LION: Piece = {
@@ -265,6 +274,17 @@ export function polarLayers({ phase, anger, tense }: PolarCue, playerDead = fals
   return anger < 3 ? { ...none, hunt: 0.35, broken: 1 } : { ...none, rage: 1, heart: 0.5 };
 }
 
+/** The Captain: a shanty for his crane, a heavier one for the boat, steps along the river bed, a pier in pieces, a hum in the fog, and what is under the nets. */
+export function captainLayers({ phase, anger, broken, loose }: CaptainCue, playerDead = false): Record<CaptainLayer, number> {
+  const none = { haul: 0, drag: 0, under: 0, deck: 0, fog: 0, loose: 0 };
+  if (phase === 'dying' || phase === 'dead') return none;
+  if (playerDead) return { ...none, fog: 1 };
+  if (phase === 'enter' || anger < 1) return { ...none, haul: 1 };
+  if (anger < 2) return { ...none, drag: 1 };
+  if (anger < 3) return broken ? { ...none, under: 0.6, deck: 1 } : { ...none, under: 1 };
+  return loose ? { ...none, loose: 1 } : { ...none, fog: 1 };
+}
+
 const over = (phase: BossCue['phase']): boolean => phase === 'dying' || phase === 'dead';
 const colossusStage = (cue: BossCue, playerDead: boolean): Stage =>
   ({ over: over(cue.phase), layers: bossLayers(cue, playerDead), lost: cue.heads.filter((h) => h.dead).length, tense: false, urgent: cue.charging, time: Infinity });
@@ -310,6 +330,9 @@ export const wheelStage = (state: string | undefined, playerDead: boolean): Stag
 
 const polarStage = (cue: PolarCue, playerDead: boolean): Stage =>
   ({ over: over(cue.phase), layers: polarLayers(cue, playerDead), lost: Math.max(0, cue.anger - 1), time: cue.time, ends: cue.phase === 'dying' && cue.deadFor >= 0 ? cue.deadFor : undefined, tense: cue.phase === 'fight' && cue.tense && cue.anger !== 1 && !playerDead, urgent: cue.phase === 'fight' && cue.anger === 1 });
+
+const captainStage = (cue: CaptainCue, playerDead: boolean): Stage =>
+  ({ over: over(cue.phase), layers: captainLayers(cue, playerDead), lost: Number(cue.broken) + Number(cue.loose), time: cue.time, ends: cue.phase === 'dying' && cue.deadFor >= 0 ? cue.deadFor : undefined, tense: cue.phase === 'fight' && cue.tense && !playerDead, urgent: cue.phase === 'fight' && cue.broken && cue.anger < 3 });
 
 /** The lion's attack, and its end. `fled` says that he was driven off last, so the end may ring out while he is away. */
 export const lionStage = (mood: string | undefined, fled: boolean, playerDead: boolean): Stage | null => {
@@ -610,6 +633,7 @@ export class Music {
   private ringmaster!: BossScore;
   private wheel!: BossScore;
   private polar!: BossScore;
+  private captain!: BossScore;
   private lion!: BossScore;
   private fled = false;
   private funhouse!: Aside;
@@ -671,6 +695,7 @@ export class Music {
     this.ringmaster = new BossScore(RINGMASTER, ctx, this.muffle, (name) => this.decode(name));
     this.wheel = new BossScore(WHEEL, ctx, this.muffle, (name) => this.decode(name));
     this.polar = new BossScore(POLAR, ctx, this.muffle, (name) => this.decode(name));
+    this.captain = new BossScore(CAPTAIN, ctx, this.muffle, (name) => this.decode(name));
     this.lion = new BossScore(LION, ctx, this.muffle, (name) => this.decode(name));
     this.reptiles = new Aside(REPTILES, ctx, this.bed, (name) => this.decode(name));
     this.stalks = new Aside(STALKS, ctx, this.bed, (name) => this.decode(name));
@@ -715,10 +740,10 @@ export class Music {
     }
   }
 
-  update(world: World & { boss?: BossCue | null; hauler?: HaulerCue | null; attendant?: AttendantCue | null; pumper?: PumperCue | null; ratking?: RatKingCue | null; anchor?: AnchorCue | null; ringmaster?: RingmasterCue | null; fair?: FairCue | null; bear?: PolarCue | null; zoo?: ZooCue | null; opening?: number | null }, mood: Mood, dt: number): void {
+  update(world: World & { boss?: BossCue | null; hauler?: HaulerCue | null; attendant?: AttendantCue | null; pumper?: PumperCue | null; ratking?: RatKingCue | null; anchor?: AnchorCue | null; ringmaster?: RingmasterCue | null; fair?: FairCue | null; bear?: PolarCue | null; captain?: CaptainCue | null; zoo?: ZooCue | null; opening?: number | null }, mood: Mood, dt: number): void {
     const now = this.ctx.currentTime, own = mood !== 'menu' && mood !== 'off';
     this.playTheme(mood === 'menu');
-    // One waits beyond the woods, one in the parking lot, one on the garage roof, one at the gas station, one in the sewers, one in his studio, one in the big top and one under the ice.
+    // One waits beyond the woods, one in the parking lot, one on the garage roof, one at the gas station, one in the sewers, one in his studio, one in the big top, one under the ice and one in the river.
     if (own && world.level.woods) this.colossus.prepare();
     if (own && 'lot' in world.level && world.level.lot) this.hauler.prepare();
     if (own && 'station' in world.level && world.level.station) this.pumper.prepare();
@@ -727,6 +752,7 @@ export class Music {
     if (own && 'ring' in world.level && world.level.ring) { this.ringmaster.prepare(); this.wheel.prepare(); this.funhouse.prepare(); }
     if (own && scoreOf(world.level) === SCORES.zoo) { this.lion.prepare(); this.reptiles.prepare(); this.stalks.prepare(); }
     if (own && 'rink' in world.level && world.level.rink) this.polar.prepare();
+    if (own && 'pier' in world.level && world.level.pier) this.captain.prepare();
     const opening = own && !world.anchor ? (world.opening ?? null) : null;
     this.broadcast.update(opening, mood === 'held');
     const top = 'roof' in world.level && world.level.roof ? world.level.storeys?.decks.find((d) => d.open) : undefined;
@@ -742,7 +768,8 @@ export class Music {
     const mane = own && !world.bear ? world.zoo?.lion?.mood : undefined;
     if (mane !== 'away') this.fled = mane === 'flees';
     const rink = this.polar.update(own && world.bear ? polarStage(world.bear, dead) : null, held);
-    const hunted = this.lion.update(lionStage(mane, this.fled, dead), held), street = own && !bridge && !lot && !roof && !station && !den && !plaza && !ring && !chase && !rink && !hunted;
+    const dock = this.captain.update(own && world.captain ? captainStage(world.captain, dead) : null, held);
+    const hunted = this.lion.update(lionStage(mane, this.fled, dead), held), street = own && !bridge && !lot && !roof && !station && !den && !plaza && !ring && !chase && !rink && !dock && !hunted;
     const calm = Math.min(this.funhouse.update(street && !!world.fair?.inside, this.began), this.reptiles.update(street && world.zoo?.inside === 'reptiles', this.began), this.stalks.update(street && mane === 'stalks', this.began));
     const tape = world.attendant ? (tapeSpeed(world.attendant.time) > 0 && world.attendant.phase === 'enter' ? (held ? 0 : tapeSpeed(world.attendant.time)) : null) : top && !dead && within(top, world.player.x, world.player.z) ? 1 : null;
     const tune = this.speakers.update(own ? tape : null);
@@ -778,4 +805,4 @@ export class Music {
 }
 
 /** What the gallery's jukebox plays from. */
-export const SHELF = { files, LEAD, RATE, LOOP, MIX, THEME_GAIN, TUNE, PLACES: { INSIDE, REPTILES, STALKS }, PIECES: { COLOSSUS, HAULER, ATTENDANT, PUMPER, RAT_KING, ANCHOR, RINGMASTER, WHEEL, POLAR, LION } };
+export const SHELF = { files, LEAD, RATE, LOOP, MIX, THEME_GAIN, TUNE, PLACES: { INSIDE, REPTILES, STALKS }, PIECES: { COLOSSUS, HAULER, ATTENDANT, PUMPER, RAT_KING, ANCHOR, RINGMASTER, WHEEL, POLAR, CAPTAIN, LION } };

@@ -742,7 +742,7 @@ def main(name='dog', **own):
         base += len(p)
 
     for bone, (p, n, u, f), *tone in hard_parts():
-        add(p, n, u, np.eye(len(names))[[names.index(b) for b in ([bone] * len(p) if isinstance(bone, str) else bone)]], f, [tone[0] if tone else np.ones((len(p), 3))] * len(COATS))
+        add(p, n, u, bone if isinstance(bone, np.ndarray) else np.eye(len(names))[[names.index(b) for b in ([bone] * len(p) if isinstance(bone, str) else bone)]], f, [tone[0] if tone else np.ones((len(p), 3))] * len(COATS))
     hair = tufts(co, nor, tri)
     if not hair:
         # A card nobody sees, so that the lines below have something to work on.

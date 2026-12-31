@@ -1,5 +1,5 @@
 import { Beast } from './beast';
-import { Dog, dressDog } from './dog';
+import { Dog } from './dog';
 import * as THREE from 'three';
 import type { LevelDef } from '../data/level';
 import type { WeaponId } from '../data/weapons';
@@ -8,7 +8,9 @@ import type { Rng } from '../sim/math';
 import { Ghoul, ghoulReady } from './ghoul';
 import { Glutton } from './glutton';
 import { Fingers } from './fingers';
-import { GUN_ENDS, gunReady, makeGun } from './guns';
+import { Crab } from './crab';
+import { makeChainsaw, SAW_ENDS } from './chainsaw';
+import { GUN_ENDS, gunReady, type Magazine, makeGun } from './guns';
 import { makeBody, reachFor, shapeOf, type Body } from './body';
 import { Kit, makePaint, type Paint } from './kit';
 import { hasModel, hasModels, variants } from './models';
@@ -56,7 +58,7 @@ export interface PlayerModel extends Rig {
 
 /** Where the left wrist goes on each gun, measured from the grip. */
 const FOREND: Record<WeaponId, [number, number, number]> = {
-  pistol: [0.035, -0.09, -0.05], shotgun: [0.03, -0.045, 0.24], smg: [0.03, -0.08, 0.13], rifle: [0.03, -0.045, 0.22], minigun: [0.02, 0.27, 0.21], flamethrower: [0.03, -0.07, 0.45],
+  pistol: [0.035, -0.09, -0.05], shotgun: [0.03, -0.045, 0.24], smg: [0.03, -0.08, 0.13], rifle: [0.03, -0.045, 0.22], minigun: [0.02, 0.27, 0.21], flamethrower: [0.03, -0.07, 0.45], chainsaw: [0.02, 0.24, 0.2],
 };
 const RIGHT_POLE = new THREE.Vector3(-0.75, -1, -0.25), LEFT_POLE = new THREE.Vector3(0.7, -1, -0.1), HIP_POUCH = new THREE.Vector3(0.16, 0.02, 0.16);
 
@@ -111,7 +113,7 @@ const SHIRTS = [0x6d3f3f, 0x46586b, 0x70654a, 0x5a4a63, 0x8a8474, 0x3f5c50];
 const TROUSERS = [0x2f3440, 0x4a4238, 0x39424a];
 const BLOOD = 0x6b1212, GOWN = 0x5f7472;
 
-export interface ZombieModel extends Rig { material: Paint; /** The real human this one is, when there are any. */ person?: Person; dog?: Dog; gator?: Beast<'gator'>; deer?: Beast<'deer'>; rat?: Beast<'rat'>; ghoul?: Ghoul; glutton?: Glutton; zoo?: ZooBeast; /** How far its fat hangs back, metres. Only matrons have it. */ sway?: THREE.Vector3 }
+export interface ZombieModel extends Rig { material: Paint; /** The real human this one is, when there are any. */ person?: Person; dog?: Dog; gator?: Beast<'gator'>; deer?: Beast<'deer'>; rat?: Beast<'rat'>; ghoul?: Ghoul; glutton?: Glutton; crab?: Crab; zoo?: ZooBeast; /** How far its fat hangs back, metres. Only matrons have it. */ sway?: THREE.Vector3 }
 
 const LOOKS = 6;
 const looks = new Map<ZombieId, ZombieModel[]>();
@@ -132,13 +134,21 @@ const LAMP = new THREE.SphereGeometry(0.02, 8, 6), LIT = new THREE.MeshBasicMate
 
 /** What the dead of a place wear there. Whoever falls out of a building was at work in it. */
 function localsOf(kind: ZombieId, crew: LevelDef['crew']): string[] {
+  const own = ({ jumper: 'jumper', courier: 'courier', riot: 'riotcop', mascot: 'teddy', crawler: 'baby' } as const)[kind as 'jumper'];
+  if (own && folkReady(own)) return looksOf(own);
+  if (kind === 'crawler') return [];
   if (kind === 'jumper') return ['ciwalker4', 'ciwalker5', 'ciwalker6'].filter((n) => looksOf('ciwalker').includes(n));
   if (kind === 'bloater') return folkReady('gasbag') ? looksOf('gasbag') : [];
-  if (crew === 'town') return kind === 'walker' && folkReady('townsman') ? looksOf('townsman') : [];
+  if (kind === 'matron') return folkReady('mother') ? looksOf('mother') : [];
+  // Every other runner without a trade ran the marathon.
+  if (kind === 'runner' && (!crew || crew === 'town')) { const men = looksOf('runner'); return folkReady('marathoner') ? [...men, ...men.map(() => 'marathoner')] : []; }
+  if (crew === 'town' && kind === 'brute') return folkReady('biker') ? looksOf('biker') : [];
+  if (crew === 'town') return kind === 'walker' ? (['townsman', 'townswoman'] as const).filter(folkReady).flatMap((n) => looksOf(n)) : [];
   // The double wears what the player wears.
   if (kind === 'double') return looksOf('player');
+  if (['fishmonger', 'drowned', 'diver'].includes(kind)) return looksOf(`do${kind}`);
   if (['strongman', 'clown', 'stilts', 'knives', 'balloons', 'folded'].includes(kind)) return looksOf(`pa${kind}`);
-  return looksOf(`${crew === 'sewer' ? 'se' : crew === 'park' ? 'pa' : crew === 'zoo' ? 'zo' : 'ci'}${kind}`).filter(() => crew || !['walker', 'runner', 'brute'].includes(kind));
+  return looksOf(`${crew === 'sewer' ? 'se' : crew === 'park' ? 'pa' : crew === 'zoo' ? 'zo' : crew === 'docks' ? 'do' : 'ci'}${kind}`).filter(() => crew || !['walker', 'runner', 'brute'].includes(kind));
 }
 
 /** A copy that shares geometry with its look but has its own material, for the hit flash. */
@@ -153,9 +163,12 @@ export function makeZombie(kind: ZombieId, rng: Rng, crew?: LevelDef['crew']): Z
     return { root: beast.root, material: beast.material, [kind]: beast, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
   if (kind === 'dog') {
-    const dog = new Dog(rng), none = new THREE.Object3D();
-    if (crew === 'city') dressDog(dog);
+    const dog = new Dog(rng, crew === 'city'), none = new THREE.Object3D();
     return { root: dog.root, material: dog.material, dog, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
+  }
+  if (kind === 'crab') {
+    const crab = new Crab(rng), none = new THREE.Object3D();
+    return { root: crab.root, material: crab.material, crab, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
   if (kind === 'glutton') {
     const glutton = new Glutton(), none = new THREE.Object3D();
@@ -166,6 +179,7 @@ export function makeZombie(kind: ZombieId, rng: Rng, crew?: LevelDef['crew']): Z
     const ghoul = new Ghoul(rng), none = new THREE.Object3D();
     return { root: ghoul.root, material: ghoul.material, ghoul, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
+  if (kind === 'tarman' && !(hasPeople && folkReady('tarman'))) return makeZombie('walker', rng, crew);
   prepareZombies(rng);
   const dressed = hasPeople ? localsOf(kind, crew) : [], people = dressed.length ? dressed : hasPeople ? looksOf(kind) : [];
   if (people.length) {
@@ -267,14 +281,14 @@ function buildZombie(kind: ZombieId, rng: Rng): ZombieModel {
   return { ...rig, material };
 }
 
-export interface WeaponModel { /** How far in front of the chest it is held. */ hold: number; root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number; /** Metres from the grip up to the middle of the barrel. */ up: number; /** The part that turns when it fires. */ barrels?: THREE.Object3D; /** The part that slides back when it fires, see `actionAt`. */ action?: THREE.Object3D; /** Metres to the side and up from where other guns are held. */ carry?: { x: number; y: number } }
+export interface WeaponModel { /** Of the chainsaw: moves its chain on by so many metres and shakes it by 0 to 1. */ run?: (metres: number, rev: number) => void; /** Of a pistol that is loaded by hand. */ magazine?: Magazine; /** How far in front of the chest it is held. */ hold: number; root: THREE.Group; /** Distance from the grip to the end of the barrel. */ muzzle: number; /** Metres from the grip up to the middle of the barrel. */ up: number; /** The part that turns when it fires. */ barrels?: THREE.Object3D; /** The part that slides back when it fires, see `actionAt`. */ action?: THREE.Object3D; /** Metres to the side and up from where other guns are held. */ carry?: { x: number; y: number } }
 
 /** Matches where each Blender barrel ends. */
-const MUZZLE: Record<WeaponId, number> = { pistol: 0.32, shotgun: 0.84, smg: 0.52, rifle: 0.8, minigun: 0.92, flamethrower: 0.76 };
+const MUZZLE: Record<WeaponId, number> = { pistol: 0.32, shotgun: 0.84, smg: 0.52, rifle: 0.8, minigun: 0.92, flamethrower: 0.76, chainsaw: SAW_ENDS.muzzle };
 /** Height of the axis the minigun's barrels turn about, over the grip. */
 const AXIS = 0.06;
 /** Long guns sit back against the shoulder. */
-const HOLD: Record<WeaponId, number> = { pistol: 0.5, shotgun: 0.36, smg: 0.4, rifle: 0.36, minigun: 0.22, flamethrower: 0.26 };
+const HOLD: Record<WeaponId, number> = { pistol: 0.5, shotgun: 0.36, smg: 0.4, rifle: 0.36, minigun: 0.22, flamethrower: 0.26, chainsaw: 0.24 };
 
 /** Carried at the hip. */
 function makeMinigun(): Omit<WeaponModel, 'up'> & { up: number } {
@@ -291,8 +305,9 @@ function makeMinigun(): Omit<WeaponModel, 'up'> & { up: number } {
 
 /** Where the modelled guns are held: in front of the chest, to the side and up. The stocks of the long ones rest against the shoulder. */
 const HELD: Record<WeaponId, { hold: number; carry?: { x: number; y: number } }> = {
-  pistol: { hold: HOLD.pistol }, shotgun: { hold: 0.455, carry: { x: -0.06, y: 0.08 } }, smg: { hold: 0.5, carry: { x: -0.05, y: -0.03 } }, rifle: { hold: 0.52, carry: { x: -0.06, y: 0 } },
-  flamethrower: { hold: 0.387, carry: { x: -0.05, y: -0.03 } }, minigun: { hold: 0.155, carry: { x: -0.1, y: -0.3 } },
+  // At the end of straight arms, with the sights just under the eyes.
+  pistol: { hold: 0.7, carry: { x: 0.015, y: 0.22 } }, shotgun: { hold: 0.43, carry: { x: -0.085, y: 0.11 } }, smg: { hold: 0.478, carry: { x: -0.085, y: 0.02 } }, rifle: { hold: 0.488, carry: { x: -0.09, y: 0.045 } },
+  flamethrower: { hold: 0.387, carry: { x: -0.05, y: -0.03 } }, minigun: { hold: 0.155, carry: { x: -0.1, y: -0.3 } }, chainsaw: { hold: 0.2, carry: { x: -0.08, y: -0.24 } },
 };
 
 export function makeWeapon(id: WeaponId): WeaponModel {
@@ -302,6 +317,7 @@ export function makeWeapon(id: WeaponId): WeaponModel {
 
 /** Plainer guns for when the files of the good ones are missing. */
 function oldWeapon(id: WeaponId): Omit<WeaponModel, 'up'> & { up?: number } {
+  if (id === 'chainsaw') return { ...makeChainsaw(), ...SAW_ENDS, ...HELD.chainsaw };
   if (id === 'minigun') return makeMinigun();
   if (hasModels && hasModel(id)) return { root: new Kit().model(id).build(), muzzle: MUZZLE[id], hold: HOLD[id] };
   const hold = 0.5;

@@ -55,7 +55,7 @@ describe('the music of the gallery', () => {
     for (const file of heard) if (file !== OPENING) expect(files).toContain(file);
     // Each of these is a moment within a fight: a head falls, somebody lands or lets go.
     const stings = files.filter((f) => !heard.has(f));
-    expect(stings).toEqual(['anchor-back', 'anchor-card', 'anchor-head', 'attendant-slam', 'boss-head', 'hauler-launch', 'lion-leaps', 'polar-burst', 'polar-head', 'pumper-ignite', 'ratking-burst', 'ratking-head', 'ringmaster-boom', 'ringmaster-head', 'wheel-snaps']);
+    expect(stings).toEqual(['anchor-back', 'anchor-card', 'anchor-head', 'attendant-slam', 'boss-head', 'captain-board', 'captain-head', 'hauler-launch', 'lion-leaps', 'polar-burst', 'polar-head', 'pumper-ignite', 'ratking-burst', 'ratking-head', 'ringmaster-boom', 'ringmaster-head', 'wheel-snaps']);
   });
   it('has a track for every level and every boss, with names of their own', () => {
     const all = tracks(fresh, true);

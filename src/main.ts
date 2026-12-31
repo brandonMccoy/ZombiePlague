@@ -27,6 +27,9 @@ import { PerfMonitor, ResolutionGovernor } from './view/perf';
 import { SceneView } from './view/scene';
 import { NameScreen, clock, showScores } from './view/scores';
 import { SettingsScreen } from './view/settings';
+import { Curve } from './view/curve';
+import { Glass } from './view/glass';
+import { bend, unbend, type Point } from './view/tube';
 
 // Set here, so the build holds the picture once for the menus and the splash film.
 for (const img of document.querySelectorAll<HTMLImageElement>('.title img')) img.src = title;
@@ -36,6 +39,20 @@ const hud = new Hud();
 const sound = new Sound();
 const settings = loadSettings();
 sound.apply(settings);
+// The loading screen is on the television already.
+const glass = new Glass(), curve = new Curve();
+function television(): void {
+  const crt = settings.crt === 'on';
+  glass.show(crt); curve.show(crt);
+  document.body.classList.toggle('crt', crt);
+  document.body.classList.toggle('vhs', settings.vhs === 'on' && settings.wear > 0);
+  // The words wear out with the picture.
+  const { wear } = settings, set = (id: string, name: string, value: string) => document.getElementById(id)!.setAttribute(name, value);
+  set('tape-red', 'stdDeviation', `${2.1 * wear} ${0.27 * wear}`); set('tape-lag', 'dx', String(2.4 * wear)); set('tape-rest', 'stdDeviation', `${wear} ${0.27 * wear}`);
+}
+television();
+/** On the curved glass, the street under the mouse is not where it would be on a flat one. */
+const under = (p: Point): Point => (settings.crt === 'on' ? bend(p, innerWidth, innerHeight) : p);
 let save = loadSave();
 let records = loadRecords();
 const scores = loadScores();
@@ -52,7 +69,7 @@ let world = menuWorld();
 let found = new Discovery(world.level);
 const map = new MapView();
 map.reset(world, found);
-document.getElementById('version')!.textContent = `v${__VERSION__} beta`;
+document.getElementById('version')!.textContent = `v${__VERSION__} beta${__TRIAL__ && `, ${__TRIAL__}`}`;
 // How far along each step is, and about how long it takes, both as measured in Chrome.
 /** A pack is missing, so there is nothing to go on with. */
 const broken = (error: unknown): void => { console.error('The game cannot go on', error); document.getElementById('broken')!.hidden = false; };
@@ -71,6 +88,7 @@ await new Promise((done) => setTimeout(done, 350));
 input.poll(() => ({ x: 0, z: 1 })); // Forgets what was pressed too early.
 document.body.removeAttribute('data-loading');
 view.bars.on = settings.bars === 'on';
+view.watchOn(settings.vhs === 'on' && settings.wear > 0, settings.crt === 'on', settings.wear);
 const perf = new PerfMonitor(view.renderer.getContext());
 perf.show(settings.diagnostics === 'on');
 const governor = new ResolutionGovernor();
@@ -102,6 +120,7 @@ const settingsScreen = new SettingsScreen(settings, {
     if (key === 'display') display.apply(settings.display);
     else if (key === 'bars') view.bars.on = settings.bars === 'on';
     else if (key === 'diagnostics') perf.show(settings.diagnostics === 'on');
+    else if (key === 'vhs' || key === 'wear' || key === 'crt') { television(); view.watchOn(settings.vhs === 'on' && settings.wear > 0, settings.crt === 'on', settings.wear); }
     else sound.apply(settings);
     sound.cardMove();
   },
@@ -427,7 +446,7 @@ function react(dt: number): void {
       case 'shot': {
         sound.shot(e.weapon, world.progression.stats.fireRate);
         const heavy = e.weapon === 'shotgun';
-        input.rumble(heavy ? 0.8 : e.weapon === 'minigun' ? 0.5 : e.weapon === 'flamethrower' ? 0.18 : 0.3, heavy ? 140 : 60);
+        input.rumble(heavy ? 0.8 : e.weapon === 'minigun' ? 0.5 : e.weapon === 'flamethrower' || e.weapon === 'chainsaw' ? 0.18 : 0.3, heavy ? 140 : 60);
         break;
       }
       // Coming down again needs no announcement.
@@ -552,6 +571,19 @@ function react(dt: number): void {
       case 'anchorBeat': if (e.beat === 'bursts') input.rumble(1, 420); break;
       case 'plazaOpens': hud.toast('The way out is open'); break;
       case 'rinkShuts': input.rumble(0.4, 220); break;
+      case 'captainScene':
+        if (e.beat === 'rams') input.rumble(1, 500);
+        if (e.beat === 'still') hud.toast('Dodge to skip');
+        if (e.beat === 'anchor' || e.beat === 'hand' || e.beat === 'stands') input.rumble(0.9, 300);
+        if (e.beat === 'roars') hud.toast(bossName(world.level)!);
+        break;
+      case 'flukeSlams': case 'crateLands': case 'captainLands': case 'captainCrashes': case 'deckTears': case 'anchorPunches': input.rumble(0.8, 260); break;
+      case 'deckShakes': input.rumble(0.35, e.seconds * 1000); break;
+      case 'deckBreaks': case 'boatLies': input.rumble(1, 700); break;
+      case 'hornBlows': input.rumble(0.7, 900); break;
+      case 'captainDied': bossDead(); break;
+      case 'captainBeat': if (e.beat === 'tips' || e.beat === 'takes') input.rumble(0.8, 500); else if (e.beat === 'lands') input.rumble(1, 700); break;
+      case 'pierOpens': hud.toast('The way to the gate is open'); break;
       case 'bearScene':
         if (e.beat === 'stalks') hud.toast('Dodge to skip');
         if (e.beat === 'paw' || e.beat === 'slams') input.rumble(1, 260);
@@ -607,7 +639,7 @@ function frame(now: number): void {
   const dt = Math.min(0.05, Math.max(0, elapsed / 1000)); // The first frame can be stamped before the page finished loading.
   last = now;
 
-  const controls = input.poll(() => view.aimAt(input.pointer), () => view.spotAt(input.pointer));
+  const controls = input.poll(() => view.aimAt(under(input.pointer)), () => view.spotAt(under(input.pointer)));
   const { player, confirm } = controls;
   if (screen === 'playing') {
     if (controls.pause) pause();
@@ -678,6 +710,7 @@ function frame(now: number): void {
   }
 
   sound.spin(screen === 'playing' ? world.player.spin : 0);
+  sound.chainsaw(screen === 'playing' && world.weapon.id === 'chainsaw' && !world.player.dead && !world.player.reloading ? view.saw : null);
   const still = screen === 'settings' ? settingsFrom : screen;
   sound.music(world, still === 'playing' ? 'play' : still === 'paused' || still === 'levelup' || still === 'map' ? 'held'
     : still === 'menu' || still === 'levels' || still === 'waves' ? 'menu' : still === 'gallery' ? gallery.mood : still === 'dead' || still === 'name' || still === 'over' ? 'quiet' : 'off', dt);
@@ -686,8 +719,11 @@ function frame(now: number): void {
   hud.prompts(input.device, input.gamepadBlocked, refused && screen === 'start' && sound.waiting);
   hud.crosshair(input.pointer.x, input.pointer.y);
   const mark = screen === 'playing' ? wanted() : null;
-  hud.pointer(mark?.name ?? null, mark ? view.onScreen(mark.x, mark.z) : { x: 0, y: 0 }, mark?.away ?? 0);
+  const seen = mark ? view.onScreen(mark.x, mark.z) : { x: 0, y: 0 };
+  hud.pointer(mark?.name ?? null, settings.crt === 'on' ? unbend(seen, innerWidth, innerHeight) : seen, mark?.away ?? 0);
   const frozen = screen === 'paused' || screen === 'map' || screen === 'levelup' || ((screen === 'name' || screen === 'over') && !world.player.dead) || (screen === 'settings' && settingsFrom === 'paused');
+  // In the settings the tape runs on, to show what it looks like in play.
+  view.tv.held = frozen && screen !== 'settings';
   // The first screen and the splash film cover the street, so a few pictures a second are enough to have the menu ready beneath it.
   // While a level loads, the word on the screen covers everything.
   if (screen === 'loading') { /* Nothing to draw. */ } else if (screen !== 'splash' && screen !== 'start') view.render(frozen ? 0 : dt, input.device === 'gamepad' && screen === 'playing');

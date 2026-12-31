@@ -20,7 +20,7 @@ export async function readPart(folder: string, id: string, shapes: Record<string
   g.setAttribute('normal', new THREE.BufferAttribute(new Int16Array(raw('normal')), 3, true));
   g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(raw('uv')), 2, true));
   g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(raw('coat1')), (v) => (v / 255) ** 2), 3));
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw('index')), 1));
+  g.setIndex(new THREE.BufferAttribute(data.wide ? new Uint32Array(raw('index')) : new Uint16Array(raw('index')), 1));
   // The file lists the bones in an order of its own.
   const order = Object.keys(data.bones).map((b, i) => (bones ? Math.max(0, bones.indexOf(b)) : i));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(joints.map((j) => order[j]), 4));

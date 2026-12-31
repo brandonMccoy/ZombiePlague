@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { joints, parentIn, type Beast, type RatBone } from '../assets/beast';
+import type { Beast, RatBone } from '../assets/beast';
 import type { ZombieDef } from '../data/zombies';
 import { clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
@@ -12,7 +12,7 @@ export const RAT_SCALE = 1.2;
 /** Height of its body, where bullets meet it. */
 export const RAT_HEIGHT = 0.3;
 
-const TAU = Math.PI * 2, AT = joints('rat'), BONES = Object.keys(AT) as RatBone[];
+const TAU = Math.PI * 2;
 const TAILS = ['tail1', 'tail2', 'tail3', 'tail4', 'tail5'] as const;
 interface Limb { bones: readonly [upper: RatBone, lower: RatBone, cannon: RatBone, paw: RatBone]; front: boolean; /** Share of a stride by which it lags, bounding and scuttling. */ bound: number; walk: number }
 const LIMBS: Limb[] = [
@@ -47,12 +47,15 @@ export class RatBody implements BeastBody {
   private joltSide = 0;
   private readonly grip = new Grip();
   private readonly global = {} as Record<RatBone, number>;
+  /** How much thicker it is than the one of art/rat.py, for lying on its side and for wounds. */
+  private readonly stout: number;
 
   constructor(readonly rat: Beast<'rat'>, id: number, private readonly topSpeed: number) {
     this.phase = (id * 0.618034) % 1;
     this.side = id % 2 ? 1 : -1;
     rat.root.scale.setScalar(RAT_SCALE * (0.86 + ((id * 0.37) % 1) * 0.3));
     rat.root.rotation.order = 'YXZ';
+    this.stout = rat.at.hips.y / 0.25;
   }
 
   get chains(): THREE.Object3D[][] {
@@ -67,7 +70,7 @@ export class RatBody implements BeastBody {
   }
 
   pose(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number): void {
-    const { rat, now } = this, k = rat.root.scale.x, t = time + z.id * 1.7;
+    const { rat, now } = this, AT = rat.at, k = rat.root.scale.x, t = time + z.id * 1.7;
     this.pace += ((dt > 0 ? moved / dt : 0) - this.pace) * (1 - Math.exp(-12 * dt));
     const run = clamp(this.pace / this.topSpeed, 0, 1), done = (total: number) => 1 - clamp(z.timer / total, 0, 1);
     const seized = this.grip.update(dt, !!z.ailing.active.electric);
@@ -117,7 +120,7 @@ export class RatBody implements BeastBody {
       bendLeg(AT, g, limb.bones, from, front ? g.chest : g.hips, foot, fold, front);
       g[paw] = up + raise > 0.015 ? fold * 1.1 : 0;
     });
-    for (const b of BONES) { const parent = parentIn('rat', b); bones[b].rotation.x = g[b] - (parent ? g[parent] : 0); }
+    for (const b of rat.names) { const parent = rat.parent[b]; bones[b].rotation.x = g[b] - (parent ? g[parent] : 0); }
     const look = still * Math.sin(t * 0.8) * 0.35;
     bones.neck.rotation.set(bones.neck.rotation.x, look + this.lean * 0.7 + tear * 0.35, tear * 0.2);
     bones.head.rotation.set(bones.head.rotation.x, look * 0.6 + tear * 0.35 + this.jolt * this.joltSide * 0.5 + j(30) * 0.5, tear * 0.5 + this.side * 0.08 + j(31) * 0.5);
@@ -128,19 +131,20 @@ export class RatBody implements BeastBody {
   tip(share: number): void {
     const { root } = this.rat;
     root.rotation.z += share * this.side * 1.6;
-    root.position.y += share * 0.1 * root.scale.x;
+    root.position.y += share * 0.1 * this.stout * root.scale.x;
   }
 
   /** Tumbles over, kicks at the air on its back, and curls up. */
   fall(age: number, ground: number): void {
-    const { rat, side } = this, { bones, root } = rat, k = root.scale.x, down = Math.min(1, age * 4), hit = down * down, slack = 1 - Math.exp(-age * 6);
-    if (age > 2.5) { root.position.y = ground + 0.115 * k; return; }
+    const { rat, side, stout } = this, { bones, root } = rat, k = root.scale.x, down = Math.min(1, age * 4), hit = down * down, slack = 1 - Math.exp(-age * 6);
+    if (age > 2.5) { root.position.y = ground + 0.115 * stout * k; return; }
     root.rotation.z = side * (hit * 2.35 - 0.6 * smooth(0.9, 1.5, age)); root.rotation.x *= 1 - slack * 0.1;
-    root.position.y = ground + (lerp(0, 0.21, hit) - 0.095 * smooth(0.9, 1.5, age)) * k + Math.sin(down * Math.PI) * 0.22;
+    root.position.y = ground + (lerp(0, 0.21, hit) - 0.095 * smooth(0.9, 1.5, age)) * stout * k + Math.sin(down * Math.PI) * 0.22;
     const kick = (o: number) => Math.sin(age * 38 + o) * Math.exp(-age * 2) * 0.6;
     const set = (b: RatBone, x: number, y = 0, z = 0) => { const r = bones[b].rotation; r.x += (x - r.x) * slack * 0.24; r.y += (y - r.y) * slack * 0.2; r.z += (z - r.z) * slack * 0.2; };
     set('hips', 0.1); set('spine', 0.18, side * 0.1); set('chest', 0.2, side * 0.12); set('neck', -0.15, side * 0.15); set('head', 0.1, side * 0.2); set('jaw', 0.5);
-    TAILS.forEach((b, i) => set(b, 0, side * 0.32 + kick(i) * 0.4, 0));
+    // On its side now, so that nodding curls the tail along the floor, and turning lets it down onto it.
+    TAILS.forEach((b, i) => set(b, 0.26 + kick(i) * 0.4, side * [0.02, -0.02, -0.14, -0.12, -0.06][i], 0));
     for (const S of ['L', 'R'] as const) {
       const o = S === 'L' ? 0 : 2;
       set(`arm${S}`, -0.4 + kick(o)); set(`fore${S}`, -0.5 + kick(o + 1)); set(`wrist${S}`, 0.7); set(`fingers${S}`, 0.4);
@@ -149,8 +153,8 @@ export class RatBody implements BeastBody {
   }
 
   pierce(heading: number, rng: () => number): void {
-    const from = heading - this.rat.root.rotation.y, x = -Math.sin(from), z = -Math.cos(from), r = () => rng() - 0.5;
-    if (Math.abs(z) > 0.75) this.rat.wound(r() * 0.08, 0.27 + rng() * 0.05, z > 0 ? 0.24 : -0.36, 0.024);
-    else this.rat.wound(Math.sign(x) * 0.1, 0.22 + rng() * 0.08, r() * 0.4 - 0.05, 0.026);
+    const from = heading - this.rat.root.rotation.y, x = -Math.sin(from), z = -Math.cos(from), r = () => rng() - 0.5, s = this.stout;
+    if (Math.abs(z) > 0.75) this.rat.wound(r() * 0.08, (0.27 + rng() * 0.05) * s, z > 0 ? 0.24 : -0.36, 0.024 * s);
+    else this.rat.wound(Math.sign(x) * 0.1 * s, (0.22 + rng() * 0.08) * s, r() * 0.4 - 0.05, 0.026 * s);
   }
 }

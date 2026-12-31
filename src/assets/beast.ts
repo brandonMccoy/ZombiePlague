@@ -1,16 +1,14 @@
 import * as THREE from 'three';
-import { openText, openTexture } from './packs';
+import { type Breed, lightEyes, loadBreed, pickBreed } from './breeds';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WOUNDS, hide } from './dog';
 
 /**
- * The undead alligator, deer and rat made by art/gator.py, art/deer.py and art/rat.py, in the same way as the dog.
- * Like the other models they are not in the repository, and without them plain ones of boxes stand in.
+ * The undead alligator, two deer and the rat. They are Brandon's own, see art/tripo_beasts.py, and those made by art/gator.py, art/deer.py
+ * and art/rat.py are kept in art/library. Like the other models they are not in the repository, and without them plain ones of boxes
+ * stand in.
  */
-const pictures = import.meta.glob<string>('./models/{gator,deer,rat}/*.webp', { query: '?url&pack', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/{gator,deer,rat}/*.json', { query: '?url&pack', import: 'default', eager: true });
-
-/** Bone: its parent, where it turns, where it ends on the standing animal, and how thick it is. Metres. Same as in art/. */
+/** Those of boxes. Bone: its parent, where it turns, where it ends on the standing animal, and how thick it is. Metres. Same as in art/. */
 const GATOR = {
   hips: ['', 0, 0.29, -0.42, 0, 0.29, -0.6, 0.13],
   spine: ['hips', 0, 0.3, -0.3, 0, 0.3, 0, 0.15],
@@ -103,36 +101,12 @@ export type BoneOf<K extends BeastId> = K extends 'gator' ? GatorBone : K extend
 type Layout = Record<string, readonly [string, number, number, number, number, number, number, number]>;
 const LAYOUTS: Record<BeastId, Layout> = { gator: GATOR, deer: DEER, rat: RAT };
 
-/** Where every bone of a kind turns, and its parent. */
+/** Where every bone of a kind made in code turns, and its parent. */
 export const joints = <K extends BeastId>(kind: K) => Object.fromEntries(Object.entries(LAYOUTS[kind]).map(([b, l]) => [b, new THREE.Vector3(l[1], l[2], l[3])])) as Record<BoneOf<K>, THREE.Vector3>;
 export const parentIn = <K extends BeastId>(kind: K, b: BoneOf<K>) => (LAYOUTS[kind][b][0] || null) as BoneOf<K> | null;
 
-const COATS = ['coat1', 'coat2'] as const;
-interface Stock { bodies: THREE.BufferGeometry[]; coats: THREE.Texture[]; relief: THREE.Texture | null }
-const stock: Record<BeastId, Stock> = { gator: { bodies: [], coats: [], relief: null }, deer: { bodies: [], coats: [], relief: null }, rat: { bodies: [], coats: [], relief: null } };
-
-export async function loadBeast(kind: BeastId): Promise<void> {
-  const shape = shapes[`./models/${kind}/${kind}.json`], mine = stock[kind];
-  if (!shape || mine.bodies.length) return;
-  const data = JSON.parse(await openText(shape)) as Record<string, string>;
-  const raw = (key: string) => { const text = atob(data[key]), out = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i); return out.buffer; };
-  const position = new THREE.BufferAttribute(new Float32Array(raw('position')), 3), normal = new THREE.BufferAttribute(new Int16Array(raw('normal')), 3, true), uv = new THREE.BufferAttribute(new Uint16Array(raw('uv')), 2, true);
-  const skin = new THREE.BufferAttribute(new Uint8Array(raw('joints')), 4), weights = new THREE.BufferAttribute(new Uint8Array(raw('weights')), 4, true), index = new THREE.BufferAttribute(new Uint16Array(raw('index')), 1);
-  for (const coat of COATS) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', position); g.setAttribute('normal', normal); g.setAttribute('uv', uv); g.setAttribute('skinIndex', skin); g.setAttribute('skinWeight', weights);
-    g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(raw(coat)), (v) => (v / 255) ** 2), 3));
-    g.setIndex(index);
-    mine.bodies.push(g);
-  }
-  const picture = async (name: string, color: boolean) => {
-    const t = await openTexture(pictures[`./models/${kind}/${name}.webp`]);
-    t.flipY = false; t.anisotropy = 4;
-    if (color) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-  [mine.relief, ...mine.coats] = await Promise.all([picture('relief', false), ...COATS.map((c) => picture(c, true))]);
-}
+const BREEDS: Record<BeastId, readonly string[]> = { gator: ['gator'], deer: ['deer', 'deergreen'], rat: ['rat'] };
+export const loadBeast = (kind: BeastId): Promise<unknown> => Promise.all(BREEDS[kind].map(loadBreed));
 
 /** One box along each bone, and rough antlers for a deer. */
 function boxes(kind: BeastId): THREE.BufferGeometry {
@@ -154,6 +128,11 @@ function boxes(kind: BeastId): THREE.BufferGeometry {
   return mergeGeometries(out);
 }
 
+function plain(kind: BeastId): Breed {
+  const layout = LAYOUTS[kind], names = Object.keys(layout);
+  return { coats: [{ shape: boxes(kind), map: null }], relief: null, shine: null, names, at: joints(kind), parent: Object.fromEntries(names.map((b) => [b, layout[b][0] || null])) };
+}
+
 /** Clouded eyes that throw the light back. */
 const EYES: Record<BeastId, { r: number; at: [number, number, number]; look: THREE.MeshStandardMaterial }> = {
   gator: { r: 0.0195, at: [0.078, 0.398, 0.99], look: new THREE.MeshStandardMaterial({ color: 0xb0a860, roughness: 0.1, emissive: 0xc05a18, emissiveIntensity: 0.9 }) },
@@ -168,29 +147,34 @@ export class Beast<K extends BeastId = BeastId> {
   readonly bones = {} as Record<BoneOf<K>, THREE.Bone>;
   readonly material: THREE.MeshStandardMaterial;
   readonly mesh: THREE.SkinnedMesh;
+  /** Its bones, where each turns while it stands, and its parent. */
+  readonly names: BoneOf<K>[];
+  readonly at: Record<BoneOf<K>, THREE.Vector3>;
+  readonly parent: Record<BoneOf<K>, BoneOf<K> | null>;
   private readonly wounds = Array.from({ length: WOUNDS }, () => new THREE.Vector4(0, 0, 0, 0));
   private next = 0;
 
   constructor(readonly kind: K, rng: () => number) {
-    const { bodies, coats, relief } = stock[kind], at = joints(kind), names = Object.keys(at) as BoneOf<K>[];
-    if (!bodies.length) bodies.push(boxes(kind));
-    const coat = Math.floor(rng() * bodies.length);
+    const breed = pickBreed(BREEDS[kind], rng, () => plain(kind)), coat = breed.coats[Math.floor(rng() * breed.coats.length)], bones = this.bones as Record<string, THREE.Bone>, { at, names } = breed;
+    this.names = names as BoneOf<K>[]; this.at = at as Record<BoneOf<K>, THREE.Vector3>; this.parent = breed.parent as Record<BoneOf<K>, BoneOf<K> | null>;
     for (const b of names) {
-      const parent = parentIn(kind, b), bone = (this.bones[b] = new THREE.Bone());
+      const parent = breed.parent[b], bone = (bones[b] = new THREE.Bone());
       bone.position.copy(at[b]);
-      if (parent) { bone.position.sub(at[parent]); this.bones[parent].add(bone); }
+      if (parent) { bone.position.sub(at[parent]); bones[parent].add(bone); }
     }
-    this.material = hide(coats[coat] ?? null, relief, this.wounds);
-    this.material.color.setHSL(0.6, 0.05, 0.42 + rng() * 0.14);
-    this.mesh = new THREE.SkinnedMesh(bodies[coat], this.material);
+    this.material = hide(coat.map, breed.relief, this.wounds);
+    const { look: glass } = EYES[kind], painted = lightEyes(this.material, breed, glass.emissive.getHex(), glass.emissiveIntensity * (kind === 'deer' ? 0.7 : 1.5));
+    if (painted) this.material.color.setHSL(0.09, 0.05, 0.62 + rng() * 0.2); else this.material.color.setHSL(0.6, 0.05, 0.42 + rng() * 0.14);
+    this.mesh = new THREE.SkinnedMesh(coat.shape, this.material);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 3);
-    this.mesh.add((this.bones as Record<string, THREE.Bone>).hips);
+    this.mesh.add(bones.hips);
     this.root.add(this.mesh);
-    this.mesh.bind(new THREE.Skeleton(names.map((b) => this.bones[b]), names.map((b) => new THREE.Matrix4().makeTranslation(-at[b].x, -at[b].y, -at[b].z))), new THREE.Matrix4());
-    const look = new THREE.Mesh(eyes[kind], EYES[kind].look), { head } = this.bones as Record<string, THREE.Bone>;
-    look.position.copy((at as Record<string, THREE.Vector3>).head).negate();
-    head.add(look);
+    this.mesh.bind(new THREE.Skeleton(names.map((b) => bones[b]), names.map((b) => new THREE.Matrix4().makeTranslation(-at[b].x, -at[b].y, -at[b].z))), new THREE.Matrix4());
+    if (painted) return;
+    const look = new THREE.Mesh(eyes[kind], glass);
+    look.position.copy(at.head).negate();
+    bones.head.add(look);
   }
 
   /** Opens a bullet wound, at a place on the standing animal. */

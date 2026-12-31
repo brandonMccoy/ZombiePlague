@@ -239,6 +239,8 @@ export class Post {
   exposure = 2.7;
   /** Height of the floor in view, where the mist lies. */
   ground = 0;
+  /** Where the finished picture goes, if not straight onto the page. */
+  out: THREE.WebGLRenderTarget | null = null;
   /** Softens and smears the scene before it is developed, in films. */
   lens: { expose(scene: THREE.WebGLRenderTarget, camera: THREE.Camera, unproject: THREE.Matrix4, viewProjection: THREE.Matrix4, draw: (m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => void): THREE.WebGLRenderTarget } | null = null;
   readonly lights: AirLight[] = Array.from({ length: AIR_LIGHTS }, () => ({ x: 0, y: 0, z: 0, color: new THREE.Color(), power: 0, cone: false }));
@@ -358,7 +360,7 @@ export class Post {
     if (aside) this.draw(passes.spots, this.spots, {});
     const both = join && !aside;
     if (both) passes.develop.uniforms.rows.value.set(join.from, join.to);
-    this.draw(passes.develop, aside ? this.was : null, { map: seen.texture, air: this.air.texture, mirror: this.mirror.texture, bloom: from.texture, exposure: this.exposure, hurt: this.hurt, slow: this.slow, was: both ? this.was.texture : null, spots: both ? this.spots.texture : null, beyond: both ? join.beyond : 0, cut: join?.cut ?? 0 });
+    this.draw(passes.develop, aside ? this.was : this.out, { map: seen.texture, air: this.air.texture, mirror: this.mirror.texture, bloom: from.texture, exposure: this.exposure, hurt: this.hurt, slow: this.slow, was: both ? this.was.texture : null, spots: both ? this.spots.texture : null, beyond: both ? join.beyond : 0, cut: join?.cut ?? 0 });
   }
 }
 

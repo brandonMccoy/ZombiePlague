@@ -57,7 +57,7 @@ describe.each(LEVELS.map((l) => [l.name, l.def] as const))('guns the player has,
   });
 
   it('has ammo for all guns where the boss is fought, in the open', () => {
-    const boxes = level.items.filter((o) => o.item === 'allammo');
+    const boxes = level.items.filter((o) => o.item === 'allammo' && (!level.pier || o.x > 130)); // Those before the boat stay on the other side of the river.
     if (!level.boss) expect(boxes.length).toBeGreaterThanOrEqual(2); // The bridge brings its own as it grows.
     const w = new World(level, 1, with_(level, 'shotgun'), true);
     for (const o of boxes) {

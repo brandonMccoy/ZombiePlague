@@ -5,10 +5,11 @@ import { ANCHOR, TOWER } from './anchor';
 import { ELEPHANT, RINGMASTER, RING_ATTACKS } from './ringmaster';
 import { PUMPER } from './pumper';
 import { BEAR } from './polar';
+import { CAPTAIN } from './captain';
 import { RATKING, RAT_ATTACKS } from './ratking';
 import { XP } from './upgrades';
 
-export type ZombieId = 'polar' | 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'glutton' | 'rat' | 'roaches' | 'courier' | 'riot' | 'mascot' | 'jumper' | 'vendor' | 'strongman' | 'clowncar' | 'clown' | 'stilts' | 'knives' | 'balloons' | 'double' | 'folded' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ringmaster' | 'elephant' | 'ringgear' | 'ratking' | 'ratmass' | 'rattail' | 'anchor' | 'newsgear' | 'lion' | 'hyena' | 'chimp' | 'rhino' | 'python' | 'vulture' | 'penguin';
+export type ZombieId = 'captain' | 'polar' | 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'tarman' | 'glutton' | 'rat' | 'roaches' | 'courier' | 'riot' | 'mascot' | 'jumper' | 'vendor' | 'strongman' | 'clowncar' | 'clown' | 'stilts' | 'knives' | 'balloons' | 'double' | 'folded' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ringmaster' | 'elephant' | 'ringgear' | 'ratking' | 'ratmass' | 'rattail' | 'anchor' | 'newsgear' | 'lion' | 'hyena' | 'chimp' | 'rhino' | 'python' | 'vulture' | 'penguin' | 'fishmonger' | 'drowned' | 'diver' | 'crab';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -114,6 +115,8 @@ export interface ZombieDef {
   soaks?: number;
   /** Cards against this kind work on it as well. */
   like?: ZombieId;
+  /** Cannot be killed. Out of health it is down on one knee for `seconds`, where nothing hurts it, and takes `rises` more to stand up. */
+  kneels?: { seconds: number; rises: number };
   /** Never leaves an item, or a swarm would shower the player with them. */
   dropsNothing?: boolean;
 }
@@ -262,6 +265,12 @@ export const ZOMBIES = {
     windup: 0.75, recover: 1.1, xp: XP.perZombie.ghoul, pushability: 0.2, senseRadius: 14,
     affinity: { ice: 0.6, acid: 0.6, fire: 1.5 }, like: 'brute',
   },
+  /** A stalker. Nothing kills him: when his health is gone he drops to one knee, and gets up again with all of it. He never loses the player's trail. */
+  tarman: {
+    name: 'Tar Man', health: 260, tolerance: 60, speed: 1.9, radius: 0.45, damage: 20, reach: 0.6,
+    windup: 0.55, recover: 0.8, xp: XP.perZombie.tarman, pushability: 0.35, senseRadius: 18,
+    kneels: { seconds: 10, rises: 1.2 },
+  },
   /** Never gets up. `reach` counts from the edge of its body, so its tentacles come 6 m from its middle. */
   glutton: {
     name: 'Glutton', health: 420, tolerance: 80, speed: 0, radius: 1.1, damage: 24, reach: 4.5,
@@ -395,6 +404,30 @@ export const ZOMBIES = {
     windup: 0.35, recover: 0.6, xp: XP.perZombie.penguin, pushability: 1.5, senseRadius: 20, dropsNothing: true, pack: 5,
     affinity: { ice: 0.25, fire: 1.75, electric: 1.5 },
   },
+  /** Throws cleavers and then comes running with a hook, see MONGER. */
+  fishmonger: {
+    name: 'Fishmonger', health: 95, tolerance: 34, speed: 2.3, radius: 0.46, damage: 14, reach: 0.5,
+    windup: 0.55, recover: 0.7, xp: XP.perZombie.fishmonger, pushability: 0.6, senseRadius: 17, most: 3,
+    affinity: { electric: 1.25 },
+  },
+  /** Bloated with river water. Climbs out of it anywhere along the edge. */
+  drowned: {
+    name: 'Drowned', health: 62, tolerance: 30, speed: 1.9, radius: 0.46, damage: 13, reach: 0.55,
+    windup: 0.5, recover: 0.6, xp: XP.perZombie.drowned, pushability: 0.7, senseRadius: 14,
+    affinity: { fire: 0.5, electric: 1.75, ice: 1.25 },
+  },
+  /** In an old brass helmet and lead boots. Slow, and one blow is enough to remember him by. Bullets go through the suit as through anybody. */
+  diver: {
+    name: 'Deep Diver', health: 260, tolerance: 70, speed: 1.25, radius: 0.58, damage: 32, reach: 0.75,
+    windup: 0.85, recover: 1, xp: XP.perZombie.diver, pushability: 0.12, senseRadius: 15, most: 2, turn: 3.2,
+    affinity: { fire: 0.6, electric: 1.5 },
+  },
+  /** Small and quick. They pour out of the traps. */
+  crab: {
+    name: 'River Crab', health: 20, tolerance: 12, speed: 4.4, radius: 0.3, damage: 6, reach: 1.5,
+    windup: 0.3, recover: 0.65, xp: XP.perZombie.crab, pushability: 1.3, senseRadius: 14, dropsNothing: true, pack: 4,
+    leaps: { speed: 7, seconds: 0.26 }, affinity: { ice: 0.75, electric: 1.5 },
+  },
   /** One of the three heads of the alligator on the bridge. What it does, and how hard it hits, is in boss.ts. */
   colossus: {
     name: 'Colossus', health: 3000, tolerance: 110, speed: 0, radius: 1.25, long: 1.9, damage: 0, reach: 0,
@@ -453,6 +486,12 @@ export const ZOMBIES = {
     windup: 1, recover: 1, xp: 1250, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
     affinity: { fire: 1.6, ice: 0, electric: 1.1 },
   },
+  /** The Captain. What he does, and how hard he hits, is in captain.ts. */
+  captain: {
+    name: 'The Captain', health: CAPTAIN.health, tolerance: 230, speed: 0, radius: CAPTAIN.radius, damage: 0, reach: 0,
+    windup: 1, recover: 1, xp: 1350, pushability: 0, senseRadius: 99, boss: true, dropsNothing: true,
+    affinity: { fire: 0.7, electric: 1.5 },
+  },
   /** The Ringmaster. What he does, and how hard he hits, is in ringmaster.ts. */
   ringmaster: {
     name: 'The Ringmaster', health: RINGMASTER.health, tolerance: 140, speed: 0, radius: RINGMASTER.radius, damage: 0, reach: 0,
@@ -507,17 +546,20 @@ export const DIRECTOR = {
     gator: { base: 0, perMinute: 0 },
     deer: { base: 0, perMinute: 0 },
     ghoul: { base: 0, perMinute: 0 },
+    tarman: { base: 0, perMinute: 0 },
     glutton: { base: 0, perMinute: 0 },
     rat: { base: 0, perMinute: 0 },
     roaches: { base: 0, perMinute: 0 },
     courier: { base: 0, perMinute: 0 }, riot: { base: 0, perMinute: 0 }, mascot: { base: 0, perMinute: 0 }, jumper: { base: 0, perMinute: 0 }, vendor: { base: 0, perMinute: 0 },
     strongman: { base: 0, perMinute: 0 }, clowncar: { base: 0, perMinute: 0 }, clown: { base: 0, perMinute: 0 }, stilts: { base: 0, perMinute: 0 }, knives: { base: 0, perMinute: 0 }, balloons: { base: 0, perMinute: 0 }, double: { base: 0, perMinute: 0 }, folded: { base: 0, perMinute: 0 },
     lion: { base: 0, perMinute: 0 }, hyena: { base: 0, perMinute: 0 }, chimp: { base: 0, perMinute: 0 }, rhino: { base: 0, perMinute: 0 }, python: { base: 0, perMinute: 0 }, vulture: { base: 0, perMinute: 0 }, penguin: { base: 0, perMinute: 0 },
+    // Only on the docks.
+    fishmonger: { base: 0, perMinute: 0 }, drowned: { base: 0, perMinute: 0 }, diver: { base: 0, perMinute: 0 }, crab: { base: 0, perMinute: 0 },
     colossus: { base: 0, perMinute: 0 },
     hauler: { base: 0, perMinute: 0 },
     attendant: { base: 0, perMinute: 0 },
     pumper: { base: 0, perMinute: 0 },
     ratking: { base: 0, perMinute: 0 }, ratmass: { base: 0, perMinute: 0 }, rattail: { base: 0, perMinute: 0 },
-    anchor: { base: 0, perMinute: 0 }, newsgear: { base: 0, perMinute: 0 }, polar: { base: 0, perMinute: 0 }, ringmaster: { base: 0, perMinute: 0 }, elephant: { base: 0, perMinute: 0 }, ringgear: { base: 0, perMinute: 0 },
+    anchor: { base: 0, perMinute: 0 }, newsgear: { base: 0, perMinute: 0 }, polar: { base: 0, perMinute: 0 }, captain: { base: 0, perMinute: 0 }, ringmaster: { base: 0, perMinute: 0 }, elephant: { base: 0, perMinute: 0 }, ringgear: { base: 0, perMinute: 0 },
   } satisfies Record<ZombieId, { base: number; perMinute: number }>,
 };

@@ -10,20 +10,22 @@ import { Place } from './spatial';
 import { Street, streetClips } from './street';
 
 /** Loudness of each gun. The SMG sits lower because its shots pile up. */
-const SHOT_GAIN: Record<WeaponId, number> = { pistol: 0.5, smg: 0.38, shotgun: 0.8, rifle: 0.62, minigun: 0.6, flamethrower: 0 };
+const SHOT_GAIN: Record<WeaponId, number> = { pistol: 0.5, smg: 0.38, shotgun: 0.8, rifle: 0.62, minigun: 0.6, flamethrower: 0, chainsaw: 0 };
 /** Loudness of reloads, well under the shots. */
-const HANDLING_GAIN: Record<WeaponId, number> = { pistol: 0.24, smg: 0.2, shotgun: 0.27, rifle: 0.25, minigun: 0.25, flamethrower: 0.25 };
+const HANDLING_GAIN: Record<WeaponId, number> = { pistol: 0.24, smg: 0.2, shotgun: 0.27, rifle: 0.25, minigun: 0.25, flamethrower: 0.25, chainsaw: 0.3 };
 
 type Effect = 'empty' | 'draw' | ItemId | 'ammo' | 'hurt' | 'death' | 'level' | 'laststand' | 'heart' | 'move' | 'pick';
 const EFFECT_GAIN: Record<Effect, number> = {
   empty: 0.22, draw: 0.16, medkit: 0.24, armor: 0.2, ammo: 0.24, hurt: 0.26, death: 0.32, level: 0.32, laststand: 0.4, heart: 0.5, move: 0.09, pick: 0.2,
 };
 /** Heard when a gun is picked up. */
-const RACK: Record<WeaponId, string> = { pistol: 'pistol-slide', smg: 'smg-bolt', shotgun: 'shotgun-pump', rifle: 'rifle-bolt', minigun: 'rifle-bolt', flamethrower: 'rifle-in' };
+const RACK: Record<WeaponId, string> = { pistol: 'pistol-slide', smg: 'smg-bolt', shotgun: 'shotgun-pump', rifle: 'rifle-bolt', minigun: 'rifle-bolt', flamethrower: 'rifle-in', chainsaw: 'chainsaw-start' };
 /** Loudness of the motor that turns the barrels, and of a minigun firing. */
 const MOTOR_GAIN = 0.42, ROAR_GAIN = 0.62;
 /** Loudness of the flamethrower as it burns, and as it catches. */
 const JET_GAIN = 0.5, LIGHT_GAIN = 0.5;
+/** Loudness of the chainsaw: turning over, revving in the air, and in something. */
+const SAW_GAIN = { idle: 0.2, rev: 0.36, cut: 0.5 };
 
 /** Folders of sounds that every level needs. */
 const EVERYWHERE = ['street', 'effects', 'bloater', 'matron', 'dog', 'beasts', 'throw', 'player', 'electric'];
@@ -41,7 +43,7 @@ export class Sound {
   private testAt = -99;
   /** Every sound effect meets here, under a limiter fast enough to leave the guns their punch. */
   private guns!: GainNode;
-  private readonly takes: Record<WeaponId, AudioBuffer[]> = { pistol: [], smg: [], shotgun: [], rifle: [], minigun: [], flamethrower: [] };
+  private readonly takes: Record<WeaponId, AudioBuffer[]> = { pistol: [], smg: [], shotgun: [], rifle: [], minigun: [], flamethrower: [], chainsaw: [] };
   private lastTake = -1;
   private readonly handling = new Map<string, AudioBuffer>();
   private readonly heard = new Map<string, AudioBuffer[]>();
@@ -57,6 +59,8 @@ export class Sound {
   /** A flamethrower burning, and when it last gave fuel. */
   private jet: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private jetAt = 0;
+  /** The chainsaw's three loops, all running at once for as long as it is in hand. */
+  private saw: Record<keyof typeof SAW_GAIN, { src: AudioBufferSourceNode; gain: GainNode }> | null = null;
   private motor: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private readonly turns = new Map<string, number>();
 
@@ -282,6 +286,26 @@ export class Sound {
     this.motor.src.playbackRate.setTargetAtTime(0.2 + 0.8 * level, ctx.currentTime, 0.03);
     this.motor.gain.gain.setTargetAtTime(MOTOR_GAIN * Math.min(1, level * 2.2), ctx.currentTime, 0.03);
     if (!level) { this.motor.src.stop(ctx.currentTime + 0.25); this.motor = null; }
+  }
+
+  /** Call every frame, with null while the chainsaw is not running. `rev` is 0 to 1. */
+  chainsaw(now: { rev: number; bites: boolean } | null): void {
+    if (this.waiting) return;
+    const t = this.ctx!.currentTime;
+    if (!now) {
+      if (this.saw) for (const { src, gain } of Object.values(this.saw)) { gain.gain.setTargetAtTime(0, t, 0.05); src.stop(t + 0.4); }
+      this.saw = null; return;
+    }
+    if (!this.saw) {
+      const idle = this.loop('chainsaw-idle'), rev = this.loop('chainsaw-rev'), cut = this.loop('chainsaw-cut');
+      if (!idle || !rev || !cut) return;
+      this.saw = { idle, rev, cut };
+    }
+    const { idle, rev, cut } = this.saw, k = now.rev, bite = now.bites ? 1 : 0;
+    // It labours in wood and bone, and screams in the air.
+    idle.gain.gain.setTargetAtTime(SAW_GAIN.idle * (1 - k), t, 0.05); idle.src.playbackRate.setTargetAtTime(1 + k * 0.7, t, 0.04);
+    rev.gain.gain.setTargetAtTime(SAW_GAIN.rev * k * (1 - bite * 0.65), t, 0.04); rev.src.playbackRate.setTargetAtTime(0.55 + k * 0.45 - bite * 0.12, t, 0.05);
+    cut.gain.gain.setTargetAtTime(SAW_GAIN.cut * k * bite, t, bite ? 0.02 : 0.08); cut.src.playbackRate.setTargetAtTime(0.75 + k * 0.25, t, 0.05);
   }
 
   /** Call every frame, on every screen. */

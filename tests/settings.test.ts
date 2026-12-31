@@ -4,7 +4,7 @@ import { heardFrom } from '../src/view/spatial';
 
 describe('saved settings', () => {
   it('come back as they were', () => {
-    const chosen = { master: 0.5, sfx: 0, music: 0.25, output: 'headphones', display: 'fullscreen', bars: 'off', diagnostics: 'off' } as const;
+    const chosen = { master: 0.5, sfx: 0, music: 0.25, output: 'headphones', display: 'fullscreen', bars: 'off', diagnostics: 'off', vhs: 'on', wear: 0.4, crt: 'on' } as const;
     expect(parseSettings(JSON.stringify(chosen))).toEqual(chosen);
   });
   it('fall back to the defaults when missing or broken', () => {

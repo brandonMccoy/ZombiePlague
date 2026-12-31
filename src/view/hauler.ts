@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HAULER_SCALE as S, haulerSkin, haulerReady, LIMB_KINDS, Limbs, Trucker, type Bend, type LimbKind, type Spot } from '../assets/hauler';
+import { HAULER_SCALE as S, haulerSkin, haulerReady, LIMB_KINDS, isLeg, Limbs, Trucker, type Bend, type LimbKind, type Spot } from '../assets/hauler';
 import { hasMoves, movesOf, Pose } from '../assets/moves';
 import { JOINTS, type Joint } from '../assets/people';
 import { HAUL, HAULER, HAULER_DEATH } from '../data/hauler';
@@ -213,7 +213,7 @@ class RealHauler implements HaulerLook {
     man.root.rotation.set(0, b.heading, 0);
     this.stand(p, b, dt);
     this.upper(p, b, time, Math.max(spasm, dying));
-    man.jaw.rotation.x = 0.06 + Math.max(0, now.rest[3]) * 0.55 + 0.04 * shake(time * 6, 40) + (now.rest[3] > 0.8 ? 0.07 * shake(time * 26, 41) : 0);
+    man.jaw.rotation.x = 0.06 - man.open + Math.max(0, now.rest[3]) * 0.55 + 0.04 * shake(time * 6, 40) + (now.rest[3] > 0.8 ? 0.07 * shake(time * 26, 41) : 0);
     seizePerson(p, seized * 0.85, time, 7);
     man.root.updateMatrixWorld(true);
     this.grow(dt, b);
@@ -370,8 +370,8 @@ class RealHauler implements HaulerLook {
   }
   /** How a living limb is bent: it gropes, and its fingers work. */
   private bend(kind: LimbKind, seed: number, wild: number, still = 0): Bend {
-    const t = this.time * (1 - still), way = kind === 'leg' ? -1 : 1, w = 0.35 + wild * 0.65, sp = 0.8 + wild * 3.2;
-    return [way * (0.95 + 0.6 * w * shake(t * sp, seed + 11)), 0.45 * w * shake(t * sp * 1.3, seed + 12) * (kind === 'leg' ? 0.5 : 1), kind === 'leg' ? 0.2 * shake(t * 2, seed) : 0.45 + 0.6 * shake(t * sp * 1.6, seed + 13), 0.3 * w * shake(t * sp, seed + 14)];
+    const t = this.time * (1 - still), way = isLeg(kind) ? -1 : 1, w = 0.35 + wild * 0.65, sp = 0.8 + wild * 3.2;
+    return [way * (0.95 + 0.6 * w * shake(t * sp, seed + 11)), 0.45 * w * shake(t * sp * 1.3, seed + 12) * (isLeg(kind) ? 0.5 : 1), isLeg(kind) ? 0.2 * shake(t * 2, seed) : 0.45 + 0.6 * shake(t * sp * 1.6, seed + 13), 0.3 * w * shake(t * sp, seed + 14)];
   }
 
   // ---- what flies, and drawing all of them
@@ -419,7 +419,7 @@ class RealHauler implements HaulerLook {
       turn.copy(bones.handR.getWorldQuaternion(q1)).multiply(unfix.handR).multiply(q2.setFromAxisAngle(X, -0.5));
       at.addScaledVector(p1.set(0, 0, 1).applyQuaternion(turn), -HELD * S * h.size);
       const flop = 0.35 * Math.sin(time * 13);
-      put(h.kind, h.size, 1, [(h.kind === 'leg' ? -1 : 1) * (0.5 + flop), flop, 0.4, 0], 0, 0.75, h.seed);
+      put(h.kind, h.size, 1, [(isLeg(h.kind) ? -1 : 1) * (0.5 + flop), flop, 0.4, 0], 0, 0.75, h.seed);
     }
 
     const there = new Set<number>();
@@ -441,7 +441,7 @@ class RealHauler implements HaulerLook {
         f.at.y = Math.max(f.at.y, 0.12);
       }
       at.copy(f.at); turn.copy(f.turn);
-      const flop = Math.sin(this.time * 15 + f.seed) * 0.35, way = f.kind === 'leg' ? -1 : 1;
+      const flop = Math.sin(this.time * 15 + f.seed) * 0.35, way = isLeg(f.kind) ? -1 : 1;
       put(f.kind, 1, 1, l.glow ? [way * 0.12, 0, 0.1, 0] : [way * (0.6 + flop), flop, 0.5, 0], l.glow ? GLOWS + 0.2 * pulse(f.seed) : 0, l.glow ? 0 : 0.7, f.seed);
     }
     for (const id of this.flying.keys()) if (!there.has(id) && this.flying.size > 40) this.flying.delete(id);
@@ -452,7 +452,7 @@ class RealHauler implements HaulerLook {
       if (l.age > LIES + 2) { this.lying.splice(i, 1); continue; }
       at.copy(l.at); at.y -= over(l.age, LIES, LIES + 2) * 0.5; turn.copy(l.turn);
       // Its fingers go on for a moment.
-      const twitch = Math.max(0, 1 - l.age / 2.5), way = l.kind === 'leg' ? -1 : 1;
+      const twitch = Math.max(0, 1 - l.age / 2.5), way = isLeg(l.kind) ? -1 : 1;
       put(l.kind, 1, 1, [way * (0.5 + 0.2 * twitch * shake(this.time * 9, l.seed)), 0.15, 0.6 + 0.5 * twitch * shake(this.time * 13, l.seed + 1), 0.25], l.glow * GLOWS, 0.7, l.seed);
     }
     limbs.end();

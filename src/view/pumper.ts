@@ -161,6 +161,8 @@ const SIDES = [['L', 1], ['R', -1]] as const;
 /** The middle of a fist seen from its wrist, with the hand hanging down: toward the palm, down, toward the thumb. */
 const PALM = V(0.032, -0.078, 0.012);
 /** How what each hand holds lies in it: slanted from the thumb toward the fingers. */
+/** How far the fingers of Brandon's attendant are closed before anything closes them. The right ones always are. */
+const OPEN = 0.6;
 const SLANT = { L: 0.35, R: 0.95 } as const;
 
 class RealPumper implements PumperLook {
@@ -189,6 +191,7 @@ class RealPumper implements PumperLook {
   private readonly push = V();
 
   constructor() {
+    if (this.man.hold) this.nozzle.clear();
     this.root.add(this.man.root, this.nozzle, this.torch.root, this.line.mesh, this.fuel.root);
     this.nozzle.traverse((o) => { o.castShadow = true; });
   }
@@ -239,7 +242,7 @@ class RealPumper implements PumperLook {
 
     // ---- what he holds
     const { nozzle, torch, line, held } = this, on = Number(has);
-    nozzle.visible = has;
+    nozzle.visible = has; man.bones.nozzle.scale.setScalar(has ? 1 : 1e-4);
     this.inHand('R', nozzle.position, nozzle.quaternion);
     this.flareAt(b, s, dt, time, lit);
     held.on = !dead && b.act === 'toss' && (b.phase === 'windup' ? b.t > 0.8 : b.phase === 'hit' && (b.t < TOSSED || (b.t > 0.88 && b.throws < b.cans)));
@@ -250,7 +253,7 @@ class RealPumper implements PumperLook {
     }
     line.mesh.visible = !!b.pump && on > 0;
     if (b.pump && has) {
-      const end = V(0, -0.03, -0.11).applyQuaternion(nozzle.quaternion).add(nozzle.position), back = V(0, 0, -1).applyQuaternion(nozzle.quaternion), out = V(0, 0, 1);
+      const end = V().copy(man.nozzle.hose).applyQuaternion(nozzle.quaternion).add(nozzle.position), back = V().copy(man.nozzle.back).applyQuaternion(nozzle.quaternion), out = V(0, 0, 1);
       line.update(dt, { from: V(b.pump.x, b.pump.y, b.pump.z), out, to: end, back, fresh: this.wasScene < SCENE.nozzle && scene || leaps, dead: d, wound: dead ? wound(d) : 0, body: man, taut: dead ? Math.max(...END.pulls.map((at) => bump(d, at + 0.04, 0.24))) : 0 });
     }
     torch.update(time);
@@ -306,25 +309,25 @@ class RealPumper implements PumperLook {
       const at = V(x + hx * 0.7 + j(i) * 0.10 + tremble(i), y - bob * 0.6 + breath * 0.006 + j(i + 1) * 0.12 + Math.abs(swing) * free * 0.10 + tremble(i + 1), z + (m > 0 ? 0 : kick) + swing * (free * 0.34 + (walks - free) * 0.05) + j(i + 2) * 0.12);
       const throws = b.act === 'toss' && !dead && m > 0 && b.phase !== 'recover' ? (b.phase === 'hit' ? 1 : over(b.t, 0.6, 0.9)) : 0;
       // What it holds points as told, and the hand follows from that.
-      const hand = turned(Q(), -up, turn).multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), -SLANT[side]));
+      const own = m < 0 ? man.hold : null, hand = turned(Q(), -up, turn).multiply(own ? q1.copy(own.turn).invert() : q1.setFromAxisAngle(v1.set(1, 0, 0), -SLANT[side]));
       if (throws > 0) {
         // A thrown thing hangs from an arm that is flung out.
         const shoulder = bones[`arm${side}`].getWorldPosition(V()); man.root.worldToLocal(shoulder);
         const y1 = shoulder.sub(at).normalize(), z1 = V(0, 0.6, 1).addScaledVector(y1, -V(0, 0.6, 1).dot(y1)).normalize();
         hand.slerp(q2.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().crossVectors(y1, z1), y1, z1)), throws);
       }
-      const wrist = at.sub(v2.copy(PALM).setX(PALM.x * -m).applyQuaternion(hand));
-      armTo(p, side, wrist, V(m * (out ? 1 : 0.7), out ? 0.2 : -0.75, out ? 0.3 : -0.35), hand, curl);
-      man.turn(`claw${side}`, turned(q2, 0, 0, -m * curl * 0.95));
+      const wrist = at.sub((own ? v2.copy(own.at) : v2.copy(PALM).setX(PALM.x * -m)).applyQuaternion(hand)), shut = man.hold ? (own ? 0 : Math.max(0, curl - OPEN)) : curl;
+      armTo(p, side, wrist, V(m * (out ? 1 : 0.7), out ? 0.2 : -0.75, out ? 0.3 : -0.35), hand, shut);
+      man.turn(`claw${side}`, turned(q2, 0, 0, -m * shut * 0.95));
     }
   }
 
   /** Puts something into his hand, in the space of the stage. */
   private inHand(side: 'L' | 'R', at: THREE.Vector3, turn: THREE.Quaternion): void {
-    const { man } = this, way = man.way(`hand${side}`, Q());
-    at.copy(PALM); if (side === 'L') at.x *= -1;
+    const { man } = this, way = man.way(`hand${side}`, Q()), own = side === 'R' ? man.hold : null;
+    at.copy(own ? own.at : PALM); if (side === 'L') at.x *= -1;
     at.applyQuaternion(way).add(man.bones[`hand${side}`].getWorldPosition(v1)).sub(this.root.getWorldPosition(v2));
-    turn.copy(way).multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), SLANT[side]));
+    turn.copy(way).multiply(own ? own.turn : q1.setFromAxisAngle(v1.set(1, 0, 0), SLANT[side]));
   }
 
   /** The flare is on his belt, in his left hand, between his teeth, or on the ground. */
@@ -345,7 +348,7 @@ class RealPumper implements PumperLook {
     this.inHand('L', root.position, root.quaternion);
     const teeth = b.act !== 'toss' || d >= 0 ? 0 : b.phase === 'windup' ? over(b.t, 0.42, 0.55) : b.phase === 'hit' ? 1 : 1 - over(b.t, 0.4, 0.55);
     if (teeth <= 0) return;
-    const way = man.way('head', Q()), at = V(0.02, -0.040, 0.118).applyQuaternion(way).add(man.bones.head.getWorldPosition(v1)).sub(this.root.getWorldPosition(v2));
+    const way = man.way('head', Q()), at = V(0.02, 0.005, 0.018).add(man.mouth).applyQuaternion(way).add(man.bones.head.getWorldPosition(v1)).sub(this.root.getWorldPosition(v2));
     root.position.lerp(at, teeth);
     root.quaternion.slerp(way.multiply(turned(q1, 0.12, 1.35)), teeth);
     void dt; void time;
@@ -356,14 +359,14 @@ class RealPumper implements PumperLook {
   private spot(j: 'head' | 'footL' | 'footR' | 'chest'): THREE.Vector3 { return this.man.bones[j].getWorldPosition(V()).sub(this.root.getWorldPosition(v2)); }
   crown(): THREE.Vector3 { return this.spot('head').add(v1.set(0, 0.28, 0)); }
   /** Between his lips. */
-  mouth(): THREE.Vector3 { return V(0, -0.045, 0.10).applyQuaternion(this.man.way('head', Q())).add(this.spot('head')); }
+  mouth(): THREE.Vector3 { return V().copy(this.man.mouth).applyQuaternion(this.man.way('head', Q())).add(this.spot('head')); }
   /** Which way his body looks. While he drinks that is not `heading`. */
   faces(): number { const way = V(0, 0, 1).applyQuaternion(this.man.root.quaternion); return Math.atan2(way.x, way.z); }
   foot(side: 'L' | 'R'): THREE.Vector3 { return this.spot(`foot${side}`).setY(0); }
   /** The mouth of the nozzle, and the way it points. */
   muzzle(): { at: THREE.Vector3; way: THREE.Vector3 } {
     const { nozzle } = this;
-    return { at: V(0, 0.03, 0.19).applyQuaternion(nozzle.quaternion).add(nozzle.position), way: V(0, 0, 1).applyQuaternion(nozzle.quaternion) };
+    return { at: V().copy(this.man.nozzle.muzzle).applyQuaternion(nozzle.quaternion).add(nozzle.position), way: V(0, 0, 1).applyQuaternion(nozzle.quaternion) };
   }
   /** Where the flare burns, while it does. */
   flare(): THREE.Vector3 | null { return this.torch.root.visible && this.torch.lit > 0 ? this.torch.tip(V()) : null; }

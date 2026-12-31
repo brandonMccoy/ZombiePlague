@@ -12,6 +12,11 @@ export const flat = (v: THREE.Vector3): Flat => [v.y, v.z];
 export const less = (a: Flat, b: Flat): Flat => [a[0] - b[0], a[1] - b[1]];
 export const plus = (a: Flat, b: Flat): Flat => [a[0] + b[0], a[1] + b[1]];
 export const turned = ([y, z]: Flat, t: number): Flat => [y * Math.cos(t) - z * Math.sin(t), y * Math.sin(t) + z * Math.cos(t)];
+/** Where a foot stands at rest: halfway between where its two sides stood when it was sculpted. */
+export function stands<B extends string>(at: Record<B, THREE.Vector3>, paw: B): Flat {
+  const a = at[paw], b = at[(paw.slice(0, -1) + (paw.endsWith('L') ? 'R' : 'L')) as B];
+  return [(a.y + b.y) / 2, (a.z + b.z) / 2];
+}
 const angle = ([y, z]: Flat) => Math.atan2(z, y);
 
 /**

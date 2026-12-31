@@ -62,8 +62,8 @@ export class Litter {
 }
 
 /** What the city's dead ask of the scene. `y` is above the floor. */
-/** How the courier lies on the box on his back: height of his hips, and how far he leans back. */
-const PROPPED = { y: 0.3, back: 1.2 };
+/** How the courier lies on his back: height of his hips, and how far he leans back. */
+const PROPPED = { y: 0.18, back: 1.48 };
 
 export interface CityHooks {
   litter: Litter;

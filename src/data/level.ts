@@ -9,6 +9,7 @@ import type { Station } from './pumper';
 import type { PropId } from './props';
 import type { Den } from './ratking';
 import type { BigTop } from './ringmaster';
+import type { Pier } from './pier';
 import type { Rink } from './rink';
 import type { ThrowableId } from './throwables';
 import type { WeaponId } from './weapons';
@@ -77,7 +78,7 @@ export interface Sewer {
 }
 
 /** Files of models in src/assets/models that only some levels need. */
-export type SceneryId = 'forest' | 'bridge' | 'town' | 'sewer' | 'midtown' | 'funfair' | 'towncars' | 'cityvans' | 'pumps' | 'citygear' | 'zoo';
+export type SceneryId = 'forest' | 'bridge' | 'town' | 'sewer' | 'midtown' | 'funfair' | 'towncars' | 'cityvans' | 'pumps' | 'citygear' | 'zoo' | 'docks';
 
 export interface LevelDef {
   goal: Goal;
@@ -97,6 +98,8 @@ export interface LevelDef {
   ring?: BigTop;
   /** The frozen pool of the polar bear at the end. His death beats the level. */
   rink?: Rink;
+  /** The pier across the river, where the Captain waits for the boat. His death beats the level, and his crane falls to be the way ashore. */
+  pier?: Pier;
   /** Starts with the player climbing out of a manhole and a look up at the news, see OPENING in midtown.ts. */
   opening?: true;
   /** Where somebody falls off a building as the player comes within `near` metres of the spot. */
@@ -117,6 +120,10 @@ export interface LevelDef {
   fair?: true;
   /** The gear of the zoo runs here, see zoogear.ts. */
   zoo?: true;
+  /** The gear of the docks runs here: loads on cranes, shut containers, and a boat that sails, see docksgear.ts. */
+  docks?: true;
+  /** What of the open water is within the map. It keeps bodies out, and bullets fly over it. */
+  water?: Rect[];
   /** Contortionists folded up in a box or a bin that stands at this spot. They come out as the player gets this near. */
   boxed?: { x: number; z: number; near: number }[];
   /** Mirrors a double steps out of: where the glass is, which way it looks in degrees, and whether its reflection hangs back first. */
@@ -139,7 +146,7 @@ export interface LevelDef {
   woods?: Woods;
   sewer?: Sewer;
   /** What the walkers and runners did for a living, where it shows. */
-  crew?: 'town' | 'sewer' | 'city' | 'park' | 'zoo';
+  crew?: 'town' | 'sewer' | 'city' | 'park' | 'zoo' | 'docks';
   /** Walls inside of the haunted house and the fun house. */
   partitions?: Partition[];
   props: PropPlacement[];
@@ -333,6 +340,6 @@ export const LEVEL: LevelDef = {
 };
 
 /** The name of the boss at the end of a level, if it has one. */
-export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name ?? level.roof?.name ?? level.station?.name ?? level.den?.name ?? level.plaza?.name ?? level.ring?.name ?? level.rink?.name;
+export const bossName = (level: LevelDef): string | undefined => level.boss?.name ?? level.lot?.name ?? level.roof?.name ?? level.station?.name ?? level.den?.name ?? level.plaza?.name ?? level.ring?.name ?? level.rink?.name ?? level.pier?.name;
 /** Whether a boss waits at the end of a level. */
 export const hasBoss = (level: LevelDef): boolean => bossName(level) !== undefined;

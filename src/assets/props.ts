@@ -370,6 +370,10 @@ export function makeAmmo(kind: WeaponId | 'all'): THREE.Group {
     // Magazines on end, the top round in sight.
     for (let i = 0; i < 4; i++) k.box(0.09, 0.44, 0.2, -0.225 + i * 0.15, 0.2, 0, 0x4a4f57, { rx: -0.12 }).box(0.05, 0.05, 0.14, -0.225 + i * 0.15, 0.44, -0.03, BRASS, { rx: -0.12 });
   } else if (kind === 'flamethrower') can(0, 0, 0, 1);
+  else if (kind === 'chainsaw') {
+    if (hasModel('sawgas')) k.model('sawgas');
+    else k.box(0.5, 0.5, 0.24, 0, 0, 0, RED).box(0.3, 0.06, 0.06, 0, 0.34, 0, RED).cyl(0.05, 0.05, 0.2, 0.2, 0.32, 0, 0xe8c23a, { rz: -0.6 }, 10);
+  }
   else {
     crate();
     if (kind === 'all') { can(0.56, 0, 0, 0.85); for (const z of [-0.12, 0.04, 0.2]) shell(-0.46, -0.16, z); }

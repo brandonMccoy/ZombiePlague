@@ -67,7 +67,7 @@ export const SWARM = {
   /** Seconds over which they come. */
   over: 2.6,
   /** Seconds it takes to get over the wall, and the share of it after which they can be shot. */
-  climb: { walker: 2.1, runner: 1.3 }, exposed: 0.3,
+  climb: { walker: 2.1, runner: 1.3, drowned: 2, diver: 2.8, fishmonger: 1.8, crab: 0.8 }, exposed: 0.3,
 };
 
 /**
