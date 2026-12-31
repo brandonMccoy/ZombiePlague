@@ -361,15 +361,13 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
         uniform sampler2DArray skins, reliefs; uniform sampler2D plan, cloud; uniform vec4 pit, area, roads[${roads.length}]${rural.length ? `, rural[${rural.length}]` : ''}; uniform float now;
         flat varying float vZone; varying vec2 vAt;
         vec3 ink = vec3(0.0); vec3 rise = vec3(0.5, 0.5, 0.8); float puddle = 0.0, damp = 0.0;
-        // How far apart two pixels are, in metres. Read with these, a picture that is not needed can be left out. Otherwise the card has to read all of them everywhere.
-        vec2 overX, overY;
         /** Lays one scan over what is there. Turned scans need their bumps turned as well. */
         void lay(int which, vec2 at, float size, float turn, vec3 tint, float share) {
           if (share <= 0.003) return;
-          float c = cos(turn), n = sin(turn); mat2 way = mat2(c, n, -n, c) / size; vec2 uv = way * at, ux = way * overX, uy = way * overY;
-          vec3 bump = textureGrad(reliefs, vec3(uv, float(which)), ux, uy).rgb;
+          float c = cos(turn), n = sin(turn); vec2 uv = mat2(c, n, -n, c) * at / size;
+          vec3 bump = texture(reliefs, vec3(uv, float(which))).rgb;
           bump.xy = (mat2(c, -n, n, c) * (bump.xy - 0.5)) + 0.5;
-          vec3 dye = textureGrad(skins, vec3(uv, float(which)), ux, uy).rgb * 2.0 * tint;
+          vec3 dye = texture(skins, vec3(uv, float(which))).rgb * 2.0 * tint;
           ${zoo ? 'if (which == 18) dye = vec3(min(dye.r, dye.g * 1.12), dye.g, min(dye.b, dye.g * 0.42)); if (which == 28) dye = vec3(min(dye.r, dye.g * 1.28), dye.g, min(dye.b, dye.g * 0.58)); // Under the moon red earth looks purple.' : rural.length ? 'if (which == 18) dye = vec3(min(dye.r, dye.g * 1.3), dye.g, min(dye.b, dye.g * 0.62)); // Lamps bring out purple stalks that look like heather.' : ''}
           ink = mix(ink, dye, share);
           rise = mix(rise, bump, share);
@@ -394,7 +392,7 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
         ${fair ? `if (distance(vAt, vec2(${BIG_TOP.x.toFixed(1)}, ${BIG_TOP.z.toFixed(1)})) < ${SAND.toFixed(1)}) discard; // The big top has sand of its own.` : ''}
         ${rink ? `if (abs(vAt.x - ${rink.x.toFixed(1)}) < 24.0 && vAt.y > ${(rink.z - 19).toFixed(1)} && vAt.y < ${(rink.z + 15).toFixed(1)}) discard; // The pool of the bear has ice of its own.` : ''}
         ${zoo ? 'if (length(vAt) < 14.6) discard; // The lion has ground of his own.' : ''}
-        vec2 w = vAt; overX = dFdx(vAt); overY = dFdy(vAt);
+        vec2 w = vAt;
         if (vZone > 5.5) w.x = mod(w.x, ${pitch.toFixed(1)}); // The same on both floors a ramp belongs to.
         vec3 far = texture2D(cloud, w * 0.011).rgb, mid = texture2D(cloud, w * 0.043 + 0.37).rgb, near = texture2D(cloud, w * 0.17 + 0.71).rgb;
         float into = -99.0;
@@ -427,7 +425,7 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
           lay(18, w, 3.0, 0.2, vec3(0.06, 0.06, 0.032), smoothstep(0.6, 0.7, mid.b * 0.75 + near.r * 0.35));
         } else if (vZone > 3.5) {
           // Floated concrete, poured in bays, polished by tyres and dark with old oil.
-          vec4 mark = textureGrad(plan, (w - area.xy) / area.zw, overX / area.zw, overY / area.zw);
+          vec4 mark = texture2D(plan, (w - area.xy) / area.zw);
           bool open = vZone > 4.5, ramp = vZone > 5.5;
           if (ramp) mark = vec4(0.0); // The paint there belongs to the street below.
           spread(2, w, 3.0, open ? vec3(0.1, 0.098, 0.094) : vec3(0.118, 0.112, 0.102), 1.0, mid.b);
@@ -447,9 +445,9 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
           if (ramp) { float rib = sin(w.y * 26.0); ink *= 0.93 + 0.07 * rib; rise.y = clamp(rise.y + cos(w.y * 26.0) * 0.045, 0.0, 1.0); }
         } ${fair ? `else if (vZone < 0.5 || vZone > 2.5) {
           // Asphalt that thousands have walked on, painted once, with paper from the last happy night.
-          vec4 mark = textureGrad(plan, (w - area.xy) / area.zw, overX / area.zw, overY / area.zw);
+          vec4 mark = texture2D(plan, (w - area.xy) / area.zw);
           spread(31, w, 7.0, vec3(0.098, 0.09, 0.082), 1.0, mid.b);
-          vec3 stones = textureGrad(skins, vec3(w / 2.4, 1.0), overX / 2.4, overY / 2.4).rgb * 2.0; ink *= mix(vec3(1.0), stones, 0.55); rise = mix(rise, textureGrad(reliefs, vec3(w / 2.4, 1.0), overX / 2.4, overY / 2.4).rgb, 0.5);
+          vec3 stones = texture(skins, vec3(w / 2.4, 1.0)).rgb * 2.0; ink *= mix(vec3(1.0), stones, 0.55); rise = mix(rise, texture(reliefs, vec3(w / 2.4, 1.0)).rgb, 0.5);
           lay(30, w, 4.2, 0.9, vec3(0.088, 0.08, 0.072), smoothstep(0.52, 0.62, mid.r + (near.g - 0.5) * 0.25));
           float worn = smoothstep(0.24, 0.52, near.b * 0.7 + mid.g * 0.5 - dot(ink, vec3(4.0)) * 0.3 + 0.2);
           vec3 coat = vec3(0.36, 0.33, 0.27) * step(0.35, mark.r) + vec3(0.34, 0.19, 0.03) * step(0.35, mark.g) + vec3(0.27, 0.028, 0.02) * step(0.35, mark.b);
@@ -464,12 +462,12 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
             ink = mix(ink, dye * (0.45 + h.y * 0.55), bit); rise.b = mix(rise.b, 0.7, bit);
           }
         } ` : ''}else if (vZone < 0.5) {
-          vec4 mark = textureGrad(plan, (w - area.xy) / area.zw, overX / area.zw, overY / area.zw);
+          vec4 mark = texture2D(plan, (w - area.xy) / area.zw);
           spread(31, w, 9.0, vec3(0.066, 0.064, 0.063), 1.0, mid.b);
           // Stones showing where tyres have worn the top away.
-          vec3 stones = textureGrad(skins, vec3(w / 2.4, 1.0), overX / 2.4, overY / 2.4).rgb * 2.0;
+          vec3 stones = texture(skins, vec3(w / 2.4, 1.0)).rgb * 2.0;
           ink *= mix(vec3(1.0), stones, 0.6);
-          rise = mix(rise, textureGrad(reliefs, vec3(w / 2.4, 1.0), overX / 2.4, overY / 2.4).rgb, 0.5);
+          rise = mix(rise, texture(reliefs, vec3(w / 2.4, 1.0)).rgb, 0.5);
           lay(30, w, 4.2, 0.9, vec3(0.062, 0.061, 0.06), smoothstep(0.5, 0.6, mid.r + (near.g - 0.5) * 0.25));
           float old = 1.0 - smoothstep(0.3, 0.7, mark.b);
           float seam = smoothstep(0.12, 0.3, mark.b) * smoothstep(0.88, 0.7, mark.b);
@@ -518,7 +516,7 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(rise.b * mix(1.0, zo < 1.5 || zo > 4.5 ? 0.5 : 0.75, damp), 0.12, 1.0), 0.035, puddle);')
       .replace('#include <normal_fragment_maps>', `{
           vec2 tip = (rise.xy * 2.0 - 1.0) * mix(1.7, 0.03, puddle);
-          if (puddle > 0.0 && (vZone < 3.5 || vZone > 4.5)) tip += puddle * rings(w) * 0.11;
+          if (vZone < 3.5 || vZone > 4.5) tip += puddle * rings(w) * 0.11;
           normal = normalize(mat3(viewMatrix) * vec3(tip.x, sqrt(max(0.05, 1.0 - dot(tip, tip))), tip.y));
         }`)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n// How wet it is, for the reflections post.ts draws over it.\ngl_FragColor.a = 1.0 - max(puddle, damp * (zo < 1.5 || zo > 4.5 ? 0.2 : 0.04));');
