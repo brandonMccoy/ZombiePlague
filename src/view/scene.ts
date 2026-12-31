@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { BREEDS } from '../assets/beast';
+import { picturesOf } from '../assets/breeds';
+import { PACKS } from '../assets/zooanimals';
 import { makeZombie, makePlayer, prepareZombies, makeWeapon, type PlayerModel, type WeaponModel, type ZombieModel } from '../assets/characters';
 import { PORTS } from '../assets/casings';
 import { ACTION, actionAt, ejectsAfter } from '../assets/guns';
@@ -75,7 +78,7 @@ import { climbOut, parkShare, watchNews } from './opening';
 import { makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield } from '../assets/citygear';
 import { crawl } from './crawler';
 import { Citizen, felled, GAIT, hugged, isCitizen, limp, Litter } from './citizens';
-import { fightThrough, parade, keepPrograms, Scout } from './rehearsal';
+import { castOf, fightThrough, parade, keepPrograms, Scout } from './rehearsal';
 import { climbLadder, held, leapOver, wade } from './wading';
 import { wakes } from './water';
 import { CREEK } from '../data/woods';
@@ -522,6 +525,11 @@ export class SceneView {
   }
 
   private lives(kind: ZombieId): boolean { const { sends, zombies } = this.world.level; return !!sends?.[kind] || zombies.some((z) => z.zombie === kind); }
+  /** Animals differ by chance in breed and coat. Sends every picture that one of this level may wear, so that none is sent when it runs into sight. */
+  private sendCoats(): void {
+    const { world } = this, packs: Partial<Record<ZombieId, readonly string[]>> = { ...BREEDS, ...PACKS, dog: world.level.crew === 'city' ? ['policedog'] : ['dog'] };
+    for (const kind of castOf(world)) for (const id of packs[kind] ?? []) for (const t of picturesOf(id)) this.renderer.initTexture(t);
+  }
   /** Whether this level has some that the street behind the menu has not, so that warmUp() is worth its time. */
   strangers(): boolean { return this.lives('gator') || this.lives('deer'); }
 
@@ -596,6 +604,7 @@ export class SceneView {
       this.instead = () => {};
       await round((at) => () => { this.renderer.setRenderTarget(this.post.target); this.scene.updateMatrixWorld(); this.camera.updateMatrixWorld(); this.gatherFor(this.camera); if (scout.look()) due.add(at); this.renderer.setRenderTarget(null); });
       await scout.ready();
+      this.sendCoats();
       this.instead = null;
       // What came between two pictures may be in sight only in the later one.
       await round((at) => (due.has(at) || due.has(at - 1) ? null : () => {}));

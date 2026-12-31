@@ -30,7 +30,7 @@ const EYES: Record<ZooId, { r: number; at: [number, number, number]; color: numb
 
 /** A body, and what makes its eyes shine if these are painted on. */
 interface Body { shape: THREE.BufferGeometry; map: THREE.Texture | null; relief: THREE.Texture | null; shine: THREE.Texture | null; names: readonly string[]; at: Record<string, THREE.Vector3>; parent: Record<string, string | null> }
-const PACKS: Partial<Record<ZooId, readonly string[]>> = { hyena: ['hyena', 'hyenabones'], chimp: ['chimp'] }, stock = new Map<ZooId, Body>();
+export const PACKS: Partial<Record<ZooId, readonly string[]>> = { hyena: ['hyena', 'hyenabones'], chimp: ['chimp'] }, stock = new Map<ZooId, Body>();
 function body(part: Part, shine: THREE.Texture | null, names?: readonly string[]): Body {
   const made = part.data.bones as Record<string, { parent: string | null; at: number[] }>, all = names ?? Object.keys(made);
   return { shape: part.shape, map: part.map, relief: part.relief, shine, names: all, at: Object.fromEntries(all.map((b) => [b, new THREE.Vector3(...made[b].at)])), parent: Object.fromEntries(all.map((b) => [b, made[b].parent])) };
