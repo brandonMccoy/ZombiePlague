@@ -9,7 +9,7 @@ import { creekAt, groundIn, insideWoods } from '../data/woods';
 import type { Rng } from '../sim/math';
 import { sewerHeight } from '../data/sewerfloor';
 import { hasModels } from './models';
-import { layerOf, makeSurface, sheets, tileSize, type Surface } from './surface';
+import { LAST, layerOf, makeSurface, sheets, tileSize, type Surface } from './surface';
 import { clouds } from '../view/post';
 import { clamp, rad } from '../sim/math';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -93,10 +93,11 @@ function texturedGround(level: LevelDef, rng: Rng): THREE.Object3D {
   }
   const plan = roadPlan(level, rng, left, top, w, h);
   const surface = groundMaterial(plan, new THREE.Vector4(left, top, w, h), rural.length && streets.length ? streets : level.roads, rural, level.storeys?.pitch, level.fair, level.zoo, level.rink), ground = new THREE.Mesh(mergeGeometries(pieces), surface);
-  if (level.wild?.length) group.add(...slopes(level, KERB, surface));
+  if (level.wild?.length) for (const o of slopes(level, KERB, surface)) { o.renderOrder = LAST.ground; group.add(o); }
   if (level.docks) group.add(mudBank(surface));
   ground.userData.own = plan; // Goes away with the street.
   ground.receiveShadow = true;
+  ground.renderOrder = LAST.ground;
   group.add(ground);
 
   // Kerb stones, no two set quite alike.

@@ -42,7 +42,7 @@ export class Plants {
       const like = list[0], total = list.reduce((n, m) => n + m.count, 0), mesh = new THREE.InstancedMesh(like.geometry, like.material, 1);
       const tint = new Float32Array(total * 3).fill(1), herd: Herd = { mesh, at: new Float32Array(total * 16), tint, lots: [], stale: true, loads: [] };
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
-      mesh.castShadow = like.castShadow; mesh.receiveShadow = like.receiveShadow; mesh.customDepthMaterial = like.customDepthMaterial;
+      mesh.castShadow = like.castShadow; mesh.receiveShadow = like.receiveShadow; mesh.renderOrder = like.renderOrder; mesh.customDepthMaterial = like.customDepthMaterial;
       mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.count = 0; mesh.visible = false;
       const places = new Map<string, [THREE.InstancedMesh, number][]>();
       for (const m of list) for (let i = 0; i < m.count; i++) {
