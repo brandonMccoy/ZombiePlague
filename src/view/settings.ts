@@ -1,9 +1,9 @@
 import { level, STEP, type Settings } from '../data/settings';
 import type { FrameInput } from '../input/input';
 
-type Volume = 'master' | 'sfx' | 'music';
+type Volume = 'master' | 'sfx' | 'music' | 'wear';
 interface Choice { value: string; name: string; hint: string }
-interface Row { el: HTMLElement; hint: () => string; step?: (by: number) => void; press?: () => void; show?: () => void }
+interface Row { el: HTMLElement; hint: () => string; step?: (by: number) => void; press?: () => void; show?: () => void; shown?: () => boolean }
 
 /** Seconds left or right is held before a level starts to run, and between its steps then. */
 const HOLD = 0.35, RUN = 0.045;
@@ -63,6 +63,7 @@ export class SettingsScreen {
       { value: 'on', name: 'On', hint: 'The game plays like a worn video tape: soft, with smeared colours, noise and a band that rolls by now and then.' },
       { value: 'off', name: 'Off', hint: 'The picture is clean.' },
     ]);
+    this.volume('wear', 'VHS strength', 'How worn the tape is. The picture behind this menu changes as you move it.', () => this.settings.vhs === 'on');
     this.choice('crt', 'CRT television', [
       { value: 'on', name: 'On', hint: 'You look at the curved glass of an old tube television, with its lines, round corners and frame.' },
       { value: 'off', name: 'Off', hint: 'The picture is flat and fills the window.' },
@@ -78,14 +79,17 @@ export class SettingsScreen {
   }
 
   /** Shows the values again after something else changed them. */
-  refresh(): void { for (const row of this.rows) row.show?.(); }
+  refresh(): void { for (const row of this.rows) { row.show?.(); if (row.shown) row.el.hidden = !row.shown(); } }
 
   /** Returns true once the player is done here. */
   update(dt: number, input: FrameInput): boolean {
     if (this.closing || input.back) return true;
     const row = this.rows[this.selected];
     if (input.menuRow) {
-      const next = Math.min(this.rows.length - 1, Math.max(0, this.selected + input.menuRow));
+      // Some rows only show while they matter.
+      let next = this.selected + input.menuRow;
+      while (this.rows[next]?.el.hidden) next += Math.sign(input.menuRow);
+      next = Math.min(this.rows.length - 1, Math.max(0, next));
       if (next !== this.selected) { this.select(next); this.hooks.move(); }
       this.held = 0;
     } else {
@@ -108,6 +112,7 @@ export class SettingsScreen {
   private select(index: number): void {
     this.selected = index;
     this.rows.forEach((r, i) => r.el.classList.toggle('on', i === index));
+    document.getElementById('menu-settings')!.classList.toggle('clear', !!this.rows[index].shown);
   }
 
   private heading(text: string): void { this.holder.append(make('h3', '', text)); }
@@ -132,11 +137,11 @@ export class SettingsScreen {
     this.hooks.change(key);
   }
 
-  private volume(key: Volume, label: string, hint: string): void {
+  private volume(key: Volume, label: string, hint: string, shown?: () => boolean): void {
     const track = make('div', 'track'), fill = make('i', ''), number = make('span', 'number');
     track.append(fill);
     this.add('volume', label, [track, number], {
-      hint: () => hint,
+      hint: () => hint, shown,
       step: (by) => this.set(key, level(this.settings[key] + by * STEP)),
       show: () => { const share = `${Math.round(this.settings[key] * 100)}%`; fill.style.width = share; number.textContent = share; },
     });

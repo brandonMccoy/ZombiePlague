@@ -45,7 +45,10 @@ function television(): void {
   const crt = settings.crt === 'on';
   glass.show(crt); curve.show(crt);
   document.body.classList.toggle('crt', crt);
-  document.body.classList.toggle('vhs', settings.vhs === 'on');
+  document.body.classList.toggle('vhs', settings.vhs === 'on' && settings.wear > 0);
+  // The words wear out with the picture.
+  const { wear } = settings, set = (id: string, name: string, value: string) => document.getElementById(id)!.setAttribute(name, value);
+  set('tape-red', 'stdDeviation', `${2.1 * wear} ${0.27 * wear}`); set('tape-lag', 'dx', String(2.4 * wear)); set('tape-rest', 'stdDeviation', `${wear} ${0.27 * wear}`);
 }
 television();
 /** On the curved glass, the street under the mouse is not where it would be on a flat one. */
@@ -85,7 +88,7 @@ await new Promise((done) => setTimeout(done, 350));
 input.poll(() => ({ x: 0, z: 1 })); // Forgets what was pressed too early.
 document.body.removeAttribute('data-loading');
 view.bars.on = settings.bars === 'on';
-view.watchOn(settings.vhs === 'on', settings.crt === 'on');
+view.watchOn(settings.vhs === 'on' && settings.wear > 0, settings.crt === 'on', settings.wear);
 const perf = new PerfMonitor(view.renderer.getContext());
 perf.show(settings.diagnostics === 'on');
 const governor = new ResolutionGovernor();
@@ -117,7 +120,7 @@ const settingsScreen = new SettingsScreen(settings, {
     if (key === 'display') display.apply(settings.display);
     else if (key === 'bars') view.bars.on = settings.bars === 'on';
     else if (key === 'diagnostics') perf.show(settings.diagnostics === 'on');
-    else if (key === 'vhs' || key === 'crt') { television(); view.watchOn(settings.vhs === 'on', settings.crt === 'on'); }
+    else if (key === 'vhs' || key === 'wear' || key === 'crt') { television(); view.watchOn(settings.vhs === 'on' && settings.wear > 0, settings.crt === 'on', settings.wear); }
     else sound.apply(settings);
     sound.cardMove();
   },
@@ -719,7 +722,8 @@ function frame(now: number): void {
   const seen = mark ? view.onScreen(mark.x, mark.z) : { x: 0, y: 0 };
   hud.pointer(mark?.name ?? null, settings.crt === 'on' ? unbend(seen, innerWidth, innerHeight) : seen, mark?.away ?? 0);
   const frozen = screen === 'paused' || screen === 'map' || screen === 'levelup' || ((screen === 'name' || screen === 'over') && !world.player.dead) || (screen === 'settings' && settingsFrom === 'paused');
-  view.tv.held = frozen;
+  // In the settings the tape runs on, to show what it looks like in play.
+  view.tv.held = frozen && screen !== 'settings';
   // The first screen and the splash film cover the street, so a few pictures a second are enough to have the menu ready beneath it.
   // While a level loads, the word on the screen covers everything.
   if (screen === 'loading') { /* Nothing to draw. */ } else if (screen !== 'splash' && screen !== 'start') view.render(frozen ? 0 : dt, input.device === 'gamepad' && screen === 'playing');

@@ -254,7 +254,7 @@ The endless mode is played in the street of `src/data/level.ts`, starts with a p
 
 ## VHS tape and CRT television
 
-Two switches in the settings, both off at first. They work alone or together, in play, menus and films.
+Two switches in the settings, both off at first. While the tape is on, a slider below it sets how worn it is, and the picture follows at once. They work alone or together, in play, menus and films.
 
 - `src/view/tv.ts` plays the finished picture from a tape, on a tube, or both. With both off the picture goes straight to the page.
 - `src/view/glass.ts` draws the lines, the shine and the frame of the set over everything, once for each window size.

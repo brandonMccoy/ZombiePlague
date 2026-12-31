@@ -12,11 +12,13 @@ export interface Settings {
   diagnostics: 'on' | 'off';
   /** The game as a worn video tape would play it. */
   vhs: 'on' | 'off';
+  /** How worn that tape is, from 0 to 1. */
+  wear: number;
   /** The game as seen on the curved glass of an old television. */
   crt: 'on' | 'off';
 }
 
-export const DEFAULTS: Settings = { master: 1, sfx: 1, music: 1, output: 'speakers', display: 'windowed', bars: 'on', diagnostics: 'on', vhs: 'off', crt: 'off' };
+export const DEFAULTS: Settings = { master: 1, sfx: 1, music: 1, output: 'speakers', display: 'windowed', bars: 'on', diagnostics: 'on', vhs: 'off', wear: 0.75, crt: 'off' };
 /** How far one press moves a level. */
 export const STEP = 0.05;
 const KEY = shelf('settings');
@@ -31,7 +33,7 @@ export const loudness = (value: number): number => value * value;
 export function parseSettings(saved: string | null): Settings {
   let raw: Partial<Record<keyof Settings, unknown>> = {};
   try { raw = (JSON.parse(saved ?? '{}') ?? {}) as typeof raw; } catch { /* Defaults, then. */ }
-  const volume = (key: 'master' | 'sfx' | 'music') => { const v = raw[key]; return typeof v === 'number' && Number.isFinite(v) ? level(v) : DEFAULTS[key]; };
+  const volume = (key: 'master' | 'sfx' | 'music' | 'wear') => { const v = raw[key]; return typeof v === 'number' && Number.isFinite(v) ? level(v) : DEFAULTS[key]; };
   return {
     master: volume('master'), sfx: volume('sfx'), music: volume('music'),
     output: raw.output === 'headphones' ? 'headphones' : DEFAULTS.output,
@@ -39,6 +41,7 @@ export function parseSettings(saved: string | null): Settings {
     bars: raw.bars === 'off' ? 'off' : DEFAULTS.bars,
     diagnostics: raw.diagnostics === 'off' ? 'off' : DEFAULTS.diagnostics,
     vhs: raw.vhs === 'on' ? 'on' : DEFAULTS.vhs,
+    wear: volume('wear'),
     crt: raw.crt === 'on' ? 'on' : DEFAULTS.crt,
   };
 }

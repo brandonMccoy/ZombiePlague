@@ -964,7 +964,7 @@ export class SceneView {
   }
 
   /** Plays the picture from a tape, on a tube, or neither. */
-  watchOn(vhs: boolean, crt: boolean): void { this.tv.vhs = vhs; this.tv.crt = crt; this.tv.resize(); }
+  watchOn(vhs: boolean, crt: boolean, worn = this.tv.worn): void { this.tv.vhs = vhs; this.tv.worn = worn; this.tv.crt = crt; this.tv.resize(); }
 
   private draw(dt: number, showLaser: boolean): void {
     if (this.film) { this.film.draw(dt); return; }
