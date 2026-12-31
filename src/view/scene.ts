@@ -556,6 +556,7 @@ export class SceneView {
     this.renderer.compile(this.scene, this.camera);
     material.transparent = false;
     material.needsUpdate = true;
+    this.post.ask(); this.tv.ask();
     // The graphics driver works on them all at once, away from the page. Older ones cannot say how far they are, and make the page wait below.
     const shaders = this.renderer.extensions.has('KHR_parallel_shader_compile') ? [...(this.renderer.info.programs ?? [])] as unknown as { isReady(): boolean }[] : [];
     for (let ready = 0; ready < shaders.length;) {
