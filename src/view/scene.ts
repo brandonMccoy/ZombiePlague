@@ -82,18 +82,13 @@ import { CREEK } from '../data/woods';
 import { WAKES, WRECK } from '../data/rescue';
 import { Ragdoll } from './motion';
 import { joinPlants, type Plants } from './plants';
+import { TORCH_DECAY } from './lights';
 import { sortShadows } from './shadows';
 import { Throngs } from './throng';
 import { Post, type Join } from './post';
 import { Television } from './tv';
 import { Rain } from './sprites';
 import { makeThrowable, Throwing } from './throwing';
-
-/** The torch fades by this power of distance, which also marks it out from the other lights below. */
-const TORCH_DECAY = 1.35;
-// A real torch spreads from a lens, not from a point, so it does not burn out whatever comes within arm's reach.
-THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )',
-  `max( pow( lightDistance, decayExponent ), abs( decayExponent - ${TORCH_DECAY} ) < 0.01 ? 7.0 : 0.01 )`);
 
 /** The body of the parking lot's boss. Loaded this way so the game also runs without it. */
 const BODY = Object.values(import.meta.glob<new () => HaulerLook>('./hauler.ts', { eager: true, import: 'HaulerBody' }))[0];
