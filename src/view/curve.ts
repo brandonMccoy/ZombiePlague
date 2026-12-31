@@ -3,7 +3,7 @@ import { quad, unbend, type Point } from './tube';
 /** Words and numbers keep this far from the edge of the glass, which has round corners. */
 const SAFE = 0.98;
 /** Everything that lies on the picture. What fills the whole window stays flat, as its edges are under the frame. */
-const PARTS = '#hud > section, #minimap, #toast, #ticker, #perf, main > :not(#bigmap, .easel)';
+const PARTS = '#hud > section, #minimap, #toast, #ticker, #perf, #version, main > :not(#bigmap, .easel)';
 
 /** Lays the words on the screen along the curve of the tube. Each part is tilted and pulled in as the picture is where it stands, and stays sharp. */
 export class Curve {
