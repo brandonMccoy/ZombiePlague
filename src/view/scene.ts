@@ -82,6 +82,7 @@ import { CREEK } from '../data/woods';
 import { WAKES, WRECK } from '../data/rescue';
 import { Ragdoll } from './motion';
 import { joinPlants, type Plants } from './plants';
+import { sortShadows } from './shadows';
 import { Throngs } from './throng';
 import { Post, type Join } from './post';
 import { Television } from './tv';
@@ -312,6 +313,8 @@ export class SceneView {
     this.player = makePlayer();
     if (this.player.person) this.hero = new PlayerBody(this.player.person);
     this.scene.add(this.player.root, this.dynamic);
+    // These two never move. If they were to say every frame that they might have, everything in them would be put in its place again.
+    this.scene.matrixAutoUpdate = this.dynamic.matrixAutoUpdate = false;
     for (const id of WEAPON_ORDER) {
       this.weapons[id] = makeWeapon(id);
       this.player.hand.add(this.weapons[id].root);
@@ -645,6 +648,7 @@ export class SceneView {
     this.joinPlants();
     this.throngs.prepare();
     for (const t of this.anchor.towers()) this.lamps.push({ ...t, failing: false });
+    sortShadows(this.scene);
     this.readyBoss();
     this.lean = 0;
     this.shade = this.indoors();
@@ -1464,7 +1468,7 @@ export class SceneView {
   private dress(z: Zombie, crew: LevelDef['crew'], rng: () => number): ZombieView {
     const model = makeZombie(z.kind, rng, crew);
     const view: ZombieView = { model, late: 0, moved: 0, hound: this.beast(model, z), body: model.person && z.kind !== 'crawler' ? new ZombieBody(model.person, GAIT[z.kind] ?? PARK_GAIT[z.kind] ?? DOCK_GAIT[z.kind] ?? z.kind, z.id, ZOMBIES[z.kind].speed) : undefined, stride: rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
-    this.dynamic.add(model.root);
+    this.dynamic.add(model.root); sortShadows(model.root);
     if (model.person && isCitizen(z, crew)) view.city = this.citizen(model.root, model.person, z);
     else if (model.person && isDockFolk(z)) view.city = new Docker(model.root, model.person, z);
     else if (model.person && isCarny(z, crew)) { view.city = this.carny(model.root, model.person, z); view.rides = z.state === 'rides'; }

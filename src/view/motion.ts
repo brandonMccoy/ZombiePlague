@@ -253,13 +253,28 @@ export class Ragdoll {
       this.age += dt;
       if (this.age > 3.2) this.still = true;
       this.pose();
-      if (this.still && forGood) this.p.mesh.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+      if (this.still && forGood) this.freeze();
     }
-    this.p.root.position.y = this.ground - sink;
+    const { root } = this.p, y = this.ground - sink;
+    if (this.frozen && root.position.y === y) return;
+    root.position.y = y;
+    if (this.frozen) this.place();
   }
 
+  private frozen = false;
+  /** There are many of them on the street, so whoever lies still is left out when everything is moved to its place, until the root moves. */
+  private freeze(): void {
+    const { root, mesh } = this.p;
+    this.frozen = true;
+    root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+    root.updateMatrixWorld(true);
+    mesh.updateMatrixWorld = (force) => { if (force) THREE.SkinnedMesh.prototype.updateMatrixWorld.call(mesh, force); };
+  }
+
+  private place(): void { this.p.root.updateMatrix(); this.p.root.updateMatrixWorld(true); }
+
   /** Carries it along to the other copy of a ramp. */
-  move(dx: number): void { for (const n of POINTS) { this.now[n].x += dx; this.was[n].x += dx; } this.p.root.position.x += dx; }
+  move(dx: number): void { for (const n of POINTS) { this.now[n].x += dx; this.was[n].x += dx; } this.p.root.position.x += dx; if (this.frozen) this.place(); }
 
   /** Something else struck it. */
   shove(x: number, y: number, z: number): void {

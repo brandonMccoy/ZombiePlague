@@ -73,6 +73,8 @@ export interface PlayerInput {
   dodge: boolean;
 }
 
+/** Metres from the player, each way, in which everybody shares a list of what stands there. */
+const REACHES = 32;
 export const NO_INPUT: Readonly<PlayerInput> = {
   moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false, aimAssist: false, reload: false, cycleWeapon: 0, selectWeapon: null, aimThrow: false, throwAt: null, cycleThrowable: false, dodge: false,
 };
@@ -1320,6 +1322,26 @@ export class World {
   }
 
   /** Lets go of a body that was pushed into something. */
+  private around: { from: readonly Collider[]; many: number; last?: Collider; at: number; x: number; z: number; list: Collider[] } | null = null;
+  /**
+   * What somebody can bump into. Most of a level is far from the player, and so from nearly everybody who moves, so for all of them it is
+   * looked through only once a step. Those farther out get the whole list.
+   */
+  private solids(o: { x: number; z: number }): readonly Collider[] {
+    const { player: p, colliders: all } = this;
+    if (Math.abs(o.x - p.x) > REACHES || Math.abs(o.z - p.z) > REACHES) return all;
+    let near = this.around;
+    if (!near || near.from !== all || near.many !== all.length || near.last !== all[all.length - 1] || near.at !== this.time || near.x !== p.x || near.z !== p.z) {
+      const wide = REACHES + 6;
+      near = this.around = { from: all, many: all.length, last: all[all.length - 1], at: this.time, x: p.x, z: p.z, list: all.filter((c) => {
+        if (c.kind === 'woods') return true;
+        const far = wide + (c.kind === 'box' ? c.hx + c.hz : c.r);
+        return Math.abs(c.x - p.x) < far && Math.abs(c.z - p.z) < far;
+      }) };
+    }
+    return near.list;
+  }
+
   unstick(p: { x: number; z: number }): void { resolveCircle(this.colliders, p, PLAYER.radius); }
 
   /** A drop of what runs out of the lot's boss. */
@@ -2734,10 +2756,10 @@ export class World {
       if (span && this.onSpan && z.x > span.x - 1.5 && z.x < span.x + 0.3) z.x = span.x - 1.5;
       // A long body is pushed about by its ends as well, all in one piece.
       const cart = cartOf(z);
-      if (cart) { const { x, z: y } = cart; resolveCircle(this.colliders, cart, CART.hx); z.x += cart.x - x; z.z += cart.z - y; }
+      if (cart) { const { x, z: y } = cart; resolveCircle(this.solids(cart), cart, CART.hx); z.x += cart.x - x; z.z += cart.z - y; }
       for (const o of parts(z)) {
         const { x, z: y } = o;
-        resolveCircle(this.colliders, o, ZOMBIES[z.kind].radius);
+        resolveCircle(this.solids(o), o, ZOMBIES[z.kind].radius);
         if (o !== z) { z.x += o.x - x; z.z += o.z - y; }
       }
     }
