@@ -593,7 +593,7 @@ export class SceneView {
     this.film = null;
     try {
       this.instead = () => {};
-      await round((at) => () => { this.renderer.setRenderTarget(this.post.target); if (scout.look()) due.add(at); this.renderer.setRenderTarget(null); });
+      await round((at) => () => { this.renderer.setRenderTarget(this.post.target); this.scene.updateMatrixWorld(); this.camera.updateMatrixWorld(); this.gatherFor(this.camera); if (scout.look()) due.add(at); this.renderer.setRenderTarget(null); });
       await scout.ready();
       this.instead = null;
       // What came between two pictures may be in sight only in the later one.
@@ -1199,6 +1199,13 @@ export class SceneView {
       light.color.setHex(l.color ?? (l.cold ? 0xcfe0c4 : 0xffb066));
       light.intensity = (l.power ?? (l.cold ? 44 : 62)) * stutter * clamp((32 - away(l)) / 8, 0, 1) * (1 - dim * 2 > 0 ? 1 - dim * 2 : 0) * (1 - dark);
     });
+    // The engine of the zoo takes over the third while it is about.
+    const { train } = this.zoo;
+    if (train?.root.visible) {
+      const light = this.lampLights[2], off = away(train.cars[0].position), taken = off < 48;
+      if (taken) train.headlight(light, clamp((48 - off) / 8, 0, 1)); else light.intensity *= clamp((off - 48) / 8, 0, 1);
+      light.penumbra = taken ? 0.7 : 0.9; light.decay = taken ? 1.7 : 1.2;
+    }
     const car = [...this.patrolCars].sort((a, b) => away(a) - away(b))[0];
     if (car) {
       const beat = (this.time * 1.7) % 1;
