@@ -175,6 +175,9 @@ export class Person {
     this.mesh.add(this.bones.hips);
     this.root.add(this.mesh);
     const inverses = JOINTS.map((j) => new THREE.Matrix4().makeTranslation(-at[j].x, -at[j].y, -at[j].z));
+    // Nothing hangs on most skeletons, so there is no need to look through one for each picture and each shadow. What is put on a bone brings it back.
+    const { hips } = this.bones; hips.visible = false;
+    for (const b of Object.values(this.bones)) b.add = (...o) => { hips.visible = true; return THREE.Object3D.prototype.add.apply(b, o) as THREE.Bone; };
     this.mesh.bind(new THREE.Skeleton(JOINTS.map((j) => this.bones[j]), inverses), new THREE.Matrix4());
     for (const [thing, g] of shape.worn) {
       // Dark lenses let a little through, so there are eyes behind them. Light on him, such as a hit, falls on them too.

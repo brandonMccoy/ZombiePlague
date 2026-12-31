@@ -133,8 +133,11 @@ export function distanceTo(c: Collider, x: number, z: number): number {
 /** Pushes a circle out of everything it overlaps, so bodies slide along walls. */
 export function resolveCircle(colliders: readonly Collider[], pos: { x: number; z: number }, r: number): void {
   for (let pass = 0; pass < 2; pass++) {
+    const { x, z } = pos;
     for (const c of colliders) {
       const dx = pos.x - c.x, dz = pos.z - c.z;
+      // Nearly all of a level is far away, and this is asked for every body many times a second.
+      if (c.kind !== 'woods') { const far = r + (c.kind === 'box' ? c.hx + c.hz : c.r); if (dx >= far || dx <= -far || dz >= far || dz <= -far) continue; }
       if (c.kind === 'woods') {
         const open = c.open(pos.x, pos.z);
         if (open >= r) continue;
@@ -166,6 +169,8 @@ export function resolveCircle(colliders: readonly Collider[], pos: { x: number; 
       pos.x = c.x + nx * c.cos + nz * c.sin;
       pos.z = c.z - nx * c.sin + nz * c.cos;
     }
+    // Nothing was in the way, and going through it all again would find the same.
+    if (pos.x === x && pos.z === z) return;
   }
 }
 

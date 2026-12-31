@@ -221,9 +221,13 @@ export class MapView {
     this.zoom = ZOOM.start;
   }
 
+  private size = { width: 0, height: 0 };
+  private measure = 0;
   /** Draws the minimap, with the player in its middle. */
   mini(): void {
-    const { player: p, level } = this.world, box = this.small.getBoundingClientRect();
+    // Asking for its size every frame would make the browser lay out the page each time.
+    if (!this.size.width || --this.measure < 0) { this.size = this.small.getBoundingClientRect(); this.measure = 30; }
+    const { player: p, level } = this.world, box = this.size;
     if (!box.width) return;
     this.outline.update(p.x, p.z);
     this.draw(this.small, box, p.x, p.z, box.width / ACROSS, floorOf(level, p.x), 0.8);

@@ -211,6 +211,7 @@ const APART: [Point, Point, number][] = [
   ['armL', 'calfL', 0.55], ['armR', 'calfR', 0.55], ['calfL', 'calfR', 0.75], ['footL', 'footR', 0.6], ['foreL', 'hipL', 0.45], ['foreR', 'hipR', 0.45],
 ];
 
+const lows = {} as Record<Point, number>;
 /** A body with no one holding it up. Points joined by sticks fall, drag along the street and come to rest. */
 export class Ragdoll {
   private readonly now = {} as Record<Point, THREE.Vector3>;
@@ -252,6 +253,8 @@ export class Ragdoll {
       this.age += dt;
       if (this.age > 3.2) this.still = true;
       this.pose();
+      // Its bones will not move again.
+      if (this.still) this.p.mesh.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
     }
     this.p.root.position.y = this.ground - sink;
   }
@@ -275,6 +278,8 @@ export class Ragdoll {
       v.x += (v.x - w.x) * drag; v.z += (v.z - w.z) * drag; v.y += (v.y - w.y) * drag - 9.8 * h * h * 1.15;
       w.copy(a);
     }
+    // The street does not change under it within a step.
+    for (const n of POINTS) lows[n] = this.floor(now[n].x, now[n].z) + THICK[n];
     for (let i = 0; i < 7; i++) {
       for (const s of this.sticks) {
         const p = now[s.a], q = now[s.b], d = a.subVectors(q, p).length() || 1e-6;
@@ -284,7 +289,7 @@ export class Ragdoll {
       }
       this.knees('L'); this.knees('R');
       for (const n of POINTS) {
-        const v = now[n], low = this.floor(v.x, v.z) + THICK[n];
+        const v = now[n], low = lows[n];
         if (v.y >= low) continue;
         v.y = low;
         if (i) continue;
