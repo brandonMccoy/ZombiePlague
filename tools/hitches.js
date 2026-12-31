@@ -14,7 +14,9 @@ const owners = (fresh) => { const out = new Set(); view.scene.traverse((o) => { 
 
 for (const level of game.levels) {
   if (wanted && !wanted.includes(keyOf(level))) continue;
+  const loading = performance.now();
   await game.play(level, true);
+  const loaded = performance.now() - loading;
   const w = game.world, step = w.step.bind(w), lines = [], times = [];
   let fought = 0, beats = [], sent = 0, last = null;
   // Walks up to the boss, cannot be hurt, and kills him after a second of fighting.
@@ -44,6 +46,6 @@ for (const level of game.levels) {
     };
     requestAnimationFrame(look);
   });
-  report.push(`===== ${keyOf(level)}: screen ${game.screen}, ${times.length} frames`, ...lines);
+  report.push(`===== ${keyOf(level)}: screen ${game.screen}, ${times.length} frames, loaded in ${(loaded / 1000).toFixed(1)} s, last phase ${foe(w)?.phase} ${foe(w)?.deadFor.toFixed(1)}`, ...lines);
 }
 return report.join('\n');

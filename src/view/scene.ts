@@ -75,6 +75,7 @@ import { climbOut, parkShare, watchNews } from './opening';
 import { makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield } from '../assets/citygear';
 import { crawl } from './crawler';
 import { Citizen, felled, GAIT, hugged, isCitizen, limp, Litter } from './citizens';
+import { fightThrough, keepPrograms } from './rehearsal';
 import { climbLadder, held, leapOver, wade } from './wading';
 import { wakes } from './water';
 import { CREEK } from '../data/woods';
@@ -563,6 +564,23 @@ export class SceneView {
     this.post.warmUp();
     this.scene.remove(...rare);
     this.renderer.setRenderTarget(null);
+  }
+
+  /** Fights the boss of a level once before play, see rehearsal.ts. The world is used up by it, and the view needs a reset() after. */
+  async rehearse(world: World): Promise<void> {
+    const { film } = this;
+    this.film = null;
+    this.reset(world);
+    this.portrait = false;
+    let pause = performance.now() + 100;
+    for (const dt of fightThrough(world)) {
+      this.handle(world.drainEvents());
+      this.render(dt, false);
+      keepPrograms(this.renderer);
+      // The page stays alive meanwhile.
+      if (performance.now() > pause) { await new Promise((done) => setTimeout(done)); pause = performance.now() + 100; }
+    }
+    this.film = film;
   }
 
   /** Points the view at a fresh World after a restart. */

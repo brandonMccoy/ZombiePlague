@@ -837,7 +837,7 @@ export class World {
   /** What runs by itself in this level, and can be shot. */
   private get gear(): Fair | Zoo | Docks | null { return this.fair ?? this.zoo ?? this.docks; }
   /** Whichever boss there is. */
-  private get foe(): { phase: string; deadFor: number; health: number } | null {
+  get foe(): { phase: string; deadFor: number; health: number } | null {
     const { boss, hauler, attendant, pumper, ratking, anchor, ringmaster, bear, captain } = this;
     if (captain) return { phase: captain.phase, deadFor: captain.deadFor, health: captain.zombie.fullHealth };
     if (bear) return { phase: bear.phase, deadFor: bear.deadFor, health: bear.zombie.fullHealth };
