@@ -606,7 +606,7 @@ export class SceneView {
     this.zombies.clear();
     this.pickups.clear();
     this.corpses = [];
-    for (const [colors, before] of this.unburnt) { (colors.array as Float32Array).set(before); colors.needsUpdate = true; }
+    for (const [colors, before] of this.unburnt) { (colors.array as Float32Array).set(before); colors.clearUpdateRanges(); colors.needsUpdate = true; }
     this.unburnt.clear();
     this.effects.clear();
     this.acid.clear();
@@ -1698,14 +1698,19 @@ export class SceneView {
       if (!(mesh instanceof THREE.Mesh) || mesh.material === glow) continue;
       const at = mesh.geometry.getAttribute('position'), colors = mesh.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
       if (!colors) continue;
+      // Most of a level is far from it, and looking through every corner there stops the game for a moment.
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+      const { center, radius } = mesh.geometry.boundingSphere!;
+      if (Math.abs(center.x - o.x) > radius + 7 || Math.abs(center.z - o.z) > radius + 7) continue;
       const reach = o.prop === 'tree' ? 1.8 : 0.12;
-      let touched = false;
+      let touched = false, first = 0, last = 0;
       for (let i = 0; i < at.count; i++) {
         if (Math.abs(at.getX(i) - o.x) > 7 || Math.abs(at.getZ(i) - o.z) > 7 || distanceTo(o.shape, at.getX(i), at.getZ(i)) > reach) continue;
-        if (!touched) { touched = true; if (!this.unburnt.has(colors)) this.unburnt.set(colors, (colors.array as Float32Array).slice()); }
+        if (!touched) { touched = true; first = i; if (!this.unburnt.has(colors)) this.unburnt.set(colors, (colors.array as Float32Array).slice()); }
         colors.setXYZ(i, colors.getX(i) * 0.12, colors.getY(i) * 0.11, colors.getZ(i) * 0.1);
+        last = i;
       }
-      if (touched) colors.needsUpdate = true;
+      if (touched) { colors.addUpdateRange(first * colors.itemSize, (last - first + 1) * colors.itemSize); colors.needsUpdate = true; }
     }
   }
 

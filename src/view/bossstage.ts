@@ -68,7 +68,10 @@ export class BossStage {
   rare(): THREE.Object3D[] {
     if (!this.body) return [];
     this.body.root.visible = true;
-    return [this.body.root];
+    // Which cars stand on the bridge is luck, and one that is made only when it comes stops the fight for a third of a second.
+    const cars = new THREE.Group().add(...CAR_LOOKS.flatMap(({ id }) => [bridgeCar(id), bridgeCar(id, true)]));
+    this.group.add(cars);
+    return [this.body.root, cars];
   }
 
   // ---- where things are
