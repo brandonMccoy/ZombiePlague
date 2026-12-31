@@ -57,8 +57,8 @@ export class Scout {
   /** Whether something new is in sight. */
   look(): boolean {
     const { renderer, scene, camera, asked, shown } = this, fresh: Drawn[] = [];
-    // Hidden things too, as they are hidden only until their moment comes.
-    scene.traverse((o: Drawn) => { for (const m of materials(o)) { const name = `${o.id} ${m.id} ${m.version}`; if (!asked.has(name)) { asked.add(name); fresh.push(o); } } });
+    // Not what is hidden: its moment comes later in the fight, or never, and programs nobody needs hold up the others.
+    scene.traverseVisible((o: Drawn) => { for (const m of materials(o)) { const name = `${o.id} ${m.id} ${m.version}`; if (!asked.has(name)) { asked.add(name); fresh.push(o); } } });
     if (fresh.length) {
       // Only these, instead of everything in the scene. The lights are those of the scene.
       const list = { traverse: (each: (o: THREE.Object3D) => void) => fresh.forEach(each), traverseVisible: () => {} } as unknown as THREE.Object3D;
