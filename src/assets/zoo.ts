@@ -14,8 +14,15 @@ export const LEDGE = { x: 0.3, y: 2.75, z: 8.6 };
 export const BONE = { x: -6.4, z: -3.7 }, CLAWS = { angle: -1.92, y: 1.35 }, SIGN = { angle: -2.22 };
 
 const hash = (x: number, y: number, z: number) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+/** The same for whole numbers near the middle, each worked out once: everybody in the enclosure asks for the height of the ground all the time. */
+const known = new Float64Array(64 * 64 * 16).fill(NaN);
+function dice(x: number, y: number, z: number): number {
+  if (x < -32 || x > 31 || z < -32 || z > 31 || y < 0 || y > 15) return hash(x, y, z);
+  const at = ((x + 32) * 64 + z + 32) * 16 + y, n = known[at];
+  return n === n ? n : (known[at] = hash(x, y, z));
+}
 function noise(x: number, y: number, z: number): number {
-  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), e = (t: number) => t * t * (3 - 2 * t), u = e(x - i), v = e(y - j), w = e(z - k), at = (a: number, b: number, c: number) => hash(i + a, j + b, k + c);
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), e = (t: number) => t * t * (3 - 2 * t), u = e(x - i), v = e(y - j), w = e(z - k), at = (a: number, b: number, c: number) => dice(i + a, j + b, k + c);
   return lerp(lerp(lerp(at(0, 0, 0), at(1, 0, 0), u), lerp(at(0, 1, 0), at(1, 1, 0), u), v), lerp(lerp(at(0, 0, 1), at(1, 0, 1), u), lerp(at(0, 1, 1), at(1, 1, 1), u), v), w);
 }
 const rough = (x: number, y: number, z: number) => noise(x, y, z) * 0.55 + noise(x * 2.1, y * 2.1, z * 2.1) * 0.28 + noise(x * 4.3, y * 4.3, z * 4.3) * 0.17;

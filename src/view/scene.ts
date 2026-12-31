@@ -1879,7 +1879,7 @@ export class SceneView {
   /** Lets a body fall and lie there. It sinks into the street two seconds before `lasts`. */
   private lie(c: Corpse, dt: number, lasts: number): void {
     if (c.fall) {
-      c.fall.update(dt, Math.max(0, c.age - lasts + 2) * 0.3);
+      c.fall.update(dt, Math.max(0, c.age - lasts + 2) * 0.3, true);
       if (!c.bled && c.age > 0.9) { c.bled = true; const { hips } = c.model.person!.bones, at = hips.getWorldPosition(new THREE.Vector3()); this.effects.pool(at.x, at.z, 0.75 + this.rng() * 0.45); }
       return;
     }

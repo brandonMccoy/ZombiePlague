@@ -245,16 +245,15 @@ export class Ragdoll {
     this.headTurn.setFromEuler(euler.set((jitter() - 0.5) * 0.7, (jitter() - 0.5) * 1.4, (jitter() - 0.5) * 0.6));
   }
 
-  /** `sink` lowers it into the street. */
-  update(dt: number, sink: number): void {
+  /** `sink` lowers it into the street. `forGood` says that nobody will move this body again once it lies still. */
+  update(dt: number, sink: number, forGood = false): void {
     if (!this.still) {
       this.rest += Math.min(dt, 0.05);
       for (; this.rest >= 1 / 120; this.rest -= 1 / 120) this.step(1 / 120);
       this.age += dt;
       if (this.age > 3.2) this.still = true;
       this.pose();
-      // Its bones will not move again.
-      if (this.still) this.p.mesh.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+      if (this.still && forGood) this.p.mesh.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
     }
     this.p.root.position.y = this.ground - sink;
   }
