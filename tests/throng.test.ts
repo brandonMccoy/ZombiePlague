@@ -59,11 +59,12 @@ describe.skipIf(!hasPeople)('a crowd drawn together', () => {
 
   it('draws the rough bodies for shadows', () => {
     for (const { name, geometry } of [...shapesOf('townsman'), ...shapesOf('people')]) {
-      const { index, userData: { fine } } = geometry, own = street();
+      const { index, userData: { fine, low, spare } } = geometry, own = street();
       own.add(0, 0, name);
       own.show();
-      expect(own.pick()).toEqual([fine ?? index!.count]);
-      expect(own.pick(true)).toEqual([index!.count - (fine ?? 0)]);
+      // Whoever has a copy for crowds is drawn from that one.
+      expect(own.pick()).toEqual([spare ? index!.count - fine - low : fine ?? index!.count]);
+      expect(own.pick(true)).toEqual([low ?? index!.count]);
     }
     expect(shapesOf('townsman').some((s) => s.geometry.userData.fine)).toBe(true);
   });

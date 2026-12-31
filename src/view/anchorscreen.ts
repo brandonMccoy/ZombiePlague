@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { movingMaterial, movingPicture } from '../assets/moving';
 import { ANCHOR_ACTS, WEATHER, type Weather } from '../data/anchor';
 import { drawDifficulties, drawLogo, drawLowerThird } from '../assets/broadcast';
 import { NETWORK } from '../data/city';
@@ -46,10 +47,9 @@ export class AnchorScreen {
   constructor() {
     this.canvas.width = W; this.canvas.height = H; this.g = this.canvas.getContext('2d')!;
     this.stripCanvas.width = 1024; this.stripCanvas.height = 38;
-    this.drawn = new THREE.CanvasTexture(this.canvas); this.stripMap = new THREE.CanvasTexture(this.stripCanvas);
-    for (const t of [this.drawn, this.stripMap]) { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
+    this.drawn = movingPicture(this.canvas); this.stripMap = movingPicture(this.stripCanvas);
     this.live.minFilter = this.live.magFilter = THREE.LinearFilter;
-    this.strip = new THREE.MeshBasicMaterial({ map: this.stripMap });
+    this.strip = movingMaterial(this.stripMap);
     // The live picture lies under what is drawn, which is clear wherever that should show.
     this.face = new THREE.ShaderMaterial({
       uniforms: { drawn: { value: this.drawn }, live: { value: this.live }, time: { value: 0 }, noise: { value: 0 }, power: { value: 1.25 }, linear: { value: 0 } },
@@ -59,7 +59,7 @@ export class AnchorScreen {
         void main() {
           vec2 uv = vUv;
           uv.x += noise * 0.05 * (hash(vec2(floor(uv.y * 40.0), 1.0)) - 0.5);
-          vec4 top = texture2D(drawn, uv);
+          vec4 top = sRGBTransferEOTF(texture2D(drawn, uv));
           vec3 l = texture2D(live, uv).rgb, c = mix(linear > 0.5 ? l * 2.6 : pow(l, vec3(2.2)) * 1.5, top.rgb, top.a);
           c = mix(c, vec3(hash(floor(vUv * vec2(240.0, 108.0))) * 0.3), noise);
           c *= 0.86 + 0.14 * sin(vUv.y * 700.0);

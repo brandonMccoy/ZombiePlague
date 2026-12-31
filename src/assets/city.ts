@@ -5,6 +5,7 @@ import type { BuildingDef } from '../data/level';
 import type { PropId } from '../data/props';
 import { rad, type Rng } from '../sim/math';
 import { ADS, adTime, drawAd, line, screenFace, screenGlow, type AdId, type Screen } from './ads';
+import { movingMaterial, movingPicture } from './moving';
 import { drawBroadcast, drawDifficulties, drawLogo, FONT, NAVY, RED } from './broadcast';
 import { Kit, mergeModels } from './kit';
 import { hasModel } from './models';
@@ -226,10 +227,10 @@ function block(x: number, y0: number, z: number, w: number, h: number, d: number
 let newsCanvas: HTMLCanvasElement | undefined, newsMap: THREE.CanvasTexture | undefined, news: 'off' | 'broadcast' | 'difficulties' = 'difficulties', since = 9, drawn = -1;
 function newsScreen(): THREE.Group {
   newsCanvas ??= Object.assign(document.createElement('canvas'), { width: 1024, height: 576 });
-  if (!newsMap) { newsMap = new THREE.CanvasTexture(newsCanvas); newsMap.colorSpace = THREE.SRGBColorSpace; newsMap.generateMipmaps = false; newsMap.minFilter = THREE.LinearFilter; }
+  newsMap ??= movingPicture(newsCanvas);
   const g = new THREE.Group(), put = (o: THREE.Object3D, x: number, y: number, z: number) => { o.position.set(NEWS.x + x, NEWS.y + y, NEWS.z + z); g.add(o); };
   put(box(NEWS.w + 0.8, NEWS.h + 0.8, 0.5), 0, 0, -0.3);
-  put(new THREE.Mesh(new THREE.PlaneGeometry(NEWS.w, NEWS.h), new THREE.MeshBasicMaterial({ map: newsMap, fog: false, color: new THREE.Color(1.1, 1.1, 1.1) })), 0, 0, 0);
+  put(new THREE.Mesh(new THREE.PlaneGeometry(NEWS.w, NEWS.h), movingMaterial(newsMap, { fog: false, color: new THREE.Color(1.1, 1.1, 1.1) })), 0, 0, 0);
   const strip = plane('newsstrip', 17, 1, 1.5, (c, W, H) => { c.fillStyle = NAVY; c.fillRect(0, 0, W, H); c.fillStyle = RED; c.fillRect(0, 0, W * 0.012, H); c.fillRect(W * 0.988, 0, W * 0.012, H); drawLogo(c, W * 0.16, H * 0.16, H * 0.68); c.fillStyle = '#fff'; line(c, NETWORK.name, W * 0.31, H * 0.76, W * 0.54, H * 0.72, FONT, 0.05, 800, 'left'); }, 50);
   put(strip, 0, -NEWS.h / 2 - 1.05, 0.06); return g;
 }
