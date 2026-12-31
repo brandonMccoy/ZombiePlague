@@ -3,6 +3,7 @@ import { BOARDINGS, CLIMBERS, COURSE, LOADS, ORCA, SAILING, SHIP, SHUT, SLICKS, 
 import { DOCKS, ROUTE } from '../src/data/dockslevel';
 import { within } from '../src/data/level';
 import { PROPS, type PropDef } from '../src/data/props';
+import { PIER } from '../src/data/pier';
 import { WEAPONS } from '../src/data/weapons';
 import { distanceTo } from '../src/sim/collision';
 import { NO_INPUT, World, type GameEvent } from '../src/sim/world';
@@ -129,6 +130,19 @@ describe('the boat', () => {
     const l = v.lever!; w.docks!.shoot(l.x + 3, l.z, -1, 0, 20);
     until(w, () => v.winch.swing === null, 3);
     expect(z.health).toBeLessThanOrEqual(0); expect(v.winch.rest).toBeCloseTo(WINCH.rest, 0); expect(v.lever).toBeNull();
+  });
+  it('leaves nothing unseen behind where it landed, so the arm of the crane can be walked ashore', () => {
+    const w = new World(bare, 3, null, true), v = w.voyage!, p = w.player, step = (moveX = 0) => { w.step({ ...NO_INPUT, moveX }, 1 / 60); w.drainEvents(); };
+    step();
+    const c = w.captain!, tip = c.at(PIER.crane.falls);
+    for (const o of v.crates) expect(w.colliders).not.toContain(o.shape);
+    for (let i = 0; i < 60 * 20 && c.phase !== 'fight'; i++) step();
+    for (let i = 0; i < 60 * 60 && c.alive; i++) { p.health = 100; p.invulnerable = Infinity; w.harmBoss(c.zombie, 900, {}); step(); }
+    for (let i = 0; i < 60 * 20 && !c.crossable; i++) step();
+    expect(c.crossable).toBe(true);
+    p.x = tip.x + 1; p.z = tip.z;
+    for (let i = 0; i < 60 * 40 && !w.beaten; i++) step(1);
+    expect(w.beaten).toBe(true);
   });
   it('starts at the far side for whoever died to its boss', () => {
     const w = new World(DOCKS, 1, null, true);
