@@ -215,7 +215,7 @@ export class MapView {
     this.mask = new Mask(found, world.level);
     this.outline = new Outline(world.level, world.colliders);
     this.lines.clear();
-    // Measured now, while the level loads.
+    // Drawn now, while the level loads.
     this.outline.update(world.player.x, world.player.z);
     this.outline.loops(floorOf(world.level, world.player.x));
     this.zoom = ZOOM.start;

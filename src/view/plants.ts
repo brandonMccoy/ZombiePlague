@@ -21,6 +21,8 @@ interface Herd { mesh: THREE.InstancedMesh; at: Float32Array; tint: Float32Array
  * Before each picture it fills in the patches that the camera or a light with shadows can see, the nearest first.
  */
 export class Plants {
+  /** Draws every kind, even one of which nothing is in sight, so that the graphics card gets to know them all. */
+  whole = false;
   private readonly herds: Herd[] = [];
   private readonly patches: Patch[] = [];
   private readonly views = [new THREE.Frustum()];
@@ -97,7 +99,10 @@ export class Plants {
         if (now !== l.seen) { l.seen = now; l.herd.stale = true; }
       }
     }
-    for (const h of this.herds) if (h.stale) this.fill(h);
+    for (const h of this.herds) {
+      if (h.stale) this.fill(h);
+      if (this.whole && !h.mesh.visible) h.mesh.visible = h.stale = true;
+    }
   }
 
   private fill(h: Herd): void {

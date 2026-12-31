@@ -500,6 +500,8 @@ export class SceneView {
     for (const { model } of this.corpses) if (model.person) yield model.person;
   }
 
+  /** While `yes`, plants and people are drawn even where none is in sight. */
+  private showKinds(yes: boolean): void { this.throngs.whole = yes; for (const p of this.plants) p.whole = yes; }
   /** Whether the graphics card may not have all of the street yet. */
   private unsent = true;
   /** Draws the first picture of a level, and hands the graphics card all that stands in it. Otherwise each block would be sent, and hold up the game, when it first comes into sight. */
@@ -508,8 +510,8 @@ export class SceneView {
     const all: THREE.Object3D[] = [];
     // Whatever is not left out for being off screen is drawn, and so sent.
     this.scene.traverseVisible((o) => { if (o instanceof THREE.Mesh && o.frustumCulled) { o.frustumCulled = false; all.push(o); } });
-    this.throngs.whole = true;
-    try { picture(); } finally { for (const o of all) o.frustumCulled = true; this.throngs.whole = false; }
+    this.showKinds(true);
+    try { picture(); } finally { for (const o of all) o.frustumCulled = true; this.showKinds(false); }
   }
 
   /** What the first days of the outbreak left on the street. */
@@ -604,14 +606,14 @@ export class SceneView {
     this.film = null;
     try {
       this.instead = () => {};
-      await round((at) => () => { this.renderer.setRenderTarget(this.post.target); this.scene.updateMatrixWorld(); this.camera.updateMatrixWorld(); this.gatherFor(this.camera); if (scout.look()) due.add(at); this.renderer.setRenderTarget(null); });
+      await round((at) => () => { this.renderer.setRenderTarget(this.post.target); this.scene.updateMatrixWorld(); this.camera.updateMatrixWorld(); this.showKinds(!at); this.gatherFor(this.camera); if (scout.look()) due.add(at); this.renderer.setRenderTarget(null); });
       await scout.ready();
-      this.sendCoats();
+      this.sendCoats(); scout.send();
       this.instead = null;
       // What came between two pictures may be in sight only in the later one.
       await round((at) => (due.has(at) || due.has(at - 1) ? null : () => {}));
       keepPrograms(this.renderer);
-    } finally { this.instead = null; this.film = film; }
+    } finally { this.instead = null; this.film = film; this.showKinds(false); }
   }
 
   /** Points the view at a fresh World after a restart. */
