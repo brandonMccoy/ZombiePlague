@@ -471,10 +471,7 @@ export class SceneView {
     this.scene.updateMatrixWorld();
     this.street = this.scene.children.filter((o) => !before.has(o));
     for (const o of this.street) if (o instanceof THREE.Group) o.traverse((c) => { c.matrixAutoUpdate = false; });
-    this.unsent = [];
-    if (storeys) for (const o of this.street) o.traverse((c) => { if (c instanceof THREE.Mesh && c.frustumCulled) this.unsent.push(c); });
-    const west = new Map(this.unsent.map((m) => [m, new THREE.Box3().setFromObject(m).min.x]));
-    this.unsent.sort((a, b) => west.get(b)! - west.get(a)!);
+    this.unsent = true;
   }
 
   private plants: Plants[] = [];
@@ -500,14 +497,15 @@ export class SceneView {
     for (const { model } of this.corpses) if (model.person) yield model.person;
   }
 
-  /** What the graphics card may not have yet of a level with floors, the lowest last. The next floor comes into sight all at once, so it is sent ahead, one thing a frame. */
-  private unsent: THREE.Mesh[] = [];
-  private sending?: THREE.Mesh;
-  private sendAhead(): void {
-    if (this.sending) this.sending.frustumCulled = true;
-    this.sending = this.unsent.pop();
+  /** Whether the graphics card may not have all of the street yet. */
+  private unsent = true;
+  /** Draws the first picture of a level, and hands the graphics card all that stands in it. Otherwise each block would be sent, and hold up the game, when it first comes into sight. */
+  private sendAll(picture: () => void): void {
+    this.unsent = false;
+    const all: THREE.Object3D[] = [];
     // Whatever is not left out for being off screen is drawn, and so sent.
-    if (this.sending) this.sending.frustumCulled = false;
+    this.scene.traverseVisible((o) => { if (o instanceof THREE.Mesh && o.frustumCulled) { o.frustumCulled = false; all.push(o); } });
+    try { picture(); } finally { for (const o of all) o.frustumCulled = true; }
   }
 
   /** What the first days of the outbreak left on the street. */
@@ -1059,10 +1057,10 @@ export class SceneView {
     this.post.ground = this.focus.y;
     this.lightAir(dt);
     if (this.instead) { this.instead(); return; }
-    this.sendAhead();
     const join = this.ramp && this.joins(this.ramp);
     if (join) this.renderBeyond(this.ramp!, join);
-    this.post.render(this.scene, this.camera, this.time, join);
+    const picture = () => this.post.render(this.scene, this.camera, this.time, join);
+    if (this.unsent && !this.portrait) this.sendAll(picture); else picture();
     this.anchor.film(this.renderer, this.camera);
     this.drawBars();
   }
