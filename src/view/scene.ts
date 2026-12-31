@@ -75,7 +75,7 @@ import { climbOut, parkShare, watchNews } from './opening';
 import { makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield } from '../assets/citygear';
 import { crawl } from './crawler';
 import { Citizen, felled, GAIT, hugged, isCitizen, limp, Litter } from './citizens';
-import { fightThrough, keepPrograms } from './rehearsal';
+import { fightThrough, keepPrograms, Scout } from './rehearsal';
 import { climbLadder, held, leapOver, wade } from './wading';
 import { wakes } from './water';
 import { CREEK } from '../data/woods';
@@ -566,21 +566,32 @@ export class SceneView {
     this.renderer.setRenderTarget(null);
   }
 
-  /** Fights the boss of a level once before play, see rehearsal.ts. The world is used up by it, and the view needs a reset() after. */
-  async rehearse(world: World): Promise<void> {
-    const { film } = this;
+  /** Takes the place of the picture during the first round of a rehearsal. */
+  private instead: (() => void) | null = null;
+  /**
+   * Fights the boss of a level before play, see rehearsal.ts: first without pictures, to learn all that will be shown and let the driver
+   * work on it side by side, and then again with only the pictures that show something new. The view needs a reset() after.
+   */
+  async rehearse(make: () => World): Promise<void> {
+    const { film } = this, scout = new Scout(this.renderer, this.scene, this.camera), due = new Set<number>();
+    let pause = 0;
+    // The page stays alive meanwhile.
+    const breathe = async () => { if (performance.now() > pause) { await new Promise((done) => setTimeout(done)); pause = performance.now() + 100; } };
+    const round = async (each: (at: number) => void) => {
+      const world = make();
+      this.reset(world);
+      this.portrait = false;
+      let at = 0;
+      for (const dt of fightThrough(world)) { this.handle(world.drainEvents()); each(at++); this.render(dt, false); await breathe(); }
+    };
     this.film = null;
-    this.reset(world);
-    this.portrait = false;
-    let pause = performance.now() + 100;
-    for (const dt of fightThrough(world)) {
-      this.handle(world.drainEvents());
-      this.render(dt, false);
+    try {
+      await round((at) => { this.instead = () => { this.renderer.setRenderTarget(this.post.target); if (scout.look()) due.add(at); this.renderer.setRenderTarget(null); }; });
+      await scout.ready();
+      // What came between two pictures may be in sight only in the later one.
+      await round((at) => { this.instead = due.has(at) || due.has(at - 1) ? null : () => {}; });
       keepPrograms(this.renderer);
-      // The page stays alive meanwhile.
-      if (performance.now() > pause) { await new Promise((done) => setTimeout(done)); pause = performance.now() + 100; }
-    }
-    this.film = film;
+    } finally { this.instead = null; this.film = film; }
   }
 
   /** Points the view at a fresh World after a restart. */
@@ -1033,6 +1044,7 @@ export class SceneView {
     this.rain.update(this.time, this.focus.x, this.focus.y, this.focus.z);
     this.post.ground = this.focus.y;
     this.lightAir(dt);
+    if (this.instead) { this.instead(); return; }
     this.sendAhead();
     const join = this.ramp && this.joins(this.ramp);
     if (join) this.renderBeyond(this.ramp!, join);

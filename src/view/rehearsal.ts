@@ -1,10 +1,10 @@
-import type { WebGLRenderer } from 'three';
+import * as THREE from 'three';
 import { NO_INPUT, type World } from '../sim/world';
 
 /**
  * The first time the graphics card is shown something new, the whole game waits while its driver builds a program for it, for as long as
  * two seconds. Bosses are full of things that come late: a chest that tears open, a window that bursts, a train through the ice.
- * So while a level loads, its boss is fought once, fast and unseen, from the entrance until he lies still.
+ * So while a level loads, its boss is fought, fast and unseen, from the entrance until he lies still.
  */
 const STEP = 1 / 60;
 /** Seconds of the fight between two pictures: while a scene plays, and while they fight. */
@@ -41,6 +41,47 @@ export function* fightThrough(w: World): Generator<number> {
 
 const kept = new WeakSet<object>();
 /** Keeps every program there is now, or the last thing that is drawn with one would take it along. */
-export function keepPrograms({ info }: WebGLRenderer): void {
+export function keepPrograms({ info }: THREE.WebGLRenderer): void {
   for (const p of (info.programs ?? []) as unknown as { usedTimes: number }[]) if (!kept.has(p)) { kept.add(p); p.usedTimes++; }
+}
+
+type Drawn = THREE.Object3D & { material?: THREE.Material | THREE.Material[] };
+const materials = ({ material }: Drawn): THREE.Material[] => (material ? [material].flat() : []);
+
+/** Finds what a scene has that was not there before, and has its programs built without waiting for them. */
+export class Scout {
+  private readonly asked = new Set<string>();
+  private readonly shown = new Set<unknown>();
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.Camera) {}
+
+  /** Whether something new is in sight. */
+  look(): boolean {
+    const { renderer, scene, camera, asked, shown } = this, fresh: Drawn[] = [];
+    // Hidden things too, as they are hidden only until their moment comes.
+    scene.traverse((o: Drawn) => { for (const m of materials(o)) { const name = `${o.id} ${m.id} ${m.version}`; if (!asked.has(name)) { asked.add(name); fresh.push(o); } } });
+    if (fresh.length) {
+      // Only these, instead of everything in the scene. The lights are those of the scene.
+      const list = { traverse: (each: (o: THREE.Object3D) => void) => fresh.forEach(each), traverseVisible: () => {} } as unknown as THREE.Object3D;
+      renderer.compile(list, camera, scene);
+      // Asking may have raised their versions.
+      for (const o of fresh) for (const m of materials(o)) asked.add(`${o.id} ${m.id} ${m.version}`);
+      keepPrograms(renderer);
+    }
+    let news = false;
+    const see = (thing: unknown) => { if (thing && !shown.has(thing)) { shown.add(thing); news = true; } };
+    scene.traverseVisible((o: Drawn) => {
+      for (const m of materials(o)) {
+        for (const program of (renderer.properties.get(m) as { programs?: Map<string, unknown> }).programs?.keys() ?? []) see(program);
+        for (const value of Object.values(m)) if (value instanceof THREE.Texture) see(value.source);
+      }
+    });
+    return news;
+  }
+
+  /** Waits until the driver has built them all. Older ones cannot say, and make the page wait at the first picture instead. */
+  async ready(): Promise<void> {
+    if (!this.renderer.extensions.has('KHR_parallel_shader_compile')) return;
+    const programs = [...(this.renderer.info.programs ?? [])] as unknown as { isReady(): boolean }[];
+    while (!programs.every((p) => p.isReady())) await new Promise((done) => setTimeout(done, 20));
+  }
 }

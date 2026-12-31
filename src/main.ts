@@ -185,7 +185,7 @@ async function rehearseBoss(level: LevelDef): Promise<void> {
   if (!hasBoss(level) || rehearsedBosses.has(level)) return;
   rehearsedBosses.add(level);
   if (screen !== 'film') go('loading');
-  try { await view.rehearse(new World(level, 1, null, true)); } catch (error) { console.error('The boss could not be rehearsed', error); }
+  try { await view.rehearse(() => new World(level, 1, null, true)); } catch (error) { console.error('The boss could not be rehearsed', error); }
 }
 /** The film that ends this level, if there is one and all that plays in it is here. */
 const filmOf = (): Title | null => (world.level.roof && rescueReady() ? 'rescue' : world.level.finale === 'escape' && escapeReady() ? 'escape' : null);

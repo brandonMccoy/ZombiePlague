@@ -183,7 +183,7 @@ Two films have a score of their own, composed to their seconds, which they play 
 
 A page opened from disk may not fetch files, but it may run scripts. So each pack is a script that hands over its files as text.
 
-- The graphics card takes up to two seconds for the first thing it draws with a new shader. So while a level loads, its boss is fought once, fast and unseen (`src/view/rehearsal.ts`). `tools/hitches.js`, run by `tools/shoot.mjs`, plays the entrance and death of every boss and lists each moment the picture stood still.
+- The graphics card takes up to two seconds for the first thing it draws with a new shader. So while a level loads, its boss is fought, fast and unseen (`src/view/rehearsal.ts`). `tools/hitches.js`, run by `tools/shoot.mjs`, plays the entrance and death of every boss and lists each moment the picture stood still.
 - `tools/packs.ts` makes the packs. `packOf` says which file goes into which pack. A pack's name ends in a code made from its contents, so a build writes only the packs that changed, and removes the old ones.
 - `src/assets/packs.ts` reads them. Import a file with `?url&pack`, then `open` it. `npm run dev` reads the files straight from `src/assets`.
 - `src/assets/supplies.ts` says what a level needs. It works out the enemies, bosses, people and sounds from the level itself.
