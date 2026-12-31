@@ -621,7 +621,7 @@ export class SceneView {
 
   /** Points the view at a fresh World after a restart. */
   reset(world: World): void {
-    const moved = world.level !== this.world.level || this.boss.spoiled;
+    const moved = world.level !== this.world.level;
     this.world = world;
     if (moved) { this.clearStreet(); this.buildStreet(); }
     this.dynamic.clear();
