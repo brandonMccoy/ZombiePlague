@@ -1,3 +1,5 @@
+import { shelf } from './shelf';
+
 /** What the player chose in the settings menu. Kept by the browser between visits. */
 export interface Settings {
   /** Loudness from 0 to 1, in steps of `STEP`. */
@@ -8,12 +10,16 @@ export interface Settings {
   bars: 'on' | 'off';
   /** Frame rate, resolution and graphics card, under the minimap. */
   diagnostics: 'on' | 'off';
+  /** The game as a worn video tape would play it. */
+  vhs: 'on' | 'off';
+  /** The game as seen on the curved glass of an old television. */
+  crt: 'on' | 'off';
 }
 
-export const DEFAULTS: Settings = { master: 1, sfx: 1, music: 1, output: 'speakers', display: 'windowed', bars: 'on', diagnostics: 'on' };
+export const DEFAULTS: Settings = { master: 1, sfx: 1, music: 1, output: 'speakers', display: 'windowed', bars: 'on', diagnostics: 'on', vhs: 'off', crt: 'off' };
 /** How far one press moves a level. */
 export const STEP = 0.05;
-const KEY = 'zombieplague.settings';
+const KEY = shelf('settings');
 
 /** Rounds to whole steps, so twenty presses down end at exactly nothing. */
 export const level = (value: number): number => Math.round(Math.min(1, Math.max(0, value)) / STEP) / Math.round(1 / STEP);
@@ -32,6 +38,8 @@ export function parseSettings(saved: string | null): Settings {
     display: raw.display === 'fullscreen' ? 'fullscreen' : DEFAULTS.display,
     bars: raw.bars === 'off' ? 'off' : DEFAULTS.bars,
     diagnostics: raw.diagnostics === 'off' ? 'off' : DEFAULTS.diagnostics,
+    vhs: raw.vhs === 'on' ? 'on' : DEFAULTS.vhs,
+    crt: raw.crt === 'on' ? 'on' : DEFAULTS.crt,
   };
 }
 

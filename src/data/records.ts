@@ -1,3 +1,5 @@
+import { shelf } from './shelf';
+
 /** What one go at a level or at its boss came to. */
 export interface Tally { seconds: number; kills: number }
 
@@ -6,7 +8,7 @@ export interface LevelRecord { /** Fastest time through the whole level, its bos
 /** By the id of the level. */
 export type Records = Record<string, LevelRecord>;
 
-const KEY = 'zombieplague.records';
+const KEY = shelf('records');
 export const NO_RECORD: Readonly<LevelRecord> = { time: null, kills: null, boss: null };
 
 const faster = (old: number | null, now: number | undefined): number | null => (now === undefined ? old : old === null ? now : Math.min(old, now));

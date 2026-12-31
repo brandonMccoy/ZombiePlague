@@ -27,6 +27,9 @@ import { PerfMonitor, ResolutionGovernor } from './view/perf';
 import { SceneView } from './view/scene';
 import { NameScreen, clock, showScores } from './view/scores';
 import { SettingsScreen } from './view/settings';
+import { Curve } from './view/curve';
+import { Glass } from './view/glass';
+import { bend, unbend, type Point } from './view/tube';
 
 // Set here, so the build holds the picture once for the menus and the splash film.
 for (const img of document.querySelectorAll<HTMLImageElement>('.title img')) img.src = title;
@@ -36,6 +39,16 @@ const hud = new Hud();
 const sound = new Sound();
 const settings = loadSettings();
 sound.apply(settings);
+// The loading screen is on the television already.
+const glass = new Glass(), curve = new Curve();
+function television(): void {
+  const crt = settings.crt === 'on';
+  glass.show(crt); curve.show(crt);
+  document.body.classList.toggle('vhs', settings.vhs === 'on');
+}
+television();
+/** On the curved glass, the street under the mouse is not where it would be on a flat one. */
+const under = (p: Point): Point => (settings.crt === 'on' ? bend(p, innerWidth, innerHeight) : p);
 let save = loadSave();
 let records = loadRecords();
 const scores = loadScores();
@@ -52,7 +65,7 @@ let world = menuWorld();
 let found = new Discovery(world.level);
 const map = new MapView();
 map.reset(world, found);
-document.getElementById('version')!.textContent = `v${__VERSION__} beta`;
+document.getElementById('version')!.textContent = `v${__VERSION__} beta${__TRIAL__ && `, ${__TRIAL__}`}`;
 // How far along each step is, and about how long it takes, both as measured in Chrome.
 /** A pack is missing, so there is nothing to go on with. */
 const broken = (error: unknown): void => { console.error('The game cannot go on', error); document.getElementById('broken')!.hidden = false; };
@@ -71,6 +84,7 @@ await new Promise((done) => setTimeout(done, 350));
 input.poll(() => ({ x: 0, z: 1 })); // Forgets what was pressed too early.
 document.body.removeAttribute('data-loading');
 view.bars.on = settings.bars === 'on';
+view.watchOn(settings.vhs === 'on', settings.crt === 'on');
 const perf = new PerfMonitor(view.renderer.getContext());
 perf.show(settings.diagnostics === 'on');
 const governor = new ResolutionGovernor();
@@ -102,6 +116,7 @@ const settingsScreen = new SettingsScreen(settings, {
     if (key === 'display') display.apply(settings.display);
     else if (key === 'bars') view.bars.on = settings.bars === 'on';
     else if (key === 'diagnostics') perf.show(settings.diagnostics === 'on');
+    else if (key === 'vhs' || key === 'crt') { television(); view.watchOn(settings.vhs === 'on', settings.crt === 'on'); }
     else sound.apply(settings);
     sound.cardMove();
   },
@@ -620,7 +635,7 @@ function frame(now: number): void {
   const dt = Math.min(0.05, Math.max(0, elapsed / 1000)); // The first frame can be stamped before the page finished loading.
   last = now;
 
-  const controls = input.poll(() => view.aimAt(input.pointer), () => view.spotAt(input.pointer));
+  const controls = input.poll(() => view.aimAt(under(input.pointer)), () => view.spotAt(under(input.pointer)));
   const { player, confirm } = controls;
   if (screen === 'playing') {
     if (controls.pause) pause();
@@ -700,8 +715,10 @@ function frame(now: number): void {
   hud.prompts(input.device, input.gamepadBlocked, refused && screen === 'start' && sound.waiting);
   hud.crosshair(input.pointer.x, input.pointer.y);
   const mark = screen === 'playing' ? wanted() : null;
-  hud.pointer(mark?.name ?? null, mark ? view.onScreen(mark.x, mark.z) : { x: 0, y: 0 }, mark?.away ?? 0);
+  const seen = mark ? view.onScreen(mark.x, mark.z) : { x: 0, y: 0 };
+  hud.pointer(mark?.name ?? null, settings.crt === 'on' ? unbend(seen, innerWidth, innerHeight) : seen, mark?.away ?? 0);
   const frozen = screen === 'paused' || screen === 'map' || screen === 'levelup' || ((screen === 'name' || screen === 'over') && !world.player.dead) || (screen === 'settings' && settingsFrom === 'paused');
+  view.tv.held = frozen;
   // The first screen and the splash film cover the street, so a few pictures a second are enough to have the menu ready beneath it.
   // While a level loads, the word on the screen covers everything.
   if (screen === 'loading') { /* Nothing to draw. */ } else if (screen !== 'splash' && screen !== 'start') view.render(frozen ? 0 : dt, input.device === 'gamepad' && screen === 'playing');

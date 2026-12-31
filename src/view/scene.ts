@@ -83,6 +83,7 @@ import { Ragdoll } from './motion';
 import { joinPlants, type Plants } from './plants';
 import { Throngs } from './throng';
 import { Post, type Join } from './post';
+import { Television } from './tv';
 import { Rain } from './sprites';
 import { makeThrowable, Throwing } from './throwing';
 
@@ -251,6 +252,7 @@ export class SceneView {
   private aimed = 0;
   private swing = 0;
   private readonly post: Post;
+  readonly tv: Television;
   /** Health and ailments above the enemies. */
   readonly bars: EnemyBars;
   private readonly rain: Rain;
@@ -301,6 +303,7 @@ export class SceneView {
     this.scene.onAfterRender = () => { this.within--; };
 
     this.post = new Post(this.renderer, this.torch);
+    this.tv = new Television(this.renderer);
     this.bars = new EnemyBars(this.renderer, this.camera);
     this.rain = new Rain(this.scene);
     this.buildStreet();
@@ -627,6 +630,7 @@ export class SceneView {
     this.renderer.setPixelRatio(ratio * this.quality);
     this.renderer.setSize(w, h, false);
     this.post.resize(this.renderer.domElement.width, this.renderer.domElement.height);
+    this.tv.resize();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -954,6 +958,15 @@ export class SceneView {
 
   /** `showLaser` draws the aiming line, which replaces the mouse crosshair on a controller. */
   render(dt: number, showLaser: boolean): void {
+    this.post.out = this.bars.out = this.tv.target;
+    this.draw(dt, showLaser);
+    this.tv.show();
+  }
+
+  /** Plays the picture from a tape, on a tube, or neither. */
+  watchOn(vhs: boolean, crt: boolean): void { this.tv.vhs = vhs; this.tv.crt = crt; this.tv.resize(); }
+
+  private draw(dt: number, showLaser: boolean): void {
     if (this.film) { this.film.draw(dt); return; }
     this.time += dt;
     this.within = 0;

@@ -1,9 +1,11 @@
+import { shelf } from './shelf';
+
 /** One player's best stand in Zombie Waves. */
 export interface Score { name: string; wave: number; kills: number; seconds: number }
 
 /** How many the list holds, and the longest name. */
 export const TOP = 10, NAME_LENGTH = 10;
-const KEY = 'zombieplague.waves';
+const KEY = shelf('waves');
 
 /** Further is better, then more kills. Of two alike the older stays ahead. */
 const better = (a: Score, b: Score) => b.wave - a.wave || b.kills - a.kills;

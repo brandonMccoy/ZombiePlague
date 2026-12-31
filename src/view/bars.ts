@@ -19,6 +19,8 @@ const COLORS = Object.fromEntries(ELEMENT_IDS.map((id) => [id, new THREE.Color(E
 /** Health and ailments above the enemies' heads. All of them are one draw call, on top of the finished picture. */
 export class EnemyBars {
   on = true;
+  /** Where the finished picture is, if not on the page. */
+  out: THREE.WebGLRenderTarget | null = null;
   private count = 0;
   private readonly rects = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(THREE.DynamicDrawUsage);
   private readonly fills = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -124,7 +126,7 @@ export class EnemyBars {
     for (const a of [this.rects, this.fills]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.count * 4); a.needsUpdate = true; }
     const { renderer } = this, clear = renderer.autoClear;
     renderer.autoClear = false;
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(this.out);
     renderer.render(this.scene, this.flat);
     renderer.autoClear = clear;
   }

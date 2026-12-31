@@ -252,6 +252,17 @@ The endless mode is played in the street of `src/data/level.ts`, starts with a p
 
 `src/data/settings.ts` holds the choices and their defaults, and the browser remembers them. `src/view/settings.ts` is the menu, and `src/view/display.ts` handles full screen. `src/view/bars.ts` draws the health and ailments above enemies. Diagnostics (`src/view/perf.ts`: frame rate, resolution, graphics card) sit under the minimap and are switched on and off here. The same file holds `ResolutionGovernor`, which lowers the resolution when the graphics card cannot keep up and raises it again when it can. It starts afresh with every level.
 
+## VHS tape and CRT television
+
+Two switches in the settings, both off at first. They work alone or together, in play, menus and films.
+
+- `src/view/tv.ts` plays the finished picture from a tape, on a tube, or both. With both off the picture goes straight to the page.
+- `src/view/glass.ts` draws the lines, the shine and the frame of the set over everything, once for each window size.
+- `src/view/curve.ts` lays the words on the screen along the curve, and `#tape` in `index.html` smears them.
+- `src/view/tube.ts` holds the shape of the curve. The mouse goes through it too, so shots land where the crosshair is.
+
+A copy of the game with `trial` in its `package.json` shows that text beside the version, and keeps its saves, records and settings apart from the real game's (`src/data/shelf.ts`). Take that line out before this goes into the real game.
+
 ## Map
 
 The minimap and the large map are drawn by `src/view/map.ts` as outlines of the ground the player can walk to. `src/sim/outline.ts` measures them on a half metre grid from `World.colliders`, so a new level or wall shows up by itself. The line runs where the player's middle stops, and gaps or yards nobody gets into are left out. Things less than 1.6 m across get no line.

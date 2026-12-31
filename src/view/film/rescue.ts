@@ -59,7 +59,7 @@ export class Rescue implements Film {
   draw(dt: number): void {
     const t = this.clock ? this.clock() : this.at + dt;
     this.black = t >= BEATS.black;
-    if (this.black || t < 0) { const { renderer } = this.on; renderer.setRenderTarget(null); renderer.clear(); return; }
+    if (this.black || t < 0) { const { renderer, post } = this.on; renderer.setRenderTarget(post.out); renderer.clear(); return; }
     this.to(t); this.show();
   }
 

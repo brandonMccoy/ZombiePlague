@@ -59,6 +59,14 @@ export class SettingsScreen {
       { value: 'on', name: 'On', hint: 'The frame rate, the resolution and your graphics card are shown under the minimap.' },
       { value: 'off', name: 'Off', hint: 'Only the minimap is shown in the corner.' },
     ]);
+    this.choice('vhs', 'VHS tape', [
+      { value: 'on', name: 'On', hint: 'The game plays like a worn video tape: soft, with smeared colours, noise and a band that rolls by now and then.' },
+      { value: 'off', name: 'Off', hint: 'The picture is clean.' },
+    ]);
+    this.choice('crt', 'CRT television', [
+      { value: 'on', name: 'On', hint: 'You look at the curved glass of an old tube television, with its lines, round corners and frame.' },
+      { value: 'off', name: 'Off', hint: 'The picture is flat and fills the window.' },
+    ]);
     this.backRow();
   }
 
@@ -140,7 +148,7 @@ export class SettingsScreen {
     track.addEventListener('pointermove', (e) => { if (track.hasPointerCapture(e.pointerId)) drag(e); });
   }
 
-  private choice(key: 'output' | 'display' | 'bars' | 'diagnostics', label: string, choices: Choice[]): void {
+  private choice(key: 'output' | 'display' | 'bars' | 'diagnostics' | 'vhs' | 'crt', label: string, choices: Choice[]): void {
     const pick = (value: string) => this.set(key, value as never);
     const at = () => choices.findIndex((c) => c.value === this.settings[key]);
     const options = make('div', 'options');
