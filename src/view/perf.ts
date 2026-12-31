@@ -125,6 +125,7 @@ export class PerfMonitor {
   private readonly card: { name: string; software: boolean };
   private work = 0;
   private untilText = 0;
+  private untilGraph = 0;
 
   constructor(gl: WebGLRenderingContext | WebGL2RenderingContext) {
     this.card = graphicsCard(gl);
@@ -138,7 +139,8 @@ export class PerfMonitor {
     this.stats.add(frameMs);
     this.work += (workMs - this.work) * 0.1;
     if (this.root.hidden) return;
-    this.drawGraph();
+    // Ten times a second is as good to look at, and takes less of what it measures.
+    if ((this.untilGraph -= frameMs) <= 0) { this.untilGraph = 100; this.drawGraph(); }
     if ((this.untilText -= frameMs) > 0) return;
     this.untilText = 250;
     const average = this.stats.average;

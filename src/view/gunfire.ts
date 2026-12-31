@@ -27,6 +27,8 @@ export function recordings(id: WeaponId): string[] {
 }
 
 const TAU = Math.PI * 2;
+/** Samples between two looks at what changes slowly, under a millisecond. */
+const STRIDE = 32;
 /** Share of the gap a one pole lowpass closes on each sample. */
 const slide = (hz: number) => 1 - Math.exp((-TAU * hz) / SAMPLE_RATE);
 
@@ -51,13 +53,20 @@ export function inStreet(dry: Float32Array, id: WeaponId, take: number): [Float3
       }
     });
     let one = 0, two = 0, low = 0;
-    const rate = 6.9 / length, flutter = rng() * TAU;
-    for (let i = 0; i < size; i++) {
-      const t = i / SAMPLE_RATE, a = slide(260 + 2600 * Math.exp((-t * 4.5) / length));
-      one += (rng() * 2 - 1 - one) * a; two += (one - two) * a;
-      low += (two - low) * slide(70);
-      const build = 1 - Math.exp(-t / 0.028);
-      out[i] += (two - low) * gain * 2.6 * build * Math.exp(-t * rate) * (1 + 0.25 * Math.sin(flutter + t * 23));
+    const rate = 6.9 / length, flutter = rng() * TAU, deep = slide(70);
+    const dull = (t: number) => slide(260 + 2600 * Math.exp((-t * 4.5) / length));
+    const loud = (t: number) => gain * 2.6 * (1 - Math.exp(-t / 0.028)) * Math.exp(-t * rate) * (1 + 0.25 * Math.sin(flutter + t * 23));
+    // Both change so slowly that they are worked out once in a while, with a straight line between.
+    let a = dull(0), level = loud(0);
+    for (let from = 0; from < size; from += STRIDE) {
+      const t = (from + STRIDE) / SAMPLE_RATE, a1 = dull(t), level1 = loud(t), da = (a1 - a) / STRIDE, dl = (level1 - level) / STRIDE, end = Math.min(size, from + STRIDE);
+      for (let i = from; i < end; i++) {
+        one += (rng() * 2 - 1 - one) * a; two += (one - two) * a;
+        low += (two - low) * deep;
+        out[i] += (two - low) * level;
+        a += da; level += dl;
+      }
+      a = a1; level = level1;
     }
     return out;
   };
