@@ -1,5 +1,5 @@
 import { ICONS, preloadIcons } from '../assets/icons';
-import { OFFER, RARITIES, UPGRADES, type Upgrade } from '../data/upgrades';
+import { OFFER, RARITIES, type Upgrade } from '../data/upgrades';
 import type { FrameInput } from '../input/input';
 import type { World } from '../sim/world';
 
@@ -22,23 +22,6 @@ export class LevelUpScreen {
   private guard = 0;
 
   constructor(private readonly onMove: () => void) { preloadIcons(); }
-
-  private drawn = false;
-  /** Has the browser draw three cards once, too faint to be seen, while a level loads. The first time takes it a third of a second. */
-  async drawOnce(): Promise<void> {
-    if (this.drawn) return;
-    this.drawn = true;
-    const page = this.holder.parentElement!, frame = () => new Promise((done) => requestAnimationFrame(done));
-    this.cards = UPGRADES.slice(0, 3).map((u, i) => this.card(u, 0, i));
-    this.holder.replaceChildren(...this.cards);
-    this.select(1);
-    page.classList.add('faint');
-    // Until the last card has been dealt.
-    for (const until = performance.now() + 500; performance.now() < until;) await frame();
-    page.classList.remove('faint');
-    this.holder.replaceChildren();
-    this.cards = [];
-  }
 
   open(world: World): void {
     const { progression: xp } = world;
