@@ -92,9 +92,10 @@ function texturedGround(level: LevelDef, rng: Rng): THREE.Object3D {
     if (r.z1 > o.z1 && r.z0 < o.z1 + 0.1) lay({ x0: a, x1: b, z0: o.z1 - 0.9, z1: o.z1 }, 0, 0.003, KERB);
   }
   const plan = roadPlan(level, rng, left, top, w, h);
-  const surface = groundMaterial(plan, new THREE.Vector4(left, top, w, h), rural.length && streets.length ? streets : level.roads, rural, level.storeys?.pitch, level.fair, level.zoo, level.rink), ground = new THREE.Mesh(mergeGeometries(pieces), surface);
+  const kinds = new Set<number>(), surface = groundMaterial(plan, new THREE.Vector4(left, top, w, h), rural.length && streets.length ? streets : level.roads, rural, level.storeys?.pitch, level.fair, level.zoo, level.rink, kinds), ground = new THREE.Mesh(mergeGeometries(pieces), surface);
   if (level.wild?.length) for (const o of slopes(level, KERB, surface)) { o.renderOrder = LAST.ground; group.add(o); }
   if (level.docks) group.add(mudBank(surface));
+  for (const { geometry: g } of [ground, ...group.children] as THREE.Mesh[]) for (const zone of new Set((g.getAttribute('zone') as THREE.BufferAttribute).array)) kinds.add(zone);
   ground.userData.own = plan; // Goes away with the street.
   ground.receiveShadow = true;
   ground.renderOrder = LAST.ground;
@@ -347,12 +348,14 @@ const ZOO_FLOORS = (inside: (r: Rect) => string) => `bool indoors = true;
 /** Whether the point `w` of the shader is in this place. */
 const inside = (r: Rect) => `w.x > ${r.x0.toFixed(1)} && w.x < ${r.x1.toFixed(1)} && w.y > ${r.z0.toFixed(1)} && w.y < ${r.z1.toFixed(1)}`;
 
-function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[], rural: Rect[], pitch = 1, fair = false, zoo = false, rink?: { x: number; z: number }): THREE.MeshStandardMaterial {
+function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[], rural: Rect[], pitch = 1, fair = false, zoo = false, rink?: { x: number; z: number }, kinds = new Set([-2, -1, 0, 1, 2, 3, 4, 5, 6])): THREE.MeshStandardMaterial {
+  // Direct3D works through every kind of ground in here, whether the level has it or not, so what it lacks is left out. The zoo and the fair have streets of their own.
+  const only = (test: string, ...zones: number[]) => (zones.some((z) => kinds.has(z)) ? test : 'false');
   // A list in a shader cannot be empty.
   if (!roads.length) roads = [{ x0: 9000, z0: 9000, x1: 9001, z1: 9001 }];
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
   // Its numbers of roads are written into it, so levels cannot share one.
-  m.customProgramCacheKey = () => `ground-${roads.length}-${rural.length}-${pitch}-${fair}-${zoo}-${rink ? `${rink.x},${rink.z}` : ''}`;
+  m.customProgramCacheKey = () => `ground-${roads.length}-${rural.length}-${pitch}-${fair}-${zoo}-${rink ? `${rink.x},${rink.z}` : ''}-${[...kinds].sort().join()}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, sheets, { plan: { value: plan }, area: { value: area }, cloud: { value: clouds() }, roads: { value: roads.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, rural: { value: rural.map((r) => new THREE.Vector4(r.x0, r.z0, r.x1, r.z1)) }, now: groundTime, pit: groundPit });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float zone; flat varying float vZone; varying vec2 vAt;')
@@ -414,17 +417,17 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
           ink *= mix(1.0, 0.45, smoothstep(0.45, 0.78, near.g * 0.55 + mid.b * 0.5)); ink *= 1.0 - 0.6 * smoothstep(0.485, 0.494, max(edge.x, edge.y));
           rise.b *= 0.55;
         } else { indoors = false; }
-        if (indoors) {} else ` : zoo ? ZOO_FLOORS(inside) : ''}if (vZone < -1.5) {
+        if (indoors) {} else ` : zoo ? ZOO_FLOORS(inside) : ''}if (${only('vZone < -1.5', -2)}) {
           // Needles and leaves under the trees, grass where there is light.
           spread(19, w, 2.2, vec3(0.062, 0.04, 0.022), 1.0, mid.b);
           lay(28, w, 3.0, 0.8, vec3(0.05, 0.04, 0.026), smoothstep(0.5, 0.62, mid.g * 0.7 + near.r * 0.35));
           lay(18, w, 3.0, 0.3, vec3(0.055, 0.062, 0.03), smoothstep(0.5, 0.62, mid.r * 0.75 + near.b * 0.35));
-        } else if (vZone < -0.5) {
+        } else if (${zoo ? 'false' : only('vZone < -0.5', -1)}) {
           // Gravel pressed into mud.
           spread(28, w, 3.0, vec3(0.048, 0.038, 0.026), 1.0, mid.r);
           lay(27, w, 2.4, 0.5, vec3(0.06, 0.053, 0.044), smoothstep(0.36, 0.54, mid.g * 0.65 + near.g * 0.4));
           lay(18, w, 3.0, 0.2, vec3(0.06, 0.06, 0.032), smoothstep(0.6, 0.7, mid.b * 0.75 + near.r * 0.35));
-        } else if (vZone > 3.5) {
+        } else if (${only('vZone > 3.5', 4, 5, 6)}) {
           // Floated concrete, poured in bays, polished by tyres and dark with old oil.
           vec4 mark = texture2D(plan, (w - area.xy) / area.zw);
           bool open = vZone > 4.5, ramp = vZone > 5.5;
@@ -462,7 +465,7 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
             vec3 dye = h.x < 0.25 ? vec3(0.34, 0.05, 0.04) : h.x < 0.45 ? vec3(0.36, 0.25, 0.05) : h.x < 0.62 ? vec3(0.05, 0.16, 0.3) : h.x < 0.75 ? vec3(0.32, 0.1, 0.2) : vec3(0.36, 0.34, 0.3);
             ink = mix(ink, dye * (0.45 + h.y * 0.55), bit); rise.b = mix(rise.b, 0.7, bit);
           }
-        } ` : ''}else if (vZone < 0.5) {
+        } ` : ''}else if (${zoo || fair ? 'false' : only('vZone < 0.5', 0)}) {
           vec4 mark = texture2D(plan, (w - area.xy) / area.zw);
           spread(31, w, 9.0, vec3(0.066, 0.064, 0.063), 1.0, mid.b);
           // Stones showing where tyres have worn the top away.
@@ -480,13 +483,13 @@ function groundMaterial(plan: THREE.Texture, area: THREE.Vector4, roads: Rect[],
           // Oil down the middle of each lane, dirt washed to the sides.
           ink *= 1.0 - 0.5 * smoothstep(0.52, 0.75, near.r * 0.5 + mid.b * 0.5);
           lay(28, w, 3.0, 0.3, vec3(0.05, 0.04, 0.026), gutter * 0.8);
-        } else if (vZone < 1.5) {
+        } else if (${only('vZone < 1.5', 1)}) {
           lay(16, w, 3.6, 0.0, vec3(0.15, 0.142, 0.128), 1.0);
           lay(17, w, 3.0, 0.0, vec3(0.13, 0.12, 0.105), smoothstep(0.55, 0.6, mid.g + (near.r - 0.5) * 0.12));
           ink *= mix(1.0, 0.35, smoothstep(0.42, 0.78, near.g * 0.55 + mid.r * 0.5));
           ink *= mix(vec3(1.0), vec3(0.55, 0.56, 0.5), smoothstep(-0.9, -0.1, into));
           lay(19, w, 2.2, 0.5, vec3(0.07, 0.04, 0.022), smoothstep(0.56, 0.68, mid.b * 0.75 + near.b * 0.4 + smoothstep(-3.0, -4.0, into) * 0.12 - 0.1));
-        } else if (vZone < 2.5) {
+        } else if (${only('vZone < 2.5', 2)}) {
           spread(18, w, 3.0, vec3(0.075, 0.075, 0.04), 1.0, mid.r);
           lay(28, w, 3.0, 0.8, vec3(0.055, 0.043, 0.027), smoothstep(0.47, 0.6, mid.g * 0.7 + near.r * 0.35));
           lay(19, w, 2.2, 0.2, vec3(0.085, 0.045, 0.022), smoothstep(0.55, 0.68, mid.b * 0.7 + near.b * 0.4));
