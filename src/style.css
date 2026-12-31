@@ -114,6 +114,7 @@ body:not([data-screen="playing"]) #crosshair { display: none; }
 #menu-levelup { position: fixed; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   padding: 2vh 2vw; background: radial-gradient(ellipse at center, rgba(6, 6, 8, .66), rgba(4, 4, 6, .93) 80%); text-align: center; text-shadow: 0 1px 4px #000; }
 body[data-screen="levelup"] #menu-levelup { display: flex; }
+#menu-levelup.faint { display: flex; opacity: .004; z-index: 9; pointer-events: none; }
 #menu-levelup h2 { font-size: clamp(40px, 8vmin, 80px); line-height: .95; text-transform: uppercase; color: var(--bone); }
 #levelup-hint { font-size: 21px; color: var(--amber); }
 #menu-levelup .start { font-size: 18px; color: var(--dim); }

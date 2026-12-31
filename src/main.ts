@@ -182,10 +182,12 @@ async function bring(level: LevelDef): Promise<void> {
 const rehearsedBosses = new Set<LevelDef>();
 /** Fights the boss once behind the word on the screen, or his scenes would halt wherever something is seen for the first time. */
 async function rehearseBoss(level: LevelDef): Promise<void> {
+  const cards = levelUp.drawOnce();
   if (!hasBoss(level) || rehearsedBosses.has(level)) return;
   rehearsedBosses.add(level);
   if (screen !== 'film') go('loading');
   try { await view.rehearse((atBoss) => new World(level, 1, null, atBoss)); } catch (error) { console.error('The boss could not be rehearsed', error); }
+  await cards;
 }
 /** The film that ends this level, if there is one and all that plays in it is here. */
 const filmOf = (): Title | null => (world.level.roof && rescueReady() ? 'rescue' : world.level.finale === 'escape' && escapeReady() ? 'escape' : null);
