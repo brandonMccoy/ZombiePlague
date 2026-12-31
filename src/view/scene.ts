@@ -577,19 +577,21 @@ export class SceneView {
     let pause = 0;
     // The page stays alive meanwhile.
     const breathe = async () => { if (performance.now() > pause) { await new Promise((done) => setTimeout(done)); pause = performance.now() + 100; } };
-    const round = async (each: (at: number) => void) => {
+    const round = async (each: (at: number) => (() => void) | null) => {
       const world = make();
       this.reset(world);
       this.portrait = false;
       let at = 0;
-      for (const dt of fightThrough(world)) { this.handle(world.drainEvents()); each(at++); this.render(dt, false); await breathe(); }
+      for (const dt of fightThrough(world)) { this.handle(world.drainEvents()); this.instead = each(at++); this.render(dt, false); await breathe(); }
     };
     this.film = null;
     try {
-      await round((at) => { this.instead = () => { this.renderer.setRenderTarget(this.post.target); if (scout.look()) due.add(at); this.renderer.setRenderTarget(null); }; });
+      this.instead = () => {};
+      await round((at) => () => { this.renderer.setRenderTarget(this.post.target); if (scout.look()) due.add(at); this.renderer.setRenderTarget(null); });
       await scout.ready();
+      this.instead = null;
       // What came between two pictures may be in sight only in the later one.
-      await round((at) => { this.instead = due.has(at) || due.has(at - 1) ? null : () => {}; });
+      await round((at) => (due.has(at) || due.has(at - 1) ? null : () => {}));
       keepPrograms(this.renderer);
     } finally { this.instead = null; this.film = film; }
   }
@@ -645,6 +647,8 @@ export class SceneView {
   private readyBoss(): void {
     const rare = [...this.boss.rare(), ...this.hauler.rare(), ...this.attendant.rare(), ...this.pumper.rare(), ...this.ratking.rare(), ...this.anchor.rare(), ...this.ring.rare(), ...this.fair.rare(), ...this.polar.rare(), ...this.captain.rare()];
     if (!rare.length) return;
+    // The first round of a rehearsal finds them by itself, and drawing them now would wait for each program in turn.
+    if (this.instead) { for (const o of rare) o.visible = false; return; }
     const seen = rare.map((o) => { const all: THREE.Object3D[] = []; o.traverse((c) => { if (c.frustumCulled) { c.frustumCulled = false; all.push(c); } }); return all; }).flat();
     this.renderer.setRenderTarget(this.post.target);
     this.renderer.render(this.scene, this.camera);
