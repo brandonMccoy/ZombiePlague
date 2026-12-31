@@ -307,6 +307,16 @@ export class Post {
     this.renderer.render(this.quad, this.flat);
   }
 
+  /** Asks for the shaders of every pass, so that the driver builds them next to those of the scene. */
+  ask(): void {
+    const all = Object.values(this.passes).map((pass) => new THREE.Mesh(this.quad.geometry, pass));
+    this.renderer.setRenderTarget(this.air);
+    for (const o of all) this.renderer.compile(o, this.flat);
+    // The last one is also drawn onto the page itself, which takes a shader of its own.
+    this.renderer.setRenderTarget(null);
+    this.renderer.compile(all.find((o) => o.material === this.passes.develop)!, this.flat);
+  }
+
   /** Gets ready to draw a ramp's other floor, which would otherwise hold up the first step onto one. */
   warmUp(): void {
     const { develop, spots } = this.passes;

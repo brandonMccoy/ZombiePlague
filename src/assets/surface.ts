@@ -22,6 +22,11 @@ export const sheets: { skins: Sheet; reliefs: Sheet; scans: Sheet; scanReliefs: 
 /** For shaders that read the scans: `slotOf(n)` is the layer of the scanned picture `n`, counted from 0. */
 export const slotOf = (): string => `uniform float slots[${sheets.slots.value.length}]; float slotOf(float n) { return slots[int(n + 0.5)]; }`;
 export const SCAN = 64;
+/**
+ * What is drawn last of all that is solid: blades of grass, then the soil and the street, which they and everything else hide so much of. The
+ * graphics card then need not work out what is hidden.
+ */
+export const LAST = { grass: 0.1, soil: 0.2, ground: 0.3 };
 /** Panes that show a room behind them, worked out in the shader: broken, glazed, or with a lamp left on inside. */
 export const ROOM = { open: 61, glazed: 62, lit: 63 };
 const { skins, reliefs } = sheets;

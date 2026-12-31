@@ -37,7 +37,9 @@ function inChain(chain: readonly Spot[], x: number, z: number): number {
   for (let i = 0; i < chain.length; i++) {
     const a = chain[i], b = chain[i + 1] ?? a, dx = b.x - a.x, dz = b.z - a.z, long = dx * dx + dz * dz;
     const t = long ? Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / long)) : 0;
-    best = Math.max(best, a.r + (b.r - a.r) * t - Math.hypot(x - a.x - dx * t, z - a.z - dz * t));
+    // Most are further away than the best so far, which the square of the distance tells as well.
+    const ex = x - a.x - dx * t, ez = z - a.z - dz * t, r = a.r + (b.r - a.r) * t, room = r - best;
+    if (room > 0 && ex * ex + ez * ez < room * room) best = r - Math.sqrt(ex * ex + ez * ez);
   }
   return best;
 }
@@ -56,7 +58,8 @@ export function creekAt(woods: Woods | undefined, x: number, z: number): number 
     for (let i = 0; i < points.length; i++) {
       const a = points[i], b = points[i + 1] ?? a, dx = b.x - a.x, dz = b.z - a.z, long = dx * dx + dz * dz;
       const t = long ? Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / long)) : 0;
-      best = Math.max(best, r - Math.hypot(x - a.x - dx * t, z - a.z - dz * t));
+      const ex = x - a.x - dx * t, ez = z - a.z - dz * t, room = r - best;
+      if (room > 0 && ex * ex + ez * ez < room * room) best = r - Math.sqrt(ex * ex + ez * ez);
     }
   }
   return best;

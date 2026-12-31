@@ -105,7 +105,7 @@ const LAYOUTS: Record<BeastId, Layout> = { gator: GATOR, deer: DEER, rat: RAT };
 export const joints = <K extends BeastId>(kind: K) => Object.fromEntries(Object.entries(LAYOUTS[kind]).map(([b, l]) => [b, new THREE.Vector3(l[1], l[2], l[3])])) as Record<BoneOf<K>, THREE.Vector3>;
 export const parentIn = <K extends BeastId>(kind: K, b: BoneOf<K>) => (LAYOUTS[kind][b][0] || null) as BoneOf<K> | null;
 
-const BREEDS: Record<BeastId, readonly string[]> = { gator: ['gator'], deer: ['deer', 'deergreen'], rat: ['rat'] };
+export const BREEDS: Record<BeastId, readonly string[]> = { gator: ['gator'], deer: ['deer', 'deergreen'], rat: ['rat'] };
 export const loadBeast = (kind: BeastId): Promise<unknown> => Promise.all(BREEDS[kind].map(loadBreed));
 
 /** One box along each bone, and rough antlers for a deer. */

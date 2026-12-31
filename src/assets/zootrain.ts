@@ -23,14 +23,10 @@ export class ZooTrain {
   /** Metres from the nose of the engine back to the middle of each. */
   readonly back: number[] = CARS.map((o, i) => CARS.slice(0, i).reduce((sum, c) => sum + c.long + GAP, 0) + o.long / 2);
   private rolled = 0;
-  private readonly lamp = new THREE.SpotLight(0xffd9a0, 260, 34, 0.42, 0.7, 1.7);
 
   constructor() {
     this.cars = CARS.map((_, i) => body(i));
     this.root.add(...this.cars);
-    const [engine] = this.cars;
-    this.lamp.position.set(2.2, 1.5, 0); this.lamp.target.position.set(14, 0.2, 0);
-    engine.add(this.lamp, this.lamp.target);
   }
 
   /** Puts all of it on the track, its nose so many metres round. */
@@ -40,6 +36,17 @@ export class ZooTrain {
       car.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + ground, (a.z + b.z) / 2);
       car.rotation.set(0, -Math.atan2(a.z - b.z, a.x - b.x), Math.atan2(a.y - b.y, Math.hypot(a.x - b.x, a.z - b.z)), 'YXZ');
     });
+  }
+
+  /**
+   * Has this light shine from the front of the engine, `share` of its full strength. It is one of the street's: a light more than other levels
+   * have would mean new shaders for everything.
+   */
+  headlight(light: THREE.SpotLight, share: number): void {
+    const [engine] = this.cars;
+    engine.updateWorldMatrix(true, false);
+    engine.localToWorld(light.position.set(2.2, 1.5, 0)); engine.localToWorld(light.target.position.set(14, 0.2, 0));
+    light.color.setHex(0xffd9a0); light.intensity = 260 * share; light.distance = 34; light.angle = 0.42;
   }
 
   /** It rocks as it runs. `speed` in metres a second. */

@@ -39,6 +39,9 @@ export class Rescue implements Film {
     this.flight = new FlightSet(this.kit);
   }
 
+  /** Sets every shot up in turn, so that its shaders can be asked for. */
+  *looks(): Generator<{ scene: THREE.Scene; camera: THREE.Camera }> { for (const s of SHOTS) { this.to(s.from + 0.6); yield { scene: this.set!.scene, camera: this.kit.rig.camera }; } this.stop(); }
+
   /** Draws one picture of every shot's cast, so that nothing has to be made ready while it plays. */
   *rehearse(): Generator<void> { for (const s of SHOTS) { this.to(s.from + 0.6); this.show(); yield; } this.stop(); }
 

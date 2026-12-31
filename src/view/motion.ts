@@ -211,6 +211,7 @@ const APART: [Point, Point, number][] = [
   ['armL', 'calfL', 0.55], ['armR', 'calfR', 0.55], ['calfL', 'calfR', 0.75], ['footL', 'footR', 0.6], ['foreL', 'hipL', 0.45], ['foreR', 'hipR', 0.45],
 ];
 
+const lows = {} as Record<Point, number>;
 /** A body with no one holding it up. Points joined by sticks fall, drag along the street and come to rest. */
 export class Ragdoll {
   private readonly now = {} as Record<Point, THREE.Vector3>;
@@ -244,20 +245,36 @@ export class Ragdoll {
     this.headTurn.setFromEuler(euler.set((jitter() - 0.5) * 0.7, (jitter() - 0.5) * 1.4, (jitter() - 0.5) * 0.6));
   }
 
-  /** `sink` lowers it into the street. */
-  update(dt: number, sink: number): void {
+  /** `sink` lowers it into the street. `forGood` says that nobody will move this body again once it lies still. */
+  update(dt: number, sink: number, forGood = false): void {
     if (!this.still) {
       this.rest += Math.min(dt, 0.05);
       for (; this.rest >= 1 / 120; this.rest -= 1 / 120) this.step(1 / 120);
       this.age += dt;
       if (this.age > 3.2) this.still = true;
       this.pose();
+      if (this.still && forGood) this.freeze();
     }
-    this.p.root.position.y = this.ground - sink;
+    const { root } = this.p, y = this.ground - sink;
+    if (this.frozen && root.position.y === y) return;
+    root.position.y = y;
+    if (this.frozen) this.place();
   }
 
+  private frozen = false;
+  /** There are many of them on the street, so whoever lies still is left out when everything is moved to its place, until the root moves. */
+  private freeze(): void {
+    const { root, mesh } = this.p;
+    this.frozen = true;
+    root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+    root.updateMatrixWorld(true);
+    mesh.updateMatrixWorld = (force) => { if (force) THREE.SkinnedMesh.prototype.updateMatrixWorld.call(mesh, force); };
+  }
+
+  private place(): void { this.p.root.updateMatrix(); this.p.root.updateMatrixWorld(true); }
+
   /** Carries it along to the other copy of a ramp. */
-  move(dx: number): void { for (const n of POINTS) { this.now[n].x += dx; this.was[n].x += dx; } this.p.root.position.x += dx; }
+  move(dx: number): void { for (const n of POINTS) { this.now[n].x += dx; this.was[n].x += dx; } this.p.root.position.x += dx; if (this.frozen) this.place(); }
 
   /** Something else struck it. */
   shove(x: number, y: number, z: number): void {
@@ -275,6 +292,8 @@ export class Ragdoll {
       v.x += (v.x - w.x) * drag; v.z += (v.z - w.z) * drag; v.y += (v.y - w.y) * drag - 9.8 * h * h * 1.15;
       w.copy(a);
     }
+    // The street does not change under it within a step.
+    for (const n of POINTS) lows[n] = this.floor(now[n].x, now[n].z) + THICK[n];
     for (let i = 0; i < 7; i++) {
       for (const s of this.sticks) {
         const p = now[s.a], q = now[s.b], d = a.subVectors(q, p).length() || 1e-6;
@@ -284,7 +303,7 @@ export class Ragdoll {
       }
       this.knees('L'); this.knees('R');
       for (const n of POINTS) {
-        const v = now[n], low = this.floor(v.x, v.z) + THICK[n];
+        const v = now[n], low = lows[n];
         if (v.y >= low) continue;
         v.y = low;
         if (i) continue;

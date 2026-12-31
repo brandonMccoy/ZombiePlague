@@ -19,6 +19,8 @@ export interface Breed {
 }
 const stock = new Map<string, Breed>();
 export const breedOf = (id: string): Breed | undefined => stock.get(id);
+/** The pictures of a breed under all its coats. Which one an animal gets is up to chance, so showing one does not send them all to the graphics card. */
+export const picturesOf = (id: string): THREE.Texture[] => { const b = stock.get(id); return b ? [b.relief, b.shine, ...b.coats.map((c) => c.map)].filter((t) => t !== null) : []; };
 export const hasBreed = (id: string): boolean => `./models/${id}/${id}.json` in shapes;
 
 export async function loadBreed(id: string): Promise<void> {

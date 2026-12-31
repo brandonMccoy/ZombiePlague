@@ -12,7 +12,7 @@ import { bridgeEntrance } from './bridge';
 import { wreckFires } from './helicopter';
 import { textPlane } from './kit';
 import { firstSheet, getModel, hasModel, variants } from './models';
-import { makeSurface, sheets, slotOf } from './surface';
+import { LAST, makeSurface, sheets, slotOf } from './surface';
 
 /**
  * Draws a level in the woods: its ground and water, the forest that fills whatever cannot be walked on, its fires, and the bridge.
@@ -100,6 +100,16 @@ function drawLand(woods: Woods, area: Rect, flames: Flame[]): THREE.DataTexture 
   return t;
 }
 
+/** The map of the forest, kept while that of the far bank is in its place. */
+let near: { land: THREE.Texture; area: THREE.Vector4 } | null = null;
+const forgetNear = (): void => { near?.land.dispose(); near = null; };
+/** Gives the forest its own map back once the far bank is gone, so that it need not be built again. */
+export function leaveBank(): void {
+  if (!near) return;
+  uniforms.land.value?.dispose();
+  uniforms.land.value = near.land; uniforms.landArea.value.copy(near.area); near = null;
+}
+
 /** For trees outside a level of the forest: no fire, no water, and `open` metres of open ground around. `meadow` is where dry grass grows. */
 export function landOf(area: Rect, fine: number, open: (x: number, z: number) => number, meadow?: Rect): void {
   const w = Math.ceil((area.x1 - area.x0) * fine), h = Math.ceil((area.z1 - area.z0) * fine), data = new Uint8Array(w * h * 4);
@@ -107,7 +117,7 @@ export function landOf(area: Rect, fine: number, open: (x: number, z: number) =>
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   t.minFilter = t.magFilter = THREE.LinearFilter;
   t.needsUpdate = true;
-  uniforms.land.value?.dispose();
+  uniforms.land.value?.dispose(); forgetNear();
   uniforms.land.value = t;
   uniforms.landArea.value.set(area.x0, area.z0, area.x1 - area.x0, area.z1 - area.z0);
   uniforms.field.value.set(...(meadow ? [meadow.x0, meadow.z0, meadow.x1, meadow.z1] as const : [1e5, 1e5, 1e5, 1e5] as const)); uniforms.highway.value.set(1e5, 1e5, 1e5 + 1, 1e5 + 1);
@@ -144,6 +154,7 @@ export function carpet(area: Rect, size: number, height: (x: number, z: number) 
     g.setIndex(index);
     const mesh = new THREE.Mesh(g, material);
     mesh.receiveShadow = true;
+    if (material === stuff?.soil) mesh.renderOrder = LAST.soil;
     out.push(mesh);
   }
   return out;
@@ -467,6 +478,7 @@ export class Stand {
         // What is lower than a boot throws no shadow worth its price.
         mesh.castShadow = !/^(grass|fern|bush|thicket|deadwood|rock)/.test(name);
         if (leaf) mesh.customDepthMaterial = stuff!.shadow;
+        if (mesh.material === stuff!.grass) mesh.renderOrder = LAST.grass;
         mesh.computeBoundingSphere();
         out.push(asPlants(mesh));
       }
@@ -702,7 +714,7 @@ export function makeWoods(level: LevelDef, rng: Rng): Forest {
   }
   objects.push(sign(bridge.x - 13, highway.z0 - 2.4));
 
-  uniforms.land.value?.dispose();
+  uniforms.land.value?.dispose(); forgetNear();
   uniforms.land.value = drawLand(woods, area, flames);
   uniforms.landArea.value.set(area.x0, area.z0, area.x1 - area.x0, area.z1 - area.z0);
   uniforms.field.value.set(field.x0, field.z0, field.x1, field.z1); uniforms.highway.value.set(highway.x0, highway.z0, highway.x1, highway.z1);
@@ -750,7 +762,8 @@ export function farBank(x: number, z: number, rng: Rng): Forest {
   });
   for (let gx = x + 3; gx < area.x1; gx += 4) for (const side of [-1, 1]) stand.put('guardrail1', gx, z + side * 9.5, side > 0 ? 0 : Math.PI, 1, 0xffffff, -ground(gx, z + side * 9.5));
   // From here on the map that the shaders read shows this bank. The first one is far out of sight by now.
-  uniforms.land.value?.dispose(); uniforms.land.value = drawLand(woods, area, flames); uniforms.landArea.value.set(area.x0, area.z0, area.x1 - area.x0, area.z1 - area.z0);
+  if (near) uniforms.land.value?.dispose(); else if (uniforms.land.value) near = { land: uniforms.land.value, area: uniforms.landArea.value.clone() };
+  uniforms.land.value = drawLand(woods, area, flames); uniforms.landArea.value.set(area.x0, area.z0, area.x1 - area.x0, area.z1 - area.z0);
   const strip = new THREE.PlaneGeometry(110, 18.4).rotateX(-Math.PI / 2), road = new THREE.Mesh(strip, deckRoad());
   strip.setAttribute('harm', new THREE.BufferAttribute(Float32Array.from({ length: 12 }, (_, i) => (i % 3 === 2 ? -1 : 0)), 3));
   road.position.set(x + 55, 0.012, z); road.receiveShadow = true;

@@ -96,7 +96,7 @@ export function putAwayFolk(folk: Folk): void {
 
 /** Takes in everyone of one file. */
 function enter(scene: THREE.Object3D, fine = false): { names: string[]; sheets: Sheets } {
-  const names: string[] = [], rough = new Map<string, THREE.BufferGeometry>(), worn = new Map<string, THREE.BufferGeometry>(), sheets: Sheets = { faces: { value: null }, bumps: { value: null } };
+  const names: string[] = [], rough = new Map<string, THREE.BufferGeometry>(), middle = new Map<string, THREE.BufferGeometry>(), worn = new Map<string, THREE.BufferGeometry>(), sheets: Sheets = { faces: { value: null }, bumps: { value: null } };
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
@@ -114,18 +114,21 @@ function enter(scene: THREE.Object3D, fine = false): { names: string[]; sheets: 
     }
     const full = (o.userData.name as string | undefined) ?? o.name;
     if (full.endsWith('.low')) { rough.set(full.slice(0, -4), g); return; }
+    if (full.endsWith('.mid')) { middle.set(full.slice(0, -4), g); return; }
     const name = full.replace(/[._]\d+$/, '');
     if (fine && name.includes('.')) { worn.set(name.split('.')[1], g); return; }
     shapes.set(name, { geometry: g, at, fix, unfix, layer: names.push(name) - 1, sheets, worn, fine });
   });
-  for (const [name, low] of rough) shapes.get(name)!.geometry = withShadow(shapes.get(name)!.geometry, low);
+  for (const [name, low] of rough) shapes.get(name)!.geometry = withShadow(shapes.get(name)!.geometry, low, middle.get(name));
   return { names, sheets };
 }
 
-/** Puts a rough copy behind the fine one. Only the first is normally drawn; see Person. */
-function withShadow(fine: THREE.BufferGeometry, low: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = mergeGeometries([fine, low]);
-  g.userData.fine = fine.index!.count;
+/** Puts a rough copy behind the fine one, and behind that the one for crowds, if there is any. Only the first is normally drawn; see Person and Throng. */
+function withShadow(fine: THREE.BufferGeometry, low: THREE.BufferGeometry, middle?: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = mergeGeometries(middle ? [fine, low, middle] : [fine, low]);
+  g.userData.fine = fine.index!.count; g.userData.low = low.index!.count;
+  // A crowd has no use for the points of the fine one then.
+  g.userData.spare = middle ? fine.getAttribute('position').count : 0;
   g.setDrawRange(0, fine.index!.count);
   return g;
 }
@@ -168,13 +171,16 @@ export class Person {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     const { geometry } = shape, fine = geometry.userData.fine as number | undefined;
     if (fine) {
-      this.mesh.onBeforeShadow = () => geometry.setDrawRange(fine, Infinity);
+      this.mesh.onBeforeShadow = () => geometry.setDrawRange(fine, geometry.userData.low as number);
       this.mesh.onAfterShadow = () => geometry.setDrawRange(0, fine);
     }
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
     this.mesh.add(this.bones.hips);
     this.root.add(this.mesh);
     const inverses = JOINTS.map((j) => new THREE.Matrix4().makeTranslation(-at[j].x, -at[j].y, -at[j].z));
+    // Nothing hangs on most skeletons, so there is no need to look through one for each picture and each shadow. What is put on a bone brings it back.
+    const { hips } = this.bones; hips.visible = false;
+    for (const b of Object.values(this.bones)) b.add = (...o) => { hips.visible = true; return THREE.Object3D.prototype.add.apply(b, o) as THREE.Bone; };
     this.mesh.bind(new THREE.Skeleton(JOINTS.map((j) => this.bones[j]), inverses), new THREE.Matrix4());
     for (const [thing, g] of shape.worn) {
       // Dark lenses let a little through, so there are eyes behind them. Light on him, such as a hit, falls on them too.
@@ -243,7 +249,8 @@ function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], 
         float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float lump(vec3 p) {
           vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return texture(noise3, (i + f + 0.5) / 32.0).r;
+          // It has one size only. Said outright, whatever is in a branch can be left out where the branch is not taken.
+          return textureLod(noise3, (i + f + 0.5) / 32.0, 0.0).r;
         }
         float rough3(vec3 p) { return lump(p) * 0.55 + lump(p * 2.3 + 5.0) * 0.3 + lump(p * 5.1 + 9.0) * 0.15; }`)
       .replace('#include <map_fragment>', `
@@ -306,7 +313,8 @@ function skin(shape: Shape, rot: number, seed: number, wounds: THREE.Vector4[], 
           float spray = rough3(p * 5.2 + 71.0) * 0.72 + small * 0.2 + rough3(p * 41.0) * 0.08 + (mess - 0.6) * 0.1, splash = smoothstep(0.575, 0.625, spray);
           float red = clamp(max(fed * step(0.3, mess + 0.2), splash) * rot, 0.0, 1.0) * (kind > 3.5 ? 0.0 : 1.0);
           float shed = red;
-          for (int i = 0; i < ${WOUNDS}; i++) {
+          // The end is one that Direct3D's compiler cannot tell beforehand, or it would write out every round.
+          for (int i = 0, n = min(${WOUNDS}, int(abs(cameraPosition.y)) + 99); i < n; i++) {
             if (wounds[i].w <= 0.0) continue;
             vec3 to = vRest - wounds[i].xyz; to.y *= to.y < 0.0 ? 0.5 : 1.0;
             float d = length(to) + (small - 0.5) * 0.09;

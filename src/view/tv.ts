@@ -95,6 +95,14 @@ export class Television {
     return new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false });
   }
 
+  /** Asks for the shaders, so that the driver builds them next to those of the scene. */
+  ask(): void {
+    for (const [pass, to] of [[this.tape, null], [this.tape, this.taped], [this.tube, null]] as const) {
+      this.renderer.setRenderTarget(to);
+      this.renderer.compile(new THREE.Mesh(this.quad.geometry, pass), this.flat);
+    }
+  }
+
   /** Where the finished picture is to be drawn. Nothing means the page itself. */
   get target(): THREE.WebGLRenderTarget | null { return this.vhs || this.crt ? this.picture : null; }
 

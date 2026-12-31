@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { crowsReady } from '../../assets/crows';
 import { heliReady } from '../../assets/helicopter';
 import { ESCAPE_BEATS } from '../../data/escape';
@@ -5,13 +6,14 @@ import { BEATS } from '../../data/rescue';
 import { canvasReady } from '../../assets/canvas';
 import { Escape, hasEscape } from './escape/escape';
 import { open } from '../../assets/packs';
+import { Scout } from '../rehearsal';
 import { hasRescue, Rescue } from './rescue';
 import type { Film, FilmStage } from './stage';
 
 export { hasEscape, hasRescue };
 
 /** One film: it is told what time it is and draws that moment. */
-export interface Movie { /** Makes one that was shown before ready to be shown again. Without this a new one is built for each showing. */ again?(): void; rehearse(): Iterable<void>; to(t: number, dt?: number): void; show(): void; stop(): void }
+export interface Movie { /** Makes one that was shown before ready to be shown again. Without this a new one is built for each showing. */ again?(): void; /** Sets every shot up in turn without drawing it. */ looks(): Iterable<{ scene: THREE.Scene; camera: THREE.Camera }>; rehearse(): Iterable<void>; to(t: number, dt?: number): void; show(): void; stop(): void }
 export type Title = 'rescue' | 'escape';
 /** `black` is when the picture goes for good. */
 const TITLES: Record<Title, { black: number; sfx: string; score: string; make(on: FilmStage): Movie }> = {
@@ -77,12 +79,27 @@ class Player {
 /** The cast that stays, so that the programs its looks run on are kept. */
 const rehearsed = new Map<Title, Movie>();
 
+/**
+ * After a stutter the picture is behind its sound. It then runs half as fast again until it has caught up, instead of leaping there, which
+ * would leave out what happened meanwhile. `pace` is how long a picture usually takes, so that a slow computer keeps up as well.
+ */
+export class Chase {
+  private pace = 1 / 60;
+  /** The moment to show next: `from` is the one shown last, `to` where the sound is, `took` the seconds between the two pictures. */
+  next(from: number, to: number, took: number): number {
+    this.pace += (Math.min(took, this.pace * 2) - this.pace) * 0.15;
+    return Math.max(from, Math.min(to, from + this.pace * 1.5));
+  }
+}
+
 /** Shows the film with its sound. `done` settles when the picture has gone black for good, however it got there. */
 export class Reel implements Film {
   readonly done: Promise<void>;
   private finish!: () => void;
   private player: Player | null = null;
   private last = 0;
+  private readonly chase = new Chase();
+  private shownAt = NaN;
   private over = false;
   private readonly hush = () => { if (document.hidden) this.player?.stop(0.2); };
   private constructor(private readonly movie: Movie, private readonly black: number, private readonly shade: (black: number) => void) {
@@ -106,7 +123,9 @@ export class Reel implements Film {
     // The first picture, a page that was hidden, and a browser that woke its sound up: go on from where the picture was.
     if (!(t - this.last < 0.7)) { player.play(this.last); t = this.last; }
     if (this.over) return;
-    this.last = Math.max(this.last, t, 0);
+    const now = performance.now() / 1000, took = now - this.shownAt;
+    this.shownAt = now;
+    this.last = took < 0.7 ? this.chase.next(this.last, t, took) : Math.max(this.last, t, 0);
     if (this.last >= this.black) { this.shade(1); this.end(); return; }
     movie.to(this.last, dt); movie.show();
     this.shade(1 - Math.min(1, this.last / 1.1));
@@ -129,7 +148,16 @@ export async function rehearse(on: FilmStage, title: Title = 'rescue'): Promise<
   const movie = TITLES[title].make(on); rehearsed.set(title, movie);
   // Its pictures are on their way to the graphics card.
   await new Promise((r) => setTimeout(r, 300));
-  for (const _ of movie.rehearse()) await new Promise((r) => requestAnimationFrame(r));
+  // First without pictures, so that the driver builds the shaders of all shots side by side, as it does for a boss.
+  const { renderer, post } = on, scouts = new Map<THREE.Scene, Scout>(), breathe = () => new Promise((r) => setTimeout(r));
+  for (const { scene, camera } of movie.looks()) {
+    let scout = scouts.get(scene);
+    if (!scout) scouts.set(scene, (scout = new Scout(renderer, scene, camera)));
+    renderer.setRenderTarget(post.target); scout.look(); renderer.setRenderTarget(null);
+    await breathe();
+  }
+  for (const scout of scouts.values()) await scout.ready();
+  for (const _ of movie.rehearse()) await breathe();
 }
 
 /** The sound of coming to, and the seconds since. */

@@ -172,19 +172,31 @@ function load(level: LevelDef, then: () => void | Promise<void>): void {
   if (level === world.level) { void then(); return; }
   go('loading');
   // The first of these still comes before the word is on the screen.
-  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => void bring(level).then(() => { void then(); }, broken))));
+  // A window that is covered gets no more frames, but should go on loading.
+  const shown = new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))), covered = new Promise((done) => setTimeout(done, 500));
+  void Promise.race([shown, covered]).then(() => bring(level)).then(() => { void then(); }, broken);
 }
 /** Reads what a level needs that is not here yet, and puts it in place of what the last one needed. */
 async function bring(level: LevelDef): Promise<void> {
   const [settle] = await Promise.all([gather(level), sound.gather(needsOf(level).sounds)]);
   settle();
 }
+const rehearsedBosses = new Set<LevelDef>();
+/** Fights the boss once behind the word on the screen, or his scenes would halt wherever something is seen for the first time. */
+async function rehearseBoss(level: LevelDef): Promise<void> {
+  if (!hasBoss(level) || rehearsedBosses.has(level)) return;
+  rehearsedBosses.add(level);
+  if (screen !== 'film') go('loading');
+  try { await view.rehearse((atBoss) => new World(level, 1, null, atBoss)); } catch (error) { console.error('The boss could not be rehearsed', error); }
+}
 /** The film that ends this level, if there is one and all that plays in it is here. */
 const filmOf = (): Title | null => (world.level.roof && rescueReady() ? 'rescue' : world.level.finale === 'escape' && escapeReady() ? 'escape' : null);
 /** The roof and the big top lead into a film, which is drawn once behind the word on the screen. */
 const begin = (next: Session) => load(next.level.def, async () => {
+  await rehearseBoss(next.level.def);
   play(next);
-  if (view.strangers()) { go('loading'); await view.warmUp(async () => {}); go('playing'); }
+  // A rehearsal has shown everyone who lives there.
+  if (!hasBoss(next.level.def) && view.strangers()) { go('loading'); await view.warmUp(async () => {}); go('playing'); }
   const title = filmOf();
   if (!title) return;
   go('loading');
@@ -369,6 +381,7 @@ async function fly(title: Title): Promise<void> {
   }
   // Built in the dark, while the music dies away.
   try { await bring(next.level.def); } catch (error) { broken(error); return; }
+  await rehearseBoss(next.level.def);
   session = next;
   stage(new World(next.level.def, Date.now(), next.carried, false));
   const { player } = world, { start } = world.level;
@@ -743,4 +756,4 @@ go('start');
 requestAnimationFrame(frame);
 
 // Handle for browser tests and for poking at the game from the console.
-Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, levels: LEVELS, waves: async () => { await bring(WAVES_ENTRY.def); play(waveGame()); }, begin: (level = LEVELS[0], beaten: string[] = []) => begin({ ...newGame(), level, beaten }), play: async (level = LEVELS[0], atBoss = false) => { await bring(level.def); play({ ...newGame(), level, atBoss }); } } });
+Object.assign(window, { zombiePlague: { get world() { return world; }, get screen() { return screen; }, input, view, levels: LEVELS, waves: async () => { await bring(WAVES_ENTRY.def); play(waveGame()); }, begin: (level = LEVELS[0], beaten: string[] = []) => begin({ ...newGame(), level, beaten }), play: async (level = LEVELS[0], atBoss = false) => { await bring(level.def); await rehearseBoss(level.def); play({ ...newGame(), level, atBoss }); } } });
