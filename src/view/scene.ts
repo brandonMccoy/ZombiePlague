@@ -221,7 +221,7 @@ export class SceneView {
   private readonly litter = new Litter(this.dynamic, (x, z) => this.floor(x, z));
   private readonly scenery: THREE.Group[] = [];
   /** Scenery colours from before anything was charred, for the next run. */
-  private readonly unburnt = new Map<THREE.BufferAttribute, ArrayLike<number>>();
+  private readonly unburnt: { colors: THREE.BufferAttribute; from: number; was: Float32Array }[] = [];
   private readonly plain = new WeakMap<THREE.Material, THREE.Color>();
   private readonly effects: Effects;
   private readonly acid: Acid;
@@ -508,7 +508,8 @@ export class SceneView {
     const all: THREE.Object3D[] = [];
     // Whatever is not left out for being off screen is drawn, and so sent.
     this.scene.traverseVisible((o) => { if (o instanceof THREE.Mesh && o.frustumCulled) { o.frustumCulled = false; all.push(o); } });
-    try { picture(); } finally { for (const o of all) o.frustumCulled = true; }
+    this.throngs.whole = true;
+    try { picture(); } finally { for (const o of all) o.frustumCulled = true; this.throngs.whole = false; }
   }
 
   /** What the first days of the outbreak left on the street. */
@@ -623,8 +624,9 @@ export class SceneView {
     this.zombies.clear();
     this.pickups.clear();
     this.corpses = [];
-    for (const [colors, before] of this.unburnt) { (colors.array as Float32Array).set(before); colors.clearUpdateRanges(); colors.needsUpdate = true; }
-    this.unburnt.clear();
+    // The last one first, as two may overlap.
+    for (const { colors, from, was } of this.unburnt.reverse()) { (colors.array as Float32Array).set(was, from); colors.clearUpdateRanges(); colors.needsUpdate = true; }
+    this.unburnt.length = 0;
     this.effects.clear();
     this.acid.clear();
     this.throwing.clear();
@@ -1739,14 +1741,18 @@ export class SceneView {
       const { center, radius } = mesh.geometry.boundingSphere!;
       if (Math.abs(center.x - o.x) > radius + 7 || Math.abs(center.z - o.z) > radius + 7) continue;
       const reach = o.prop === 'tree' ? 1.8 : 0.12;
-      let touched = false, first = 0, last = 0;
-      for (let i = 0; i < at.count; i++) {
-        if (Math.abs(at.getX(i) - o.x) > 7 || Math.abs(at.getZ(i) - o.z) > 7 || distanceTo(o.shape, at.getX(i), at.getZ(i)) > reach) continue;
-        if (!touched) { touched = true; first = i; if (!this.unburnt.has(colors)) this.unburnt.set(colors, (colors.array as Float32Array).slice()); }
-        colors.setXYZ(i, colors.getX(i) * 0.12, colors.getY(i) * 0.11, colors.getZ(i) * 0.1);
-        last = i;
+      // Straight from the lists, as there may be a million corners.
+      const spots = at instanceof THREE.BufferAttribute && at.array instanceof Float32Array ? at.array : Float32Array.from({ length: at.count * 3 }, (_, i) => at.getComponent((i / 3) | 0, i % 3)), tints = colors.array as Float32Array, found: number[] = [], { x: ox, z: oz } = o;
+      for (let i = 0, n = at.count * 3; i < n; i += 3) {
+        const x = spots[i], z = spots[i + 2];
+        if (x - ox > 7 || ox - x > 7 || z - oz > 7 || oz - z > 7 || distanceTo(o.shape, x, z) > reach) continue;
+        found.push(i / 3);
       }
-      if (touched) { colors.addUpdateRange(first * colors.itemSize, (last - first + 1) * colors.itemSize); colors.needsUpdate = true; }
+      if (!found.length) continue;
+      const size = colors.itemSize, from = found[0] * size, end = (found[found.length - 1] + 1) * size;
+      this.unburnt.push({ colors, from, was: tints.slice(from, end) });
+      for (const i of found) { tints[i * size] *= 0.12; tints[i * size + 1] *= 0.11; tints[i * size + 2] *= 0.1; }
+      colors.addUpdateRange(from, end - from); colors.needsUpdate = true;
     }
   }
 
