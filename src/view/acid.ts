@@ -19,22 +19,43 @@ export function hills(rnd: () => number, cells: number): (x: number, y: number) 
   };
 }
 
+/** The same hills at every point of a picture, `size` points to each side, in rows. */
+function land(rnd: () => number, cells: number, size: number): Float32Array {
+  const grid = Float32Array.from({ length: cells * cells }, rnd), out = new Float32Array(size * size);
+  const near = new Int32Array(size), next = new Int32Array(size), share = new Float64Array(size);
+  for (let i = 0; i < size; i++) { const at = (i / size) * cells, k = Math.floor(at); near[i] = k; next[i] = (k + 1) % cells; share[i] = (at - k) ** 2 * (3 - 2 * (at - k)); }
+  for (let j = 0, n = 0; j < size; j++) {
+    const a = near[j] * cells, b = next[j] * cells, v = share[j];
+    for (let i = 0; i < size; i++, n++) {
+      const l = near[i], r = next[i], u = share[i], up = grid[a + l] + (grid[a + r] - grid[a + l]) * u, down = grid[b + l] + (grid[b + r] - grid[b + l]) * u;
+      out[n] = up + (down - up) * v;
+    }
+  }
+  return out;
+}
+
 /** Murky bile: a ragged pool with flung drops, scum where it is drying, and a surface that catches the light. */
 function bile(): { map: THREE.Texture; bump: THREE.Texture } {
-  const size = 512, rnd = makeRng(11), octaves = [4, 8, 16, 32, 64].map((cells) => hills(rnd, cells));
-  const fbm = (x: number, y: number, from = 0) => octaves.slice(from).reduce((sum, o, i) => sum + o(x, y) / 2 ** (i + 1), 0) / (1 - 0.5 ** (5 - from));
+  const size = 512, rnd = makeRng(11), octaves = [4, 8, 16, 32, 64].map((cells) => land(rnd, cells, size));
+  const fbm = (from: number) => {
+    const out = new Float64Array(size * size), whole = 1 - 0.5 ** (octaves.length - from);
+    octaves.slice(from).forEach((o, i) => { const share = 0.5 ** (i + 1) / whole; for (let n = 0; n < out.length; n++) out[n] += o[n] * share; });
+    return out;
+  };
+  const rough = fbm(1), fine = fbm(2);
   const drops = Array.from({ length: 34 }, () => { const a = rnd() * 6.28, d = FILL + rnd() * 0.1; return [Math.cos(a) * d, Math.sin(a) * d, 0.008 + rnd() ** 2 * 0.03]; });
   const canvases = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = c.height = size; return c; });
   const [paint, height] = canvases.map((c) => c.getContext('2d')!.createImageData(size, size));
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const u = i / size, v = j / size, x = u * 2 - 1, y = v * 2 - 1, r = Math.hypot(x, y);
+    const at = j * size + i, x = (i / size) * 2 - 1, y = (j / size) * 2 - 1, r = Math.hypot(x, y);
     // How far this spot lies inside the ragged edge.
-    let inside = FILL + (fbm(u, v, 1) - 0.5) * 0.5 - r;
-    for (const [dx, dy, dr] of drops) inside = Math.max(inside, dr - Math.hypot(x - dx, y - dy));
+    let inside = FILL + (rough[at] - 0.5) * 0.5 - r;
+    // Below zero it makes no difference how far.
+    if (r > FILL - 0.05) for (const [dx, dy, dr] of drops) { const far = (x - dx) ** 2 + (y - dy) ** 2; if (far < dr * dr) inside = Math.max(inside, dr - Math.sqrt(far)); }
     const cover = clamp(inside / 0.025, 0, 1) * clamp((1 - r) / 0.03, 0, 1), deep = clamp(inside / 0.3, 0, 1);
-    const murk = fbm(v, u, 1), grain = fbm(u, v, 2);
+    const murk = rough[i * size + j], grain = fine[at];
     const scum = clamp((murk - 0.52) * 7, 0, 1) * clamp(grain * 2 - 0.5, 0, 1), rim = clamp(1 - inside / 0.07, 0, 1) * clamp(grain * 2.4 - 0.7, 0, 1);
-    const light = 0.35 + murk * 0.6 + grain * 0.5, pale = Math.max(scum * 0.6, rim * 0.7), n = (j * size + i) * 4;
+    const light = 0.35 + murk * 0.6 + grain * 0.5, pale = Math.max(scum * 0.6, rim * 0.7), n = at * 4;
     paint.data[n] = lerp(30, 124, pale) * light; paint.data[n + 1] = lerp(44, 134, pale) * light; paint.data[n + 2] = lerp(6, 50, pale) * light;
     paint.data[n + 3] = 255 * cover * lerp(0.62, 0.93, deep);
     height.data[n] = height.data[n + 1] = height.data[n + 2] = 255 * clamp(deep * 0.3 + murk * 0.4 + pale * 0.3, 0, 1); height.data[n + 3] = 255;

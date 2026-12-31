@@ -172,7 +172,9 @@ function load(level: LevelDef, then: () => void | Promise<void>): void {
   if (level === world.level) { void then(); return; }
   go('loading');
   // The first of these still comes before the word is on the screen.
-  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => void bring(level).then(() => { void then(); }, broken))));
+  // A window that is covered gets no more frames, but should go on loading.
+  const shown = new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))), covered = new Promise((done) => setTimeout(done, 500));
+  void Promise.race([shown, covered]).then(() => bring(level)).then(() => { void then(); }, broken);
 }
 /** Reads what a level needs that is not here yet, and puts it in place of what the last one needed. */
 async function bring(level: LevelDef): Promise<void> {

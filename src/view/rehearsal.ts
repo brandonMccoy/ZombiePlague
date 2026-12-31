@@ -85,6 +85,9 @@ export function keepPrograms({ info }: THREE.WebGLRenderer): void {
 type Drawn = THREE.Object3D & { material?: THREE.Material | THREE.Material[] };
 const materials = ({ material }: Drawn): THREE.Material[] => (material ? [material].flat() : []);
 
+/** Milliseconds without a single program done, after which nobody waits for the rest any longer. The largest take a few seconds. */
+export const PATIENCE = 20_000;
+
 /** Finds what a scene has that was not there before, and has its programs built without waiting for them. */
 export class Scout {
   private readonly asked = new Set<string>();
@@ -131,11 +134,16 @@ export class Scout {
   /** Waits until the driver has built all that came into sight. The rest may never be needed. Older drivers cannot say, and make the page wait at the first picture instead. */
   async ready(): Promise<void> {
     if (!this.renderer.extensions.has('KHR_parallel_shader_compile')) return;
-    let programs = [...(this.renderer.info.programs ?? [])] as unknown as { cacheKey: string; isReady(): boolean; getUniforms(): unknown }[];
-    for (;;) {
+    let programs = [...(this.renderer.info.programs ?? [])] as unknown as { cacheKey: string; program?: unknown; isReady(): boolean; getUniforms(): unknown }[];
+    const gl = this.renderer.getContext();
+    for (let least = Infinity, since = performance.now(); ;) {
       // Asking for its uniforms ends the build. The browser keeps nothing for the next start of a program that was built and never used.
-      programs = programs.filter((p) => { if (!p.isReady()) return true; p.getUniforms(); return false; });
+      // One that was thrown away meanwhile will never be done.
+      programs = programs.filter((p) => { if (!p.program) return false; if (!p.isReady()) return true; p.getUniforms(); return false; });
       if (!programs.some((p) => this.shown.has(p.cacheKey))) return;
+      // Should the driver never call one done, the first picture waits for it instead, which cannot go on for ever.
+      if (programs.length < least) { least = programs.length; since = performance.now(); } else if (performance.now() - since > PATIENCE) return;
+      gl.flush();
       await new Promise((done) => setTimeout(done, 20));
     }
   }

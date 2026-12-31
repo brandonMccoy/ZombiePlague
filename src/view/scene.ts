@@ -78,7 +78,7 @@ import { climbOut, parkShare, watchNews } from './opening';
 import { makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield } from '../assets/citygear';
 import { crawl } from './crawler';
 import { Citizen, felled, GAIT, hugged, isCitizen, limp, Litter } from './citizens';
-import { castOf, fightThrough, parade, keepPrograms, Scout } from './rehearsal';
+import { castOf, fightThrough, parade, keepPrograms, PATIENCE, Scout } from './rehearsal';
 import { climbLadder, held, leapOver, wade } from './wading';
 import { wakes } from './water';
 import { CREEK } from '../data/woods';
@@ -561,10 +561,13 @@ export class SceneView {
     material.needsUpdate = true;
     this.post.ask(); this.tv.ask();
     // The graphics driver works on them all at once, away from the page. Older ones cannot say how far they are, and make the page wait below.
-    const shaders = this.renderer.extensions.has('KHR_parallel_shader_compile') ? [...(this.renderer.info.programs ?? [])] as unknown as { isReady(): boolean }[] : [];
-    for (let ready = 0; ready < shaders.length;) {
+    const shaders = this.renderer.extensions.has('KHR_parallel_shader_compile') ? [...(this.renderer.info.programs ?? [])] as unknown as { program?: unknown; isReady(): boolean }[] : [];
+    for (let ready = 0, since = performance.now(); ready < shaders.length;) {
+      this.renderer.getContext().flush();
       await new Promise((done) => setTimeout(done, 30));
-      ready = shaders.filter((s) => s.isReady()).length;
+      const before = ready;
+      ready = shaders.filter((s) => !s.program || s.isReady()).length;
+      if (ready > before) since = performance.now(); else if (performance.now() - since > PATIENCE) break;
       if (ready < shaders.length) void progress(ready / shaders.length);
     }
     await progress(1);
