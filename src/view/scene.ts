@@ -1154,7 +1154,7 @@ export class SceneView {
       s.x = l.position.x; s.y = l.position.y; s.z = l.position.z; s.cone = cone;
       s.color.copy(l.color); s.power = l.intensity * share;
     };
-    this.lampLights.forEach((l, i) => show(i, l, i === LAMP_LIGHTS - 1 && this.sought > 0.5 ? 0 : 0.0024, true));
+    this.lampLights.forEach((l, i) => show(i, l, (i === LAMP_LIGHTS - 1 && this.sought > 0.5) || (i === 2 && this.onEngine) ? 0 : 0.0024, true));
     this.fireLights.forEach((l, i) => show(LAMP_LIGHTS + i, l, 0.0016, false));
     show(LAMP_LIGHTS + FIRE_LIGHTS, this.beacon, 0.0011, false);
     this.effects.lights(lights.slice(LAMP_LIGHTS + FIRE_LIGHTS + 1));
@@ -1168,6 +1168,8 @@ export class SceneView {
 
   /** How far one of the lamps has turned to the boss of the parking lot, 0 to 1. */
   private sought = 0;
+  /** Whether the engine of the zoo has one of the street's lights, which then leaves no haze in the air. */
+  private onEngine = false;
 
   /** Moves the few real lights to whatever is nearest, and dims each before it has to jump. */
   private lightStreet(dt: number): void {
@@ -1211,8 +1213,9 @@ export class SceneView {
     });
     // The engine of the zoo takes over the third while it is about.
     const { train } = this.zoo;
+    this.onEngine = false;
     if (train?.root.visible) {
-      const light = this.lampLights[2], off = away(train.cars[0].position), taken = off < 48;
+      const light = this.lampLights[2], off = away(train.cars[0].position), taken = this.onEngine = off < 48;
       if (taken) train.headlight(light, clamp((48 - off) / 8, 0, 1)); else light.intensity *= clamp((off - 48) / 8, 0, 1);
       light.penumbra = taken ? 0.7 : 0.9; light.decay = taken ? 1.7 : 1.2;
     }
