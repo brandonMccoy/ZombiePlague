@@ -4,28 +4,30 @@ import { crystal, iceMaterial } from './rink';
 
 /**
  * The ice that has grown on him: nine plates in the order in which they come off, shaped to the body under them. Where each lies, in the
- * model's metres of a real bear: a spot on him, the way it faces, and how far it goes along him and round him.
+ * model's metres of a real bear: a spot on the older bear, the same spot `on` Brandon's, the way it faces, and how far it goes along him and round him.
  */
-const PLATES: readonly { bone: PolarBone; at: [number, number, number]; faces: [number, number, number]; long: number; wide: number; spikes: number }[] = [
-  { bone: 'thighL', at: [0.26, 0.92, -0.52], faces: [1, 0.25, -0.1], long: 0.24, wide: 0.23, spikes: 4 },
-  { bone: 'armR', at: [-0.28, 0.92, 0.52], faces: [-1, 0.2, 0.2], long: 0.17, wide: 0.24, spikes: 4 },
-  { bone: 'neck', at: [0, 1.38, 0.92], faces: [0, 1, 0.12], long: 0.21, wide: 0.24, spikes: 5 },
-  { bone: 'hips', at: [0, 1.36, -0.72], faces: [0, 1, -0.25], long: 0.27, wide: 0.30, spikes: 7 },
-  { bone: 'thighR', at: [-0.26, 0.92, -0.52], faces: [-1, 0.25, -0.1], long: 0.24, wide: 0.23, spikes: 4 },
-  { bone: 'armL', at: [0.28, 0.92, 0.52], faces: [1, 0.2, 0.2], long: 0.17, wide: 0.24, spikes: 4 },
-  { bone: 'spine', at: [0, 1.40, -0.22], faces: [0, 1, 0], long: 0.27, wide: 0.31, spikes: 7 },
-  { bone: 'chest', at: [0, 1.42, 0.40], faces: [0, 1, 0.05], long: 0.30, wide: 0.34, spikes: 9 },
-  { bone: 'head', at: [0, 1.44, 1.38], faces: [0, 1, 0.15], long: 0.16, wide: 0.13, spikes: 3 },
+const PLATES: readonly { bone: PolarBone; at: [number, number, number]; on: [number, number, number]; faces: [number, number, number]; long: number; wide: number; spikes: number }[] = [
+  { bone: 'thighL', at: [0.26, 0.92, -0.52], on: [0.52, 0.98, -0.62], faces: [1, 0.25, -0.1], long: 0.24, wide: 0.23, spikes: 4 },
+  { bone: 'armR', at: [-0.28, 0.92, 0.52], on: [-0.52, 0.96, 0.66], faces: [-1, 0.2, 0.2], long: 0.17, wide: 0.24, spikes: 4 },
+  { bone: 'neck', at: [0, 1.38, 0.92], on: [0, 1.42, 1.02], faces: [0, 1, 0.12], long: 0.21, wide: 0.24, spikes: 5 },
+  { bone: 'hips', at: [0, 1.36, -0.72], on: [0, 1.68, -0.42], faces: [0, 1, -0.25], long: 0.27, wide: 0.30, spikes: 7 },
+  { bone: 'thighR', at: [-0.26, 0.92, -0.52], on: [-0.52, 0.98, -0.62], faces: [-1, 0.25, -0.1], long: 0.24, wide: 0.23, spikes: 4 },
+  { bone: 'armL', at: [0.28, 0.92, 0.52], on: [0.52, 0.96, 0.66], faces: [1, 0.2, 0.2], long: 0.17, wide: 0.24, spikes: 4 },
+  { bone: 'spine', at: [0, 1.40, -0.22], on: [0, 1.55, 0.12], faces: [0, 1, 0], long: 0.27, wide: 0.31, spikes: 7 },
+  { bone: 'chest', at: [0, 1.42, 0.40], on: [0, 1.58, 0.66], faces: [0, 1, 0.05], long: 0.30, wide: 0.34, spikes: 9 },
+  { bone: 'head', at: [0, 1.44, 1.38], on: [0, 1.41, 1.38], faces: [0, 1, 0.15], long: 0.16, wide: 0.13, spikes: 3 },
 ];
 const S = 2.2;
+/** Brandon's bear is this much wider than the older one. */
+const WIDER = 1.3;
 
 /** Hangs all of them on his bones. */
 export function iceArmor(it: PolarModel): THREE.Mesh[] {
   const skin = it.mesh.geometry.attributes.position as THREE.BufferAttribute, spots: THREE.Vector3[] = [], m = iceMaterial();
   for (let i = 0; i < skin.count; i += 2) spots.push(new THREE.Vector3().fromBufferAttribute(skin, i));
   let seed = 7; const luck = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  return PLATES.map(({ bone, at, faces, long, wide, spikes }) => {
-    const up = new THREE.Vector3(...faces).normalize(), along = new THREE.Vector3(0, 0, 1).addScaledVector(up, -up.z).normalize(), across = new THREE.Vector3().crossVectors(up, along), mid = new THREE.Vector3(...at).divideScalar(S), L = long / S, W = wide / S;
+  return PLATES.map(({ bone, at, on, faces, long, wide, spikes }) => {
+    const up = new THREE.Vector3(...faces).normalize(), along = new THREE.Vector3(0, 0, 1).addScaledVector(up, -up.z).normalize(), across = new THREE.Vector3().crossVectors(up, along), mid = new THREE.Vector3(...(it.own ? on : at)).divideScalar(S), k = it.own && bone !== 'head' ? WIDER : 1, L = (long * k) / S, W = (wide * k) / S;
     const near = spots.filter((o) => { const d = v.copy(o).sub(mid); return Math.abs(d.dot(along)) < L * 1.4 && Math.abs(d.dot(across)) < W * 1.4 && d.dot(up) > -0.17; });
     // How high his skin is there, seen from outside.
     const high = (a: number, b: number) => { let best = -0.12; for (const o of near) { const d = v.copy(o).sub(mid), x = d.dot(along) - a, y = d.dot(across) - b; if (x * x + y * y < 0.0009) best = Math.max(best, d.dot(up)); } return best; };

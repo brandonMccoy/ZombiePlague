@@ -111,6 +111,8 @@ class Bear implements PolarLook {
     this.breath += dt * (b.anger === 3 ? 0.8 : 0.45);
     const breath = b.deadFor > BEAR_DEATH.still ? 0 : Math.sin(this.breath * TAU), shake = o.tremble * 0.012 * Math.sin(time * 63), beat = b.gait * TAU, walks = clamp(b.speed / 3, 0, 1) * (1 - o.belly) * (1 - o.reach) * (1 - o.rear), run = clamp((b.speed - 4) / 3, 0, 1);
     this.root.position.set(b.x, b.lift, b.z); this.root.rotation.y = b.heading;
+    // Brandon's bear is shorter from his hips to his paws, and that paw has to come up in the middle of the hole.
+    it.root.position.z = it.own && b.scene >= 0 && b.scene < BEAR_SCENE.bursts - 1 ? 0.9 - BACK : -BACK;
     // Turned over, he rolls about his own middle.
     this.tip.rotation.set(o.pitch, 0, o.roll, 'XZY'); this.tip.position.y = o.up;
 
