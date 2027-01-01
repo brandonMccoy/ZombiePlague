@@ -3,7 +3,8 @@ import { JOINTS, PARENT, TOWARD, type Joint, type Person } from './people';
 import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
 
 /**
- * The parking attendant made by art/attendant.py: as a man, as what he turns into, and his chest as it opens at the end.
+ * The parking attendant that Brandon made in Tripo3D, see art/tripo_attendant.py: as a man, as what he turns into, that with its chest open, and who slides out of it.
+ * The one made by art/attendant.py can take his place. He has no other body for his end, and a `cage` inside that opens.
  * Like the other models they are not in the repository, and without them the fight goes on with boxes, see view/attendantstage.ts.
  */
 const pictures = import.meta.glob<string>('./models/attendant_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
@@ -11,8 +12,10 @@ const shapes = import.meta.glob<string>('./models/attendant_*/*.json', { query: 
 
 /** The files show a man of 1.8 metres. This makes the big one five metres tall on his knuckles. */
 export const ATTENDANT_SCALE = 3.3;
-type PartId = 'man' | 'body' | 'cage';
-const IDS: readonly PartId[] = ['man', 'body', 'cage'];
+type PartId = 'man' | 'body' | 'cage' | 'open' | 'host';
+/** He is Brandon's own. */
+export const ATTENDANT_OWN = './models/attendant_open/attendant_open.json' in shapes;
+const IDS: readonly PartId[] = ATTENDANT_OWN ? ['man', 'body', 'open', 'host'] : ['man', 'body', 'cage'];
 /** His fingers have a joint more than those of other people. */
 export type AttendantBone = Joint | 'clawL' | 'clawR' | 'jaw';
 export const ATTENDANT_BONES: readonly AttendantBone[] = [...JOINTS, 'clawL', 'clawR', 'jaw'];
@@ -44,19 +47,20 @@ export const attendantSkin = (): AttendantSkin => ({ ice: { value: 0 }, shock: {
 function material({ map, relief }: Part, id: PartId, skin: AttendantSkin): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map, normalMap: relief, side: THREE.DoubleSide, alphaTest: 0.4 });
   m.normalScale.set(1.2, -1.2);
+  const big = id === 'body' || id === 'open', old = !ATTENDANT_OWN;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, skin);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float swell, time;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vRest = position;
-        ${id === 'body' ? `// Muscles that will not stop growing: lumps that rise and crawl under his skin.
-        float beef = max(smoothstep(0.25, 0.45, abs(position.x)) * smoothstep(1.15, 0.95, abs(position.x)), smoothstep(0.8, 1.0, position.y) * smoothstep(1.62, 1.5, position.y));
+        ${big ? `// Muscles that will not stop growing: lumps that rise and crawl under his skin.
+        float beef = max(smoothstep(0.25, 0.45, abs(position.x)) * smoothstep(1.15, 0.95, abs(position.x)), ${id === 'open' ? '0.0' : 'smoothstep(0.8, 1.0, position.y) * smoothstep(1.62, 1.5, position.y)'});
         transformed += normal * swell * beef * (0.03 + 0.045 * sin(position.y * 17.0 + time * 7.0) * sin(position.x * 15.0 - time * 5.0) + 0.02 * sin(position.z * 31.0 + time * 11.0));` : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vRest; uniform float ice, shock, burn, blood, time, open, raw; float wet3 = 0.0; vec3 glow3 = vec3(0.0);${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float rough3 = lumps(vRest * 6.0) * 0.5 + lumps(vRest * 17.0) * 0.3 + lumps(vRest * 47.0) * 0.2;
-        ${id === 'body' ? `float gash = 1.0;
+        ${id === 'body' && old ? `float gash = 1.0;
         if (open > 0.0) {
           vec2 hole = (vRest.xy - vec2(0.0, 1.27)) / vec2(0.02 + 0.165 * open, 0.13 + 0.10 * open);
           gash = length(hole) - 1.0 + (lumps(vRest * 19.0) - 0.5) * 0.35;
@@ -64,7 +68,7 @@ function material({ map, relief }: Part, id: PartId, skin: AttendantSkin): THREE
           gash = vRest.z > 0.08 ? gash : 1.0;
         }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.006, 0.005), smoothstep(0.28, 0.02, gash)); wet3 = smoothstep(0.3, 0.05, gash) * 0.8;` : ''}
-        ${id === 'man' ? `// What is left of him: no skin, his clothes gone into the flesh.
+        ${id === 'man' && old ? `// What is left of him: no skin, his clothes gone into the flesh.
         float strand3 = lumps(vec3(vRest.x * 90.0, vRest.y * 14.0, vRest.z * 90.0)), under3 = dot(diffuseColor.rgb, vec3(0.4));
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.09, 0.008, 0.006), vec3(0.24, 0.040, 0.034), strand3) * (0.6 + under3) + diffuseColor.rgb * 0.10, raw); wet3 = raw * 0.9;` : ''}
         float soaked = smoothstep(0.0, 0.16, blood * 0.95 - rough3${id === 'man' ? ' + (1.0 - raw) * (smoothstep(0.34, 0.05, distance(vRest, vec3(-0.07, 1.50, 0.02))) * 0.8 - 0.35)' : ''});
@@ -102,8 +106,12 @@ export class Attendant {
   private readonly flesh = {} as Record<AttendantBone, THREE.Bone>;
   private readonly full: Record<string, THREE.Vector3> = {};
   private readonly man: Record<AttendantBone, { at: THREE.Vector3; less: number[] }> | null = null;
+  /** The same one with his chest open, on the same bones. */
+  readonly open: THREE.SkinnedMesh | null = null;
+  /** The middle of that hollow, seen from the joint of his chest. */
+  readonly hollow = new THREE.Vector3();
 
-  constructor(readonly id: 'man' | 'body', readonly skin: AttendantSkin) {
+  constructor(readonly id: 'man' | 'body' | 'host', readonly skin: AttendantSkin) {
     const { data, shape } = parts[id], { bones, at, full } = this, made = data.bones as Record<AttendantBone, { at: number[]; tip: number[] }>;
     for (const b of ATTENDANT_BONES) { full[b] = new THREE.Vector3(...made[b].at); full[`tip.${b}`] = new THREE.Vector3(...made[b].tip); }
     for (const [k, v] of Object.entries(full)) at[k] = v.clone();
@@ -122,7 +130,14 @@ export class Attendant {
     this.mesh.add(bones.hips);
     this.root.add(this.mesh);
     this.mesh.bind(new THREE.Skeleton(ATTENDANT_BONES.map((b) => this.flesh[b]), ATTENDANT_BONES.map((b) => new THREE.Matrix4().makeTranslation(-full[b].x, -full[b].y, -full[b].z))), new THREE.Matrix4());
+    if (id !== 'body' || !parts.open) return;
+    const torn = (this.open = new THREE.SkinnedMesh(parts.open.shape, material(parts.open, 'open', skin)));
+    torn.castShadow = torn.receiveShadow = true; torn.frustumCulled = false;
+    this.root.add(torn); torn.bind(this.mesh.skeleton, new THREE.Matrix4());
+    this.hollow.set(...(parts.open.data as { hollow: [number, number, number] }).hollow).sub(full.chest);
   }
+  /** Puts the one with the open chest in his place, or takes it away. */
+  tear(open: boolean): void { if (this.open) { this.open.visible = open; this.mesh.visible = !open; } }
 
   /** For everything that knows how to pose a person. */
   get person(): Person { return this as unknown as Person; }
@@ -156,7 +171,7 @@ export class Attendant {
   /** Makes parts of him so small that they cannot be seen. */
   hide(list: readonly AttendantBone[]): void { for (const j of list) { this.flesh[j].matrix.makeScale(0.01, 0.01, 0.01); this.flesh[j].matrixWorldNeedsUpdate = true; } }
 
-  dispose(): void { (this.mesh.material as THREE.Material).dispose(); this.mesh.skeleton.dispose(); }
+  dispose(): void { for (const m of [this.mesh, this.open]) (m?.material as THREE.Material | undefined)?.dispose(); this.mesh.skeleton.dispose(); }
 }
 
 /** The inside of his chest: a hollow, and two doors of rib and meat. Hangs from the chest of the big one. */

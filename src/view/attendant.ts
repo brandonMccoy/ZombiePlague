@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Attendant, ATTENDANT_BONES, ATTENDANT_SCALE as S, attendantReady, attendantSkin, Cage, type AttendantBone } from '../assets/attendant';
+import { Attendant, ATTENDANT_BONES, ATTENDANT_OWN as OWN, ATTENDANT_SCALE as S, attendantReady, attendantSkin, Cage, type AttendantBone } from '../assets/attendant';
 import { clip, hasMoves, movesOf, Pose } from '../assets/moves';
 import { looksOf, Person } from '../assets/people';
 import { ATTENDANT, ATTENDANT_DEATH as END, ATTENDANT_SCENE as SCENE, PROWL } from '../data/attendant';
@@ -33,9 +33,18 @@ interface Shape {
   walks: number[];
 }
 const PARTS = ['hips', 'back', 'head', 'right', 'left', 'fists', 'feet', 'walks'] as const;
-/** On his knuckles, as he always stands. */
-const STAND: Shape = { hips: [0.565, -0.24, 0.36, 0, 0], back: [0.40, 0, 0], head: [-0.62, 0, 0, 0.12], right: [0.50, 0.25, 0.10], left: [0.50, 0.25, 0.10], fists: [1.5, 0, 1.5, 0], feet: [0.27, -0.16, 0, 0], walks: [1, 1, 0] };
-const shape = (s: Partial<Shape>): Shape => ({ ...STAND, ...s });
+/** On his knuckles, as the older one always stands. */
+const KNUCKLES: Shape = { hips: [0.565, -0.24, 0.36, 0, 0], back: [0.40, 0, 0], head: [-0.62, 0, 0, 0.12], right: [0.50, 0.25, 0.10], left: [0.50, 0.25, 0.10], fists: [1.5, 0, 1.5, 0], feet: [0.27, -0.16, 0, 0], walks: [1, 1, 0] };
+/** Brandon's has longer legs and shorter arms. He stands upright and stoops, with his arms hanging, and goes down on his knuckles only to run. */
+const HULK: Shape = { hips: [0.84, -0.05, 0.14, 0, 0], back: [0.40, 0, 0], head: [-0.42, 0, 0, 0.12], right: [0.52, 0.66, 0.26], left: [0.52, 0.66, 0.26], fists: [0.9, 0, 0.9, 0], feet: [0.33, -0.04, 0, 0], walks: [0, 0, 0] };
+const CHARGE: Shape = { hips: [0.62, -0.28, 0.72, 0, 0], back: [0.50, 0, 0], head: [-1.0, 0, 0, 0.35], right: [0.44, 0.17, 0.10], left: [0.44, 0.17, 0.10], fists: [1.5, 0, 1.5, 0], feet: [0.30, -0.20, 0, 0], walks: [1, 1, 0] };
+const STAND = OWN ? HULK : KNUCKLES;
+/** What follows was written for the older one. This makes it fit the legs and arms of Brandon's. */
+function fitted(s: Shape): Shape {
+  const [x, , knees] = s.walks, [hips, back, pitch, yaw, roll] = s.hips, low = !knees && Math.max(s.right[1], s.left[1]) < 0.35, free = (arm: number[], planted: number) => (planted && !knees ? [0.56, 0.62, arm[2] + 0.05] : arm);
+  return { ...s, hips: [knees ? hips * 1.4 : low || hips < 0.36 ? hips * 1.04 : Math.min(0.84, hips * 1.27), back, pitch + (low ? 0.2 : 0), yaw, roll], right: free(s.right, x), left: free(s.left, s.walks[1]), feet: [s.feet[0] * 1.2, ...s.feet.slice(1)], walks: [0, 0, knees] };
+}
+const shape = (s: Partial<Shape>): Shape => (OWN ? fitted({ ...KNUCKLES, ...s }) : { ...KNUCKLES, ...s });
 function between(a: Shape, b: Shape, k: number): Shape { return Object.fromEntries(PARTS.map((p) => [p, a[p].map((v, n) => lerp(v, b[p][n], k))])) as unknown as Shape; }
 /** Along through some shapes, each with the time it is reached. */
 function along(t: number, keys: readonly (readonly [number, Shape])[]): Shape {
@@ -70,7 +79,7 @@ const STOOP = shape({ hips: [0.46, -0.20, 0.62, 0, 0], back: [0.62, 0, 0], head:
 const HOIST = shape({ hips: [0.66, -0.08, -0.02, 0, 0], back: [-0.22, 0, 0], head: [-0.25, 0, 0, 1], right: [0.45, 1.75, 0.05], left: [0.45, 1.75, 0.05], fists: [0.4, -0.8, 0.4, -0.8], feet: [0.32, -0.12, 0, 0], walks: [0, 0, 0] });
 const HURLED = shape({ hips: [0.55, -0.06, 0.55, 0, 0], back: [0.52, 0, 0], head: [-0.55, 0, 0, 1], right: [0.42, 0.95, 1.15], left: [0.42, 0.95, 1.15], fists: [0.3, 0.2, 0.3, 0.2], feet: [0.30, -0.22, 0, 0], walks: [0, 0, 0] });
 /** As he changes: down on his hands and knees. A man's shoulders are lower, so his back is flatter. */
-const FOURS = shape({ hips: [0.47, -0.30, 0.95, 0, 0], back: [0.42, 0, 0], head: [-0.85, 0, 0, 0.7], right: [0.20, 0.10, 0.06], left: [0.20, 0.10, 0.06], fists: [0.6, -0.9, 0.6, -0.9], feet: [0.12, -0.74, 0.02, 0.02], walks: [1, 1, 1] });
+const FOURS: Shape = ({ ...KNUCKLES, hips: [0.47, -0.30, 0.95, 0, 0], back: [0.42, 0, 0], head: [-0.85, 0, 0, 0.7], right: [0.20, 0.10, 0.06], left: [0.20, 0.10, 0.06], fists: [0.6, -0.9, 0.6, -0.9], feet: [0.12, -0.74, 0.02, 0.02], walks: [1, 1, 1] });
 const POUND_UP = shape({ hips: [0.62, -0.20, 0.16, -0.2, 0], back: [0.10, -0.3, 0.1], head: [-0.3, 0.2, 0, 1], right: [0.42, 1.95, 0.10], left: [0.55, 0.25, 0.15], fists: [1.9, 0, 1.5, 0], walks: [0, 1, 0] });
 const POUND_DOWN = shape({ hips: [0.48, -0.18, 0.62, 0.15, 0], back: [0.60, 0.3, 0], head: [-0.55, -0.2, 0, 0.9], right: [0.36, 0.22, 0.78], left: [0.55, 0.25, 0.05], fists: [1.9, 0, 1.5, 0], walks: [0, 1, 0] });
 /** On his knees at the end, his chest up and his arms hanging. */
@@ -114,9 +123,11 @@ function doing(b: AttendantPose, blow: number): [Shape, number] {
     case 'throw':
       if (phase === 'windup') return [along(t, [[0, STAND], [0.28, STOOP], [0.42, STOOP], [0.78, HOIST], [1, HOIST]]), 15];
       return phase === 'hit' ? [HURLED, 28] : [along(t, [[0, HURLED], [0.35, HURLED], [1, STAND]]), 13];
-    default: return [STAND, 9];
+    default: return [OWN ? between(STAND, CHARGE, fastness(b.speed)) : STAND, 9];
   }
 }
+/** 0 at a walk, 1 at a run. */
+const fastness = (speed: number) => clamp((speed - PROWL.walk) / (PROWL.run - PROWL.walk), 0, 1);
 /** He clutches his chest before it goes. */
 const DEAD_CURL = shape({ hips: [0.33, -0.16, 0.25, 0, 0], back: [0.62, 0, 0], head: [0.35, 0, 0, 0.6], right: [0.16, 0.98, 0.72], left: [0.16, 0.90, 0.72], fists: [1.2, 0.3, 1.2, 0.3], feet: [0.27, -0.40, 0, 0], walks: [0, 0, 1] });
 
@@ -171,8 +182,10 @@ class RealAttendant implements AttendantLook {
   private readonly skin = attendantSkin();
   private readonly pale = attendantSkin();
   private readonly beast = new Attendant('body', this.skin);
-  private readonly cage = new Cage(this.skin, this.beast);
+  private readonly cage = OWN ? null : new Cage(this.skin, this.beast);
   private readonly man = new Attendant('man', this.pale);
+  /** Who slides out of Brandon's. */
+  private readonly host = OWN ? new Attendant('host', attendantSkin()) : null;
   private readonly runner = looksOf('runner').length ? new Person(looksOf('runner').includes(RUNNER) ? RUNNER : looksOf('runner')[0], 0.75, 5) : null;
   private readonly ticket = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.36, 1, 4), new THREE.MeshStandardMaterial({ color: 0xe9e2cc, roughness: 0.9, side: THREE.DoubleSide, emissive: 0x8a8470, emissiveIntensity: 0.45 }));
   private readonly now: Shape = shape({});
@@ -193,6 +206,7 @@ class RealAttendant implements AttendantLook {
 
   constructor() {
     this.root.add(this.beast.root, this.man.root, this.ticket);
+    if (this.host) this.root.add(this.host.root);
     if (this.runner) this.root.add(this.runner.root);
     this.ticket.visible = false; this.ticket.castShadow = true;
     this.beast.resize();
@@ -215,7 +229,10 @@ class RealAttendant implements AttendantLook {
     const scene = b.scene >= 0 && !dead, s = scene ? b.scene : Infinity, small = s < SCENE.grows[0];
     if (scene) this.spot = { x: b.x, z: b.z, heading: b.heading };
     beast.root.visible = !small;
-    man.root.visible = small || (dead && b.dead > END.tears);
+    const torn = dead && b.dead > END.tears;
+    man.root.visible = small || (torn && !this.host);
+    if (this.host) this.host.root.visible = torn;
+    beast.tear(torn);
     this.corpse(s, time);
 
     const [to, rate] = doing(b, this.blow), jump = scene && Math.abs(s - this.wasScene) > 0.5 && this.wasScene >= 0, k = jump ? 1 : ease(rate);
@@ -343,7 +360,7 @@ class RealAttendant implements AttendantLook {
   /** Lays a body along a shape. `b` adds its steps, and `fits` shakes it. */
   private bend(a: Attendant, n: Shape, b: AttendantPose | null, time: number, fit: number, push = V(), roar = 0): void {
     const p = a.person, { bones } = a, dead = !!b && b.dead >= 0;
-    const speed = b && b.scene < 0 && !dead && b.act !== 'roll' && b.act !== 'leap' ? b.speed : 0, fast = clamp((speed - PROWL.walk) / (PROWL.run - PROWL.walk), 0, 1), going = clamp(speed / (PROWL.walk * 0.7), 0, 1), gait = b?.gait ?? 0, wave = gait * Math.PI * 2;
+    const speed = b && b.scene < 0 && !dead && b.act !== 'roll' && b.act !== 'leap' ? b.speed : 0, fast = fastness(speed), going = clamp(speed / (PROWL.walk * 0.7), 0, 1), gait = b?.gait ?? 0, wave = gait * Math.PI * 2;
     const j = (i: number, rate = 19) => shake(time * rate, i) * fit * (0.4 + 0.6 * Math.abs(shake(time * 4.1, i + 60))), breath = Math.sin(time * 1.9) * (dead && b!.dead > END.tears ? 0 : 1);
     const ground = lerp(0.66, 0.46, fast), stride = (lerp(ATTENDANT.stride[0], ATTENDANT.stride[1], fast) / S) * ground * 0.5, gallop = fast * going;
     // Each step comes down with all of him behind it.
@@ -372,6 +389,8 @@ class RealAttendant implements AttendantLook {
       const [ahead, high] = pace(gait + (m > 0 ? 0.5 : 0), ground - 0.04), shoulder = bones[`arm${side}`].getWorldPosition(V()).applyMatrix4(into);
       const goal = V(m * arm[0] + j(m > 0 ? 11 : 12) * 0.05, arm[1] + breath * 0.012 + j(m > 0 ? 13 : 14) * 0.05, arm[2] + j(m > 0 ? 15 : 16) * 0.05);
       const down = V(shoulder.x * 0.45 + m * arm[0] * 0.55, arm[1] + high * lerp(0.14, 0.24, fast) * going, shoulder.z + arm[2] + ahead * stride * going);
+      // Arms that hang swing against his legs.
+      if (OWN && plant < 1 && going > 0) { const swing = Math.cos(wave) * m * going; goal.z -= swing * 0.24; goal.y += Math.abs(swing) * 0.05; }
       goal.lerp(down, plant);
       const flat = curl < 0.8 && plant > 0.5;
       // Knuckles on the ground, the back of the hand ahead. A man leans on his palms.
@@ -450,23 +469,24 @@ class RealAttendant implements AttendantLook {
     for (const j of ['clavL', 'armL', 'foreL'] as const) grown[j] = lump(81, 0.16);
     grown.chest = lump(82, 0.10); grown.neck = lump(83, 0.35);
     beast.resize();
-    this.skin.swell.value = k * (0.25 + 0.5 * live);
+    this.skin.swell.value = k * (0.25 + 0.5 * live) * (OWN ? 0.55 : 1);
     const o = d < END.tears ? 0 : 1 - Math.cos(Math.min(1, (d - END.tears) / 0.6) * 6.5) * (1 - Math.min(1, (d - END.tears) / 0.6)) ** 2;
     this.skin.open.value = clamp(o, 0, 1.05);
-    this.cage.open(o, live * shake(time * 12, 90) * 0.5);
+    this.cage?.open(o, live * shake(time * 12, 90) * 0.5);
   }
 
   /** What is left of the man slides out of the chest, holds a ticket out to the player, and lets go. */
   private end(b: AttendantPose, time: number): void {
     const { man, beast, ticket, pale } = this, d = b.dead, { bones } = man, p = man.person;
     if (d >= END.tears && this.wasDead < END.tears) { const at = this.beast.bones.chest.getWorldPosition(V()); for (let i = 0; i < 6; i++) this.popped.push(at.clone().add(V((this.rng() - 0.5) * 1.4 + Math.sin(b.heading) * 1.1, (this.rng() - 0.2) * 1.4, (this.rng() - 0.5) * 1.4 + Math.cos(b.heading) * 1.1))); }
-    ticket.visible = d > END.tears;
+    ticket.visible = d > (this.host ? END.man + 0.9 : END.tears);
     if (d <= END.tears) return;
     if (this.wasDead <= END.man && d > END.man) this.popped.push(beast.bones.chest.getWorldPosition(V()));
+    if (this.host) { this.slide(this.host, b, time); return; }
     pale.raw.value = 1; pale.blood.value = 0.35;
     // Out to the waist, first slowly, then all at once by his own weight.
     const comes = over(d, END.man - 0.35, END.man + 0.7), reaches = over(d, END.man + 0.7, END.man + 1.35) * (1 - over(d, 7.1, 7.5)), limp = clamp((d - 7.05) / 0.45, 0, 1) ** 2, swing = Math.sin((d - 7.5) * 9) * Math.exp(-(d - 7.5) * 4) * Number(d > 7.5);
-    const fx = Math.sin(b.heading), fz = Math.cos(b.heading), chest = beast.bones.chest, out3 = V(0, 0, 1), at = this.cage.hollow.clone().applyMatrix4(chest.matrixWorld).sub(this.root.getWorldPosition(V()));
+    const fx = Math.sin(b.heading), fz = Math.cos(b.heading), chest = beast.bones.chest, out3 = V(0, 0, 1), at = this.cage!.hollow.clone().applyMatrix4(chest.matrixWorld).sub(this.root.getWorldPosition(V()));
     beast.ahead('chest', out3);
     const slope = Math.atan2(out3.y, out3.x * fx + out3.z * fz), size = 1.4, way = lerp(-0.55, 0.62, comes);
     man.resize(); man.hide([...LEG('L'), ...LEG('R')]);
@@ -492,15 +512,53 @@ class RealAttendant implements AttendantLook {
     man.turn('clawR', turned(q1, 0, 0, lerp(0.25, 0.8, reaches))); man.turn('clawL', turned(q1, 0, 0, -0.3));
     man.root.updateMatrixWorld(true);
 
-    // The ticket flutters to the ground from where his hand was.
-    const hand = bones.clawR.getWorldPosition(V()).sub(this.root.getWorldPosition(V())), gone = d - 7.15;
+    this.flutter(man, b, 2.75);
+  }
+
+  /** The ticket flutters to the ground from where his hand was, `far` metres ahead of the big one. */
+  private flutter(man: Attendant, b: AttendantPose, far: number): void {
+    const { ticket } = this, fx = Math.sin(b.heading), fz = Math.cos(b.heading), hand = man.bones.clawR.getWorldPosition(V()).sub(this.root.getWorldPosition(V())), gone = b.dead - 7.15;
     if (gone <= 0) { this.let.copy(hand); ticket.position.copy(hand).add(V(fx * 0.05, 0.04, fz * 0.05)); ticket.quaternion.setFromEuler(e1.set(-0.5, b.heading, 0.15, 'YXZ')); return; }
     const falls = Math.min(1, gone / 0.95), y = lerp(this.let.y, 0.03, falls ** 0.9), side = Math.sin(gone * 7.5) * 0.32 * (1 - falls);
-    const tx = b.x + fx * 2.75 - fz * 0.5, tz = b.z + fz * 2.75 + fx * 0.5;
+    const tx = b.x + fx * far - fz * 0.5, tz = b.z + fz * far + fx * 0.5;
     ticket.position.set(lerp(this.let.x, tx, falls) + fz * side, y, lerp(this.let.z, tz, falls) - fx * side);
     ticket.quaternion.setFromEuler(e1.set(lerp(-0.5 + Math.cos(gone * 7.5) * 0.7, -Math.PI / 2, smooth(falls * falls)), b.heading + falls * 1.4, 0.15 * (1 - falls), 'YXZ'));
   }
   private readonly let = V();
+
+  /** He lies curled up in the hollow, slides out of it head first, gets to his knees, holds the ticket out to the player and falls on his face. */
+  private slide(man: Attendant, b: AttendantPose, time: number): void {
+    const { beast } = this, d = b.dead, { bones } = man, p = man.person, size = 1.2, up = this.root.getWorldPosition(V()), fx = Math.sin(b.heading), fz = Math.cos(b.heading);
+    const from = beast.hollow.clone().applyMatrix4(beast.bones.chest.matrixWorld).sub(up), deep = (from.x - b.x) * fx + (from.z - b.z) * fz;
+    // Ahead of the middle of the big one and up, both of his hips, then how far he is tipped, his back, his head, and his legs: thigh and knee, left and right.
+    const keys: [number, number[]][] = [
+      [END.man - 0.35, [deep + 0.05, from.y - 0.45, 0.25, 1.1, 0.7, -1.9, 2.2, -2.1, 2.3]], [END.man + 0.1, [deep + 0.45, from.y - 0.25, 1.1, 0.6, 0.3, -1.3, 1.7, -1.5, 1.9]],
+      [END.man + 0.62, [1.55, 1.0, 1.95, 0.3, -0.3, -0.5, 1.1, -0.2, 0.7]], [END.man + 0.95, [1.95, 0.36, 1.25, 0.25, -0.4, -1.2, 1.9, -0.9, 1.7]], [END.man + 1.4, [2.05, 0.56, 0.30, 0.12, -0.5, -0.32, 1.62, -0.28, 1.58]],
+      [7.05, [2.05, 0.56, 0.34, 0.16, -0.45, -0.36, 1.62, -0.3, 1.58]], [7.5, [2.3, 0.17, 1.5, 0.02, -0.05, -0.12, 0.35, 0.05, 0.12]],
+    ];
+    let i = 0; while (i < keys.length - 2 && d > keys[i + 1][0]) i++;
+    const [t0, a0] = keys[i], [t1, a1] = keys[i + 1], t = clamp((d - t0) / (t1 - t0), 0, 1), k = i === keys.length - 2 ? t * t : smooth(t), [ahead, high, tip, back, nod, thighL, calfL, thighR, calfR] = a0.map((v, n) => lerp(v, a1[n], k));
+    const reaches = over(d, END.man + 1.0, END.man + 1.5) * (1 - over(d, 7.05, 7.4)), alive = 1 - over(d, 7.1, 7.5), weak = (n: number) => shake(time * 9, n) * 0.05 * alive;
+    man.root.scale.setScalar(size); man.root.quaternion.setFromAxisAngle(UP, b.heading);
+    man.root.position.set(b.x + fx * ahead, high - man.at.hips.y * size, b.z + fz * ahead);
+    bones.hips.position.copy(man.at.hips);
+    man.turn('hips', turned(q1, tip, 0.1 * weak(94), 0.05));
+    spine(p, back + weak(95), 0.15 * reaches, 0.04);
+    head(p, nod + weak(96), 0.1 * reaches + (1 - alive) * 0.7, 0.08);
+    bones.jaw.rotation.x = 0.06 + reaches * (0.16 + 0.12 * Math.abs(shake(time * 6, 96)));
+    for (const [side, m, thigh, calf] of [['L', 1, thighL, calfL], ['R', -1, thighR, calfR]] as const) { man.turn(`thigh${side}`, turned(q1, thigh, 0, m * 0.1)); man.turn(`calf${side}`, turned(q1, calf)); man.turn(`foot${side}`, turned(q1, 0.9)); }
+    chestOf(p);
+    man.root.updateWorldMatrix(true, false);
+    const floor = (0.06 - man.root.position.y) / size, arm = (side: 'L' | 'R') => man.root.worldToLocal(bones[`arm${side}`].getWorldPosition(V()));
+    // Arms hang until the ground stops them.
+    const hang = (side: 'L' | 'R', m: number) => { const at = arm(side).add(V(m * 0.10, -0.46, 0.14)); at.y = Math.max(at.y, floor); return at; };
+    const r = hang('R', -1).lerp(arm('R').add(V(0.02, 0.10 + weak(97), 0.46)), reaches);
+    armTo(p, 'R', r, v2.set(-0.6, -0.7, -0.2), turned(Q(), lerp(-0.1, -1.45, reaches), lerp(0, 1.2, reaches), 0), lerp(0.3, 0.7, reaches));
+    armTo(p, 'L', hang('L', 1), v2.set(0.7, 0.1, -0.5), turned(Q(), -0.2), 0.3);
+    man.turn('clawR', turned(q1, 0, 0, lerp(0.2, 0.6, reaches))); man.turn('clawL', turned(q1, 0, 0, -0.2));
+    man.root.updateMatrixWorld(true);
+    this.flutter(man, b, 3.3);
+  }
 
   // ---- for the stage
 
@@ -508,7 +566,7 @@ class RealAttendant implements AttendantLook {
   hand(side: 'L' | 'R'): THREE.Vector3 { return this.beast.bones[`grip${side}`].getWorldPosition(V()).sub(this.root.getWorldPosition(V())); }
   foot(side: 'L' | 'R'): THREE.Vector3 { return this.beast.bones[`foot${side}`].getWorldPosition(V()).sub(this.root.getWorldPosition(V())).setY(0); }
 
-  dispose(): void { this.beast.dispose(); this.cage.dispose(); this.man.dispose(); this.ticket.geometry.dispose(); (this.ticket.material as THREE.Material).dispose(); }
+  dispose(): void { this.beast.dispose(); this.cage?.dispose(); this.man.dispose(); this.host?.dispose(); this.ticket.geometry.dispose(); (this.ticket.material as THREE.Material).dispose(); }
 }
 /** The middle of him rolled up, seen from between his feet, in the measure of a small man. */
 const BALL_MIDDLE = V(0, 0.175, 0.21);
