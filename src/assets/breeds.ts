@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { openText, openTexture } from './packs';
 
 /**
- * The bodies of animals, by the name of their folder: those that Brandon made in Tripo3D (art/tripo_beasts.py, tripo_chimp.py) and those made in code. An
+ * The bodies of animals, by the name of their folder: those that Brandon made in Tripo3D (art/tripo_beasts.py, tripo_chimp.py, tripo_birds.py) and those made in code. An
  * animal can have several, and each has joints of its own, listed in its file. They are not in the repository.
  */
-const pictures = import.meta.glob<string>('./models/{dog,policedog,gator,deer,deergreen,rat,hyena,hyenabones,chimp}/*.webp', { query: '?url&pack', import: 'default', eager: true });
-const shapes = import.meta.glob<string>('./models/{dog,policedog,gator,deer,deergreen,rat,hyena,hyenabones,chimp}/*.json', { query: '?url&pack', import: 'default', eager: true });
+const pictures = import.meta.glob<string>('./models/{dog,policedog,gator,deer,deergreen,rat,hyena,hyenabones,chimp,rhino,vulture,penguin}/*.webp', { query: '?url&pack', import: 'default', eager: true });
+const shapes = import.meta.glob<string>('./models/{dog,policedog,gator,deer,deergreen,rat,hyena,hyenabones,chimp,rhino,vulture,penguin}/*.json', { query: '?url&pack', import: 'default', eager: true });
 
 export interface Breed {
   /** The same shape under different hair. */

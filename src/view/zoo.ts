@@ -353,11 +353,11 @@ class VultureBody implements BeastBody {
     this.apply(flap, t, seized); }
 
   private apply(flap: number, t: number, seized: number): void {
-    const { it: { bones: b, at }, now } = this, turn = now.pitch, shut = 1 - now.spread; b.hips.rotation.x = turn; b.hips.position.copy(at.hips); if (now.legs < 0.5) b.hips.position.y += 0.02 * (1 - now.legs);
+    const { it: { bones: b, at }, now } = this, turn = now.pitch, shut = 1 - now.spread, [drop, ...fold] = this.it.painted ? [1.25, 0.1, -0.45, 0.8] : [0.75, 1.05, 2.25, 2.35]; b.hips.rotation.x = turn; b.hips.position.copy(at.hips); if (now.legs < 0.5) b.hips.position.y += 0.02 * (1 - now.legs);
     for (const [S, m] of [['L', 1], ['R', -1]] as const) {
       // Wings fold like a Z: back at the shoulder, forward at the elbow, back at the wrist.
       const up = now.dihedral + flap, lag = Math.sin(this.beat - 0.9) * now.beat * 0.6;
-      b[`arm${S}`].rotation.set(shut * 0.25, m * (now.sweep * 0.5 + shut * 1.05), m * (up - shut * 0.75)); b[`fore${S}`].rotation.set(0, -m * (now.sweep * 0.6 + shut * 2.25), m * (lag * 0.35 + up * 0.15) * (1 - shut)); b[`hand${S}`].rotation.set(0, m * (now.sweep * 1.0 + shut * 2.35), m * (lag * 0.6 + 0.12) * (1 - shut));
+      b[`arm${S}`].rotation.set(shut * 0.25, m * (now.sweep * 0.5 + shut * fold[0]), m * (up - shut * drop)); b[`fore${S}`].rotation.set(0, -m * (now.sweep * 0.6 + shut * fold[1]), m * (lag * 0.35 + up * 0.15) * (1 - shut)); b[`hand${S}`].rotation.set(0, m * (now.sweep * 1.0 + shut * fold[2]), m * (lag * 0.6 + 0.12) * (1 - shut));
       // Legs trail behind it in the air and stand upright on the ground.
       const step = Math.sin(this.hop * TAU + (m > 0 ? 0 : 2.6)) * 0.35 * (1 - now.legs); b[`thigh${S}`].rotation.x = -turn * (1 - now.legs) + now.legs * 0.9 + step; b[`shin${S}`].rotation.x = now.legs * 0.7 - step * 0.3; b[`foot${S}`].rotation.x = now.legs * 0.4 - step * 0.7; b[`toes${S}`].rotation.x = now.legs * 0.6;
     }

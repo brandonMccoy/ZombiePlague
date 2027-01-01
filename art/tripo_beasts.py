@@ -1,6 +1,6 @@
-"""Brings the dead animals that Brandon made in Tripo3D into the game: two dogs, an alligator, two deer, two hyenas and the rat.
+"""Brings the dead animals that Brandon made in Tripo3D into the game: two dogs, an alligator, two deer, two hyenas, the rat and the rhinoceros.
 
-    blender --background --python art/tripo_beasts.py -- dog policedog gator deer deergreen hyena hyenabones rat
+    blender --background --python art/tripo_beasts.py -- dog policedog gator deer deergreen hyena hyenabones rat rhino
 
 Reads art/library/<name>/tripo/model.glb: one closed skin with three pictures and no bones. Gives it the bones that the game moves such an
 animal by, looks straight ahead, closes the mouth and lays the alligator's curled tail out straight, since the game measures every turn from
@@ -19,6 +19,7 @@ from tripo import shrunk, step, told
 # neck, face: how far these are turned aside, to its right. skull: where the head turns. hinge, corner: of the jaw and the mouth, ahead of the skull and up.
 # lips: how far the middle of the mouth points down. mouth: how far it is open. crown: all of the head and neck above it is head. eye: ahead, aside, up.
 # fangs: of a mouth that has to be cut open: how long its eye teeth and its others are.
+# ball: of eyes that are dark in the picture, how far they shine round their middle.
 # fore, hind: from shoulder blade and hip to the tips of the toes, across, back and up; the second list is for its right when that stands otherwise.
 ALL = {
     'dog': dict(yaw=90, bright=.72, scale=1.36, neck=-19, face=-30, skull=(.045, -.355, .580), nose=.15, hinge=(.02, .525), corner=(.045, .500), lips=1, mouth=0, fangs=(.017, .007), crown=.64, eye=(.070, .030, .580),
@@ -49,6 +50,10 @@ ALL = {
                   spine=[(.185, .20, .25), (.19, .13, .26), (.195, -.02, .26), (.205, -.15, .27)],
                   tail=[(.165, .285, .240), (.113, .361, .225), (-.016, .435, .190), (-.148, .414, .145), (-.274, .326, .090), (-.355, .204, .055), (-.394, .065, .050), (-.385, -.071, .045), (-.336, -.251, .020)], ends=.02,
                   fore=[(.085, -.07, .235), (.170, -.080, .130), (.185, -.150, .035), (.20, -.21, .01)], hind=([(.09, .20, .24), (.135, .20, .14), (.150, .27, .05), (.165, .17, .01)], [(.09, .20, .24), (.135, .19, .14), (.165, .25, .05), (.195, .15, .01)])),
+    'rhino': dict(yaw=0, bright=.42, scale=1.28, neck=0, face=0, skull=(0, -.200, .470), nose=.30, hinge=(.095, .375), corner=(.180, .325), lips=0, mouth=16, wide=.17, crown=.62, eye=(.142, .075, .443), ball=.013,
+                  spine=[(0, .30, .47), (0, .15, .48), (0, -.02, .46), (0, -.13, .46)], tail=[(0, .455, .49), (0, .488, .35), (0, .485, .22)],
+                  fore=[(.080, -.05, .50), (.150, -.140, .38), (.165, -.085, .26), (.168, -.120, .12), (.168, -.125, .04), (.17, -.185, .01)],
+                  hind=([(.080, .33, .43), (.155, .31, .29), (.160, .410, .165), (.170, .395, .045), (.17, .335, .01)], [(.080, .30, .43), (.155, .22, .29), (.160, .290, .165), (.170, .265, .045), (.17, .205, .01)])),
     # Its feet stand at `floor` in the file, and all heights here are counted from them. `curl` is the middle of its tail, from inside of the rump to the tip, which curls round to its left.
     'rat': dict(yaw=0, bright=.36, scale=1.0, neck=-3, face=-16, skull=(-.100, -.245, .313), nose=.21, hinge=(.045, .273), corner=(.100, .285), lips=25, mouth=45, wide=.20, white=.44, crown=.378, eye=(.105, .051, .366),
                 spine=[(-.118, .20, .313), (-.118, .08, .343), (-.118, -.04, .323), (-.112, -.14, .303)], floor=-.213,
@@ -143,10 +148,12 @@ def main(name):
     # Its eyes are the pale spots in its face.
     r = np.array([(a, b, 1 - a - b) for a in np.linspace(0, 1, 9) for b in np.linspace(0, 1 - a, 9)]); face = np.nonzero((w[f][:, :, at['head']].min(1) > .5) & (np.linalg.norm(p[f].mean(1) - SKULL, axis=1) < .16))[0]; spots = np.einsum('rk,fkc->frc', r, p[f[face]]).reshape(-1, 3); t = np.einsum('rk,fkc->frc', r, uv[face]).reshape(-1, 2); c = seen(t); glow = np.zeros((512, 512, 3), np.float32); eu, ew, ez = it['eye']
     for m in (1, -1):
+        if 'ball' in it:  # These eyes are dark, and shine all the same.
+            i = np.clip((t[np.linalg.norm(spots - on(eu, ew * m, ez), axis=1) < it['ball']] * 512).astype(int), 0, 511); told('eye', len(i)); glow[i[:, 1], i[:, 0]] = 1; continue
         mine = (np.linalg.norm(spots - on(eu, ew * m, ez), axis=1) < .026) & (c.min(1) > WHITE) & (np.ptp(c, axis=1) < .16); best = spots[mine] if mine.any() else np.zeros((1, 3)); mid_ = np.median(best, 0); mine &= np.linalg.norm(spots - mid_, axis=1) < .013; told('eye', np.round([(mid_ - SKULL) @ ahead, (mid_ - SKULL) @ aside, mid_[2]], 3), int(mine.sum())); i = np.clip((t[mine] * 512).astype(int), 0, 511); glow[i[:, 1], i[:, 0]] = 1
     p, joints = posed(p, w, BONES, turns)
     for _ in range(2): glow = np.maximum.reduce([glow, *[np.roll(glow, k, a) for k in (1, -1) for a in (0, 1)]])
-    glow = (np.repeat(np.repeat(glow, 2, 0), 2, 1) * step(WHITE - .10, min(.95, WHITE * 1.45), shrunk(base, 1024).min(2))[..., None]) ** 1.5
+    glow = (np.repeat(np.repeat(glow, 2, 0), 2, 1) * (.55 if 'ball' in it else step(WHITE - .10, min(.95, WHITE * 1.45), shrunk(base, 1024).min(2))[..., None])) ** 1.5
     write(name, p, f, uv, w, joints, BONES, pictures, it['scale'], it.get('bright', .62), glow=glow)
 
 
