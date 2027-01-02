@@ -5,6 +5,7 @@ import { PLAYER } from '../data/player';
 import type { ZombieId } from '../data/zombies';
 import { distanceTo, type BoxCollider, type CircleCollider } from './collision';
 import { angleDelta, clamp, headingOf, lerp, rad, turnToward } from './math';
+import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
 /** A car on the roof. `heading` is where its front points: at 0 toward +x, turning like rotation.y does. */
@@ -34,7 +35,7 @@ const ROOM = { stands: 2.4, rolls: ATTENDANT.ball + 0.15, cars: 2.6 };
 const PASS = 1.15;
 
 /** The parking attendant on the roof of the garage, and the cars he looks after. */
-export class Attendant {
+export class Attendant implements LevelBoss {
   x: number; y = 0; z: number; heading: number;
   phase: 'enter' | 'fight' | 'dying' | 'dead' = 'enter';
   act: AttendantAct = 'move';
@@ -87,6 +88,8 @@ export class Attendant {
   get alive(): boolean { return this.deadFor < 0; }
   /** Health left, 1 to 0. */
   get share(): number { return clamp(this.zombie.health / this.zombie.fullHealth, 0, 1); }
+  /** Health of the whole fight. */
+  get whole(): number { return this.zombie.fullHealth; }
   get airborne(): boolean { return this.phase === 'fight' && this.act === 'leap' && this.actPhase === 'hit'; }
   get rolling(): boolean { return this.phase === 'fight' && this.act === 'roll' && this.actPhase === 'hit'; }
   /** The dead he called are about. */

@@ -3,6 +3,7 @@ import { PLAYER } from '../data/player';
 import { PLUNGE, PUMPER, PUMPER_ACTS, PUMPER_ATTACKS, PUMPER_DEATH, PUMPER_DRINKS, PUMPER_SCENE, type PumperAct, type PumperPhase, type Station } from '../data/pumper';
 import { overHole } from '../data/station';
 import { angleDelta, clamp, headingOf, lerp, turnToward } from './math';
+import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
 /** A gas can on its way from his hand to the ground. */
@@ -46,7 +47,7 @@ export function detour({ pump, wreck, island: [w, d] }: Station, from: Spot, to:
 }
 
 /** The boss of the gas station, whose flamethrower is a pump and a road flare. */
-export class Pumper {
+export class Pumper implements LevelBoss {
   x: number; z: number; heading = 0;
   phase: 'enter' | 'fight' | 'dying' | 'dead' = 'enter';
   act: PumperAct = 'move';
@@ -99,6 +100,8 @@ export class Pumper {
   get alive(): boolean { return this.deadFor < 0; }
   /** Health left, 1 to 0. */
   get share(): number { return clamp(this.zombie.health / this.zombie.fullHealth, 0, 1); }
+  /** Health of the whole fight. */
+  get whole(): number { return this.zombie.fullHealth; }
   /** Seconds into the opening, or -1. */
   get scene(): number { return this.phase === 'enter' ? this.time : -1; }
   /** The player can only watch. */

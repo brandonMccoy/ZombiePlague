@@ -3,6 +3,7 @@ import { BEAR, BEAR_ACTS, BEAR_ATTACKS, BEAR_CRASH, BEAR_DEATH, BEAR_SCENE, FLOE
 import { HOP, into, outside, POOL, RINK, SLABS, toEdge, type Rink } from '../data/rink';
 import { angleDelta, clamp, headingOf, lerp, turnToward } from './math';
 import { offLine } from './ratking';
+import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
 /** The rocks round the pool with the way in, and what stands on the ice. */
@@ -41,7 +42,7 @@ const DEG = Math.PI / 180;
 const ROOM = 1.5, EDGE = PLAYER.radius * 0.8;
 
 /** The boss of the zoo. Spots are places in the world, and `at` and `own` turn them into and out of metres from the middle of the pool. */
-export class Polar {
+export class Polar implements LevelBoss {
   x: number; z: number; heading = 0;
   phase: 'enter' | 'fight' | 'dying' | 'dead' = 'enter';
   act: BearAct = 'dive'; actPhase: BearPhase = 'hit'; actTime = 0;
@@ -102,6 +103,8 @@ export class Polar {
   own(o: Spot): Spot { return { x: o.x - this.rink.x, z: o.z - this.rink.z }; }
   get alive(): boolean { return this.deadFor < 0; }
   get share(): number { return clamp(this.zombie.health / this.zombie.fullHealth, 0, 1); }
+  /** Health of the whole fight. */
+  get whole(): number { return this.zombie.fullHealth; }
   /** Seconds into the opening, or -1. */
   get scene(): number { return this.phase === 'enter' ? this.time : -1; }
   /** The player can only watch: at first, and once the flood has them. */

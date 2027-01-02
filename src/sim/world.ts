@@ -36,6 +36,7 @@ import { Ringmaster, standsInRing, type CrowdMood } from './ringmaster';
 import { BIGTOP, RING_SCENE, type BigTop, type ElephantAct, type RingAct } from '../data/ringmaster';
 import { Boss } from './boss';
 import { Hauler } from './hauler';
+import type { LevelBoss } from './levelboss';
 import { BossCards } from './bosscards';
 import { chopsWood, isCarny, outfit, runCarny, shootBalloons, updateBalloons, updateFlying, type Balloon, type Flying } from './carnies';
 import { Fair } from './fair';
@@ -838,17 +839,13 @@ export class World {
   get cornered(): boolean { return this.onSpan || this.sealed >= 0 || !!this.voyage?.away; }
   /** What runs by itself in this level, and can be shot. */
   private get gear(): Fair | Zoo | Docks | null { return this.fair ?? this.zoo ?? this.docks; }
+  /** The boss of this level once it is there, unless it is the Colossus. */
+  get levelBoss(): LevelBoss | null { return this.hauler ?? this.attendant ?? this.pumper ?? this.ratking ?? this.anchor ?? this.ringmaster ?? this.bear ?? this.captain; }
   /** Whichever boss there is. */
   get foe(): { phase: string; deadFor: number; health: number } | null {
-    const { boss, hauler, attendant, pumper, ratking, anchor, ringmaster, bear, captain } = this;
-    if (captain) return { phase: captain.phase, deadFor: captain.deadFor, health: captain.zombie.fullHealth };
-    if (bear) return { phase: bear.phase, deadFor: bear.deadFor, health: bear.zombie.fullHealth };
-    if (ringmaster) return { phase: ringmaster.phase, deadFor: ringmaster.deadFor, health: ringmaster.whole };
-    if (anchor) return { phase: anchor.phase, deadFor: anchor.deadFor, health: anchor.zombie.fullHealth };
-    if (ratking) return { phase: ratking.phase, deadFor: ratking.deadFor, health: ratking.main.zombie.fullHealth };
-    if (pumper) return { phase: pumper.phase, deadFor: pumper.deadFor, health: pumper.zombie.fullHealth };
-    if (attendant) return { phase: attendant.phase, deadFor: attendant.deadFor, health: attendant.zombie.fullHealth };
-    return boss ? { phase: boss.phase, deadFor: boss.deadFor, health: boss.heads.reduce((sum, h) => sum + h.zombie.fullHealth, 0) } : hauler && { phase: hauler.phase, deadFor: hauler.deadFor, health: hauler.zombie.fullHealth };
+    const { boss, levelBoss: one } = this;
+    if (one) return { phase: one.phase, deadFor: one.deadFor, health: one.whole };
+    return boss && { phase: boss.phase, deadFor: boss.deadFor, health: boss.heads.reduce((sum, h) => sum + h.zombie.fullHealth, 0) };
   }
 
   private shut({ x, z0, z1 }: Lot['way']): BoxCollider {
@@ -1489,12 +1486,9 @@ export class World {
     this.time += dt;
     if (!this.won && !this.player.dead && this.foe?.phase !== 'enter') { this.runTime += dt; if (this.foe) this.fightTime += dt; }
     input = this.held(input, dt);
-    if (this.attendant?.holds) {
-      if (input.dodge) this.attendant.skip();
-      input = NO_INPUT;
-    }
-    if (this.pumper?.holds) {
-      if (input.dodge) this.pumper.skip();
+    const { levelBoss } = this;
+    if (levelBoss?.holds) {
+      if (input.dodge) levelBoss.skip?.();
       input = NO_INPUT;
     }
     if (this.pumper?.guides && !this.player.dead) {
@@ -1504,26 +1498,6 @@ export class World {
       input = { ...NO_INPUT, moveX: to?.x ?? 0, moveZ: to?.z ?? 0, aimX: x - this.player.x, aimZ: z - this.player.z };
     }
     if (this.player.plunge) { this.plunge(this.player.plunge, dt); input = NO_INPUT; }
-    if (this.ratking?.holds) {
-      if (input.dodge) this.ratking.skip();
-      input = NO_INPUT;
-    }
-    if (this.anchor?.holds) {
-      if (input.dodge) this.anchor.skip();
-      input = NO_INPUT;
-    }
-    if (this.ringmaster?.holds) {
-      if (input.dodge) this.ringmaster.skip();
-      input = NO_INPUT;
-    }
-    if (this.bear?.holds) {
-      if (input.dodge) this.bear.skip();
-      input = NO_INPUT;
-    }
-    if (this.captain?.holds) {
-      if (input.dodge) this.captain.skip();
-      input = NO_INPUT;
-    }
     // Hooked on his anchor, all they can do is shoot, or roll off it.
     if (this.captain?.reels) { if (input.dodge && !this.player.roll) this.captain.slip(); else input = { ...input, moveX: 0, moveZ: 0, aimThrow: false }; }
     // On its tail the player can still aim and shoot, and nothing else.
@@ -1704,7 +1678,7 @@ export class World {
       this.events.push({ type: 'dodge', heading: headingOf(x, z) });
     }
     const slow = this.progression.effect('slowOnDodge');
-    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.hauler?.threatens(slow.window) || this.attendant?.threatens(slow.window) || this.pumper?.threatens(slow.window) || this.ratking?.threatens(slow.window) || this.anchor?.threatens(slow.window) || this.bear?.threatens(slow.window) || this.captain?.threatens(slow.window) || this.ringmaster?.threatens(slow.window))) {
+    if (slow && p.invulnerable <= slow.window && (this.zombies.some((z) => this.aboutToHit(z, slow.window)) || this.boss?.threatens(slow.window) || this.levelBoss?.threatens(slow.window))) {
       this.bulletTime = slow.seconds;
       this.events.push({ type: 'bulletTime', seconds: slow.seconds });
     }
@@ -2372,14 +2346,8 @@ export class World {
   private behead(z: Zombie, xp: number, weapon: WeaponId | null): void {
     this.calm = -BOSS.stunned;
     this.boss?.behead(z, xp);
-    this.hauler?.fall(xp);
-    this.attendant?.fall(xp);
-    this.pumper?.fall(xp);
-    this.anchor?.fall(xp);
-    this.ringmaster?.fall(xp);
-    this.bear?.fall(xp);
-    this.captain?.fall(xp);
-    if (this.ratking) { this.ratking.fall(xp); this.dropAll(z.x, z.z); }
+    this.levelBoss?.fall(xp);
+    if (this.ratking) this.dropAll(z.x, z.z);
     if (this.progression.addXp(xp) > 0) this.events.push({ type: 'levelUp', level: this.progression.level });
     this.afterKill(z, weapon);
   }

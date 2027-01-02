@@ -3,6 +3,7 @@ import { BIGTOP, CANVAS, DAZED, RING_ACTS, RING_ATTACKS, RING_DEATH, RING_SCENE,
 import { Elephant } from './elephant';
 import { angleDelta, clamp, headingOf, lerp, turnToward } from './math';
 import { offLine } from './ratking';
+import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
 export type Spot = { x: number; z: number };
@@ -29,7 +30,7 @@ const BOX_ROUND = 1.2, RISES = 0.6;
 const STIRS = { player: 4, boss: 130, waits: 2.4 };
 
 /** The boss of the amusement park. */
-export class Ringmaster {
+export class Ringmaster implements LevelBoss {
   x: number; y = 0; z: number; heading = Math.PI;
   phase: 'enter' | 'fight' | 'dying' | 'dead' = 'enter';
   act: RingAct = 'move'; actPhase: RingPhase = 'windup'; actTime = 0;

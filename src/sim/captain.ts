@@ -5,6 +5,7 @@ import { into, middle, outside, toEdge, type Shape } from '../data/rink';
 import type { BoxCollider } from './collision';
 import { angleDelta, clamp, headingOf, lerp, rad, turnToward } from './math';
 import { offLine } from './ratking';
+import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
 export type Spot = { x: number; z: number };
@@ -42,7 +43,7 @@ const offBox = (o: Spot, b: Spot & { rot: number }, long: number, wide: number, 
 };
 
 /** The boss of the docks. Everything of his is a place in the world; `at` and `own` turn those out of and into metres from the foot of the pier. */
-export class Captain {
+export class Captain implements LevelBoss {
   x: number; z: number; heading = 0;
   phase: 'enter' | 'fight' | 'dying' | 'dead' = 'enter';
   act: CaptainAct = 'move'; actPhase: CaptainPhase = 'windup'; actTime = 0;
@@ -118,6 +119,8 @@ export class Captain {
   /** The player still stands on the boat. */
   get aboard(): boolean { return this.phase === 'enter' && this.time < CAPTAIN_SCENE.thrown; }
   get share(): number { return clamp(this.zombie.health / this.zombie.fullHealth, 0, 1); }
+  /** Health of the whole fight. */
+  get whole(): number { return this.zombie.fullHealth; }
   /** Seconds into the opening, or -1. */
   get scene(): number { return this.phase === 'enter' ? this.time : -1; }
   /** The player can only watch. */

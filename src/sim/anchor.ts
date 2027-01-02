@@ -4,6 +4,7 @@ import { PLAYER } from '../data/player';
 import { raycast, type BoxCollider } from './collision';
 import { angleDelta, clamp, headingOf, lerp, turnToward } from './math';
 import { offLine } from './ratking';
+import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
 type Spot = { x: number; z: number };
@@ -33,7 +34,7 @@ const STAGE = { x: 0, z: 4 };
 const KINDS: readonly Weather[] = ['lightning', 'hail', 'fire'];
 
 /** The boss of the city center, who will not go off the air. */
-export class Anchor {
+export class Anchor implements LevelBoss {
   x: number; y: number; z: number; heading = 0;
   phase: 'enter' | 'fight' | 'dying' | 'dead' = 'enter';
   act: AnchorAct = 'move'; actPhase: AnchorPhase = 'windup'; actTime = 0;
@@ -108,6 +109,8 @@ export class Anchor {
   get alive(): boolean { return this.deadFor < 0; }
   /** Health left, 1 to 0. */
   get share(): number { return clamp(this.zombie.health / this.zombie.fullHealth, 0, 1); }
+  /** Health of the whole fight. */
+  get whole(): number { return this.zombie.fullHealth; }
   /** Seconds into the opening, or -1. */
   get scene(): number { return this.phase === 'enter' ? this.time : -1; }
   /** The player can only watch. */

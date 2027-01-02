@@ -2,6 +2,7 @@ import { HAUL, HAULER, HAULER_ACTS, HAULER_ATTACKS, HAULER_DEATH, HAULER_ENTRANC
 import { PLAYER } from '../data/player';
 import { firstHit, type CircleCollider } from './collision';
 import { angleDelta, clamp, headingOf, lerp, rad, turnToward } from './math';
+import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
 /** An arm or leg in the air. One that glows flies like an arrow, and one that was thrown turns end over end. */
@@ -19,7 +20,7 @@ export interface Limb {
 }
 
 /** The many-limbed trucker of the parking lot. */
-export class Hauler {
+export class Hauler implements LevelBoss {
   x: number; y = 0; z: number; heading = 0;
   phase: 'enter' | 'fight' | 'dying' | 'dead' = 'enter';
   act: HaulerAct | 'enter' = 'enter';
@@ -69,6 +70,8 @@ export class Hauler {
   get alive(): boolean { return this.deadFor < 0; }
   /** Health left, 1 to 0. */
   get share(): number { return clamp(this.zombie.health / this.zombie.fullHealth, 0, 1); }
+  /** Health of the whole fight. */
+  get whole(): number { return this.zombie.fullHealth; }
   get spasm(): boolean { return this.phase === 'fight' && this.act === 'burst' && this.actPhase === 'windup'; }
   get charging(): boolean { return this.act === 'charge' && this.actPhase !== 'recover'; }
   /** 0 to 1 through the part of what it does. */

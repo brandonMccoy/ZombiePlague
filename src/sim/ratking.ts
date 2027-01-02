@@ -3,6 +3,7 @@ import { DEN, floodAt, smooth } from '../data/ratden';
 import { FLOOD, LOOSE, RATKING, RAT_ACTS, RAT_ATTACKS, RAT_DEATH, RAT_SCENE, type Den, type RatAct, type RatForm, type RatPhase } from '../data/ratking';
 import { whirl } from '../data/ratwhirl';
 import { angleDelta, clamp, headingOf, lerp, turnToward } from './math';
+import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
 export type Spot = { x: number; z: number };
@@ -57,7 +58,7 @@ const JOINS = 1.5, HUDDLE = 1.3;
 const TOUCH = 0.1;
 
 /** The boss of the sewers. */
-export class RatKing {
+export class RatKing implements LevelBoss {
   phase: 'enter' | 'fight' | 'dying' | 'dead' = 'enter';
   /** Seconds since the opening began. */
   time = 0;
@@ -110,6 +111,8 @@ export class RatKing {
   get alive(): boolean { return this.deadFor < 0; }
   /** Health left, 1 to 0. */
   get share(): number { return clamp(this.health / RATKING.health, 0, 1); }
+  /** Health of the whole fight. */
+  get whole(): number { return this.main.zombie.fullHealth; }
   /** Seconds into the opening, or -1. */
   get scene(): number { return this.phase === 'enter' ? this.time : -1; }
   /** The player can only watch. */
