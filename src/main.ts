@@ -16,6 +16,7 @@ import { World } from './sim/world';
 import { Sound } from './view/audio';
 import { Display } from './view/display';
 import { Gallery } from './view/gallery/gallery';
+import { playSplash } from './view/splash';
 import { Hud, type Screen } from './view/hud';
 import { comingTo, escapeReady, Reel, rehearse, rescueReady, type Title, type Waking } from './view/film/reel';
 import { LevelUpScreen } from './view/levelup';
@@ -421,8 +422,6 @@ function quit(): void { go('quit'); window.close(); }
 
 // ---- the opening
 
-// Loaded this way so the game also builds without it.
-const splashes = import.meta.glob<{ playSplash(host: { renderer: SceneView['renderer']; audio: Sound['outputs'] }): { done: Promise<void>; skip(): void } }>('./view/splash.ts', { eager: true });
 let splash: { done: Promise<void>; skip(): void } | null = null;
 let starting = false, refused = false;
 
@@ -436,7 +435,7 @@ async function start(): Promise<void> {
   fillMain();
   go('splash');
   try {
-    splash = Object.values(splashes)[0]?.playSplash({ renderer: view.renderer, audio: sound.outputs }) ?? null;
+    splash = playSplash({ renderer: view.renderer, audio: sound.outputs });
     await splash?.done;
   } catch (error) { console.error('The splash screen failed', error); }
   splash = null;

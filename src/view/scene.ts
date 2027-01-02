@@ -35,19 +35,24 @@ import { Bolts, type Bolt } from './bolts';
 import { BOSS_VIEW, BossStage } from './bossstage';
 import { HAULER_ENTRANCE } from '../data/hauler';
 import { LEAP } from '../data/ratking';
-import { AttendantStage, PlainAttendant, type AttendantLook } from './attendantstage';
-import { PlainPumper, PumperStage, sunk, type PumperLook } from './pumperstage';
+import { AttendantBody } from './attendant';
+import { AttendantStage, PlainAttendant } from './attendantstage';
+import { PumperBody } from './pumper';
+import { PlainPumper, PumperStage, sunk } from './pumperstage';
 import { denLift, PlainRatKing, RatStage } from './ratstage';
-import type { RatKingLook } from './ratkinglook';
-import type { AnchorLook } from './anchorlook';
-import { AnchorStage, PlainAnchor, plainPlaza, type PlazaModel } from './anchorstage';
+import { RatKingBody } from './ratking';
+import { makePlaza } from '../assets/plaza';
+import { AnchorBody } from './anchor';
+import { AnchorStage, PlainAnchor } from './anchorstage';
 import { LionBody, lionReady } from './lion';
 import { CaptainBody, captainReady } from './captain';
 import { CaptainStage, PlainCaptain } from './captainstage';
 import { PolarBody, polarReady } from './polar';
 import { PlainLion, PlainPolar, PolarStage } from './polarstage';
-import { plainBigTop, PlainElephant, PlainRingmaster, RingStage } from './ringstage';
-import type { BigTopModel, ElephantLook, RingLook } from './ringlook';
+import { makeBigTop } from '../assets/bigtop';
+import { ElephantBody, elephantReady } from './elephant';
+import { RingmasterBody, ringmasterReady } from './ringmaster';
+import { PlainElephant, PlainRingmaster, RingStage } from './ringstage';
 import { FairStage, rideLamps } from './fairview';
 import { ZooStage } from './zoostage';
 import { zooLamps } from '../assets/zooworld';
@@ -56,7 +61,8 @@ import { DocksStage } from './docksstage';
 import { Carny, isCarny, PARK_GAIT } from './carnies';
 import { CRAB_HEIGHT, CrabBody, DOCK_GAIT, Docker, isDockFolk } from './dockers';
 import { DEN_LIGHTS } from '../assets/ratden';
-import { HaulerStage, PlainHauler, type HaulerLook } from './haulerstage';
+import { HaulerBody } from './hauler';
+import { HaulerStage, PlainHauler } from './haulerstage';
 import { Grip, seizeModel } from './seizure';
 import { burns, live, parts, patchRadius, type GameEvent, type Pickup, type StreetObject, type World, type Zombie } from '../sim/world';
 import { Acid } from './acid';
@@ -80,6 +86,8 @@ import { makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart
 import { crawl } from './crawler';
 import { Citizen, felled, GAIT, hugged, isCitizen, limp, Litter } from './citizens';
 import { arrive, castOf, fightThrough, parade, keepPrograms, PATIENCE, Scout } from './rehearsal';
+import { climbOver } from './climbing';
+import { jumpInto } from './jumping';
 import { climbLadder, held, leapOver, wade } from './wading';
 import { wakes } from './water';
 import { CREEK } from '../data/woods';
@@ -97,27 +105,6 @@ import { makeThrowable, Throwing } from './throwing';
 /** What lies under everything that can be picked up. */
 const RING = new THREE.RingGeometry(0.66, 0.7, 48).rotateX(-Math.PI / 2), DISC = new THREE.CircleGeometry(1.8, 24).rotateX(-Math.PI / 2);
 
-/** The body of the parking lot's boss. Loaded this way so the game also runs without it. */
-const BODY = Object.values(import.meta.glob<new () => HaulerLook>('./hauler.ts', { eager: true, import: 'HaulerBody' }))[0];
-
-/** The boss of the garage's roof, and how a common zombie climbs over its wall. */
-const ATTENDANT_BODY = Object.values(import.meta.glob<new () => AttendantLook>('./attendant.ts', { eager: true, import: 'AttendantBody' }))[0];
-/** The boss of the gas station, and how the player jumps into the hole he leaves: `k` from 0 to 1, from its edge to its middle. */
-const PUMPER_BODY = Object.values(import.meta.glob<new () => PumperLook>('./pumper.ts', { eager: true, import: 'PumperBody' }))[0];
-const ANCHOR_BODY = Object.values(import.meta.glob<new () => AnchorLook>('./anchor.ts', { eager: true, import: 'AnchorBody' }))[0];
-const makePlaza = Object.values(import.meta.glob<() => PlazaModel>('../assets/plaza.ts', { eager: true, import: 'makePlaza' }))[0];
-const RING_BODY = Object.values(import.meta.glob<new () => RingLook>('./ringmaster.ts', { eager: true, import: 'RingmasterBody' }))[0];
-/** Each says whether its model is here. Without it the boxes stand in. */
-const ready = (of: Record<string, () => boolean>) => Object.values(of).every((f) => f());
-const RING_READY = import.meta.glob<() => boolean>('./ringmaster.ts', { eager: true, import: 'ringmasterReady' });
-const ELEPHANT_READY = import.meta.glob<() => boolean>('./elephant.ts', { eager: true, import: 'elephantReady' });
-const ELEPHANT_BODY = Object.values(import.meta.glob<new () => ElephantLook>('./elephant.ts', { eager: true, import: 'ElephantBody' }))[0];
-const makeBigTop = Object.values(import.meta.glob<() => BigTopModel>('../assets/bigtop.ts', { eager: true, import: 'makeBigTop' }))[0];
-const RATKING_BODY = Object.values(import.meta.glob<new () => RatKingLook>('./ratking.ts', { eager: true, import: 'RatKingBody' }))[0];
-type Jump = (root: THREE.Object3D, person: Person, k: number, edge: Spot, middle: Spot) => void;
-const jumpInto = Object.values(import.meta.glob<Jump>('./jumping.ts', { eager: true, import: 'jumpInto' }))[0];
-type Climb = (root: THREE.Object3D, person: Person, climb: number, wallHeight: number, depth: number) => void;
-const climbOver = Object.values(import.meta.glob<Climb>('./climbing.ts', { eager: true, import: 'climbOver' }))[0];
 /** Metres the wall of the roof is high, and from its outer side to where somebody lands behind it. */
 const WALL = { high: 1.02, deep: 1.2 };
 
@@ -339,12 +326,12 @@ export class SceneView {
     this.wrecks = new Wrecks(this.scene, floor, base);
     this.bolts = new Bolts(this.scene);
     this.boss = new BossStage(this.scene, this.effects, this.fires);
-    this.hauler = new HaulerStage(this.scene, this.effects, () => new (BODY && hasModels ? BODY : PlainHauler)());
-    this.attendant = new AttendantStage(this.scene, this.effects, base, () => new (ATTENDANT_BODY && hasModels ? ATTENDANT_BODY : PlainAttendant)());
-    this.pumper = new PumperStage(this.scene, this.effects, floor, () => new (PUMPER_BODY && hasModels ? PUMPER_BODY : PlainPumper)(), (over) => this.wrecks.hollow(over));
-    this.ratking = new RatStage(this.scene, this.effects, () => new (RATKING_BODY && hasModels ? RATKING_BODY : PlainRatKing)());
-    this.anchor = new AnchorStage(this.scene, this.effects, floor, () => new (ANCHOR_BODY && hasModels ? ANCHOR_BODY : PlainAnchor)(), makePlaza ?? plainPlaza);
-    this.ring = new RingStage(this.scene, this.effects, () => new (RING_BODY && ready(RING_READY) ? RING_BODY : PlainRingmaster)(), () => new (ELEPHANT_BODY && ready(ELEPHANT_READY) ? ELEPHANT_BODY : PlainElephant)(), makeBigTop ?? plainBigTop);
+    this.hauler = new HaulerStage(this.scene, this.effects, () => new (hasModels ? HaulerBody : PlainHauler)());
+    this.attendant = new AttendantStage(this.scene, this.effects, base, () => new (hasModels ? AttendantBody : PlainAttendant)());
+    this.pumper = new PumperStage(this.scene, this.effects, floor, () => new (hasModels ? PumperBody : PlainPumper)(), (over) => this.wrecks.hollow(over));
+    this.ratking = new RatStage(this.scene, this.effects, () => new (hasModels ? RatKingBody : PlainRatKing)());
+    this.anchor = new AnchorStage(this.scene, this.effects, floor, () => new (hasModels ? AnchorBody : PlainAnchor)(), makePlaza);
+    this.ring = new RingStage(this.scene, this.effects, () => new (ringmasterReady() ? RingmasterBody : PlainRingmaster)(), () => new (elephantReady() ? ElephantBody : PlainElephant)(), makeBigTop);
     this.fair = new FairStage(this.scene, this.effects, floor, this.player.root);
     this.zoo = new ZooStage(this.scene, this.effects, floor);
     this.docks = new DocksStage(this.scene, this.effects, floor);
@@ -1458,7 +1445,7 @@ export class SceneView {
     hero.seize(dt, !!p.ailing.active.electric, this.time, m.hand);
     if (p.ailing.active.electric) this.shake = Math.max(this.shake, 0.1);
     if (this.world.opening !== null && climbOut(m.root, hero.person, this.world.opening)) m.hand.visible = false;
-    if (p.plunge) { if (jumpInto) jumpInto(m.root, hero.person, p.plunge.t, p.plunge, { x: p.plunge.mx, z: p.plunge.mz }); else this.plunge(p.plunge); }
+    if (p.plunge) jumpInto(m.root, hero.person, p.plunge.t, p.plunge, { x: p.plunge.mx, z: p.plunge.mz });
     if (p.aiming) {
       const held = this.throwing.held[p.throwable];
       hero.person.bones.gripR.getWorldPosition(held.position);
@@ -1560,7 +1547,7 @@ export class SceneView {
       if (view.body?.landed) this.footfall(z, view.body);
       if (z.climb !== undefined) {
         const { root, person } = view.model;
-        if (climbOver && person) climbOver(root, person, z.climb, WALL.high, WALL.deep);
+        if (person) climbOver(root, person, z.climb, WALL.high, WALL.deep);
         else { const k = z.climb, back = WALL.deep * (1 - k); root.position.x -= Math.sin(z.heading) * back; root.position.z -= Math.cos(z.heading) * back; root.position.y += k < 0.6 ? lerp(-1.7, WALL.high, k / 0.6) : lerp(WALL.high, 0, (k - 0.6) / 0.4); }
       }
       this.stir(z, view, dt);

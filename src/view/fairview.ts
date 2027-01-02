@@ -3,15 +3,16 @@ import { festoons, makeFenceEnd, makePartitions } from '../assets/funfair';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { makeBalloon, makeBarbell, makeKnife } from '../assets/parkgear';
 import { makeProp } from '../assets/props';
+import * as rides from '../assets/rides';
 import type { LevelDef } from '../data/level';
-import { BUMPERS, CAROUSEL, COASTER, DOLLS, FIGURES, GALLERY, LATE, STRIKER, SWINGS, TRACK, trackAt, trainAt, WANDERS, WELCOME, WHEEL } from '../data/park';
+import { BUMPERS, CAROUSEL, COASTER, DOLLS, FIGURES, GALLERY, LATE, STRIKER, SWINGS, trackAt, trainAt, WANDERS, WELCOME, WHEEL } from '../data/park';
 import { clamp, lerp, makeRng, rad } from '../sim/math';
 import type { GameEvent, World } from '../sim/world';
 import type { Effects } from './effects';
 
 /**
  * The amusement park in motion: gate, carousel, swings, trains, wheel, everything that flies, and the mirrors of the fun house.
- * The models are made in src/assets/rides.ts. Without that file, plain shapes stand in for them.
+ * The models are made in src/assets/rides.ts.
  */
 export interface Ride { group: THREE.Object3D }
 export interface Rides {
@@ -30,30 +31,11 @@ export interface Rides {
   /** Its nose is at +x. `roll` turns its wheels as far as its group was moved. */
   makeClownCar(): Ride & { roll(): void; door(k: number): void; shake(k: number): void; wrecked(b: boolean): void };
 }
-const files = import.meta.glob<Partial<Rides>>('../assets/rides.ts', { eager: true }), found = Object.values(files)[0] ?? {};
 
-const STEEL = new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.6, metalness: 0.7 }), PAINT = new THREE.MeshStandardMaterial({ color: 0x7a1c18, roughness: 0.8 }), BULB = new THREE.MeshBasicMaterial({ color: 0xffc878 });
+const PAINT = new THREE.MeshStandardMaterial({ color: 0x7a1c18, roughness: 0.8 });
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); return o; };
-const boxed = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z);
 const group = (...o: THREE.Object3D[]) => { const g = new THREE.Group(); g.add(...o); return g; };
-const PLAIN: Rides = {
-  makeFairGate() {
-    const rows = Array.from({ length: WELCOME.rows }, (_, i) => boxed(16 - i, 0.16, 0.16, BULB, 0, 5.4 + i * 0.5, 0.9)), g = group(boxed(5, 8, 1.6, PAINT, -7.5, 4), boxed(5, 8, 1.6, PAINT, 7.5, 4), boxed(10, 3, 1.6, PAINT, 0, 6.5), ...rows);
-    return { group: g, rows: (k) => rows.forEach((o, i) => { o.visible = k * rows.length > i + 0.5; }) };
-  },
-  makeCarousel() { const deck = group(mesh(new THREE.CylinderGeometry(5.6, 5.6, 0.3, 32), PAINT, 0, 0.15), mesh(new THREE.CylinderGeometry(1.4, 1.4, 4, 16), PAINT, 0, 2), ...Array.from({ length: 8 }, (_, i) => mesh(new THREE.CylinderGeometry(0.05, 0.05, 3), STEEL, Math.sin(i * Math.PI / 4) * 4.6, 1.6, Math.cos(i * Math.PI / 4) * 4.6))); return { group: group(deck), turn: (a) => { deck.rotation.y = a; }, power: () => {} }; },
-  makeSwing() { const arms = group(...Array.from({ length: 12 }, () => group(boxed(0.5, 0.5, 0.5, PAINT, 0, 0, 4.2)))); arms.children.forEach((o, i) => { o.rotation.y = i * Math.PI / 6; }); return { group: group(mesh(new THREE.CylinderGeometry(0.6, 1.6, 8), STEEL, 0, 4), arms), pose: (a, s) => { arms.rotation.y = a; arms.position.y = 1 + s; for (const o of arms.children) o.children[0].position.z = lerp(4.2, 8, s); } }; },
-  makeBumperFloor: () => ({ group: group(boxed(16, 0.06, 11, STEEL, 0, 0.03)), spark: () => {} }),
-  makeCoasterTrack() { const c = new THREE.CatmullRomCurve3(TRACK.map(([x, y, z]) => new THREE.Vector3(x, y + 0.15, z)), true); return { group: group(mesh(new THREE.TubeGeometry(c, 600, 0.12, 5, true), STEEL)) }; },
-  makeTrain(cars) { const list = Array.from({ length: cars }, () => boxed(1.5, 1, 2.7, PAINT)); return { group: group(...list), lamp: () => {}, place: (at, m) => list.forEach((o, i) => { const p = at(m - 1.5 - i * 3); o.position.set(p.x, p.y + 0.8, p.z); o.lookAt(p.x + p.dx, p.y + 0.8 + p.dy, p.z + p.dz); }) }; },
-  makeFerris() { const wheel = group(mesh(new THREE.TorusGeometry(12, 0.3, 6, 40), STEEL, 0, 0, -1.8), mesh(new THREE.TorusGeometry(12, 0.3, 6, 40), STEEL, 0, 0, 1.8), ...Array.from({ length: 8 }, (_, i) => { const o = boxed(24, 0.2, 0.2, STEEL); o.rotation.z = i * Math.PI / 8; return o; })); return { stand: group(boxed(0.6, 13, 0.6, STEEL, 0, 6.5, -2.6), boxed(0.6, 13, 0.6, STEEL, 0, 6.5, 2.6)), wheel, roll: (a) => { wheel.rotation.z = -a; }, broken: () => new THREE.Group() }; },
-  makeStriker() { const puck = boxed(0.3, 0.2, 0.2, BULB, 0, 1, 0.5); return { group: group(puck), puck: (k) => { puck.position.y = 1 + k * 4.6; } }; },
-  makeGallery() { const list = Array.from({ length: GALLERY.targets }, () => mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.08, 16).rotateX(Math.PI / 2), BULB)); return { group: group(...list), targets: (all) => all.forEach((o, i) => { list[i].position.set(o.x, GALLERY.y, 0); list[i].rotation.x = -(1 - o.up) * 1.5; }), prize: () => {} }; },
-  makeDolls() { const list = Array.from({ length: DOLLS.row }, (_, i) => mesh(new THREE.SphereGeometry(0.3), PAINT, (i - 2.5) * 0.8, 1.4, 0.6)); return { group: group(...list), missing: (i) => list.forEach((o, k) => { o.visible = k !== i; }) }; },
-  makeClownCar: () => ({ group: group(boxed(1.9, 1.3, 1.2, PAINT, 0, 0.8)), roll: () => {}, door: () => {}, shake: () => {}, wrecked: () => {} }),
-  makeHauntFigure: () => { const o = boxed(0.5, 1.8, 0.4, PAINT); return { group: group(o), pop: (k) => { o.position.y = lerp(-1, 0.9, k); } }; },
-};
-const RIDES: Rides = { ...PLAIN, ...found };
+const RIDES: Rides = rides;
 export const makeClownCar: Rides['makeClownCar'] = () => RIDES.makeClownCar();
 
 /** Metres in front of the wall that the glass lies. */

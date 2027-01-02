@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { Person, looksOf } from '../../../assets/people';
 import { BIGTOP } from '../../../data/ringmaster';
-import type { BigTopModel } from '../../ringlook';
+import { makeBigTop, makeCannon as realCannon } from '../../../assets/bigtop';
+import { makeParkLights } from '../../../assets/rides';
+import { LionBody } from '../../lion';
+import { RingmasterBody } from '../../ringmaster';
 import { Actor } from '../rig';
 
-/** Who and what the film borrows from the level and its boss. Each comes from a file of its own, and something plain stands in while that is missing. */
-const one = <T>(files: Record<string, unknown>): T | undefined => Object.values(files)[0] as T | undefined;
+// Who and what the film borrows from the level and its boss. Something plain stands in when one of them fails, see `either`.
 
 export interface MasterFilm { /** 0 upright to 1 in the deepest bow. */ bow: number; /** 0 on his head to 1 swept off in his right hand. */ hat: number; look: number; /** The mouth of the small face, and its eyes on the lens. */ speak: number; whisper: number; /** Where its eyes go, in the world. */ gaze?: THREE.Vector3 }
 export interface Master { readonly root: THREE.Object3D; film(o: MasterFilm, dt: number, time: number): void; dispose?(): void; /** The middle of the small face, and the way it looks. */ small(): [at: THREE.Vector3, way: THREE.Vector3] }
@@ -14,10 +16,8 @@ export interface Lion { readonly root: THREE.Object3D; pose(o: LionPose): void; 
 export interface Cannon { group: THREE.Object3D; barrel: THREE.Object3D; muzzle: THREE.Object3D; fuseFoot: THREE.Object3D; fuseTip: THREE.Object3D; kick(k: number): void }
 export interface Ring { root: THREE.Object3D; /** Mood of the dead in the seats, and 1 while they hold their breath. */ crowd?(time: number, mood: number, hush: number): void; /** Things that the falling canvas makes invisible. */ walls: THREE.Object3D[] }
 
-const MASTER = one<{ RingmasterBody?: unknown }>(import.meta.glob('../../ringmaster.ts', { eager: true }))?.RingmasterBody;
-const lion = one<{ LionBody?: new () => Lion; LION_STEP?: number }>(import.meta.glob('../../lion.ts', { eager: true })), LION = lion?.LionBody;
 /** Metres the lion covers with one step. */
-export const LION_STEP = lion?.LION_STEP ?? 0.7;
+export { LION_STEP } from '../../lion';
 
 class PlainMaster implements Master {
   readonly root = new THREE.Group();
@@ -32,7 +32,7 @@ class PlainMaster implements Master {
 /** What the real one is made of, as far as the film asks for it. */
 interface Boned { man?: { bones: Record<string, THREE.Object3D> }; root: THREE.Object3D; film: Master['film'] }
 class RealMaster implements Master {
-  private readonly body = new (MASTER as unknown as new () => Boned)();
+  private readonly body: Boned = new RingmasterBody();
   readonly root = this.body.root;
   film(o: MasterFilm, dt: number, t: number): void { this.body.film(o, dt, t); }
   small(): [THREE.Vector3, THREE.Vector3] {
@@ -68,26 +68,22 @@ function plainRing(): Ring {
   return { root, walls: [] };
 }
 
-interface BigTopFile { makeCannon?: () => Cannon; makeBigTop?: (o?: { full: boolean }) => BigTopModel }
-const place = one<BigTopFile>(import.meta.glob('../../../assets/bigtop.ts', { eager: true }));
-const PARK = [import.meta.glob('../../../assets/rides.ts', { eager: true }), import.meta.glob('../../../assets/funfair.ts', { eager: true })].map((f) => one<{ makeParkLights?: () => THREE.Object3D }>(f)?.makeParkLights).find(Boolean);
-
 /** Whatever breaks on the way is not worth losing the film for. */
-const either = <T>(real: (() => T) | undefined, plain: () => T): T => { try { return real ? real() : plain(); } catch (error) { console.warn('The film uses a stand-in', error); return plain(); } };
-export const makeMaster = (): Master => either<Master>(MASTER ? () => new RealMaster() : undefined, () => new PlainMaster());
-export const makeLion = (): Lion => either(LION ? () => new LION() : undefined, () => new PlainLion());
-export const makeCannon = (): Cannon => either(place?.makeCannon, plainCannon);
-export const makeRing = (): Ring => either(place?.makeBigTop && (() => {
-  const tent = place.makeBigTop!({ full: true }), { group: root } = tent, walls: THREE.Object3D[] = [];
+const either = <T>(real: () => T, plain: () => T): T => { try { return real(); } catch (error) { console.warn('The film uses a stand-in', error); return plain(); } };
+export const makeMaster = (): Master => either<Master>(() => new RealMaster(), () => new PlainMaster());
+export const makeLion = (): Lion => either<Lion>(() => new LionBody(), () => new PlainLion());
+export const makeCannon = (): Cannon => either<Cannon>(realCannon, plainCannon);
+export const makeRing = (): Ring => either<Ring>(() => {
+  const tent = makeBigTop({ full: true }), { group: root } = tent, walls: THREE.Object3D[] = [];
   // The film has a cannon and a main pole of its own, and brings the canvas down itself.
   tent.setWay(1); tent.setCurtain(0); tent.lights(0.25); tent.cannon.group.removeFromParent();
   for (const o of [...tent.canvases, ...tent.boxes.map((b) => b.group)]) o.removeFromParent();
   tent.poles.forEach((o, i) => { const at = BIGTOP.poles[i]; if (at) o.position.set(at.x, 0, at.z); if (!o.parent) root.add(o); });
   root.traverse((o) => { if (/^(wall|rim|curtain|main)/.test(o.name)) walls.push(o); if (/^main/.test(o.name)) o.visible = false; });
   return { root, walls: walls.filter((o) => !/^main/.test(o.name)), crowd: (t: number, mood: number, hush: number) => tent.crowd(t, mood, hush) };
-}), plainRing);
+}, plainRing);
 /** The park at night from the air, its gate at (0, 0). */
-export const makePark = (): THREE.Object3D => either(PARK, () => {
+export const makePark = (): THREE.Object3D => either<THREE.Object3D>(makeParkLights, () => {
   const n = 1500, p = new Float32Array(n * 3), c = new Float32Array(n * 3), g = new THREE.BufferGeometry(), hue = new THREE.Color();
   for (let i = 0; i < n; i++) { const a = Math.random(); p[i * 3] = -18 + Math.random() * 160; p[i * 3 + 1] = 3 + Math.random() * 4; p[i * 3 + 2] = a < 0.5 ? -40 + Math.random() * 8 : -190 + Math.random() * 170; hue.setHSL(Math.random() < 0.7 ? 0.09 : Math.random(), 0.8, 0.6); hue.toArray(c, i * 3); }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
