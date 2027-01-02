@@ -366,7 +366,7 @@ export type GameEvent =
   | { type: 'jumperFalls'; id: number; x: number; z: number }
   | { type: 'jumperLands'; id: number; x: number; z: number; crawls: boolean }
   | { type: 'cartHit'; id: number; x: number; z: number }
-  | { type: 'cartBlows'; id: number; x: number; z: number; radius: number }
+  | { type: 'cartBlows'; id: number; x: number; z: number; radius: number; heading: number }
   // ---- the amusement park, see fair.ts and carnies.ts
   /** The recorded voice, see LINES. */
   | { type: 'parkSays'; line: LineId }
@@ -2972,7 +2972,7 @@ export class World {
     const { x, z: y } = cartOf(z)!;
     delete z.cart;
     if (z.state === 'charge' || z.state === 'windup') { z.state = 'recover'; z.timer = 0.5; }
-    this.events.push({ type: 'cartBlows', id: z.id, x, z: y, radius: CART.blast.radius });
+    this.events.push({ type: 'cartBlows', id: z.id, x, z: y, heading: z.heading, radius: CART.blast.radius });
     this.blast(x, y, CART.blast, 1);
   }
 

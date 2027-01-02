@@ -89,7 +89,7 @@ export class Carny {
   constructor(readonly root: THREE.Object3D, private readonly p: Person, z: Zombie, private readonly hooks: CarnyHooks) {
     this.kind = z.kind; const s = 1 / root.scale.y;
     if (z.kind === 'strongman') { this.barbell = makeBarbell(); this.barbell.scale.setScalar(s); root.add(this.barbell); }
-    if (z.kind === 'clown') { p.bones.head.scale.setScalar(1.28); for (const S of ['L', 'R'] as const) p.bones[`hand${S}`].scale.setScalar(1.3); }
+    if (z.kind === 'clown' && p.name.startsWith('pa')) { p.bones.head.scale.setScalar(1.28); for (const S of ['L', 'R'] as const) p.bones[`hand${S}`].scale.setScalar(1.3); }
     if (z.kind === 'stilts') {
       this.stilts = SIDES.map(([, m]) => { const pole_ = makeStilt(), stirrup = makeStirrup(); if (m < 0) stirrup.scale.x = -1; const g = new THREE.Vector3(z.x + m * 0.2, 0, z.z); root.add(stirrup); hooks.litter.scene.add(pole_); return { pole: pole_, stirrup, at: g, from: g.clone() }; });
     }
@@ -243,7 +243,7 @@ export class Carny {
       way.divideScalar(long); foot.copy(hip).addScaledVector(way, Math.min(reach, long - 0.3));
       legTo(p as never, S, hips, foot, m * 0.12, 0, m * 0.08, 0);
       l.stirrup.position.copy(foot).divideScalar(1); l.stirrup.scale.set(m / s, 1 / s, 1 / s); l.stirrup.quaternion.setFromUnitVectors(DOWN, way);
-      const top = v2.copy(foot).addScaledVector(way, 0.10 / s).applyMatrix4(root.matrixWorld); l.pole.position.copy(top); v3.subVectors(l.at, top); l.pole.scale.set(1, Math.max(0.3, v3.length()), 1); l.pole.quaternion.setFromUnitVectors(DOWN, v3.normalize());
+      const top = v2.copy(foot).addScaledVector(way, 0.10 / s).applyMatrix4(root.matrixWorld); l.pole.position.copy(top); v3.subVectors(l.at, top); l.pole.scale.set(m, Math.max(0.3, v3.length()), 1); l.pole.quaternion.setFromUnitVectors(DOWN, v3.normalize());
     }
     if (topple > 0) this.topples(z, base, topple, time);
   }

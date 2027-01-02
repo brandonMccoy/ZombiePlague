@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CROWN, RingMan, ringmasterReady, type RingSkin } from '../assets/ringmaster';
+import { crownWay, ownRingmaster, RingMan, ringmasterReady, type RingSkin } from '../assets/ringmaster';
 import { RING_DEATH as END, RING_SCENE as SCENE, RINGMASTER } from '../data/ringmaster';
 import { clamp, lerp, makeRng } from '../sim/math';
 import { legTo, pace } from './attendant';
@@ -16,7 +16,7 @@ const turned = (out: THREE.Quaternion, x: number, y = 0, z = 0) => out.setFromEu
 /** His model is as tall as anybody else. With his hat on he stands 2.6 metres. */
 const SIZE = 1.3;
 /** Where the hat sits on his head, on the model, and how it is tipped. */
-const SEAT = V(0, 1.772, 0.034), TILT = Q().setFromEuler(new THREE.Euler(-0.05, 0, 0.09));
+const SEATS = { own: V(0, 1.80, 0.046), old: V(0, 1.772, 0.034) }, TILT = Q().setFromEuler(new THREE.Euler(-0.05, 0, 0.09));
 
 // ---- what he does with his body, as numbers that flow into each other. In metres of the model, seen from between his feet: x to his left, y up, z ahead.
 
@@ -144,6 +144,8 @@ class RealRingmaster implements RingLook {
   private readonly skin: RingSkin = { ice: { value: 0 }, shock: { value: 0 }, burn: { value: 0 }, blood: { value: 0 }, scorch: { value: 0 } };
   private readonly man = new RingMan(this.skin);
   private readonly topper = RingMan.hat(this.skin);
+  private readonly seat = ownRingmaster() ? SEATS.own : SEATS.old;
+  private readonly crowned = crownWay();
   /** The whip while he does not use it, and its handle while he does. */
   private readonly coil = new THREE.Group();
   private readonly stock: THREE.Mesh;
@@ -260,10 +262,10 @@ class RealRingmaster implements RingLook {
     const at = Math.floor(time * 1.3), quick = over(time * 1.3 - at, 0, 0.12), wild = (n: number, k: number) => shake((at + k) * 3.7, n) * 0.38;
     man.root.updateMatrixWorld(true);
     for (const [side] of SIDES) {
-      const bone = man.bones[`peep${side}`], way = v1.copy(CROWN);
-      if (gaze) { way.copy(gaze).sub(bone.getWorldPosition(v2)).applyQuaternion(man.way('head', q2).invert()).normalize(); const a = way.angleTo(CROWN); if (a > 0.7) way.lerp(CROWN, 1 - 0.7 / a).normalize(); way.lerp(v2.copy(CROWN).add(v3.set(0.12, 0, -0.35)).normalize(), 1 - clamp(awake, 0, 1)).normalize(); }
+      const bone = man.bones[`peep${side}`], way = v1.copy(this.crowned);
+      if (gaze) { way.copy(gaze).sub(bone.getWorldPosition(v2)).applyQuaternion(man.way('head', q2).invert()).normalize(); const a = way.angleTo(this.crowned); if (a > 0.7) way.lerp(this.crowned, 1 - 0.7 / a).normalize(); way.lerp(v2.copy(this.crowned).add(v3.set(0.12, 0, -0.35)).normalize(), 1 - clamp(awake, 0, 1)).normalize(); }
       else way.add(v2.set(lerp(wild(61, 0), wild(61, 1), quick), 0, lerp(wild(62, 0), wild(62, 1), quick) + (1 - awake) * -0.3)).normalize();
-      man.turn(`peep${side}`, q1.setFromUnitVectors(CROWN, way));
+      man.turn(`peep${side}`, q1.setFromUnitVectors(this.crowned, way));
     }
   }
 
@@ -281,7 +283,7 @@ class RealRingmaster implements RingLook {
   /** Puts the hat on his head or in his hand. */
   private wear(k: number, there: boolean, time: number): void {
     const { man, topper } = this; topper.visible = there; if (!there) return;
-    const inv = m1.copy(this.root.matrixWorld).invert().clone(), hq = man.way('head', Q()), hp = v1.copy(SEAT).sub(man.at.head).multiplyScalar(SIZE).applyQuaternion(hq).add(man.bones.head.getWorldPosition(v2)).clone(); hq.multiply(TILT);
+    const inv = m1.copy(this.root.matrixWorld).invert().clone(), hq = man.way('head', Q()), hp = v1.copy(this.seat).sub(man.at.head).multiplyScalar(SIZE).applyQuaternion(hq).add(man.bones.head.getWorldPosition(v2)).clone(); hq.multiply(TILT);
     if (k > 0.001) { // By the edge of the brim, its crown away from his arm.
       const g = man.way('handR', Q()), gp = man.bones.gripR.getWorldPosition(V()), q = g.clone().multiply(turned(q1, 0.15 + 0.03 * Math.sin(time * 1.1), 0, 1.25)), p = V(0.0, 0.0, 0).copy(gp).add(v3.set(-0.155, 0.02, 0.03).multiplyScalar(SIZE).applyQuaternion(q)); hp.lerp(p, k); hq.slerp(q, k);
     }

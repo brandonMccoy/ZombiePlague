@@ -2,6 +2,7 @@
 
     blender --background --python art/tripo.py -- gasbag townsman mother townswoman marathoner tarman biker baby jumper courier riotcop teddy
     blender --background --python art/tripo.py -- butcher firefighter footballer hick jogger paramedic basketballer guard waitress hoodie office mechanic
+    blender --background --python art/tripo.py -- clowna clownb clownc clownd stiltman knifer strongman contortionist deepdiver
 
 Reads art/library/<from>/tripo/model.glb: one closed skin with three pictures and no bones. Gives it the skeleton of the game where it stands,
 since the game knows for each body which way its limbs were made, and works out what each bone moves. Writes src/assets/models/<name>.glb with
@@ -93,6 +94,64 @@ WHO = {
     # He worked on cars.
     'mechanic': dict(src='mechanic', tall=1.8, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.84), head=(0, -.010, 0.88), top=(0, -.01, 1.0),
          clav=(.02, 0.82), arm=(.110, .800), fore=(.172, .685), hand=(.255, .565), grip=(.275, .520), tip=(.295, .465), thigh=(.060, .490), calf=(.110, .305), foot=(.155, .070), toe=(.185, -.080, .015), chin=(-.045, .825)),
+    # The four clowns of the amusement park, who all sat in one small car.
+    # His suit has red stripes.
+    'clowna': dict(src='clowna', tall=1.62, hips=(0, 0.01, 0.505), spine=(0, 0.015, 0.561), chest=(0, 0.015, 0.635), neck=(0, 0.005, 0.8), head=(0, -0.01, 0.845), top=(0, -0.01, 1.0),
+         clav=(.02, 0.795), arm=(0.095, 0.775), fore=(0.17, 0.655), hand=(0.243, 0.523), grip=(0.268, 0.475), tip=(0.292, 0.43), thigh=(0.055, 0.485), calf=(0.112, 0.315), foot=(0.14, 0.085), toe=(0.215, -0.09, 0.015), chin=(-0.045, 0.815)),
+    # The fat one. Nobody ever laughed.
+    'clownb': dict(src='clownb', tall=1.56, hips=(0, 0.01, 0.440), spine=(0, 0.015, 0.508), chest=(0, 0.015, 0.598), neck=(0, 0.005, 0.8), head=(0, -0.01, 0.84), top=(0, -0.01, 1.0),
+         clav=(.02, 0.795), arm=(0.135, 0.775), fore=(0.218, 0.636), hand=(0.285, 0.52), grip=(0.317, 0.47), tip=(0.338, 0.405), thigh=(0.075, 0.42), calf=(0.132, 0.25), foot=(0.158, 0.1), toe=(0.25, -0.1, 0.02), chin=(-0.055, 0.805)),
+    # The jester. Bells hang on her collar.
+    'clownc': dict(src='clownc', tall=1.68, hips=(0, 0.01, 0.515), spine=(0, 0.015, 0.574), chest=(0, 0.015, 0.651), neck=(0, 0.005, 0.825), head=(0, -0.01, 0.865), top=(0, -0.01, 1.0),
+         clav=(.02, 0.800), arm=(0.09, 0.78), fore=(0.16, 0.645), hand=(0.232, 0.53), grip=(0.258, 0.49), tip=(0.28, 0.44), thigh=(0.05, 0.5), calf=(0.09, 0.33), foot=(0.137, 0.07), toe=(0.19, -0.08, 0.015), chin=(-0.045, 0.835)),
+    # Half of him has no skin left.
+    'clownd': dict(src='clownd', tall=1.54, hips=(0, 0.01, 0.460), spine=(0, 0.015, 0.522), chest=(0, 0.015, 0.603), neck=(0, 0.005, 0.785), head=(0, -0.01, 0.825), top=(0, -0.01, 1.0),
+         clav=(.02, 0.795), arm=(0.11, 0.775), fore=(0.222, 0.62), hand=(0.305, 0.5), grip=(0.332, 0.457), tip=(0.358, 0.41), thigh=(0.07, 0.44), calf=(0.118, 0.27), foot=(0.153, 0.1), toe=(0.235, -0.095, 0.02), chin=(-0.05, 0.79)),
+    # Walks on stilts, which are models of their own. His coat has tails.
+    'stiltman': dict(src='stiltman', tall=1.95, hips=(0, 0.01, 0.515), spine=(0, 0.015, 0.577), chest=(0, 0.015, 0.658), neck=(0, 0.005, 0.84), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
+         clav=(.02, 0.820), arm=(0.098, 0.8), fore=(0.143, 0.65), hand=(0.236, 0.523), grip=(0.263, 0.478), tip=(0.292, 0.412), thigh=(0.05, 0.49), calf=(0.095, 0.336), foot=(0.127, 0.065), toe=(0.165, -0.075, 0.015), chin=(-0.04, 0.86), skirt=(.290, .500)),
+    # One of his own knives is still in his eye.
+    'knifer': dict(src='knifer', tall=1.86, hips=(0, 0.01, 0.515), spine=(0, 0.015, 0.578), chest=(0, 0.015, 0.660), neck=(0, 0.005, 0.845), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
+         clav=(.02, 0.815), arm=(0.115, 0.795), fore=(0.205, 0.648), hand=(0.255, 0.56), grip=(0.279, 0.51), tip=(0.303, 0.452), thigh=(0.058, 0.49), calf=(0.115, 0.325), foot=(0.15, 0.065), toe=(0.185, -0.08, 0.015), chin=(-0.045, 0.86)),
+    # The circus strongman.
+    'strongman': dict(src='strongman', tall=2.2, hips=(0, 0.01, 0.500), spine=(0, 0.015, 0.567), chest=(0, 0.015, 0.654), neck=(0, 0.005, 0.85), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
+         clav=(.02, 0.820), arm=(0.152, 0.8), fore=(0.265, 0.65), hand=(0.302, 0.55), grip=(0.325, 0.49), tip=(0.348, 0.43), thigh=(0.075, 0.47), calf=(0.12, 0.315), foot=(0.165, 0.065), toe=(0.205, -0.085, 0.015), chin=(-0.045, 0.852), skull=.07, legs=.50),
+    # She comes folded up in a box.
+    'contortionist': dict(src='contortionist', tall=1.72, hips=(0, 0.01, 0.520), spine=(0, 0.015, 0.582), chest=(0, 0.015, 0.663), neck=(0, 0.005, 0.845), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
+         clav=(.02, 0.820), arm=(0.082, 0.8), fore=(0.146, 0.645), hand=(0.208, 0.537), grip=(0.229, 0.505), tip=(0.258, 0.445), thigh=(0.048, 0.5), calf=(0.087, 0.336), foot=(0.133, 0.075), toe=(0.162, -0.06, 0.012), chin=(-0.04, 0.86), legs=.35),
+    # Went down in a copper helmet and came back up.
+    'deepdiver': dict(src='deepdiver', tall=2.0, hips=(0, 0.01, 0.485), spine=(0, 0.015, 0.543), chest=(0, 0.015, 0.619), neck=(0, 0.005, 0.79), head=(0, -0.01, 0.825), top=(0, -0.01, 1.0),
+         clav=(.02, 0.790), arm=(0.13, 0.77), fore=(0.236, 0.617), hand=(0.298, 0.497), grip=(0.317, 0.45), tip=(0.338, 0.405), thigh=(0.075, 0.455), calf=(0.115, 0.31), foot=(0.156, 0.065), toe=(0.196, -0.08, 0.015), chin=(-0.5, 0.8)),
+    # Sells balloons. They are the game's own and tied to his hand.
+    'balloonman': dict(src='balloonman', tall=1.78, hips=(0, 0.01, 0.510), spine=(0, 0.015, 0.573), chest=(0, 0.015, 0.654), neck=(0, 0.005, 0.84), head=(0, -0.01, 0.88), top=(0, -0.01, 1.0),
+         clav=(.02, 0.815), arm=(0.115, 0.79), fore=(0.19, 0.672), hand=(0.265, 0.558), grip=(0.287, 0.518), tip=(0.302, 0.465), thigh=(0.062, 0.49), calf=(0.1, 0.3), foot=(0.138, 0.065), toe=(0.17, -0.075, 0.015), chin=(-0.045, 0.85)),
+    # The four who worked at the docks. A forklift drove over this one.
+    'cargo': dict(src='cargo', tall=1.82, hips=(0, 0.01, 0.495), spine=(0, 0.015, 0.557), chest=(0, 0.015, 0.636), neck=(0, 0.005, 0.82), head=(0, -0.01, 0.86), top=(0, -0.01, 1.0),
+         clav=(.02, 0.805), arm=(0.145, 0.785), fore=(0.228, 0.645), hand=(0.3, 0.558), grip=(0.327, 0.522), tip=(0.352, 0.465), thigh=(0.075, 0.47), calf=(0.12, 0.3), foot=(0.158, 0.07), toe=(0.2, -0.08, 0.015), chin=(-0.05, 0.83)),
+    # Ran the crane. Her braid hangs over one shoulder.
+    'craneman': dict(src='craneman', tall=1.7, hips=(0, 0.01, 0.520), spine=(0, 0.015, 0.580), chest=(0, 0.015, 0.657), neck=(0, 0.005, 0.835), head=(0, -0.01, 0.875), top=(0, -0.01, 1.0),
+         clav=(.02, 0.81), arm=(0.098, 0.79), fore=(0.175, 0.665), hand=(0.245, 0.578), grip=(0.267, 0.54), tip=(0.298, 0.492), thigh=(0.055, 0.505), calf=(0.1, 0.31), foot=(0.14, 0.07), toe=(0.175, -0.075, 0.015), chin=(-0.045, 0.86)),
+    # The welder, with the mask up on his head and an apron down to his knees.
+    'dockwelder': dict(src='dockwelder', tall=1.8, hips=(0, 0.01, 0.515), spine=(0, 0.015, 0.576), chest=(0, 0.015, 0.654), neck=(0, 0.005, 0.835), head=(0, -0.01, 0.87), top=(0, -0.01, 1.0),
+         clav=(.02, 0.81), arm=(0.12, 0.785), fore=(0.205, 0.66), hand=(0.268, 0.575), grip=(0.287, 0.54), tip=(0.305, 0.48), thigh=(0.062, 0.49), calf=(0.113, 0.305), foot=(0.148, 0.07), toe=(0.185, -0.085, 0.015), chin=(-0.045, 0.84), skirt=(.385, .500)),
+    # The old deckhand, whom something has bitten a hole in.
+    'deckhand': dict(src='deckhand', tall=1.78, hips=(0, 0.01, 0.480), spine=(0, 0.015, 0.545), chest=(0, 0.015, 0.628), neck=(0, 0.005, 0.82), head=(0, -0.01, 0.86), top=(0, -0.01, 1.0),
+         clav=(.02, 0.805), arm=(0.135, 0.785), fore=(0.2, 0.655), hand=(0.27, 0.565), grip=(0.288, 0.525), tip=(0.302, 0.465), thigh=(0.072, 0.455), calf=(0.12, 0.3), foot=(0.158, 0.085), toe=(0.195, -0.08, 0.015), chin=(-0.05, 0.83)),
+    # Sells hot dogs in the city center. His cart is a thing of its own, see tripo_things.py.
+    'frank': dict(src='hotdogman', tall=1.84, hips=(0, 0.01, 0.490), spine=(0, 0.015, 0.554), chest=(0, 0.015, 0.634), neck=(0, 0.005, 0.83), head=(0, -0.01, 0.87), top=(0, -0.01, 1.0),
+         clav=(.02, 0.81), arm=(0.135, 0.785), fore=(0.205, 0.665), hand=(0.27, 0.56), grip=(0.292, 0.515), tip=(0.315, 0.465), thigh=(0.072, 0.465), calf=(0.12, 0.29), foot=(0.152, 0.07), toe=(0.19, -0.08, 0.015), chin=(-0.045, 0.835), skirt=(.360, .500)),
+    # Walkers of the woods. The camper never got to put on both her socks.
+    'camper': dict(src='camper', tall=1.66, hips=(0, 0.01, 0.495), spine=(0, 0.015, 0.560), chest=(0, 0.015, 0.641), neck=(0, 0.005, 0.84), head=(0, -0.01, 0.88), top=(0, -0.01, 1.0),
+         clav=(.02, 0.815), arm=(0.12, 0.79), fore=(0.19, 0.665), hand=(0.25, 0.58), grip=(0.272, 0.54), tip=(0.298, 0.485), thigh=(0.068, 0.48), calf=(0.115, 0.31), foot=(0.145, 0.06), toe=(0.19, -0.1, 0.012), chin=(-0.04, 0.85)),
+    # Four antler points went through her.
+    'hiker': dict(src='hiker', tall=1.7, hips=(0, 0.01, 0.520), spine=(0, 0.015, 0.582), chest=(0, 0.015, 0.659), neck=(0, 0.005, 0.85), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
+         clav=(.02, 0.82), arm=(0.09, 0.795), fore=(0.155, 0.66), hand=(0.212, 0.55), grip=(0.232, 0.515), tip=(0.25, 0.475), thigh=(0.055, 0.5), calf=(0.09, 0.32), foot=(0.125, 0.075), toe=(0.16, -0.08, 0.015), chin=(-0.045, 0.86), legs=.45),
+    # He shot what bit him, and then took his hand off, too late.
+    'hunter': dict(src='hunter', tall=1.82, hips=(0, 0.01, 0.500), spine=(0, 0.015, 0.565), chest=(0, 0.015, 0.646), neck=(0, 0.005, 0.845), head=(0, -0.01, 0.88), top=(0, -0.01, 1.0),
+         clav=(.02, 0.81), arm=(0.1, 0.79), fore=(0.16, 0.655), hand=(0.222, 0.56), grip=(0.245, 0.515), tip=(0.262, 0.475), thigh=(0.058, 0.48), calf=(0.095, 0.3), foot=(0.13, 0.075), toe=(0.155, -0.08, 0.015), chin=(-0.045, 0.845), handless=True),
+    # He sat against a tree for too long.
+    'ranger': dict(src='ranger', tall=1.86, hips=(0, 0.01, 0.490), spine=(0, 0.015, 0.552), chest=(0, 0.015, 0.629), neck=(0, 0.005, 0.82), head=(0, -0.01, 0.855), top=(0, -0.01, 1.0),
+         clav=(.02, 0.795), arm=(0.12, 0.77), fore=(0.175, 0.66), hand=(0.255, 0.545), grip=(0.275, 0.5), tip=(0.298, 0.455), thigh=(0.06, 0.465), calf=(0.11, 0.3), foot=(0.145, 0.07), toe=(0.175, -0.08, 0.015), chin=(-0.035, 0.82), skull=.055),
     # The matron of every level that has any.
     'mother': dict(src='matron', tall=1.84, hips=(0, .055, .335), spine=(0, .06, .41), chest=(0, .055, .50), neck=(0, .035, .685), head=(0, .01, .725), top=(0, .0, .84),
                    clav=(.03, .675), arm=(.150, .672), fore=(.268, .628), hand=(.390, .615), grip=(.431, .600), tip=(.480, .572), thigh=(.085, .305), calf=(.138, .200), foot=(.150, .062), toe=(.165, -.085, .02), belly=(.300, .360)),
@@ -106,6 +165,25 @@ def fewer(p, f, uv, many):
     bpy.ops.object.select_all(action='DESELECT'); m = bpy.data.meshes.new('less'); m.from_pydata(p.tolist(), [], f.tolist()); m.uv_layers.new(name='UVMap').data.foreach_set('uv', uv.astype(np.float32).ravel()); o = bpy.data.objects.new('less', m); bpy.context.scene.collection.objects.link(o)
     o.select_set(True); bpy.context.view_layer.objects.active = o; o.modifiers.new('d', 'DECIMATE').ratio = many / len(f); bpy.ops.object.modifier_apply(modifier='d'); m = o.data; m.calc_loop_triangles(); told('from', len(f), 'triangles to', len(m.loop_triangles))
     q = np.array([v.co for v in m.vertices]); f = np.array([t.vertices[:] for t in m.loop_triangles]); u = np.empty(len(m.loops) * 2, np.float32); m.uv_layers[0].data.foreach_get('uv', u); uv = u.reshape(-1, 2)[np.array([t.loops[:] for t in m.loop_triangles])]; bpy.data.objects.remove(o); return q, f, uv
+
+
+def handless(p, f, uv, base):
+    """Takes off the right hand that Tripo3D made beside the bare bones of his forearm, and closes the flesh it grew out of."""
+    n = base.shape[0]; mid, px = p[f].mean(1), np.clip((uv.mean(1) * n).astype(int), 0, n - 1); c = base[px[:, 1], px[:, 0]]; x, y, z = mid.T; past = .611 - .47 * (x + .22) - z; bone = (c[:, 1] - c[:, 2] > .07) & (z > .563)
+    may = (x < -.165) & (past > 0) & ~bone & ((z < .563) | ((y > -.008) & (y < .036))); hand = may & (z < .53); seen = np.zeros(len(p), bool)
+    while True:   # All that hangs on its fingers.
+        seen[f[hand]] = True; more = may & seen[f].any(1)
+        if (more == hand).all(): break
+        hand = more
+    flesh = uv[np.argmin(np.linalg.norm(mid - (-.205, .012, .618), axis=1) + 9 * (c[:, 0] < c[:, 1] * 2))].mean(0); f, uv = f[~hand], uv[~hand]; told('hand off', int(hand.sum()))
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); own = set(map(tuple, e.tolist())); rim = np.array([a for a in e.tolist() if (a[1], a[0]) not in own and p[a[0], 0] < -.16 and .55 < p[a[0], 2] < .64]); told('rim', len(rim), np.round(p[rim[:, 0]].min(0), 3), np.round(p[rim[:, 0]].max(0), 3))
+    # One middle for every ring that is open.
+    go = {}; [go.setdefault(a, []).append(b) for a, b in rim.tolist()]; F, U = [], []
+    while any(go.values()):
+        a = next(k for k, v in go.items() if v); ring = [a]
+        while go.get(ring[-1]): ring.append(go[ring[-1]].pop())
+        m = p[ring].mean(0) + (-.002, 0, -.003); p = np.concatenate([p, m[None]]); F += [[ring[i + 1], ring[i], len(p) - 1] for i in range(len(ring) - 1)]; U += [[flesh] * 3] * (len(ring) - 1)
+    f = np.concatenate([f, F]); uv = np.concatenate([uv, np.array(U, np.float32)]); used, back = np.unique(f, return_inverse=True); return p[used], back.reshape(-1, 3), uv
 
 
 def make(name, who):
@@ -122,10 +200,11 @@ def make(name, who):
     def picture(end):
         i = next(i for i in bpy.data.images if end in i.name); a = np.empty(i.size[0] * i.size[1] * 4, np.float32); i.pixels.foreach_get(a); size[end] = i.size[0]; return a.reshape(i.size[1], i.size[0], 4)[..., :3]
     base, bump, rm = picture('basecolor'), picture('normal'), picture('_rm')
+    if 'handless' in who: p, f, uv = handless(p, f, uv, base)
     joints, tips = {b: Vector(who[b]) for b in ('hips', 'spine', 'chest', 'neck', 'head')}, {'head': Vector(who['top'])}
     for s, x in (('L', 1), ('R', -1)):
         for b in ('clav', 'arm', 'fore', 'hand', 'grip', 'tip', 'thigh', 'calf', 'foot'):
-            a, z = who[b]; near = p[np.hypot(p[:, 0] * x - a, p[:, 2] - z) < .03]; y = np.percentile(near[:, 1], (3, 97)).mean(); at = Vector((a * x, y, z))
+            a, z = who[b]; near = p[np.hypot(p[:, 0] * x - a, p[:, 2] - z) < .03]; near = near if len(near) else p[np.argsort(np.hypot(p[:, 0] * x - a, p[:, 2] - z))[:20]]; y = np.percentile(near[:, 1], (3, 97)).mean(); at = Vector((a * x, y, z))
             if b == 'tip': tips['grip' + s] = at
             else: joints[b + s] = at
         t = who['toe']; tips['foot' + s] = Vector((t[0] * x, t[1], t[2])); joints['clav' + s].y = joints['arm' + s].y

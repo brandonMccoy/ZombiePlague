@@ -1,4 +1,5 @@
 import { p, type LevelDef, type PropPlacement } from './level';
+import { EVERYWHERE } from './locals';
 import type { PropId } from './props';
 import type { Spot } from './woods';
 import type { ZombieId } from './zombies';
@@ -66,6 +67,7 @@ export const FOREST: LevelDef = {
   boss: { name: 'The Colossus', x: THRESHOLD, z: MIDDLE },
   // What bursts leaves ground that would shut a trail this narrow.
   without: ['bloater', 'matron'],
+  locals: [...EVERYWHERE, 'camper', 'hiker', 'hunter', 'ranger'],
   sends: { deer: 4, dog: 1 },
   headStart: 90,
   wake: 30,

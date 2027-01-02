@@ -27,8 +27,8 @@ export interface Rides {
   makeDolls(): Ride & { missing(i: number): void };
   makeHauntFigure(kind: number): Ride & { pop(k: number): void };
   makeClownDoll?(): THREE.Object3D;
-  /** Its nose is at +x, and its only door at +z. */
-  makeClownCar(): Ride & { door(k: number): void; shake(k: number): void; wrecked(b: boolean): void };
+  /** Its nose is at +x. `roll` turns its wheels as far as its group was moved. */
+  makeClownCar(): Ride & { roll(): void; door(k: number): void; shake(k: number): void; wrecked(b: boolean): void };
 }
 const files = import.meta.glob<Partial<Rides>>('../assets/rides.ts', { eager: true }), found = Object.values(files)[0] ?? {};
 
@@ -50,7 +50,7 @@ const PLAIN: Rides = {
   makeStriker() { const puck = boxed(0.3, 0.2, 0.2, BULB, 0, 1, 0.5); return { group: group(puck), puck: (k) => { puck.position.y = 1 + k * 4.6; } }; },
   makeGallery() { const list = Array.from({ length: GALLERY.targets }, () => mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.08, 16).rotateX(Math.PI / 2), BULB)); return { group: group(...list), targets: (all) => all.forEach((o, i) => { list[i].position.set(o.x, GALLERY.y, 0); list[i].rotation.x = -(1 - o.up) * 1.5; }), prize: () => {} }; },
   makeDolls() { const list = Array.from({ length: DOLLS.row }, (_, i) => mesh(new THREE.SphereGeometry(0.3), PAINT, (i - 2.5) * 0.8, 1.4, 0.6)); return { group: group(...list), missing: (i) => list.forEach((o, k) => { o.visible = k !== i; }) }; },
-  makeClownCar: () => ({ group: group(boxed(1.9, 1.3, 1.2, PAINT, 0, 0.8)), door: () => {}, shake: () => {}, wrecked: () => {} }),
+  makeClownCar: () => ({ group: group(boxed(1.9, 1.3, 1.2, PAINT, 0, 0.8)), roll: () => {}, door: () => {}, shake: () => {}, wrecked: () => {} }),
   makeHauntFigure: () => { const o = boxed(0.5, 1.8, 0.4, PAINT); return { group: group(o), pop: (k) => { o.position.y = lerp(-1, 0.9, k); } }; },
 };
 const RIDES: Rides = { ...PLAIN, ...found };
@@ -251,7 +251,7 @@ export class FairStage {
       let c = this.cars.get(z.id);
       if (!c) { c = { car: RIDES.makeClownCar(), open: 0, dead: 0 }; c.car.wrecked(false); this.cars.set(z.id, c); this.root.add(c.car.group); }
       const { group: g } = c.car, out = z.state === 'recover' && !!z.clowns, drives = z.state === 'chase' && !!z.clowns;
-      g.position.set(z.x, this.floor(z.x, z.z) + (drives ? Math.abs(Math.sin(time * 17)) * 0.05 : 0), z.z); g.rotation.set(0, z.heading - Math.PI / 2, 0);
+      g.position.set(z.x, this.floor(z.x, z.z) + (drives ? Math.abs(Math.sin(time * 17)) * 0.05 : 0), z.z); g.rotation.set(0, z.heading - Math.PI / 2, 0); c.car.roll();
       c.open += ((out ? 1 : 0) - c.open) * (1 - Math.exp(-9 * dt)); c.car.door(c.open); c.car.shake(out ? 1 : drives ? 0.35 : 0);
     }
     for (const [id, c] of this.cars) if (!this.world.zombies.some((z) => z.id === id)) {

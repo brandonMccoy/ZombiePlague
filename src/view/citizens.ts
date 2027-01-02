@@ -349,7 +349,7 @@ export class Citizen {
     this.push += ((charge ? 0.12 : -0.34 * wind) - this.push) * e; this.flail += ((charge ? 0.55 : 0.2 - 0.3 * wind) - this.flail) * e;
     const rattle = Math.sin(time * 31 + z.id) * 0.012 * Math.min(1.6, going / 2), g = cart.group;
     g.position.set(0, Math.abs(rattle) * 0.7, CART.ahead + this.push).divideScalar(s); g.rotation.set(-0.12 * wind + rattle * 0.6, 0, rattle * 0.8);
-    cart.umbrella.rotation.z = -0.09 + Math.sin(time * 2.7 + z.id) * 0.03 + rattle * 3; cart.umbrella.rotation.x = (charge ? -0.14 : 0) + rattle * 2;
+    if (cart.wheels) { for (const w of cart.wheels) w.rotation.x += (going * dt) / 0.265; cart.umbrella.rotation.set(Math.abs(rattle) * 4, 0, rattle * 3); } else { cart.umbrella.rotation.z = -0.09 + Math.sin(time * 2.7 + z.id) * 0.03 + rattle * 3; cart.umbrella.rotation.x = (charge ? -0.14 : 0) + rattle * 2; }
     spine(p, this.flail, 0, Math.sin(time * 2.2) * 0.04); head(p, -this.flail * 0.7, Math.sin(time * 1.4 + z.id) * 0.2, Math.sin(time * 1.1) * 0.2);
     root.updateMatrixWorld(true); chestOf(p);
     for (const [S, m] of SIDES) { at.set(m * CART_GRIPS.x, CART_GRIPS.y + 0.04, CART.ahead + this.push + CART_GRIPS.z - 0.03).divideScalar(s); armTo(p, S, at, pole.set(m * 0.9, -0.6, -0.5), turned(-1.2, 0, 0), 1.4); }
@@ -374,6 +374,8 @@ export class Citizen {
   private shade?: THREE.Mesh;
   private clearShade(): void { if (this.shade) { this.shade.removeFromParent(); (this.shade.material as THREE.Material).dispose(); this.shade = undefined; } }
 
+  /** His cart goes up. */
+  blow(heading: number): void { if (this.cart) this.wreck({ heading }, true); }
   /** It died. What it held stays behind. */
   die(z: { heading: number; push: number }): void {
     const sin = Math.sin(z.heading), cos = Math.cos(z.heading), way = this.root.rotation.y;

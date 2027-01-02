@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BACK, OrcaModel, orcasReady } from '../assets/orca';
 
 /**
- * The orca of the river, 7 m long, built and moved in code. Its origin is the middle of its body and its nose points to +z.
- * An old bull with a torn fin, and what it has eaten round its mouth.
+ * The orca of the river, 7 m long, moved in code. Its origin is the middle of its body and its nose points to +z.
+ * Its body is one of those of assets/orca.ts. Where they are missing, an old bull with a torn fin is built here.
  */
 export interface OrcaPose {
   /** Metres a second it swims with, which its tail beats for. */ speed: number; /** 0 to 1. */ jaw: number; /** Radians. */ roll: number; dead: boolean;
@@ -111,11 +112,17 @@ function build() {
   return made = { body: prepare([...loft(NOSE, HINGE, 14, 'upper'), ...loft(HINGE + 0.12, -3.55, 40, 'all'), fluke, mirrored(fluke), back, arm, mirrored(arm), ...teeth(false)]), jaw: prepare([...loft(3.42, HINGE - 0.2, 14, 'lower'), ...teeth(true)]) };
 }
 
+/** How far the mouth of the model stands open: what its lower jaw takes back to shut it. */
+const GAPE = 0.50;
+const along = new THREE.Vector3(0, 0, 1), way = new THREE.Vector3(), nod = new THREE.Quaternion(), ACROSS = new THREE.Vector3(1, 0, 0);
+
 export class OrcaBody {
   readonly root = new THREE.Group();
-  private readonly body: THREE.Mesh; private readonly chin: THREE.Mesh; private readonly rolls = new THREE.Group();
+  private readonly body!: THREE.Mesh; private readonly chin!: THREE.Mesh; private readonly model: OrcaModel | null = null; private readonly rolls = new THREE.Group();
   private beat = Math.random() * 6; private slack = 0;
-  constructor() {
+  /** `kind` 0 has the cuts of a propeller and a jaw of bare bone, 1 a fallen fin and a bitten flank. */
+  constructor(kind = 0) {
+    if (orcasReady()) { this.model = new OrcaModel(kind); this.rolls.add(this.model.mesh); this.root.add(this.rolls); return; }
     const { body, jaw } = build();
     this.body = new THREE.Mesh(body.clone(), hide()); this.chin = new THREE.Mesh(jaw.clone(), hide());
     for (const o of [this.body, this.chin]) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.rolls.add(o); }
@@ -125,6 +132,7 @@ export class OrcaBody {
     this.slack += ((dead ? 1 : 0) - this.slack) * Math.min(1, dt * 2); this.beat += dt * (1.6 + speed * 0.75) * (1 - this.slack);
     this.rolls.rotation.z = roll + this.slack * 2.7;
     const high = (0.1 + Math.min(0.4, speed * 0.045)) * (1 - this.slack), open = Math.max(jaw, this.slack * 0.35) * 0.62, breath = Math.sin(this.beat * 0.7) * 0.012;
+    if (this.model) { this.bend(this.model, high, open, arch, toss, breath); return; }
     const move = (mesh: THREE.Mesh, chin: boolean) => {
       const p = mesh.geometry.getAttribute('position') as THREE.BufferAttribute, r = mesh.geometry.getAttribute('rest') as THREE.BufferAttribute;
       for (let i = 0; i < p.count; i++) {
@@ -141,5 +149,14 @@ export class OrcaBody {
     };
     move(this.body, false); move(this.chin, true);
   }
-  dispose(): void { this.root.removeFromParent(); this.body.geometry.dispose(); this.chin.geometry.dispose(); }
+  /** The same wave for the bones of the model: each lies where its piece of the back goes, and points along it. */
+  private bend({ bones, at }: OrcaModel, high: number, open: number, arch: number, toss: number, breath: number): void {
+    const place = (z: number, out: THREE.Vector3): THREE.Vector3 => { const t = Math.max(0, 0.9 - z) / LONG, h = Math.max(0, z - 0.6) / 2.9, swing = toss * h * h; return out.set(swing * 1.25, Math.sin(this.beat + z * 0.75) * high * t * t * 1.5 - arch * (t * t * 1.25 + h * h * 0.75) + breath * (1 - t), z - Math.abs(swing) * 0.3); };
+    for (const name of BACK) { const b = bones[name], { z } = at[name]; place(z + 0.2, way).sub(place(z - 0.2, b.position)).normalize(); b.quaternion.setFromUnitVectors(along, way); place(z, b.position); }
+    const { head, jaw, body1, finL, finR } = bones;
+    jaw.quaternion.copy(head.quaternion); jaw.position.copy(at.jaw).sub(at.head).applyQuaternion(head.quaternion).add(head.position); jaw.quaternion.multiply(nod.setFromAxisAngle(ACROSS, open - GAPE)); head.quaternion.multiply(nod.setFromAxisAngle(ACROSS, open * -0.28));
+    // Its flippers feather a little as it goes.
+    for (const [f, rest, m] of [[finL, at.finL, 1], [finR, at.finR, -1]] as const) { f.quaternion.copy(body1.quaternion); f.position.copy(rest).sub(at.body1).applyQuaternion(f.quaternion).add(body1.position); f.quaternion.multiply(nod.setFromAxisAngle(along, m * (0.10 * Math.sin(this.beat * 0.8 + 0.6) * (1 - this.slack) - 0.25 * this.slack))); }
+  }
+  dispose(): void { this.root.removeFromParent(); this.model?.dispose(); if (this.model) return; this.body.geometry.dispose(); this.chin.geometry.dispose(); }
 }

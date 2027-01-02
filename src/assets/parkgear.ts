@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hasThing, makeThing } from './things';
 
 /** What the dead of the amusement park lift, throw, walk on and sell. All of it is built here and painted on small canvases. */
 const SIZE = 256;
@@ -33,6 +34,7 @@ const iron = lazy(() => {
 const bare = lazy(() => new THREE.MeshStandardMaterial({ map: painted((g, r) => { g.fillStyle = '#6b655c'; g.fillRect(0, 0, 256, 256); spots(g, r, 160, ['#4a2a18', '#8a8378', '#2a2623'], 9); }), metalness: 0.8, roughness: 0.38 }));
 /** Long along x, its middle at the origin. */
 export function makeBarbell(): THREE.Group {
+  if (hasThing('barbell')) return makeThing('barbell', ['bar']);
   const g = new THREE.Group(), { half, globe } = BARBELL;
   g.add(mesh(new THREE.CylinderGeometry(0.021, 0.021, half * 2 - globe, 10), bare(), 0, 0, 0, 0, 0, Math.PI / 2));
   for (const m of [-1, 1]) {
@@ -54,6 +56,7 @@ const edge = lazy(() => {
 });
 /** Its point is along +z, and the hand holds it at the origin. */
 export function makeKnife(): THREE.Group {
+  if (hasThing('dagger')) return makeThing('dagger', ['knife']);
   const g = new THREE.Group();
   g.add(mesh(edge(), blade(), 0, 0, 0.05), mesh(new THREE.BoxGeometry(0.026, 0.017, 0.12), wrap(), 0, 0, -0.012), mesh(new THREE.BoxGeometry(0.066, 0.016, 0.012), bare(), 0, 0, 0.05), mesh(new THREE.SphereGeometry(0.014, 8, 6), bare(), 0, 0, -0.075));
   return shadowed(g);
@@ -94,14 +97,18 @@ const wood = lazy(() => new THREE.MeshStandardMaterial({ map: painted((g, r) => 
   spots(g, r, 70, ['#5a4228', '#3b2916', '#6b5232'], 13); spots(g, r, 14, ['#4a0906', '#2c0503'], 26);
 }), roughness: 0.75 }));
 const strap = lazy(() => new THREE.MeshStandardMaterial({ color: 0x2a1a10, roughness: 0.6 }));
+/** Brandon's stilt goes up the outside of his leg, and he stands on the inner half of its plate. */
+const aside = (g: THREE.Group): THREE.Group => { for (const o of g.children) o.position.x += 0.075; return g; };
 /** One metre of stilt from the sole of his foot, at the origin, down to y = -1. Stretch it along y to the length it needs. */
 export function makeStilt(): THREE.Group {
+  if (hasThing('stilt')) return aside(makeThing('stilt', ['stub', 'pole']));
   const g = new THREE.Group(), pole = new THREE.CylinderGeometry(0.058, 0.040, 1, 10);
   g.add(mesh(pole, wood(), 0, -0.5, 0), mesh(new THREE.CylinderGeometry(0.085, 0.10, 0.035, 14), strap(), 0, -0.985, 0));
   return shadowed(g);
 }
 /** What straps it to the leg: a plate under the foot, and a rail up the calf with two belts. Moves with the foot. */
 export function makeStirrup(): THREE.Group {
+  if (hasThing('stilt')) { const g = aside(makeThing('stilt', ['stirrup'])); g.children[0].position.y -= 0.1; return g; }
   const g = new THREE.Group();
   g.add(mesh(new THREE.BoxGeometry(0.13, 0.03, 0.32), wood(), 0, -0.10, 0.07), mesh(new THREE.BoxGeometry(0.03, 0.46, 0.05), wood(), 0.085, 0.12, 0));
   for (const y of [0.04, 0.28]) g.add(mesh(new THREE.TorusGeometry(0.078, 0.014, 6, 16), strap(), 0, y, 0, Math.PI / 2));
@@ -109,7 +116,9 @@ export function makeStirrup(): THREE.Group {
 }
 /** The end that is left when one snaps: splinters at the bottom, `long` metres. */
 export function makeStump(long: number): THREE.Group {
-  const g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(0.058, 0.052, long, 8), wood(), 0, -long / 2, 0));
+  const g = new THREE.Group(), own = hasThing('stilt') ? makeThing('stilt', ['stub']) : null;
+  if (own) own.scale.y = long / 0.2;
+  g.add(own ?? mesh(new THREE.CylinderGeometry(0.058, 0.052, long, 8), wood(), 0, -long / 2, 0));
   for (let i = 0; i < 6; i++) { const a = i * 1.05; g.add(mesh(new THREE.ConeGeometry(0.014, 0.12 + 0.05 * (i % 3), 4), wood(), Math.cos(a) * 0.034, -long - 0.05, Math.sin(a) * 0.034, Math.PI + Math.sin(a) * 0.2, 0, Math.cos(a) * 0.2)); }
   return shadowed(g);
 }

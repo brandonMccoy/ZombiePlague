@@ -139,7 +139,7 @@ class RealElephant implements ElephantLook {
     TRUNK.forEach((name, i) => {
       const loose = i / 7, bend = now.trunk[i], wave = dead ? 0 : (0.05 + 0.04 * loose) * Math.sin(time * 1.3 - i * 0.7) + aims * 0.03 * Math.sin(time * 31 - i * 1.5) * Number(b.phase === 'hit');
       // It hangs by itself, whatever the head does.
-      last = lerp(last, dead ? last : g.chest * 0.4, i === 0 ? 0.55 : 0.1) + bend + w[2] * 0.4 + wave + j(20 + i) * 0.3; g[name] = last;
+      last = lerp(last, dead ? last : g.chest * 0.4, i === 0 ? 0.55 : 0.1) + bend + w[2] * 0.4 + wave + j(20 + i) * 0.3; g[name] = last + it.curl[i];
     });
 
     // Legs.

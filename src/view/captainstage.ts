@@ -53,7 +53,7 @@ export class CaptainStage {
     this.mist = new THREE.Mesh(new THREE.PlaneGeometry(190, 150).rotateX(-Math.PI / 2), mistMaterial()); this.mist.position.set(at.x - 40, this.base + 1.1, at.z); this.mist.renderOrder = 20; this.mist.visible = false;
     this.glow = new THREE.Sprite(glowMaterial()); this.glow.visible = false; this.glow.renderOrder = 22;
     for (const o of FUEL) { const m = new THREE.Mesh(pool(this.luck), oil()); m.position.set(at.x + o.x, this.base + 0.022, at.z + o.z); m.visible = false; this.pools.push(m); this.group.add(m); }
-    this.orcas = Array.from({ length: 4 }, () => { const o = new OrcaBody(); o.root.visible = false; this.group.add(o.root); return o; });
+    this.orcas = Array.from({ length: 4 }, (_, i) => { const o = new OrcaBody(i % 2); o.root.visible = false; this.group.add(o.root); return o; });
     this.group.add(pier.root, this.body.root, this.lane, this.shaky, this.mist, this.glow);
     this.update(1e-4, 0);
   }

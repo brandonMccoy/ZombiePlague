@@ -2,7 +2,7 @@ import { Beast } from './beast';
 import { Dog } from './dog';
 import * as THREE from 'three';
 import type { LevelDef } from '../data/level';
-import { isLocal, LOCALS } from '../data/locals';
+import { guisesOf, isLocal, LOCALS } from '../data/locals';
 import type { WeaponId } from '../data/weapons';
 import type { ZombieId } from '../data/zombies';
 import type { Rng } from '../sim/math';
@@ -137,6 +137,8 @@ const LAMP = new THREE.SphereGeometry(0.02, 8, 6), LIT = new THREE.MeshBasicMate
 function localsOf(kind: ZombieId, crew: LevelDef['crew']): string[] {
   const own = ({ jumper: 'jumper', courier: 'courier', riot: 'riotcop', mascot: 'teddy', crawler: 'baby' } as const)[kind as 'jumper'];
   if (own && folkReady(own)) return looksOf(own);
+  const guises = guisesOf(kind, crew).filter((n) => folkReady(n));
+  if (guises.length) return guises;
   if (kind === 'crawler') return [];
   if (kind === 'jumper') return ['ciwalker4', 'ciwalker5', 'ciwalker6'].filter((n) => looksOf('ciwalker').includes(n));
   if (kind === 'bloater') return folkReady('gasbag') ? looksOf('gasbag') : [];

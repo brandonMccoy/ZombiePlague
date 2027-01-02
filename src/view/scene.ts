@@ -162,7 +162,7 @@ const SOUR = new THREE.Color(0.55, 0.8, 0.12);
 
 interface Spot { x: number; z: number }
 /** Metres above the ground at which the bars of an enemy stand, for those of another height than a walker. */
-const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35, rat: 0.7, roaches: 0.5, strongman: 2.5, stilts: 3.9, clowncar: 1.9, clown: 1.5, lion: 2.1, hyena: 1.75, chimp: 1.7, rhino: 2.6, python: 1.5, vulture: 1.3, penguin: 1.25, crab: 0.6, diver: 2.4 };
+const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35, rat: 0.7, roaches: 0.5, strongman: 2.5, stilts: 3.9, clowncar: 1.9, clown: 1.68, lion: 2.1, hyena: 1.75, chimp: 1.7, rhino: 2.6, python: 1.5, vulture: 1.3, penguin: 1.25, crab: 0.6, diver: 2.4 };
 /** How high each low kind is hit. */
 const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT, ghoul: GHOUL_HEIGHT, glutton: GLUTTON_HEIGHT, rat: RAT_HEIGHT, roaches: 0.08, crab: CRAB_HEIGHT, ...ZOO_HEIGHT };
 interface ZombieView { model: ZombieModel; /** What the dead of the city center do besides, and what they carry. */ city?: Citizen | Carny | Docker; /** Made for one that rides the carousel. */ rides?: boolean; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
@@ -953,9 +953,10 @@ export class SceneView {
         case 'jumperLands':
           this.effects.dust(e.x, e.z, 1.7); this.effects.pool(e.x, e.z, 0.9); this.effects.splash(e.x, 0.15, e.z, 0, Math.PI, 22, 3.2); this.effects.meatFrom(e.x, 0.3, e.z, 0, Math.PI, 5, 3);
           this.shake = Math.max(this.shake, 0.32); break;
-        case 'cartBlows':
+        case 'cartBlows': { // Most often the blast kills him too, and then nobody poses him again.
+          const c = this.zombies.get(e.id)?.city; if (c instanceof Citizen) c.blow(e.heading);
           this.effects.blast(e.x, e.z, e.radius * 0.66); this.effects.ring(e.x, e.z, e.radius, 0xffb070); this.effects.splashFire(e.x, e.z, e.radius * 0.6);
-          this.shake = Math.max(this.shake, clamp(1 - Math.hypot(e.x - player.x, e.z - player.z) / 26, 0, 1)); break;
+          this.shake = Math.max(this.shake, clamp(1 - Math.hypot(e.x - player.x, e.z - player.z) / 26, 0, 1)); break; }
         case 'bowled': this.effects.dust(e.x, e.z, 1.2); this.shake = Math.max(this.shake, 0.16); break;
         case 'bulletTime': this.effects.ring(player.x, player.z, 6, 0x9cc4ff); break;
         case 'shove': this.effects.ring(e.x, e.z, e.radius, 0x8cc4ff); break;
