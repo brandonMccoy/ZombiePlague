@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AGAPE, ARROW, Colossus, CROWN, headAt, NECKS, REST, SNOUT, type BossBone, type HeadModel, type Shard } from '../assets/boss';
 import { BOSS, DEATH, HEADS, type HeadAct, type HeadId, type HeadPhase } from '../data/boss';
-import { clamp, lerp } from '../sim/math';
-import { smooth } from './limb';
+import { clamp, lerp, smoothstep } from '../sim/math';
 import { Grip, shake, surge } from './seizure';
 
 export interface HeadPose {
@@ -124,9 +123,9 @@ export class BossBody {
     // Feet: down for most of the stride and pushed back under the body, then swung through the air.
     for (const S of SIDES) {
       const m = S === 'L' ? 1 : -1, p = (b.gait + (S === 'L' ? 0 : 0.5)) % 1, range = BOSS.stride * DUTY / 2, foot = this.feet[S], s = (p - DUTY) / (1 - DUTY);
-      const down = p < DUTY, along = down ? lerp(range, -range, p / DUTY) : lerp(-range, range, smooth(0, 0.92, s)), raise = down ? 0 : Math.sin(clip(s * 1.02) * Math.PI) ** 0.8 * lerp(1.1, 1.7, hurry);
+      const down = p < DUTY, along = down ? lerp(range, -range, p / DUTY) : lerp(-range, range, smoothstep(0, 0.92, s)), raise = down ? 0 : Math.sin(clip(s * 1.02) * Math.PI) ** 0.8 * lerp(1.1, 1.7, hurry);
       foot.set(m * (6.4 + raise * 0.25), raise, 0.2 + along * 0.62);
-      this.leg(S, foot, down ? 0 : lerp(0.75, -0.35, smooth(0.35, 1, s)) * Math.sin(clip(s) * Math.PI));
+      this.leg(S, foot, down ? 0 : lerp(0.75, -0.35, smoothstep(0.35, 1, s)) * Math.sin(clip(s) * Math.PI));
     }
 
     if (b.dead >= 0) this.die(b.dead, time);
@@ -156,35 +155,35 @@ export class BossBody {
         // Coils up and back with its mouth wide open, comes down on the lane like a falling tree, and tears at what it hit.
         const cocked = { yaw, pitch: -0.34, roll: 0, jaw: 0.85, tongue: 0.25 };
         joint(SNOUT - 0.35, 1.88, end);
-        if (h.phase === 'windup') { const k = smooth(0, 0.7, t); to(k, back, cocked); want.at.y += Math.sin(t * 40) * 0.05 * k; want.jaw *= smooth(0.1, 0.8, t); }
+        if (h.phase === 'windup') { const k = smoothstep(0, 0.7, t); to(k, back, cocked); want.at.y += Math.sin(t * 40) * 0.05 * k; want.jaw *= smoothstep(0.1, 0.8, t); }
         else if (h.phase === 'hit') { to(1, back, cocked); const k = t * t * (3 - 2 * t); want.at.lerp(end, k); want.at.y += Math.sin(k * Math.PI) * 0.9; want.pitch = lerp(-0.34, 0.13, k); want.jaw = t < 0.72 ? 0.95 : lerp(0.95, -0.04, (t - 0.72) / 0.28); }
-        else { const hold = 1 - smooth(0.32, 1, t), tear = Math.sin(t * 34) * (1 - smooth(0, 0.42, t)); to(hold, end, { yaw: yaw + tear * 0.1, pitch: 0.13, roll: tear * 0.22, jaw: lerp(0.18, -0.04, hold), tongue: 0 }); want.at.y += Math.sin(smooth(0.3, 1, t) * Math.PI) * 0.8; }
+        else { const hold = 1 - smoothstep(0.32, 1, t), tear = Math.sin(t * 34) * (1 - smoothstep(0, 0.42, t)); to(hold, end, { yaw: yaw + tear * 0.1, pitch: 0.13, roll: tear * 0.22, jaw: lerp(0.18, -0.04, hold), tongue: 0 }); want.at.y += Math.sin(smoothstep(0.3, 1, t) * Math.PI) * 0.8; }
         break;
       }
       case 'chomp': {
         const cocked = { yaw, pitch: -0.2, jaw: 0.9, tongue: 0.2 };
         back.set(lerp(rest[0], ax, 0.25), rest[1] + 0.7, rest[2] - 1.2); joint(SNOUT - 0.6, 1.84, end);
-        if (h.phase === 'windup') to(smooth(0, 0.75, t), back, cocked);
+        if (h.phase === 'windup') to(smoothstep(0, 0.75, t), back, cocked);
         else if (h.phase === 'hit') { to(1, back, cocked); want.at.lerp(end, out(t)); want.at.y += Math.sin(t * Math.PI) * 0.7; want.pitch = lerp(-0.2, 0.1, t); want.jaw = t < 0.6 ? 0.9 : lerp(0.9, -0.05, (t - 0.6) / 0.4); }
-        else { const k = 1 - smooth(0.25, 1, t); to(k, end, { yaw, pitch: 0.1, roll: Math.sin(t * 26) * 0.16 * (1 - t), jaw: -0.05 }); }
+        else { const k = 1 - smoothstep(0.25, 1, t); to(k, end, { yaw, pitch: 0.1, roll: Math.sin(t * 26) * 0.16 * (1 - t), jaw: -0.05 }); }
         break;
       }
       case 'flip': {
         // Slides its nose under the car, then throws its head up.
         joint(SNOUT - 0.5, 1.78, end);
         const flung = end.clone().add(new V(0, 4.1, 0.9)), low = { yaw, pitch: 0.06, roll: 0, jaw: 0.02 };
-        if (h.phase === 'windup') { back.set(lerp(rest[0], ax, 0.5), rest[1] + 0.5, rest[2] - 0.8); to(smooth(0, 0.35, t), back, { yaw, pitch: 0.22, jaw: 0.1 }); const k = smooth(0.35, 0.88, t); to(k, end, low); want.pitch += Math.sin(smooth(0.8, 1, t) * Math.PI) * 0.05; }
-        else if (h.phase === 'hit') { const k = out(t); to(1, end, low); want.at.lerp(flung, k); want.pitch = lerp(0.06, -0.95, k); want.jaw = 0.02 + smooth(0.5, 1, t) * 0.5; }
-        else { const k = 1 - smooth(0.05, 1, t); to(k, flung, { yaw, pitch: -0.95, jaw: 0.5 }); }
+        if (h.phase === 'windup') { back.set(lerp(rest[0], ax, 0.5), rest[1] + 0.5, rest[2] - 0.8); to(smoothstep(0, 0.35, t), back, { yaw, pitch: 0.22, jaw: 0.1 }); const k = smoothstep(0.35, 0.88, t); to(k, end, low); want.pitch += Math.sin(smoothstep(0.8, 1, t) * Math.PI) * 0.05; }
+        else if (h.phase === 'hit') { const k = out(t); to(1, end, low); want.at.lerp(flung, k); want.pitch = lerp(0.06, -0.95, k); want.jaw = 0.02 + smoothstep(0.5, 1, t) * 0.5; }
+        else { const k = 1 - smoothstep(0.05, 1, t); to(k, flung, { yaw, pitch: -0.95, jaw: 0.5 }); }
         break;
       }
       case 'vomit': {
         // It retches: a swelling climbs the neck, the head is thrown back, and out it comes.
         const over = new V(lerp(rest[0], ax, 0.3), rest[1] + 0.75, rest[2] + 1.6);
         back.set(lerp(rest[0], ax, 0.15), rest[1] + 1.7, rest[2] - 1.3);
-        if (h.phase === 'windup') { const k = smooth(0.1, 0.85, t); to(k, back, { yaw: yaw * 0.7, pitch: -0.5, jaw: 0.35, tongue: -0.2 }); want.at.y += Math.sin(t * 21) * 0.22 * k; want.pitch += Math.sin(t * 21 + 1) * 0.07 * k; want.swell = t; }
+        if (h.phase === 'windup') { const k = smoothstep(0.1, 0.85, t); to(k, back, { yaw: yaw * 0.7, pitch: -0.5, jaw: 0.35, tongue: -0.2 }); want.at.y += Math.sin(t * 21) * 0.22 * k; want.pitch += Math.sin(t * 21 + 1) * 0.07 * k; want.swell = t; }
         else if (h.phase === 'hit') { const k = out(t * 3.2); to(1, back, { yaw: yaw * 0.7, pitch: -0.5, jaw: 0.35 }); want.at.lerp(over, k); want.pitch = lerp(-0.5, 0.2, k) + Math.sin(t * 60) * 0.03; want.jaw = lerp(0.35, 1.02, out(t * 6)); want.tongue = 0.3 + Math.sin(t * 50) * 0.06; want.swell = 1 - t * 0.4; want.yaw += Math.sin(t * 9) * 0.05; }
-        else { const k = 1 - smooth(0.2, 1, t); to(k, over, { yaw: yaw * 0.7, pitch: 0.42, jaw: 0.6, tongue: 0.3 }); want.at.y += k * 0.35; want.swell = 0.6 * k; }
+        else { const k = 1 - smoothstep(0.2, 1, t); to(k, over, { yaw: yaw * 0.7, pitch: 0.42, jaw: 0.6, tongue: 0.3 }); want.at.y += k * 0.35; want.swell = 0.6 * k; }
         break;
       }
     }
@@ -218,7 +217,7 @@ export class BossBody {
 
     const bleeding = h.dead ? 1 : clip(1 - (h.health ?? 1)) * 0.72, swell = now.swell, buzz = seized * (0.4 + 0.6 * Math.abs(shake(time * 30, seed + 40)));
     skin.ice[axis] = model.look.ice.x = s.ice; skin.burn[axis] = model.look.burn.x = s.char * (0.75 + 0.25 * shake(time * 6, seed)); skin.shock[axis] = model.look.shock.x = buzz;
-    skin.acid[axis] = swell * 0.5; model.look.acid.x = h.dead ? 0 : smooth(0.5, 1, swell); skin.blood[axis] = Math.max(bleeding * 0.8, 0); model.look.blood.x = bleeding; model.stumpLook.blood.x = 0.35;
+    skin.acid[axis] = swell * 0.5; model.look.acid.x = h.dead ? 0 : smoothstep(0.5, 1, swell); skin.blood[axis] = Math.max(bleeding * 0.8, 0); model.look.blood.x = bleeding; model.stumpLook.blood.x = 0.35;
   }
   private readonly at = new V();
   private readonly q = new THREE.Quaternion();
@@ -266,7 +265,7 @@ export class BossBody {
 
   /** A neck without a head: it is thrown back, lashes about, then hangs and drags along, twitching. */
   private limp(s: HeadState, b: BossPose, time: number): void {
-    const { want, seed, burst } = s, rest = NECKS[s.id][3], lash = Math.exp(-burst * 1.5), hang = smooth(0.7, 2.4, burst), twitch = Math.max(0, Math.sin(time * 0.9 + seed) * Math.sin(time * 2.3 + seed) - 0.5) * 2;
+    const { want, seed, burst } = s, rest = NECKS[s.id][3], lash = Math.exp(-burst * 1.5), hang = smoothstep(0.7, 2.4, burst), twitch = Math.max(0, Math.sin(time * 0.9 + seed) * Math.sin(time * 2.3 + seed) - 0.5) * 2;
     want.at.set(rest[0] + Math.sin(burst * 13 + seed) * 2.1 * lash + Math.sin(b.gait * TAU - 1.1) * 0.6 * this.going + twitch * 0.25 * Math.sin(time * 19), lerp(rest[1] + 3.2 * lash + 0.9, 1.75 + twitch * 0.35, hang) + Math.cos(burst * 11) * 0.9 * lash, rest[2] - 1.7 * lash + hang * 1.7 + Math.sin(burst * 9) * 0.6 * lash);
     want.pitch = lerp(-0.7 * lash, -0.22, hang) + twitch * 0.3; want.yaw = Math.sin(burst * 13 + seed + 0.6) * 0.5 * lash + Math.sin(b.gait * TAU - 1.5) * 0.12 * this.going; want.roll = Math.sin(burst * 8) * 0.5 * lash; want.jaw = want.swell = want.tongue = 0;
   }
@@ -291,23 +290,23 @@ export class BossBody {
   private die(age: number, time: number): void {
     const { bones } = this.model, { falls, still } = DEATH, { chest, spine, hips } = bones;
     if (!this.lying) { this.lying = true; for (const S of SIDES) this.fallFrom[S].copy(this.feet[S]); }
-    const live = 1 - smooth(falls, still, age), rear = smooth(0.1, 1.3, age) * (1 - smooth(falls - 0.75, falls, age)), reel = Math.sin(age * 2.5) * 0.5 * smooth(0, 0.6, age) * (1 - smooth(falls - 0.4, falls, age));
+    const live = 1 - smoothstep(falls, still, age), rear = smoothstep(0.1, 1.3, age) * (1 - smoothstep(falls - 0.75, falls, age)), reel = Math.sin(age * 2.5) * 0.5 * smoothstep(0, 0.6, age) * (1 - smoothstep(falls - 0.4, falls, age));
     // Falling speeds up, and the ground stops it at once. The mass goes on quivering.
     const f = clip((age - (falls - 0.85)) / 0.85), drop = f * f, after = Math.max(0, age - falls), bounce = age > falls ? Math.sin(Math.min(1, after / 0.5) * Math.PI) * 0.22 + Math.sin(after * 17) * 0.07 * Math.exp(-after * 3.2) : 0, sigh = Math.exp(-((after - 1.5) ** 2) * 2.5) * Number(after > 0) * 0.12;
     hips.position.y += -0.55 * drop + bounce * 0.4; hips.rotation.z += 0.03 * drop;
     spine.rotation.x -= rear * 0.1; spine.position.y += bounce * 0.3;
     chest.position.y += rear * 1.7 - 0.72 * drop + bounce + sigh; chest.position.x += reel * 1.4; chest.position.z += -rear * 0.7 + drop * 0.9;
     chest.rotation.x += -rear * 0.2 + drop * 0.06; chest.rotation.z += reel * 0.14 + drop * 0.07; chest.rotation.y += reel * 0.08;
-    chest.scale.multiplyScalar(1 - 0.02 * smooth(falls, still, age));
+    chest.scale.multiplyScalar(1 - 0.02 * smoothstep(falls, still, age));
     for (const S of SIDES) {
-      const m = S === 'L' ? 1 : -1, foot = this.feet[S], slip = smooth(falls - 1.1, falls + 0.1, age), paw = Math.sin(age * 5 + m) * 0.8 * (1 - smooth(falls - 1.2, falls - 0.8, age)) * smooth(0.3, 0.8, age);
+      const m = S === 'L' ? 1 : -1, foot = this.feet[S], slip = smoothstep(falls - 1.1, falls + 0.1, age), paw = Math.sin(age * 5 + m) * 0.8 * (1 - smoothstep(falls - 1.2, falls - 0.8, age)) * smoothstep(0.3, 0.8, age);
       // One forefoot paws the air as it rears. Both slide out from under it.
-      foot.copy(this.fallFrom[S]); foot.y = lerp(foot.y, 0, smooth(0, 0.5, age)) + Math.max(0, paw) * rear * (m > 0 ? 1.5 : 0.7);
+      foot.copy(this.fallFrom[S]); foot.y = lerp(foot.y, 0, smoothstep(0, 0.5, age)) + Math.max(0, paw) * rear * (m > 0 ? 1.5 : 0.7);
       foot.x = lerp(foot.x, m * 6.75, slip); foot.z = lerp(foot.z, m > 0 ? 2.5 : -0.9, slip);
       this.leg(S, foot, Math.max(0, paw) * rear * 0.5 + slip * 0.1);
     }
     for (const id of HEADS) {
-      const s = this.heads[id], rest = NECKS[id][3], late = falls + { top: 0.12, middle: 0.28, bottom: 0.02 }[id], d = smooth(late - 0.6, late, age), flop = Math.sin(clip((age - late) / 0.35) * Math.PI) * 0.35 * Number(age > late);
+      const s = this.heads[id], rest = NECKS[id][3], late = falls + { top: 0.12, middle: 0.28, bottom: 0.02 }[id], d = smoothstep(late - 0.6, late, age), flop = Math.sin(clip((age - late) / 0.35) * Math.PI) * 0.35 * Number(age > late);
       if (s.burst < 0.7 && age < 0.7) continue;
       s.want.at.set(rest[0] * (1 + 0.04 * d) + Math.sin(time * 6 + s.seed) * 1.1 * live * (1 - d), lerp(rest[1] + 1.9 + Math.sin(time * 5 + s.seed * 2) * 0.8, 1.4, d * d) + flop, rest[2] + lerp(-0.8, 2.6 + { top: 0.3, middle: 1.1, bottom: 0 }[id], d));
       s.want.pitch = lerp(-0.4, -0.12, d); s.want.yaw = { top: 0.22, middle: -0.12, bottom: -0.3 }[id] * d; s.want.roll = { top: 0.4, middle: -0.5, bottom: 0.7 }[id] * d;

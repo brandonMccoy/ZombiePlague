@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 import type { Person } from '../assets/people';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, over } from '../sim/math';
 import { armTo, chestOf, head, spine } from './motion';
 
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 const q1 = new THREE.Quaternion(), e1 = new THREE.Euler(), v1 = new THREE.Vector3(), way = new THREE.Vector3(), hand = new THREE.Quaternion();
 const turn = (p: Person, j: Parameters<Person['turn']>[0], x: number, y = 0, z = 0) => p.turn(j, q1.setFromEuler(e1.set(x, y, z)));
 

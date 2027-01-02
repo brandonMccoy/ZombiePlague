@@ -1,10 +1,10 @@
 import type * as THREE from 'three';
 import type { Beast, RatBone } from '../assets/beast';
 import type { ZombieDef } from '../data/zombies';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, smoothstep } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import type { BeastBody } from './hound';
-import { bendLeg, flat, less, plus, smooth, turned, wrap, type Flat } from './limb';
+import { bendLeg, flat, less, plus, turned, wrap, type Flat } from './limb';
 import { Grip, shake, surge } from './seizure';
 
 /** Drawn larger than life, or the small ones are lost on a dark floor. */
@@ -78,7 +78,7 @@ export class RatBody implements BeastBody {
     const ease = 1 - Math.exp(-rate * dt);
     for (const key of Object.keys(now) as (keyof Stance)[]) now[key] += (want[key] - now[key]) * ease;
 
-    const bound = smooth(0.3, 0.65, run), stride = lerp(0.34, 1.02, bound) * k, going = smooth(0.02, 0.12, run) * now.gait;
+    const bound = smoothstep(0.3, 0.65, run), stride = lerp(0.34, 1.02, bound) * k, going = smoothstep(0.02, 0.12, run) * now.gait;
     this.phase = (this.phase + moved / stride) % 1;
     const beat = this.phase * TAU, flex = Math.sin(beat - 0.4) * bound * going;
     const spin = this.facing === null || dt <= 0 ? 0 : wrap(rat.root.rotation.y - this.facing) / dt;
@@ -89,7 +89,7 @@ export class RatBody implements BeastBody {
     // Asleep or not, its nose never stops.
     const still = 1 - going, sniff = Math.sin(t * 19) * (0.4 + 0.6 * Math.max(0, Math.sin(t * 1.3))) * still;
     const arc = z.state === 'leap' && def.leaps ? Math.sin(done(def.leaps.seconds) * Math.PI) * 0.42 : 0;
-    const tear = z.state === 'recover' ? Math.sin(time * 34 + z.id) * smooth(0.2, 0.9, z.timer / def.recover) : 0;
+    const tear = z.state === 'recover' ? Math.sin(time * 34 + z.id) * smoothstep(0.2, 0.9, z.timer / def.recover) : 0;
     const fit = seized * (0.4 + 0.6 * surge(time, z.id)), j = (n: number) => shake(time * 26, z.id + n) * fit;
     rat.root.position.y += arc + Math.max(0, j(1)) * 0.06;
     rat.root.rotation.z = -this.lean * 0.6 * run + this.jolt * this.joltSide * -0.3 + Math.sin(beat) * 0.05 * going * (1 - bound) + j(2) * 0.12;
@@ -112,7 +112,7 @@ export class RatBody implements BeastBody {
       const [upper, , , paw] = limb.bones, { front } = limb, p = (this.phase + 1 - lerp(limb.walk, limb.bound, bound)) % 1;
       let along = 0, up = 0;
       if (p < duty) along = 0.5 - p / duty;
-      else { const s = (p - duty) / (1 - duty); along = -0.5 + smooth(0, 1, s); up = Math.sin(s * Math.PI) ** 1.3 * lerp(0.035, front ? 0.09 : 0.08, bound); }
+      else { const s = (p - duty) / (1 - duty); along = -0.5 + smoothstep(0, 1, s); up = Math.sin(s * Math.PI) ** 1.3 * lerp(0.035, front ? 0.09 : 0.08, bound); }
       along = along * reach * going + j(20 + i) * 0.04; up = up * going + Math.max(0, j(24 + i)) * 0.05;
       const rest = flat(AT[paw]), off = front ? now.reachF : now.reachH, raise = front ? now.liftF : now.liftH, foot: Flat = [rest[0] + up + raise, rest[1] + along + off];
       const from = front ? plus(chest, turned(less(flat(AT[upper]), flat(AT.chest)), g.chest)) : plus(pelvis, turned(less(flat(AT[upper]), flat(AT.hips)), g.hips));
@@ -138,8 +138,8 @@ export class RatBody implements BeastBody {
   fall(age: number, ground: number): void {
     const { rat, side, stout } = this, { bones, root } = rat, k = root.scale.x, down = Math.min(1, age * 4), hit = down * down, slack = 1 - Math.exp(-age * 6);
     if (age > 2.5) { root.position.y = ground + 0.115 * stout * k; return; }
-    root.rotation.z = side * (hit * 2.35 - 0.6 * smooth(0.9, 1.5, age)); root.rotation.x *= 1 - slack * 0.1;
-    root.position.y = ground + (lerp(0, 0.21, hit) - 0.095 * smooth(0.9, 1.5, age)) * stout * k + Math.sin(down * Math.PI) * 0.22;
+    root.rotation.z = side * (hit * 2.35 - 0.6 * smoothstep(0.9, 1.5, age)); root.rotation.x *= 1 - slack * 0.1;
+    root.position.y = ground + (lerp(0, 0.21, hit) - 0.095 * smoothstep(0.9, 1.5, age)) * stout * k + Math.sin(down * Math.PI) * 0.22;
     const kick = (o: number) => Math.sin(age * 38 + o) * Math.exp(-age * 2) * 0.6;
     const set = (b: RatBone, x: number, y = 0, z = 0) => { const r = bones[b].rotation; r.x += (x - r.x) * slack * 0.24; r.y += (y - r.y) * slack * 0.2; r.z += (z - r.z) * slack * 0.2; };
     set('hips', 0.1); set('spine', 0.18, side * 0.1); set('chest', 0.2, side * 0.12); set('neck', -0.15, side * 0.15); set('head', 0.1, side * 0.2); set('jaw', 0.5);

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { Ghoul, GhoulBone } from '../assets/ghoul';
 import type { ZombieDef } from '../data/zombies';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, smoothstep } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import { armTo, chestOf, head, Jolt, Legs, spine } from './motion';
 import type { BeastBody } from './hound';
-import { smooth, wrap } from './limb';
+import { wrap } from './limb';
 import { Grip, seizePerson } from './seizure';
 
 /** Height of its middle, where bullets meet it. */
@@ -79,14 +79,14 @@ export class GhoulBody implements BeastBody {
     const ease = 1 - Math.exp(-rate * dt);
     for (const key of Object.keys(now) as (keyof Stance)[]) now[key] += (want[key] - now[key]) * ease;
 
-    const stride = 1.62 * k, going = smooth(0.08, 0.9, this.pace);
-    const low = smooth(0.85, 1.2, now.pitch) * this.short, pitch = now.pitch + low * 0.22, crouch = now.crouch + low * 0.2;
+    const stride = 1.62 * k, going = smoothstep(0.08, 0.9, this.pace);
+    const low = smoothstep(0.85, 1.2, now.pitch) * this.short, pitch = now.pitch + low * 0.22, crouch = now.crouch + low * 0.2;
     this.step = (this.step + moved / stride) % 1;
     const wave = this.step * TAU, spin = this.facing === null || dt <= 0 ? 0 : wrap(ghoul.root.rotation.y - this.facing) / dt;
     this.facing = ghoul.root.rotation.y;
     this.bend += (clamp(spin * 0.2, -0.4, 0.4) - this.bend) * (1 - Math.exp(-6 * dt));
     this.jolt.update(dt, 110, 12);
-    const j = this.jolt.now, breath = Math.sin(t * 1.9), roar = z.state === 'windup' ? smooth(0.2, 0.45, wound) * (1 - smooth(0.76, 0.9, wound)) : 0, shiver = Math.sin(time * 47 + z.id) * roar;
+    const j = this.jolt.now, breath = Math.sin(t * 1.9), roar = z.state === 'windup' ? smoothstep(0.2, 0.45, wound) * (1 - smoothstep(0.76, 0.9, wound)) : 0, shiver = Math.sin(time * 47 + z.id) * roar;
     // Weight goes over from fist to fist.
     const roll = Math.sin(wave) * 0.13 * going + Math.sin(t * 0.7) * 0.06 * (1 - going), twist = Math.cos(wave) * 0.16 * going * now.knuckles;
 
@@ -102,7 +102,7 @@ export class GhoulBody implements BeastBody {
     for (const [i, S] of SIDES.entries()) {
       const out = S === 'L' ? 1 : -1, n = (this.step + i * 0.5 + 0.5) % 1, down = 0.62;
       // Each fist goes with the other side's foot: planted while the body passes over it, then swung ahead.
-      const s = (n - down) / (1 - down), along = n < down ? 0.5 - n / down : -0.5 + smooth(0, 1, s), lift = n < down ? 0 : Math.sin(s * Math.PI);
+      const s = (n - down) / (1 - down), along = n < down ? 0.5 - n / down : -0.5 + smoothstep(0, 1, s), lift = n < down ? 0 : Math.sin(s * Math.PI);
       const walk = going * now.knuckles, sway = (1 - going) * Math.sin(t * 0.8 + i * 2) * 0.035;
       at.set(out * now.x + sway - Math.sin(wave) * 0.05 * going, now.y + lift * 0.2 * walk + shiver * 0.02 * out, now.z + along * stride / k * 0.6 * walk);
       way.set(out * now.elbow, 0.05, -0.75);
@@ -135,8 +135,8 @@ export class GhoulBody implements BeastBody {
     }
     root.rotation.x = root.rotation.z = 0; root.position.y = ground;
     if (age > 3.4) return;
-    const kneel = smooth(0, 0.42, age), over = smooth(0.35, 0.72, age), lie = smooth(1.25, 1.72, age), rest = Math.exp(-Math.max(0, age - 1.7) * 2.2);
-    const scream = smooth(0.55, 0.8, age) * (1 - smooth(1.2, 1.45, age)), shake = Math.sin(age * 43) * scream, twitch = Math.sin(age * 31) * rest * lie;
+    const kneel = smoothstep(0, 0.42, age), over = smoothstep(0.35, 0.72, age), lie = smoothstep(1.25, 1.72, age), rest = Math.exp(-Math.max(0, age - 1.7) * 2.2);
+    const scream = smoothstep(0.55, 0.8, age) * (1 - smoothstep(1.2, 1.45, age)), shake = Math.sin(age * 43) * scream, twitch = Math.sin(age * 31) * rest * lie;
     const thud = Math.sin(clamp((age - 1.72) * 6, 0, 1) * Math.PI) * 0.03;
     const hipsAt = lerp(lerp(1.0, 0.53, kneel), 0.2, lie) + thud, tilt = lerp(lerp(0.1, 0.75, over), 1.5, lie);
     p.bones.hips.position.set(0, hipsAt, lerp(0, -0.16, kneel) + lie * 0.12);
@@ -162,7 +162,7 @@ export class GhoulBody implements BeastBody {
       ghoul.turn(`claw${S}`, turn(0, 0, -out * (0.5 + twitch * 0.3)));
     }
     // Out of whatever it was doing.
-    const into = smooth(0, 0.3, age);
+    const into = smoothstep(0, 0.3, age);
     if (into < 1) { for (const [b, was] of this.last) bones[b].quaternion.copy(q.copy(was).slerp(bones[b].quaternion, into)); bones.hips.position.lerpVectors(this.hips, bones.hips.position, into); }
   }
 

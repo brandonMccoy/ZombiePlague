@@ -1,13 +1,11 @@
 import * as THREE from 'three';
 import type { Person } from '../../assets/people';
 import type { WeaponId } from '../../data/weapons';
-import { clamp, lerp } from '../../sim/math';
+import { clamp, lerp, over, smooth } from '../../sim/math';
 import { armTo, chestOf, head, Legs, spine } from '../motion';
 import type { FilmStage } from './stage';
 
-export const smooth = (t: number): number => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-/** 0 before `a`, 1 after `b`, eased between. */
-export const over = (t: number, a: number, b: number): number => smooth((t - a) / (b - a));
+export { over, smooth };
 export const easeIn = (t: number, a: number, b: number): number => clamp((t - a) / (b - a), 0, 1) ** 2;
 export type P3 = readonly [number, number, number];
 export const mix3 = (a: P3, b: P3, k: number): P3 => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];

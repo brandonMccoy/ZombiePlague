@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { legOf, type Pose } from '../assets/moves';
 import type { Joint, Person } from '../assets/people';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, smooth } from '../sim/math';
 import { limb } from './motion';
 
 /**
@@ -30,7 +30,6 @@ const LIFT = 0.21, CROUCH = 0.085, DROP = 0.06, OVER = 0.075;
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), TAU = Math.PI * 2;
 const euler = new THREE.Euler(), hipsTurn = Q(), backTurn = Q(), q1 = Q(), q2 = Q(), q3 = Q(), q4 = Q(), from = V(), foot = V(), knee = V(), pole = V(), hips = V();
 const bend = (out: THREE.Quaternion, x: number, y = 0, z = 0) => out.setFromEuler(euler.set(x, y, z, 'YXZ'));
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
 const round = (t: number) => t - Math.floor(t);
 
 /** The weight coming down: quickly to 1 once a foot has landed, slowly back up over the leg that carries it. `t` is 0 to 1 through a single step. */

@@ -2,12 +2,10 @@ import * as THREE from 'three';
 import type { Pumper } from '../assets/pumper';
 import { hoseMaterial } from '../assets/station';
 import { PUMPER_DEATH as END } from '../data/pumper';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, over, smooth } from '../sim/math';
 import { shake } from './seizure';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 
 /** Points that lie on the ground and drag along, points wound round him, and points from there to his hand. */
 const LOOSE = 58, COIL = 66, LAST = 8, ALL = LOOSE + COIL + LAST, ROUND = 7, THICK = 0.026;

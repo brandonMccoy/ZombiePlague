@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { DOG_BONES, parentOf, type Dog, type DogBone } from '../assets/dog';
 import type { ZombieDef } from '../data/zombies';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, smoothstep } from '../sim/math';
 import type { Zombie } from '../sim/world';
-import { bendLeg, flat, less, plus, smooth, stands, turned, wrap, type Flat } from './limb';
+import { bendLeg, flat, less, plus, stands, turned, wrap, type Flat } from './limb';
 import { Grip, shake, surge } from './seizure';
 
 /** Drawn a little larger than life, or it is lost among grown people. */
@@ -100,7 +100,7 @@ export class DogBody implements BeastBody {
     for (const key of Object.keys(now) as (keyof Stance)[]) now[key] += (want[key] - now[key]) * ease;
 
     // Long bounds at speed, short steps when slow.
-    const bound = smooth(0.35, 0.7, run), stride = lerp(0.72, 1.75, bound) * k, going = smooth(0.02, 0.12, run) * now.gait;
+    const bound = smoothstep(0.35, 0.7, run), stride = lerp(0.72, 1.75, bound) * k, going = smoothstep(0.02, 0.12, run) * now.gait;
     this.phase = (this.phase + moved / stride) % 1;
     const beat = this.phase * TAU, flex = Math.sin(beat - 0.5) * bound * going;
     const spin = this.facing === null || dt <= 0 ? 0 : wrap(dog.root.rotation.y - this.facing) / dt;
@@ -112,7 +112,7 @@ export class DogBody implements BeastBody {
     const twitch = Math.max(0, Math.sin(t * 0.9) * Math.sin(t * 2.3) - 0.55) * Math.sin(t * 27);
     const arc = z.state === 'leap' && def.leaps ? Math.sin(done(def.leaps.seconds) * Math.PI) * 0.34 : 0;
     // Tears at whatever it has hold of.
-    const tear = z.state === 'recover' ? Math.sin(time * 26 + z.id) * smooth(0.25, 0.9, z.timer / def.recover) : 0;
+    const tear = z.state === 'recover' ? Math.sin(time * 26 + z.id) * smoothstep(0.25, 0.9, z.timer / def.recover) : 0;
     const fit = seized * (0.4 + 0.6 * surge(time, z.id)), j = (n: number) => shake(time * 24, z.id + n) * fit;
     dog.root.position.y += arc + Math.max(0, j(1)) * 0.05;
     dog.root.rotation.z = -this.lean + this.jolt * this.joltSide * -0.22 + Math.sin(beat) * 0.03 * going * (1 - bound) + j(2) * 0.09;
@@ -139,7 +139,7 @@ export class DogBody implements BeastBody {
       const p = (this.phase + 1 - lerp(limb.walk, limb.gallop, bound)) % 1;
       let along = 0, up = 0;
       if (p < duty) along = 0.5 - p / duty;
-      else { const s = (p - duty) / (1 - duty); along = -0.5 + smooth(0, 1, s); up = Math.sin(s * Math.PI) ** 1.3 * lerp(0.07, front ? 0.2 : 0.17, bound); }
+      else { const s = (p - duty) / (1 - duty); along = -0.5 + smoothstep(0, 1, s); up = Math.sin(s * Math.PI) ** 1.3 * lerp(0.07, front ? 0.2 : 0.17, bound); }
       const n = 10 + LIMBS.indexOf(limb) * 2;
       along = along * reach * going + j(n) * 0.07; up = up * going + Math.max(0, j(n + 1)) * 0.07;
       const rest = stands(AT, paw), off = front ? now.reachF : now.reachH, raise = front ? now.liftF : now.liftH;

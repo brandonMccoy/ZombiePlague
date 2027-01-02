@@ -2,15 +2,13 @@ import * as THREE from 'three';
 import { BALLOON_COLORS, BARBELL, makeBalloon, makeBarbell, makeKnife, makeShard, makeStilt, makeStirrup, makeString, makeStump } from '../assets/parkgear';
 import type { Person } from '../assets/people';
 import { DOUBLE, STILTS, STRONGMAN, type ZombieDef, type ZombieId } from '../data/zombies';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, over, smooth } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import { legTo } from './attendant';
 import type { Litter } from './citizens';
 import { armAt, armTo, chestFrame, chestOf, head, spine } from './motion';
 
 /** How the dead of the amusement park move, on top of what every zombie does, and the things they lift, throw, walk on and sell. */
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), hipsTurn = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ');
 const at = new THREE.Vector3(), pole = new THREE.Vector3(), foot = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), inv = new THREE.Matrix4();
 const SIDES = [['L', 1], ['R', -1]] as const;

@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { HOLE, LINKS, TENTACLE, TENTACLES, type Glutton, type GluttonBone } from '../assets/glutton';
 import type { ZombieDef } from '../data/zombies';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, smoothstep } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import type { BeastBody } from './hound';
-import { smooth } from './limb';
 import { Grip, shake, surge } from './seizure';
 
 /** Height of his middle, where bullets meet him. */
@@ -74,7 +73,7 @@ export class GluttonBody implements BeastBody {
     const fresh = this.since >= 0 ? Math.exp(-this.since * 1.4) : 0, throes = Math.max(splitting, fresh);
     // Awake for the first time in weeks, screaming. Afterwards he hangs over what comes out of him, and only it is still alive.
     const heave = z.state === 'windup' && open ? 1 - clamp(z.timer / def.windup, 0, 1) : 0, lash = z.state === 'recover' ? clamp(z.timer / def.recover, 0, 1) : 0;
-    const want = { chest: -0.16 * throes - 0.06 * heave + 0.07 * lash, neck: lerp(0.24, -0.35, throes) + 0.1 * lash, head: lerp(0.26, -0.5, throes), jaw: 0.42 * smooth(0.1, 0.6, throes) + (open ? 0.12 : 0), arms: throes, roll: this.tilt * lerp(0.5, 0.15, throes) };
+    const want = { chest: -0.16 * throes - 0.06 * heave + 0.07 * lash, neck: lerp(0.24, -0.35, throes) + 0.1 * lash, head: lerp(0.26, -0.5, throes), jaw: 0.42 * smoothstep(0.1, 0.6, throes) + (open ? 0.12 : 0), arms: throes, roll: this.tilt * lerp(0.5, 0.15, throes) };
     const ease = 1 - Math.exp(-(throes > 0.05 || heave || lash ? 9 : 2.5) * dt);
     for (const k of Object.keys(at) as (keyof typeof at)[]) at[k] += (want[k] - at[k]) * ease;
     const breath = Math.sin(t * 1.15), trem = Math.sin(time * 41) * throes * 0.05;
@@ -98,7 +97,7 @@ export class GluttonBody implements BeastBody {
     spot.set(dx * c - dz * s, 0.07, dx * s + dz * c);
     const far = Math.hypot(spot.x, spot.z) || 1, wx = spot.x / far, wz = spot.z / far;
     for (const [i, arm] of this.arms.entries()) {
-      const { lean, seed } = arm, out = this.since < 0.55 ? smooth(0, 0.16, this.since - i * 0.03) : 1;
+      const { lean, seed } = arm, out = this.since < 0.55 ? smoothstep(0, 0.16, this.since - i * 0.03) : 1;
       let rate = 46, damp = 9;
       if (this.since < 0.6) {
         // Out they come, all at once and in every direction.
@@ -182,7 +181,7 @@ export class GluttonBody implements BeastBody {
     const life = Math.exp(-age * 1.5);
     for (const [i, arm] of this.arms.entries()) {
       // They whip about first, then drop one after the other.
-      const drop = smooth(0.15 + i * 0.12, 0.75 + i * 0.12, age), { bend, tip, seed, lean } = arm;
+      const drop = smoothstep(0.15 + i * 0.12, 0.75 + i * 0.12, age), { bend, tip, seed, lean } = arm;
       const flat = Math.hypot(tip.x, tip.z), long = Math.min(flat, 2.5) / (flat || 1);
       a.set(tip.x * long * 0.62 + lean * 0.3 + Math.sin(age * 19 + seed) * 0.5 * life, lerp(1.4, 0.05, drop), Math.max(1.25, tip.z * long * 0.62));
       b.set(tip.x * long + Math.sin(age * 23 + seed) * 0.7 * life, lerp(1.6 + Math.sin(age * 21 + seed) * 0.9, 0.05, drop), Math.max(0.9, tip.z * long) + Math.cos(age * 17 + seed) * 0.3 * life);

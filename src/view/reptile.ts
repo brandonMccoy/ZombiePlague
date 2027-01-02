@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import type { Beast, GatorBone } from '../assets/beast';
 import type { ZombieDef } from '../data/zombies';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, smoothstep } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import type { BeastBody } from './hound';
-import { smooth, wrap } from './limb';
+import { wrap } from './limb';
 import { Grip, shake, surge } from './seizure';
 
 /** Height of its body, where bullets meet it. */
@@ -69,7 +69,7 @@ export class GatorBody implements BeastBody {
     const ease = 1 - Math.exp(-rate * dt);
     for (const key of Object.keys(now) as (keyof Stance)[]) now[key] += (want[key] - now[key]) * ease;
 
-    const stride = 0.85 * k, going = smooth(0.03, 0.25, speed);
+    const stride = 0.85 * k, going = smoothstep(0.03, 0.25, speed);
     this.phase = (this.phase + moved / stride) % 1;
     const beat = this.phase * TAU, spin = this.facing === null || dt <= 0 ? 0 : wrap(root.rotation.y - this.facing) / dt;
     this.facing = root.rotation.y;
@@ -77,12 +77,12 @@ export class GatorBody implements BeastBody {
     this.jolt *= Math.exp(-7 * dt);
 
     const up = z.state === 'surface' ? 1 - clamp(z.timer / def.lurks!.rise, 0, 1) : 1;
-    const tear = z.state === 'recover' ? smooth(0.35, 0.9, z.timer / def.recover) : 0, thrash = Math.sin(time * 19 + z.id) * tear;
+    const tear = z.state === 'recover' ? smoothstep(0.35, 0.9, z.timer / def.recover) : 0, thrash = Math.sin(time * 19 + z.id) * tear;
     const arc = z.state === 'leap' && def.leaps ? Math.sin((1 - clamp(z.timer / def.leaps.seconds, 0, 1)) * Math.PI) * 0.16 : 0;
     const fit = seized * (0.4 + 0.6 * surge(time, z.id)), j = (n: number) => shake(time * 24, z.id + n) * fit, loose = 1 - now.stiff;
     const breath = Math.sin(t * 1.7) * 0.012, coil = now.curl * this.side;
     // Shoots up out of the water, head first.
-    root.position.y += (now.rise + breath * 0.5) * k + arc - (1 - smooth(0, 0.75, up)) * 0.62 + Math.max(0, j(1)) * 0.06;
+    root.position.y += (now.rise + breath * 0.5) * k + arc - (1 - smoothstep(0, 0.75, up)) * 0.62 + Math.max(0, j(1)) * 0.06;
     root.rotation.x = now.pitch - (1 - up) * 0.35 + this.jolt * 0.05;
     root.rotation.z = Math.sin(beat) * 0.05 * going * (1 - now.tuck) + thrash * 0.42 + j(2) * 0.14;
 
@@ -102,7 +102,7 @@ export class GatorBody implements BeastBody {
     const duty = 0.62;
     for (const [S, m] of [['L', 1], ['R', -1]] as const) for (const front of [true, false]) {
       const p = (this.phase + (front === (m > 0) ? 0 : 0.5)) % 1, n = 24 + (front ? 0 : 6) + (m > 0 ? 0 : 3);
-      const s = (p - duty) / (1 - duty), along = (p < duty ? 0.5 - p / duty : -0.5 + smooth(0, 1, s)) * going, lift = p < duty ? 0 : Math.sin(s * Math.PI) * going;
+      const s = (p - duty) / (1 - duty), along = (p < duty ? 0.5 - p / duty : -0.5 + smoothstep(0, 1, s)) * going, lift = p < duty ? 0 : Math.sin(s * Math.PI) * going;
       const crouch = -now.rise * 5, tuck = now.tuck * 0.9, kick = now.tuck * Math.sin(time * 8 + n) * 0.15;
       // A turn of a left leg toward the head is a turn to the right.
       const [upper, lower, paw] = front ? ([`arm${S}`, `fore${S}`, `hand${S}`] as const) : ([`thigh${S}`, `shin${S}`, `foot${S}`] as const);

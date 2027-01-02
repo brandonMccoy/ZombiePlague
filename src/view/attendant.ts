@@ -3,14 +3,12 @@ import { Attendant, ATTENDANT_BONES, ATTENDANT_OWN as OWN, ATTENDANT_SCALE as S,
 import { clip, hasMoves, movesOf, Pose } from '../assets/moves';
 import { looksOf, Person } from '../assets/people';
 import { ATTENDANT, ATTENDANT_DEATH as END, ATTENDANT_SCENE as SCENE, PROWL } from '../data/attendant';
-import { angleDelta, clamp, lerp, makeRng } from '../sim/math';
+import { angleDelta, clamp, lerp, makeRng, over, smooth } from '../sim/math';
 import { PlainAttendant, type AttendantLook, type AttendantPose } from './attendantstage';
 import { armAt, armTo, chestOf, head, Jolt, Legs, spine } from './motion';
 import { Grip, shake } from './seizure';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 /** Up from 0 at `at` and back down, `wide` seconds to each side. */
 const bump = (t: number, at: number, wide: number) => { const k = clamp(1 - Math.abs(t - at) / wide, 0, 1); return k * k * (3 - 2 * k); };
 

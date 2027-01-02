@@ -1,8 +1,8 @@
 import { PLAYER } from '../data/player';
-import { DEN, floodAt, smooth } from '../data/ratden';
+import { DEN, floodAt } from '../data/ratden';
 import { FLOOD, LOOSE, RATKING, RAT_ACTS, RAT_ATTACKS, RAT_DEATH, RAT_SCENE, type Den, type RatAct, type RatForm, type RatPhase } from '../data/ratking';
 import { whirl } from '../data/ratwhirl';
-import { angleDelta, clamp, headingOf, lerp, turnToward } from './math';
+import { angleDelta, clamp, headingOf, lerp, smoothstep, turnToward } from './math';
 import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
@@ -275,7 +275,7 @@ export class RatKing implements LevelBoss {
   get risen(): number { const { floodFrom: from, floodTo: to } = this; return to > from ? clamp((this.water - from) / (to - from), 0, 1) : 1; }
   get flooding(): { from: number; to: number; k: number } | null { return this.floodTo > this.floodFrom && this.risen < 1 ? { from: this.floodFrom, to: this.floodTo, k: this.risen } : null; }
   /** 0 to 1, how strong the whirlpool is that takes it. */
-  get spin(): number { const w = this.winds, { grown, drained } = RAT_DEATH; return w < 0 ? 0 : smooth(0, grown, w) * (1 - smooth(drained - 0.8, drained, w)); }
+  get spin(): number { const w = this.winds, { grown, drained } = RAT_DEATH; return w < 0 ? 0 : smoothstep(0, grown, w) * (1 - smoothstep(drained - 0.8, drained, w)); }
   private flood(dt: number): void {
     const step = (Math.abs(this.floodTo - this.floodFrom) / Math.max(0.1, this.rises)) * dt;
     this.water += clamp(this.floodTo - this.water, -step, step);

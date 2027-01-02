@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Pumper, PUMPER_BONES, pumperReady, type PumperSkin } from '../assets/pumper';
 import { makeCan, makeNozzle } from '../assets/station';
 import { PUMPER, PUMPER_ACTS, PUMPER_DEATH as END, PUMPER_DRINKS, PUMPER_SCENE as SCENE } from '../data/pumper';
-import { clamp, lerp, makeRng } from '../sim/math';
+import { clamp, lerp, makeRng, over, smooth } from '../sim/math';
 import { legTo, pace } from './attendant';
 import { Flare } from './flare';
 import { Fuel } from './fuel';
@@ -12,8 +12,6 @@ import { PlainPumper, type PumperLook, type PumperPose } from './pumperstage';
 import { Grip, shake } from './seizure';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 /** Up from 0 at `at` and back down, `wide` seconds to each side. */
 const bump = (t: number, at: number, wide: number) => smooth(1 - Math.abs(t - at) / wide);
 const e1 = new THREE.Euler(), q1 = Q(), q2 = Q(), v1 = V(), v2 = V(), ONE = V(1, 1, 1);

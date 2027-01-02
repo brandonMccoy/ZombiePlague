@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RINK, SLAB_MIDDLES, SLABS, POOL, type Shape } from '../data/rink';
-import { clamp, lerp, makeRng } from '../sim/math';
+import { clamp, lerp, makeRng, smoothstep } from '../sim/math';
 import { Kit } from './kit';
 import { hasModel } from './models';
 import { NOISE } from './sculpt';
@@ -12,7 +12,6 @@ import { NOISE } from './sculpt';
  */
 const V3 = THREE.Vector3;
 type Luck = () => number;
-const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** Metres from the ice down to the water, and how thick the ice is. */
 export const WATER = 0.42, THICK = 0.55;
 
@@ -195,8 +194,8 @@ class Slab {
     this.gone = down ? this.gone + dt : 0; this.group.visible = this.gone < 5;
     const sway = down ? 0 : 1; this.group.position.y = sway * (0.018 * Math.sin(time * 0.9 + this.i * 1.7) - 0.012 + k * 0.05 + k * 0.02 * Math.sin(time * 55)); this.group.rotation.set(0, 0, 0);
     for (const p of this.parts) {
-      const t = Math.max(0, this.gone - p.late), up = Math.max(0, 0.9 * t * Math.exp(-t * 3.4) * 2.2), sinks = smooth(0.5, 3.8, t) * 2.4, home = p.o.userData.home as THREE.Vector3 | undefined ?? (p.o.userData.home = p.o.position.clone());
-      p.o.position.set(home.x + p.dx * out(t) * 1.1, up - WATER * smooth(0, 0.6, t) - sinks, home.z + p.dz * out(t) * 1.1); p.o.rotation.set(p.spin.x * t * 0.34, p.spin.y * t * 0.3, p.spin.z * t * 0.34);
+      const t = Math.max(0, this.gone - p.late), up = Math.max(0, 0.9 * t * Math.exp(-t * 3.4) * 2.2), sinks = smoothstep(0.5, 3.8, t) * 2.4, home = p.o.userData.home as THREE.Vector3 | undefined ?? (p.o.userData.home = p.o.position.clone());
+      p.o.position.set(home.x + p.dx * out(t) * 1.1, up - WATER * smoothstep(0, 0.6, t) - sinks, home.z + p.dz * out(t) * 1.1); p.o.rotation.set(p.spin.x * t * 0.34, p.spin.y * t * 0.3, p.spin.z * t * 0.34);
     }
   }
 }
@@ -223,7 +222,7 @@ export class Iceberg {
       b.o.visible = !up && age < 9;
       if (up || !b.o.visible) continue;
       // Up, down, and it lies there.
-      const g = 13, low = b.size * 0.45, t0 = (b.v.y + Math.sqrt(b.v.y ** 2 + 2 * g * (b.from.y - low))) / g, t = Math.min(age, t0), slide = age > t0 ? 0.22 * (1 - Math.exp(-(age - t0) * 4)) : 0, away = smooth(6.5, 9, age) * 0.6;
+      const g = 13, low = b.size * 0.45, t0 = (b.v.y + Math.sqrt(b.v.y ** 2 + 2 * g * (b.from.y - low))) / g, t = Math.min(age, t0), slide = age > t0 ? 0.22 * (1 - Math.exp(-(age - t0) * 4)) : 0, away = smoothstep(6.5, 9, age) * 0.6;
       b.o.position.set(b.from.x + b.v.x * (t + slide), Math.max(low, b.from.y + b.v.y * t - (g / 2) * t * t) - away - sinks, b.from.z + b.v.z * (t + slide)); b.o.rotation.set(b.spin.x * (t + slide), b.spin.y * (t + slide), b.spin.z * (t + slide));
     }
   }
@@ -453,7 +452,7 @@ export class RinkModel {
     const { x0, x1 } = RINK.bridge.falls, half = (x1 - x0) / 2, full = Math.asin(Math.min(1, (RINK.bridge.y + (v.broken ? 0.5 : -0.1)) / half)), t = crash < 0 ? (v.broken ? 9 : 0) : crash, k = t <= 0 ? 0 : t < 1.3 ? inn(t / 1.3) : 1 + 0.05 * Math.exp(-(t - 1.3) * 5) * Math.sin((t - 1.3) * 24);
     this.spans[0].rotation.z = -full * k; this.spans[1].rotation.z = full * k; this.spans[0].position.x = x0; this.spans[1].position.x = x1; this.spans[0].rotation.x = 0.07 * k; this.spans[1].rotation.x = -0.10 * k;
     this.legs.forEach((o, i) => { const weak = i === 1 || i === 2, hits = weak ? v.blows[i - 1] ?? 0 : 0, side = i === 1 ? -1 : 1; o.rotation.set(weak ? inn(clamp(t / 1.1, 0, 1)) * -1.45 : 0, 0, weak ? side * (0.05 * hits + 0.35 * clamp(t / 1.1, 0, 1)) : 0); o.position.y = weak && v.broken ? -1.2 * clamp((crash < 0 ? 9 : crash - 5.7) / 2, 0, 1) : 0; });
-    state.glow.value = Math.max(0, 1 - v.flood * 6); this.glass.crack.value = v.crack; this.pane.visible = v.flood <= 0; this.wave.visible = v.flood > 0; this.water.front.value = Math.max(lerp(-13.5, 34, v.flood), v.after + 4); this.water.high.value = 2.7 * smooth(0, 0.12, v.flood);
+    state.glow.value = Math.max(0, 1 - v.flood * 6); this.glass.crack.value = v.crack; this.pane.visible = v.flood <= 0; this.wave.visible = v.flood > 0; this.water.front.value = Math.max(lerp(-13.5, 34, v.flood), v.after + 4); this.water.high.value = 2.7 * smoothstep(0, 0.12, v.flood);
     this.bars.position.y = (1 - v.gate) * -2.7; this.bars.visible = v.gate > 0.01;
   }
 }

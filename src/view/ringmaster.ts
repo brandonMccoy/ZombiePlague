@@ -1,15 +1,13 @@
 import * as THREE from 'three';
 import { crownWay, ownRingmaster, RingMan, ringmasterReady, type RingSkin } from '../assets/ringmaster';
 import { RING_DEATH as END, RING_SCENE as SCENE, RINGMASTER } from '../data/ringmaster';
-import { clamp, lerp, makeRng } from '../sim/math';
+import { clamp, lerp, makeRng, over, smooth } from '../sim/math';
 import { legTo, pace } from './attendant';
 import { armTo, chestOf, head, Jolt, spine } from './motion';
 import type { RingLook, RingPose } from './ringlook';
 import { Grip, shake } from './seizure';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 const e1 = new THREE.Euler(), q1 = Q(), q2 = Q(), v1 = V(), v2 = V(), v3 = V(), ONE = V(1, 1, 1), m1 = new THREE.Matrix4();
 const turned = (out: THREE.Quaternion, x: number, y = 0, z = 0) => out.setFromEuler(e1.set(x, y, z, 'YXZ'));
 

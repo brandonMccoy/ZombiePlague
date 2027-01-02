@@ -1,14 +1,12 @@
 import * as THREE from 'three';
 import { CAPTAIN_BONES, CaptainMan, captainReady, captainSkin } from '../assets/captain';
 import { CAPTAIN, CAPTAIN_ATTACKS, CAPTAIN_DEATH as END, CAPTAIN_SCENE as SCENE, type CaptainAct, type CaptainPhase } from '../data/captain';
-import { clamp, lerp, makeRng } from '../sim/math';
+import { clamp, lerp, makeRng, over, smooth } from '../sim/math';
 import { legTo, pace } from './attendant';
 import { armTo, chestOf, head, Jolt, spine } from './motion';
 import { Grip, shake } from './seizure';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 const e1 = new THREE.Euler(), q1 = Q(), q2 = Q(), v1 = V(), v2 = V(), v3 = V(), m1 = new THREE.Matrix4(), DOWN = V(0, -1, 0), UP = V(0, 1, 0);
 const turned = (out: THREE.Quaternion, x: number, y = 0, z = 0) => out.setFromEuler(e1.set(x, y, z, 'YXZ'));
 const wrap = (a: number) => ((((a + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;

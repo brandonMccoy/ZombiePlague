@@ -4,7 +4,7 @@ import { JOINTS, type Joint, type Person } from '../assets/people';
 import { DODGE } from '../data/player';
 import type { WeaponId } from '../data/weapons';
 import type { ZombieDef, ZombieId } from '../data/zombies';
-import { angleDelta, clamp, lerp } from '../sim/math';
+import { angleDelta, clamp, lerp, smooth } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import type { Handling } from './pistol';
 import { ACROSS, ASIDE, HOLDS, lettingGo, type Hold, REST, TWIST } from './holds';
@@ -83,7 +83,6 @@ const DOWN = 0.09, RISE = 0.24;
 const ROLLED = 0.78;
 /** Metres of body around the thicker joints. */
 const THICK: Partial<Record<Joint, number>> = { hips: 0.13, spine: 0.13, chest: 0.14, neck: 0.1, head: 0.1, armL: 0.08, armR: 0.08, thighL: 0.1, thighR: 0.1 };
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
 export const ROLL_SECONDS = DODGE.seconds + RISE;
 /** `age` seconds after it began: how much of the body rolls, and how far it has turned from the aim toward where it goes. */
 export const rollShare = (age: number): { body: number; turn: number } => ({

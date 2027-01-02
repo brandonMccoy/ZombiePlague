@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LION_BONES, LION_SIZE as SIZE, LionModel, lionReady, type LionBone } from '../assets/lion';
-import { clamp, lerp } from '../sim/math';
-import { bendLeg, flat, less, plus, smooth, turned, type Flat } from './limb';
+import { clamp, lerp, smoothstep } from '../sim/math';
+import { bendLeg, flat, less, plus, turned, type Flat } from './limb';
 
 /** Metres it covers with one step. A stride has four of them. */
 export const LION_STEP = 0.7;
@@ -35,7 +35,7 @@ class Lion {
   constructor() { this.root.add(this.it.root); }
 
   pose(o: LionPose): void {
-    const { it, g } = this, { at, bones } = it, up = smooth(0, 1, clamp(o.rise, 0, 1)), hind = smooth(0, 0.62, clamp(o.rise, 0, 1)), fore = smooth(0.38, 1, clamp(o.rise, 0, 1)), low = clamp(o.stalk, 0, 1), roar = clamp(o.roar, 0, 1), snarl = Math.max(clamp(o.snarl, 0, 1), roar * 0.8);
+    const { it, g } = this, { at, bones } = it, up = smoothstep(0, 1, clamp(o.rise, 0, 1)), hind = smoothstep(0, 0.62, clamp(o.rise, 0, 1)), fore = smoothstep(0.38, 1, clamp(o.rise, 0, 1)), low = clamp(o.stalk, 0, 1), roar = clamp(o.roar, 0, 1), snarl = Math.max(clamp(o.snarl, 0, 1), roar * 0.8);
     const stride = o.walk / 4, beat = stride * TAU, breath = Math.sin(o.breath * TAU), walks = up, big = low;
     // Cats get up behind first. Creeping, the belly sinks between the shoulder blades.
     const drop = lerp(0.40, 0.075 * big, hind), front = lerp(0.36, 0.115 * big, fore);
@@ -51,7 +51,7 @@ class Lion {
     const duty = 0.68, reach = (duty * LION_STEP * 4) / SIZE;
     LIMBS.forEach(({ bones: leg, girdle, front: ahead, m }, i) => {
       const [upper, , , paw] = leg, p = (((stride - (i + 1) / 4) % 1) + 1) % 1, own = ahead ? fore : hind; let along = 0, high = 0, curl = 0;
-      if (p < duty) along = 0.5 - p / duty; else { const q = (p - duty) / (1 - duty); along = -0.5 + smooth(0, 1, q); high = Math.sin(q * Math.PI) ** 1.2 * (ahead ? 0.085 : 0.060); curl = Math.sin(q * Math.PI) * (q < 0.6 ? 1 : 0.5); }
+      if (p < duty) along = 0.5 - p / duty; else { const q = (p - duty) / (1 - duty); along = -0.5 + smoothstep(0, 1, q); high = Math.sin(q * Math.PI) ** 1.2 * (ahead ? 0.085 : 0.060); curl = Math.sin(q * Math.PI) * (q < 0.6 ? 1 : 0.5); }
       // Lying, its forelegs stretch out ahead of it and the hind ones are folded up.
       const lies = 1 - own, rest = flat(at[paw]), foot: Flat = [rest[0] + high * own, rest[1] + along * reach * own + lies * (ahead ? 0.16 : 0.13)];
       let from: Flat, base: number;

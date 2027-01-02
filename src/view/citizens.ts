@@ -2,14 +2,12 @@ import * as THREE from 'three';
 import { BIKE, Carried, makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield, type Bike, type Cart } from '../assets/citygear';
 import type { Person } from '../assets/people';
 import { CART, COURIER, HUG, SHIELD, type ZombieDef, type ZombieId } from '../data/zombies';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, over, smooth } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import { legTo } from './attendant';
 import { armAt, armTo, chestOf, head, spine } from './motion';
 
 /** How the dead of the city center move, on top of the shambling and running that every zombie does, and the things they ride, push and carry. */
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), hipsTurn = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ'), at = new THREE.Vector3(), pole = new THREE.Vector3(), foot = new THREE.Vector3(), v1 = new THREE.Vector3();
 const SIDES = [['L', 1], ['R', -1]] as const;
 type J = Parameters<Person['turn']>[0];

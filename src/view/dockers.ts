@@ -3,14 +3,13 @@ import type { Crab } from '../assets/crab';
 import type { Person } from '../assets/people';
 import { MONGER } from '../data/docksgear';
 import type { ZombieDef, ZombieId } from '../data/zombies';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, over, smooth } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import type { BeastBody } from './hound';
 import { armTo, chestOf, head, spine } from './motion';
 import { shake } from './seizure';
 
 /** How the dead of the docks move, on top of what every zombie does: the fishmonger with his cleavers and his hook, the diver under all his lead, the drowned who come over the edge. */
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); }, over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 const at = new THREE.Vector3(), pole = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
 type J = Parameters<Person['turn']>[0];
 /** Which of the recorded ways to move suits them. */
