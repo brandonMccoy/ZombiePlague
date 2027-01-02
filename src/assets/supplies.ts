@@ -60,6 +60,7 @@ export function needsOf(level: LevelDef): Needs {
   bring(kinds.has('bloater') || !level.without?.includes('bloater'), [], [], ['gasbag']);
   bring(kinds.has('matron') || !level.without?.includes('matron'), [], [], ['mother', 'baby']);
   bring(kinds.has('tarman'), [], [], ['tarman']);
+  bring(kinds.has('cackler'), [], ['cackler'], [...GUISES.cackler]);
   bring(level.crew === 'sewer', [], ['sewerfolk'], [...GUISES.sewerman, ...GUISES.sewerhand]);
   bring(level.crew === 'city' && !level.without?.includes('dog'), ['policedog']);
   bring(level.crew === 'city', ['ads', 'news', 'cart'], ['city'], [...GUISES.citizen, ...GUISES.cityrunner, ...GUISES.citybrute, 'jumper', 'courier', 'riotcop', 'teddy', ...GUISES.vendor]);

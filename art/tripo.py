@@ -20,6 +20,8 @@ import people as P
 
 SIZE, SHADOW, CROWD = 2048, 3500, 10000
 # They come by the dozen in the first levels, and stand about a hundred pixels tall there.
+# What some of his exports call the three pictures.
+OTHERWISE = {'basecolor': 'Color_', 'normal': 'NormalGL_', '_rm': 'ORM_'}
 MANY = ('townsman', 'townswoman', 'marathoner', 'biker', 'butcher', 'firefighter', 'footballer', 'hick', 'jogger', 'paramedic', 'basketballer', 'guard', 'waitress', 'hoodie', 'office', 'mechanic')
 told = lambda *a: print('TRIPO', *a, flush=True)
 step = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
@@ -43,6 +45,9 @@ WHO = {
     # He rode with the Grave-Taders. The brute of the first two levels.
     'biker': dict(src='biker', tall=2.12, hips=(0, .005, .510), spine=(0, .010, .575), chest=(0, .010, .655), neck=(0, -.005, .855), head=(0, -.022, .885), top=(0, -.02, 1.0),
                   clav=(.025, .825), arm=(.128, .800), fore=(.178, .655), hand=(.232, .545), grip=(.250, .500), tip=(.268, .442), thigh=(.062, .490), calf=(.100, .285), foot=(.143, .066), toe=(.153, -.065, .015)),
+    # She floats over Mercy Gap and laughs, see src/view/cackler.ts. All of her nightgown hangs from her hips, and only what is inside it goes with her legs.
+    'laugher': dict(src='cackler', faces='x', tall=1.72, hips=(0, .010, -.010), spine=(0, .015, .050), chest=(0, .015, .130), neck=(0, .012, .298), head=(0, .0, .345), top=(0, .0, .488),
+                    clav=(.02, .285), arm=(.098, .272), fore=(.165, .155), hand=(.229, .052), grip=(.268, .000), tip=(.302, -.060), thigh=(.052, -.030), calf=(.094, -.215), foot=(.126, -.420), toe=(.140, -.085, -.475), chin=(-.050, .795), gown=(.02, -.235, .046), hair=.312),
     # What the matron gives birth to. It stands here, and crawls in the game. There are many of them and they are small, so it has fewer triangles.
     'baby': dict(src='crawler', tall=.92, hips=(0, .028, .380), spine=(0, .026, .440), chest=(0, .040, .520), neck=(0, .045, .655), head=(0, .030, .705), top=(0, .0, 1.0),
                  clav=(.03, .640), arm=(.118, .625), fore=(.192, .562), hand=(.258, .468), grip=(.274, .436), tip=(.286, .408), thigh=(.075, .350), calf=(.096, .228), foot=(.115, .058), toe=(.145, -.075, .015), chin=(-.040, .640), tris=12000, low=1500),
@@ -252,6 +257,7 @@ def handless(p, f, uv, base):
 def make(name, who):
     LIB = os.path.join(HERE, 'library', who['src'], 'tripo'); bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=os.path.join(LIB, 'model.glb')); src = next(o for o in bpy.data.objects if o.type == 'MESH'); me = src.data
     p = np.array([src.matrix_world @ v.co for v in me.vertices]); f = np.array([q.vertices[:] for q in me.polygons]); uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 3, 2)
+    if who.get('faces') == 'x': p = np.stack([p[:, 1], -p[:, 0], p[:, 2]], 1)   # This file looks along the other axis.
     # Corners are doubled along the seams of the picture. The skin is one again without that.
     _, first, back = np.unique(np.round(p * 1e5).astype(int), axis=0, return_index=True, return_inverse=True); p = p[first]; f = back.reshape(-1)[f]; good = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]); f, uv = f[good], uv[good]
     if 'only' in who: p, f, uv = fewer(p, f, uv, who['only'])
@@ -261,7 +267,7 @@ def make(name, who):
         new = np.arange(len(p)); new[both] = len(p) + np.arange(len(both)); p = np.concatenate([p, p[both]]); f = np.where(arm3[:, None], new[f], f); arm3 = np.unique(f[arm3])
     size = {}
     def picture(end):
-        i = next(i for i in bpy.data.images if end in i.name); a = np.empty(i.size[0] * i.size[1] * 4, np.float32); i.pixels.foreach_get(a); size[end] = i.size[0]; return a.reshape(i.size[1], i.size[0], 4)[..., :3]
+        i = next(i for i in bpy.data.images if end in i.name or i.name.startswith(OTHERWISE[end])); a = np.empty(i.size[0] * i.size[1] * 4, np.float32); i.pixels.foreach_get(a); size[end] = i.size[0]; return a.reshape(i.size[1], i.size[0], 4)[..., :3]
     base, bump, rm = picture('basecolor'), picture('normal'), picture('_rm')
     if 'handless' in who: p, f, uv = handless(p, f, uv, base)
     joints, tips = {b: Vector(who[b]) for b in ('hips', 'spine', 'chest', 'neck', 'head')}, {'head': Vector(who['top'])}
@@ -292,6 +298,20 @@ def make(name, who):
     if 'skirt' in who:   # It hangs from the hips, and each half goes with the leg behind it.
         a, b = (v * grow for v in who['skirt']); x, z = p[:, 0] / grow, p[:, 2]; t = step(b, a + (b - a) * .65, z) * step(a - .02 * grow, a, z); side = step(-.07, .07, x); hang = .3 * (1 - np.clip(np.abs(x) / .12, 0, 1)); q = np.zeros_like(w)
         q[:, at['hips']] = hang; q[:, at['thighL']] = (1 - hang) * side; q[:, at['thighR']] = (1 - hang) * (1 - side); hands = w[:, [at[b + s] for b in ('fore', 'hand', 'grip') for s in 'LR']].sum(1); t *= hands < .3; w = w * (1 - t[:, None]) + q * t[:, None]
+    if 'gown' in who:   # It hangs from her hips, all but what is as close to the middle of a leg as that leg is thick.
+        a, b, r = (v * grow for v in who['gown']); a -= low * grow; b -= low * grow; off = np.full(len(p), 9.); leg = np.zeros(len(p), int)
+        for l in 'LR':
+            u, v = (np.array(joints[k + l]) for k in ('thigh', 'calf')); k = np.clip(((p - u) @ (v - u)) / ((v - u) @ (v - u)), 0, 1.25); d = np.linalg.norm(p - u - k[:, None] * (v - u), axis=1); near = d < off; off[near] = d[near]; leg[near] = at['thigh' + l]
+        # Her sleeves hang close to it, but only they go with her arms.
+        sleeve = np.full(len(p), 9.)
+        for l in 'LR':
+            for m, n in (('arm', 'fore'), ('fore', 'hand'), ('hand', 'grip')):
+                u, v = (np.array(joints[j + l]) for j in (m, n)); k = np.clip(((p - u) @ (v - u)) / ((v - u) @ (v - u)), 0, 1.6 if n == 'grip' else 1); sleeve = np.minimum(sleeve, np.linalg.norm(p - u - k[:, None] * (v - u), axis=1) + (0 if m != 'arm' else -.012 * grow))
+        loose = step(.05 * grow, .07 * grow, sleeve) * step(.24 * grow - low * grow, .2 * grow - low * grow, p[:, 2]); arms = [at[b_ + s] for b_ in ('arm', 'fore', 'hand', 'grip') for s in 'LR']; freed = (w[:, arms] * loose[:, None]).sum(1); w[:, arms] *= 1 - loose[:, None]
+        t = step(.04 * grow - low * grow, .13 * grow - low * grow, p[:, 2]); w[:, at['chest']] += freed * t; w[:, at['hips']] += freed * (1 - t)
+        hands = w[:, [at[b_ + s] for b_ in ('arm', 'fore', 'hand', 'grip') for s in 'LR']].sum(1); t = step(a, a - .05 * grow, p[:, 2]) * step(b - .02 * grow, b, p[:, 2]) * step(r, r * 1.2, off) * (hands < .3); w = w * (1 - t[:, None]); w[:, at['hips']] += t
+        t = step(.10 * grow - low * grow, .0 - low * grow, p[:, 2]); upper = [at[k] for k in ('spine', 'chest', 'neck', 'clavL', 'clavR')]; freed = w[:, upper].sum(1) * t; w[:, upper] *= 1 - t[:, None]; w[:, at['hips']] += freed   # No back bends the hem.
+    if 'hair' in who: t = step(who['hair'] * grow - low * grow, (who['hair'] + .02) * grow - low * grow, p[:, 2]) * ((np.abs(p[:, 0]) > .045 * grow) | (p[:, 1] > .045 * grow)) * (np.abs(p[:, 0]) < .12 * grow); w = w * (1 - t[:, None]); w[:, at['head']] += t
     if 'bag' in who:   # It hangs beside his leg, and neither that nor his arm moves it.
         x, y, z = (p / grow).T; its = np.zeros(len(p), bool); its[arm3] = True; limb = [at[b] for b in ('clavL', 'armL', 'foreL', 'handL', 'gripL')]; a, b, c, d = who['bag']
         give = lambda js, t: [(lambda q: (w.__setitem__((slice(None), at[j]), w[:, at[j]] - q), w.__setitem__((slice(None), at['hips']), w[:, at['hips']] + q)))(w[:, at[j]] * t) for j in js]

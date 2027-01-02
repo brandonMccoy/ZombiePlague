@@ -59,6 +59,7 @@ import { zooLamps } from '../assets/zooworld';
 import { dockLamps, makeTrap } from '../assets/docksworld';
 import { DocksStage } from './docksstage';
 import { Carny, isCarny, PARK_GAIT } from './carnies';
+import { Cackler } from './cackler';
 import { CRAB_HEIGHT, CrabBody, DOCK_GAIT, Docker, isDockFolk } from './dockers';
 import { DEN_LIGHTS } from '../assets/ratden';
 import { HaulerBody } from './hauler';
@@ -155,7 +156,7 @@ const TREADS: Partial<Record<ZombieId, number>> = { brute: 1, diver: 1, strongma
 const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35, rat: 0.7, roaches: 0.5, strongman: 2.5, stilts: 3.9, clowncar: 1.9, clown: 1.68, lion: 2.1, hyena: 1.75, chimp: 1.7, rhino: 2.6, python: 1.5, vulture: 1.3, penguin: 1.25, crab: 0.6, diver: 2.4 };
 /** How high each low kind is hit. */
 const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT, ghoul: GHOUL_HEIGHT, glutton: GLUTTON_HEIGHT, rat: RAT_HEIGHT, roaches: 0.08, crab: CRAB_HEIGHT, ...ZOO_HEIGHT };
-interface ZombieView { model: ZombieModel; /** What the dead of the city center do besides, and what they carry. */ city?: Citizen | Carny | Docker; /** Made for one that rides the carousel. */ rides?: boolean; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
+interface ZombieView { model: ZombieModel; /** What the dead of the city center do besides, and what they carry. */ city?: Citizen | Carny | Docker | Cackler; /** Made for one that rides the carousel. */ rides?: boolean; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
 interface Corpse { model: ZombieModel; hound?: BeastBody; fall?: Ragdoll; bled?: boolean; crawler: boolean; age: number; vx: number; vz: number; spin: number }
 
 /** What the tar man bleeds. */
@@ -1493,6 +1494,7 @@ export class SceneView {
     const view: ZombieView = { model, late: 0, moved: 0, hound: this.beast(model, z), body: model.person && z.kind !== 'crawler' ? new ZombieBody(model.person, GAIT[z.kind] ?? PARK_GAIT[z.kind] ?? DOCK_GAIT[z.kind] ?? z.kind, z.id, ZOMBIES[z.kind].speed) : undefined, stride: rng() * 6, flash: 0, lastX: z.x, lastZ: z.z, thrown: false, swing: new THREE.Vector3() };
     this.dynamic.add(model.root); sortShadows(model.root);
     if (model.person && isCitizen(z, crew)) view.city = this.citizen(model.root, model.person, z);
+    else if (model.person && z.kind === 'cackler') view.city = new Cackler(model.root, model.person, z);
     else if (model.person && isDockFolk(z)) view.city = new Docker(model.root, model.person, z);
     else if (model.person && isCarny(z, crew)) { view.city = this.carny(model.root, model.person, z); view.rides = z.state === 'rides'; }
     return view;

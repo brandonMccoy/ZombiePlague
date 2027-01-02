@@ -234,6 +234,8 @@ export const MERCY_GAP: LevelDef = {
     ...pack('walker', [107, -169], [110, -174], [105, -187], [112, -193], [107, -200]), ...pack('runner', [103, -191], [113, -188]), ...pack('dog', [115, -193], [115.6, -195], [114, -194.4]), ...pack('brute', [108, -196]),
     // The club empties.
     ...pack('walker', [118, -210], [124, -206], [123, -218.4], [133, -213], [139.4, -218.6], [138, -207]), ...pack('runner', [128, -218.6], [144.6, -212], [133, -194]), ...pack('matron', [130, -204]), ...pack('bloater', [147, -207]), ...pack('brute', [133.6, -217]), ...pack('walker', [143, -194]),
+    // Three who laugh in the dark: behind the church, on the railway, and at the end of the alley beside the gun store.
+    ...pack('cackler', [31, -86], [24.5, -138], [34.8, -177.9]),
     // The last supper.
     ...pack('walker', [152, -204], [156, -212], [158, -215.6], [167, -211], [170, -217], [177, -214], [175, -202]), ...pack('runner', [158, -225], [181, -221], [165, -200.6]), ...pack('dog', [181, -231.6], [182, -233], [180.6, -234]), ...pack('matron', [168, -218.6]), ...pack('bloater', [171, -206]), ...pack('brute', [180, -208], [163, -209]), ...pack('walker', [156, -238.6], [178, -237]),
   ],
