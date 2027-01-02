@@ -91,8 +91,8 @@ function shadeOf(scene: THREE.Object3D): THREE.Mesh {
 }
 
 const OWN: ReadonlySet<ZombieId> = new Set<ZombieId>(['courier', 'riot', 'mascot', 'jumper', 'vendor']);
-/** Whether this one needs a Citizen on top of its body. */
-export const isCitizen = (z: Zombie, crew?: string): boolean => OWN.has(z.kind) || (crew === 'city' && z.kind === 'walker' && z.id % 5 < 3);
+/** Whether this one needs a Citizen on top of its body. Few walkers carry anything, as it hides the wounds on their chests. */
+export const isCitizen = (z: Zombie, crew?: string): boolean => OWN.has(z.kind) || (crew === 'city' && z.kind === 'walker' && z.id % 5 < 2);
 
 export class Citizen {
   private readonly kind: ZombieId;
@@ -124,7 +124,7 @@ export class Citizen {
     if (z.kind === 'walker') {
       const pick = z.id % 5, hand = (S: 'L' | 'R', o: THREE.Object3D, long: number) => root.add(new Carried(o, p.bones[`grip${S}`], root, long, () => hooks.floor(root.position.x, root.position.z)));
       if (pick === 0) hand('R', makeBriefcase(), 0.36);
-      else { hand('L', makeBag((1 + (z.id % 3)) as 1 | 2 | 3), 0.5); if (pick === 2) hand('R', makeBag((1 + ((z.id + 1) % 3)) as 1 | 2 | 3), 0.5); }
+      else hand('L', makeBag((1 + (z.id % 3)) as 1 | 2 | 3), 0.5);
     }
     root.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
   }

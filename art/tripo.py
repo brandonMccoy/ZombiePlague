@@ -191,6 +191,30 @@ WHO = {
     # An alligator took its share of his side on his first day.
     'trainee': dict(src='trainee', tall=1.74, hips=(0, 0.01, 0.495), spine=(0, 0.015, 0.56), chest=(0, 0.015, 0.642), neck=(0, 0.005, 0.845), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
          clav=(.02, 0.82), arm=(0.098, 0.8), fore=(0.168, 0.685), hand=(0.24, 0.578), grip=(0.262, 0.537), tip=(0.278, 0.5), thigh=(0.06, 0.48), calf=(0.115, 0.3), foot=(0.143, 0.06), toe=(0.17, -0.08, 0.015), chin=(-0.045, 0.852)),
+    # Walkers of the city center. A bus drove over the tourist.
+    'tourist': dict(src='tourist', tall=1.78, hips=(0, 0.01, 0.475), spine=(0, 0.015, 0.539), chest=(0, 0.015, 0.622), neck=(0, 0.005, 0.84), head=(0, -0.01, 0.88), top=(0, -0.01, 1.0),
+         clav=(.02, 0.810), arm=(0.11, 0.79), fore=(0.18, 0.69), hand=(0.25, 0.58), grip=(0.278, 0.53), tip=(0.307, 0.475), thigh=(0.062, 0.455), calf=(0.105, 0.3), foot=(0.13, 0.07), toe=(0.147, -0.08, 0.015), chin=(-0.05, 0.847)),
+    # She worked in an office. Her mouth is torn open almost to the ears.
+    'clerk': dict(src='clerk', tall=1.68, hips=(0, 0.01, 0.53), spine=(0, 0.015, 0.594), chest=(0, 0.015, 0.677), neck=(0, 0.005, 0.855), head=(0, -0.01, 0.893), top=(0, -0.01, 1.0),
+         clav=(.02, 0.820), arm=(0.085, 0.8), fore=(0.154, 0.69), hand=(0.213, 0.575), grip=(0.24, 0.53), tip=(0.265, 0.48), thigh=(0.055, 0.51), calf=(0.095, 0.3), foot=(0.14, 0.055), toe=(0.155, -0.075, 0.012), chin=(-0.04, 0.863)),
+    # The steering wheel of his taxi is pressed into his chest.
+    'cabbie': dict(src='cabbie', tall=1.76, hips=(0, 0.01, 0.465), spine=(0, 0.015, 0.529), chest=(0, 0.015, 0.612), neck=(0, 0.005, 0.835), head=(0, -0.01, 0.875), top=(0, -0.01, 1.0),
+         clav=(.02, 0.805), arm=(0.11, 0.785), fore=(0.197, 0.678), hand=(0.288, 0.58), grip=(0.32, 0.53), tip=(0.343, 0.475), thigh=(0.07, 0.45), calf=(0.11, 0.29), foot=(0.14, 0.07), toe=(0.157, -0.085, 0.015), chin=(-0.05, 0.838)),
+    # She came for the evening show. One of her arms has no skin left.
+    'theatergoer': dict(src='theatergoer', tall=1.68, hips=(0, 0.01, 0.52), spine=(0, 0.015, 0.584), chest=(0, 0.015, 0.667), neck=(0, 0.005, 0.852), head=(0, -0.01, 0.888), top=(0, -0.01, 1.0),
+         clav=(.02, 0.810), arm=(0.085, 0.79), fore=(0.15, 0.675), hand=(0.225, 0.563), grip=(0.253, 0.53), tip=(0.278, 0.485), thigh=(0.057, 0.5), calf=(0.1, 0.3), foot=(0.142, 0.058), toe=(0.155, -0.07, 0.012), chin=(-0.04, 0.86)),
+    # Runners of the city center.
+    'cityjogger': dict(src='cityjogger', tall=1.8, hips=(0, 0.01, 0.515), spine=(0, 0.015, 0.579), chest=(0, 0.015, 0.662), neck=(0, 0.005, 0.845), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
+         clav=(.02, 0.820), arm=(0.1, 0.8), fore=(0.175, 0.68), hand=(0.24, 0.58), grip=(0.265, 0.535), tip=(0.288, 0.49), thigh=(0.058, 0.495), calf=(0.105, 0.3), foot=(0.137, 0.075), toe=(0.155, -0.08, 0.015), chin=(-0.055, 0.855)),
+    # She danced in the theater. Her collarbone sticks out.
+    'dancer': dict(src='dancer', tall=1.74, hips=(0, 0.01, 0.53), spine=(0, 0.015, 0.594), chest=(0, 0.015, 0.677), neck=(0, 0.005, 0.845), head=(0, -0.01, 0.883), top=(0, -0.01, 1.0),
+         clav=(.02, 0.815), arm=(0.085, 0.795), fore=(0.15, 0.678), hand=(0.215, 0.58), grip=(0.24, 0.53), tip=(0.263, 0.475), thigh=(0.055, 0.515), calf=(0.1, 0.3), foot=(0.145, 0.06), toe=(0.163, -0.06, 0.012), chin=(-0.05, 0.853)),
+    # Brutes of the city center. Concrete has set around one arm of this one.
+    'builder': dict(src='builder', tall=2.14, hips=(0, 0.01, 0.49), spine=(0, 0.015, 0.554), chest=(0, 0.015, 0.637), neck=(0, 0, 0.855), head=(0, -0.025, 0.89), top=(0, -0.025, 1.0),
+         clav=(.02, 0.830), arm=(0.155, 0.81), fore=(0.25, 0.685), hand=(0.327, 0.535), grip=(0.362, 0.48), tip=(0.393, 0.405), thigh=(0.075, 0.468), calf=(0.145, 0.32), foot=(0.187, 0.075), toe=(0.207, -0.09, 0.02), chin=(-0.055, 0.857)),
+    # He kept the door of a nightclub.
+    'bouncer': dict(src='bouncer', tall=2.14, hips=(0, 0.01, 0.475), spine=(0, 0.015, 0.539), chest=(0, 0.015, 0.622), neck=(0, -0.015, 0.855), head=(0, -0.05, 0.898), top=(0, -0.05, 1.0),
+         clav=(.02, 0.825), arm=(0.178, 0.805), fore=(0.282, 0.695), hand=(0.355, 0.572), grip=(0.387, 0.51), tip=(0.412, 0.43), thigh=(0.088, 0.452), calf=(0.155, 0.298), foot=(0.195, 0.075), toe=(0.213, -0.09, 0.02), chin=(-0.09, 0.868)),
     # The matron of every level that has any.
     'mother': dict(src='matron', tall=1.84, hips=(0, .055, .335), spine=(0, .06, .41), chest=(0, .055, .50), neck=(0, .035, .685), head=(0, .01, .725), top=(0, .0, .84),
                    clav=(.03, .675), arm=(.150, .672), fore=(.268, .628), hand=(.390, .615), grip=(.431, .600), tip=(.480, .572), thigh=(.085, .305), calf=(.138, .200), foot=(.150, .062), toe=(.165, -.085, .02), belly=(.300, .360)),
