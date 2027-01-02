@@ -23,13 +23,13 @@ describe('what the screen says in the fight with a boss', () => {
     expect(scoreOf(w).main).toBe(bossName(def));
     expect(scoreOf(w).more).toMatch(/left$/);
   });
-  it('points nowhere with the polar bear, as the level ends by itself', () => {
-    const w = new World(LEVELS.find((l) => l.def.zoo)!.def, 1, null, true);
+  for (const [name, of, one] of [['polar bear', 'zoo', 'bear'], ['Ringmaster', 'fair', 'ringmaster']] as const) it(`points nowhere with the ${name} and says nothing once he is dead, as the level ends by itself`, () => {
+    const w = new World(LEVELS.find((l) => l.def[of])!.def, 1, null, true);
     meet(w);
     expect(wayOut(w)).toBeNull();
-    w.bear!.fall(0);
-    expect(w.bear!.alive).toBe(false);
+    w[one]!.fall(0);
+    expect(w[one]!.alive).toBe(false);
     expect(wayOut(w)).toBeNull();
-    expect(scoreOf(w).more).toBe('');
+    expect(scoreOf(w)).toEqual({ main: '', more: '' });
   });
 });

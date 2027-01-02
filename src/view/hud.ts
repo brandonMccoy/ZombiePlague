@@ -35,7 +35,8 @@ export function scoreOf(world: World): { main: string; more: string } {
   if (boss && boss.deadFor < 0) return { main: bossName(world.level)!, more: `${boss.alive.length} ${boss.alive.length === 1 ? 'head' : 'heads'} left` };
   if (levelBoss?.alive) return { main: bossName(world.level)!, more: `${Math.ceil(levelBoss.share * 100)}% left` };
   // Nobody has to walk out of the ring or off the ice: the level ends by itself.
-  const more = world.ringmaster || world.bear ? '' : boss ? 'to the end of the bridge' : world.hauler ? 'to the alley in the west' : world.attendant ? 'to the stairs' : world.pumper ? 'to the hole' : world.ratking ? 'to the ladder' : world.anchor ? 'to the park' : world.captain ? 'to the gate' : 'name' in goal ? `to ${goal.name}` : '';
+  if (world.ringmaster || world.bear) return { main: '', more: '' };
+  const more = boss ? 'to the end of the bridge' : world.hauler ? 'to the alley in the west' : world.attendant ? 'to the stairs' : world.pumper ? 'to the hole' : world.ratking ? 'to the ladder' : world.anchor ? 'to the park' : world.captain ? 'to the gate' : 'name' in goal ? `to ${goal.name}` : '';
   return { main: `${Math.round(world.toGoal ?? 0)} m`, more };
 }
 
