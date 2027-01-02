@@ -75,6 +75,7 @@ export const WAY_OUT: LevelDef = {
   start: { x: -32, z: 1, facing: 90 },
   wake: 28,
   crew: 'town',
+  locals: ['townsman', 'townswoman', 'waitress', 'hoodie', 'office', 'mechanic', 'marathoner', 'jogger', 'paramedic', 'basketballer', 'biker', 'butcher', 'firefighter', 'footballer'],
   without: ['matron', 'bloater'],
   roads, sidewalks,
   // The parking lot, and one behind the shops of the second street.

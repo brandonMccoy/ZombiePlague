@@ -1,5 +1,6 @@
 import type { LevelDef } from '../data/level';
 import { LEVELS, WAVES_ENTRY, type LevelEntry } from '../data/levels';
+import { EVERYWHERE, isLocal, LOCALS, type Local } from '../data/locals';
 import type { ZombieId } from '../data/zombies';
 import { loadAds } from './ads';
 import { loadAnchor } from './anchor';
@@ -52,8 +53,8 @@ export function needsOf(level: LevelDef): Needs {
     for (const s of heard) sounds.add(s);
     for (const f of who) folks.add(f);
   };
-  bring(level.crew === 'town', [], [], ['townsman', 'townswoman', 'biker']);
-  bring((!level.crew || level.crew === 'town') && !level.without?.includes('runner'), [], [], ['marathoner']);
+  const locals: readonly Local[] = level.locals ?? (level.crew ? [] : EVERYWHERE);
+  for (const kind of ['walker', 'runner', 'brute'] as const) bring(kinds.has(kind) || !level.without?.includes(kind), [], [], LOCALS[kind].filter((w) => locals.includes(w)));
   bring(kinds.has('bloater') || !level.without?.includes('bloater'), [], [], ['gasbag']);
   bring(kinds.has('matron') || !level.without?.includes('matron'), [], [], ['mother', 'baby']);
   bring(kinds.has('tarman'), [], [], ['tarman']);
@@ -88,11 +89,11 @@ let last: Needs = { supplies: [], folks: [], sounds: [] };
  */
 export const gather = (level: LevelDef): Promise<() => void> => fetchNeeds(needsOf(level), [WAVES_ENTRY, ...LEVELS].find((l) => l.def === level)?.scenery ?? []);
 
-const FOLK: Record<NonNullable<LevelDef['crew']>, Folk> = { town: 'townsman', sewer: 'crew', city: 'citizens', park: 'park', zoo: 'zoofolk', docks: 'dockfolk' };
+const FOLK: Record<Exclude<NonNullable<LevelDef['crew']>, 'town'>, Folk> = { sewer: 'crew', city: 'citizens', park: 'park', zoo: 'zoofolk', docks: 'dockfolk' };
 /** The same for a single character of the gallery, dressed for one kind of level. Bosses go by their own names here, except the first one there was. */
 export function gatherFor(who: ZombieId | 'player', crew?: LevelDef['crew']): Promise<() => void> {
   const supply = who === 'colossus' ? 'boss' : who;
-  return fetchNeeds({ supplies: who === 'dog' && crew === 'city' ? ['policedog'] : supply in SUPPLIES ? [supply as Supply] : [], folks: who === 'bloater' ? ['gasbag'] : who === 'matron' ? ['mother'] : who === 'crawler' ? ['baby'] : who === 'courier' ? ['courier'] : who === 'riot' ? ['riotcop'] : who === 'mascot' ? ['teddy'] : who === 'jumper' ? ['jumper'] : who === 'tarman' ? ['tarman'] : who === 'runner' && !crew ? ['marathoner'] : crew === 'town' ? ['townsman', 'townswoman', 'biker'] : crew ? [FOLK[crew]] : [], sounds: [] }, crew === 'city' ? ['citygear'] : crew === 'park' ? ['funfair'] : []);
+  return fetchNeeds({ supplies: who === 'dog' && crew === 'city' ? ['policedog'] : supply in SUPPLIES ? [supply as Supply] : [], folks: who === 'bloater' ? ['gasbag'] : who === 'matron' ? ['mother'] : who === 'crawler' ? ['baby'] : who === 'courier' ? ['courier'] : who === 'riot' ? ['riotcop'] : who === 'mascot' ? ['teddy'] : who === 'jumper' ? ['jumper'] : who === 'tarman' ? ['tarman'] : isLocal(who) && crew === 'town' ? [...LOCALS[who]] : who === 'runner' && !crew ? [...LOCALS.runner] : who === 'brute' && !crew ? LOCALS.brute.filter((w) => EVERYWHERE.includes(w)) : crew && crew !== 'town' ? [FOLK[crew]] : [], sounds: [] }, crew === 'city' ? ['citygear'] : crew === 'park' ? ['funfair'] : []);
 }
 
 async function fetchNeeds(needs: Needs, scenery: LevelEntry['scenery']): Promise<() => void> {

@@ -175,6 +175,7 @@ export const GARAGE: LevelDef = {
   headStart: 45,
   // Acid on the ground would shut an aisle for as long as it lies there. Matrons come in later levels.
   crew: 'town',
+  locals: ['townsman', 'townswoman', 'waitress', 'hoodie', 'office', 'mechanic', 'marathoner', 'guard', 'biker', 'hick'],
   without: ['bloater', 'matron'],
   roads: streets,
   sidewalks: [

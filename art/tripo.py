@@ -1,6 +1,7 @@
 """Brings the dead that Brandon made in Tripo3D into the game.
 
     blender --background --python art/tripo.py -- gasbag townsman mother townswoman marathoner tarman biker baby jumper courier riotcop teddy
+    blender --background --python art/tripo.py -- butcher firefighter footballer hick jogger paramedic basketballer guard waitress hoodie office mechanic
 
 Reads art/library/<from>/tripo/model.glb: one closed skin with three pictures and no bones. Gives it the skeleton of the game where it stands,
 since the game knows for each body which way its limbs were made, and works out what each bone moves. Writes src/assets/models/<name>.glb with
@@ -18,7 +19,7 @@ import people as P
 
 SIZE, SHADOW, CROWD = 2048, 3500, 10000
 # They come by the dozen in the first levels, and stand about a hundred pixels tall there.
-MANY = ('townsman', 'townswoman', 'marathoner', 'biker')
+MANY = ('townsman', 'townswoman', 'marathoner', 'biker', 'butcher', 'firefighter', 'footballer', 'hick', 'jogger', 'paramedic', 'basketballer', 'guard', 'waitress', 'hoodie', 'office', 'mechanic')
 told = lambda *a: print('TRIPO', *a, flush=True)
 step = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
 # Joints in the units of the file: across, back, up. Left side; the depth of limbs is measured. `tip` is where the hand ends.
@@ -56,6 +57,42 @@ WHO = {
     # Somebody died in this costume. He hugs people in the city center. His file has almost two million triangles, far more than can be drawn.
     'teddy': dict(src='mascot', tall=2.05, hips=(0, .0, .400), spine=(0, .0, .480), chest=(0, .0, .575), neck=(0, .0, .725), head=(0, .0, .765), top=(0, .0, .99),
                   clav=(.03, .705), arm=(.140, .690), fore=(.225, .570), hand=(.290, .425), grip=(.312, .375), tip=(.325, .305), thigh=(.085, .335), calf=(.105, .200), foot=(.115, .085), toe=(.130, -.120, .03), chin=(-.080, .725), only=36000),
+    # The brutes of every street. His apron hangs before and behind his legs.
+    'butcher': dict(src='butcher', tall=2.1, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.855), head=(0, -.010, 0.885), top=(0, -.01, 1.0),
+         clav=(.02, 0.825), arm=(.132, .800), fore=(.198, .690), hand=(.295, .560), grip=(.322, .512), tip=(.345, .450), thigh=(.070, .490), calf=(.118, .285), foot=(.165, .065), toe=(.190, -.080, .015), chin=(-.045, .855), skirt=(.310, .500)),
+    # He still wears his helmet.
+    'firefighter': dict(src='firefighter', tall=2.16, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.855), head=(0, -.010, 0.885), top=(0, -.01, 1.0),
+         clav=(.02, 0.825), arm=(.142, .800), fore=(.215, .665), hand=(.285, .515), grip=(.305, .470), tip=(.328, .415), thigh=(.070, .490), calf=(.128, .305), foot=(.165, .070), toe=(.185, -.080, .015), chin=(-.045, .828)),
+    # A footballer. The pads on his shoulders stand higher than his chin.
+    'footballer': dict(src='footballer', tall=2.14, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.855), head=(0, -.010, 0.885), top=(0, -.01, 1.0),
+         clav=(.02, 0.825), arm=(.155, .800), fore=(.240, .685), hand=(.340, .555), grip=(.365, .505), tip=(.390, .425), thigh=(.070, .500), calf=(.140, .320), foot=(.185, .075), toe=(.212, -.080, .015), chin=(-.045, .855), skull=0.05),
+    # He drove a tow truck.
+    'hick': dict(src='hick', tall=2.12, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.855), head=(0, -.010, 0.885), top=(0, -.01, 1.0),
+         clav=(.02, 0.825), arm=(.135, .795), fore=(.204, .672), hand=(.293, .555), grip=(.320, .505), tip=(.345, .432), thigh=(.070, .490), calf=(.127, .297), foot=(.170, .070), toe=(.195, -.080, .015), chin=(-.045, .848)),
+    # Runners of the town.
+    'jogger': dict(src='jogger', tall=1.78, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.84), head=(0, -.010, 0.88), top=(0, -.01, 1.0),
+         clav=(.02, 0.82), arm=(.100, .800), fore=(.180, .672), hand=(.243, .555), grip=(.262, .512), tip=(.278, .478), thigh=(.055, .490), calf=(.086, .320), foot=(.125, .070), toe=(.150, -.080, .015), chin=(-.045, .835), legs=0.455),
+    # The paramedic.
+    'paramedic': dict(src='paramedic', tall=1.74, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.84), head=(0, -.010, 0.88), top=(0, -.01, 1.0),
+         clav=(.02, 0.82), arm=(.100, .800), fore=(.170, .675), hand=(.222, .565), grip=(.243, .520), tip=(.257, .480), thigh=(.058, .490), calf=(.095, .320), foot=(.135, .070), toe=(.155, -.080, .015), chin=(-.045, .835)),
+    # He was taller than the rest.
+    'basketballer': dict(src='basketballer', tall=1.94, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.84), head=(0, -.010, 0.88), top=(0, -.01, 1.0),
+         clav=(.02, 0.82), arm=(.095, .800), fore=(.160, .657), hand=(.235, .530), grip=(.255, .487), tip=(.277, .440), thigh=(.055, .490), calf=(.100, .330), foot=(.135, .075), toe=(.168, -.080, .015), chin=(-.045, .835), legs=0.355),
+    # He watched over the parking garage.
+    'guard': dict(src='guard', tall=1.8, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.84), head=(0, -.010, 0.88), top=(0, -.01, 1.0),
+         clav=(.02, 0.82), arm=(.100, .800), fore=(.175, .675), hand=(.250, .555), grip=(.268, .510), tip=(.281, .460), thigh=(.058, .490), calf=(.097, .305), foot=(.137, .065), toe=(.165, -.080, .015), chin=(-.045, .835)),
+    # Walkers of the town. Her dress swings with her legs.
+    'waitress': dict(src='waitress', tall=1.68, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.84), head=(0, -.010, 0.88), top=(0, -.01, 1.0),
+         clav=(.02, 0.82), arm=(.090, .795), fore=(.165, .670), hand=(.232, .545), grip=(.250, .505), tip=(.275, .462), thigh=(.060, .490), calf=(.105, .305), foot=(.130, .065), toe=(.155, -.080, .015), chin=(-.045, .840), legs=0.315, skirt=(.305, .540)),
+    # The youngest of them.
+    'hoodie': dict(src='hoodie', tall=1.76, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.84), head=(0, -.010, 0.88), top=(0, -.01, 1.0),
+         clav=(.02, 0.82), arm=(.100, .800), fore=(.160, .683), hand=(.232, .560), grip=(.250, .517), tip=(.275, .478), thigh=(.055, .490), calf=(.097, .310), foot=(.135, .070), toe=(.170, -.080, .015), chin=(-.045, .840)),
+    # An office worker who lost a shoe.
+    'office': dict(src='office', tall=1.68, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.84), head=(0, -.010, 0.88), top=(0, -.01, 1.0),
+         clav=(.02, 0.82), arm=(.092, .800), fore=(.152, .680), hand=(.232, .560), grip=(.250, .517), tip=(.286, .475), thigh=(.055, .490), calf=(.100, .310), foot=(.142, .065), toe=(.165, -.080, .015), chin=(-.045, .830)),
+    # He worked on cars.
+    'mechanic': dict(src='mechanic', tall=1.8, hips=(0, .010, .515), spine=(0, .015, .580), chest=(0, .015, .660), neck=(0, .005, 0.84), head=(0, -.010, 0.88), top=(0, -.01, 1.0),
+         clav=(.02, 0.82), arm=(.110, .800), fore=(.172, .685), hand=(.255, .565), grip=(.275, .520), tip=(.295, .465), thigh=(.060, .490), calf=(.110, .305), foot=(.155, .070), toe=(.185, -.080, .015), chin=(-.045, .825)),
     # The matron of every level that has any.
     'mother': dict(src='matron', tall=1.84, hips=(0, .055, .335), spine=(0, .06, .41), chest=(0, .055, .50), neck=(0, .035, .685), head=(0, .01, .725), top=(0, .0, .84),
                    clav=(.03, .675), arm=(.150, .672), fore=(.268, .628), hand=(.390, .615), grip=(.431, .600), tip=(.480, .572), thigh=(.085, .305), calf=(.138, .200), foot=(.150, .062), toe=(.165, -.085, .02), belly=(.300, .360)),
@@ -110,13 +147,16 @@ def make(name, who):
     if 'belly' in who:   # It hangs over the legs and does not go along with them.
         a, b = (v * grow for v in who['belly']); t = step(a, b, p[:, 2]) * step(joints['hips'].y - .02, joints['hips'].y - .16, p[:, 1])
         for l in ('thighL', 'thighR'): q = w[:, at[l]] * t; w[:, at[l]] -= q; w[:, at['hips']] += q * .6; w[:, at['spine']] += q * .4
+    if 'skirt' in who:   # It hangs from the hips, and each half goes with the leg behind it.
+        a, b = (v * grow for v in who['skirt']); x, z = p[:, 0] / grow, p[:, 2]; t = step(b, a + (b - a) * .65, z) * step(a - .02 * grow, a, z); side = step(-.07, .07, x); hang = .3 * (1 - np.clip(np.abs(x) / .12, 0, 1)); q = np.zeros_like(w)
+        q[:, at['hips']] = hang; q[:, at['thighL']] = (1 - hang) * side; q[:, at['thighR']] = (1 - hang) * (1 - side); hands = w[:, [at[b + s] for b in ('fore', 'hand', 'grip') for s in 'LR']].sum(1); t *= hands < .3; w = w * (1 - t[:, None]) + q * t[:, None]
     if 'bag' in who:   # It hangs beside his leg, and neither that nor his arm moves it.
         x, y, z = (p / grow).T; its = np.zeros(len(p), bool); its[arm3] = True; limb = [at[b] for b in ('clavL', 'armL', 'foreL', 'handL', 'gripL')]; a, b, c, d = who['bag']
         give = lambda js, t: [(lambda q: (w.__setitem__((slice(None), at[j]), w[:, at[j]] - q), w.__setitem__((slice(None), at['hips']), w[:, at['hips']] + q)))(w[:, at[j]] * t) for j in js]
         give(('clavL', 'armL', 'foreL', 'handL', 'gripL'), ~its & (x > a) & (x < b + .01) & (z < d + .01) & (z > c - .06)); give(('thighL', 'calfL'), ~its * (x > a) * (x < b + .02) * step(c - .06, c, z) * step(d + .03, d - .02, z) * np.maximum(step(.085, .11, np.abs(y - .012)), step(.10, .125, x)))
         rest = [i for i in range(len(bones)) if i not in limb]; w[np.ix_(its, rest)] = 0; w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
     # The head is stiff, and so are the soles.
-    only = lambda b: np.eye(len(bones))[at[b]]; mix = lambda b, t: w * (1 - t[:, None]) + only(b) * t[:, None]; z = p[:, 2]; w = mix('head', step(joints['head'].z - .01, joints['head'].z + .05, z) * (np.abs(p[:, 0]) < .2))
+    only = lambda b: np.eye(len(bones))[at[b]]; mix = lambda b, t: w * (1 - t[:, None]) + only(b) * t[:, None]; z = p[:, 2]; w = mix('head', step(joints['head'].z - .01, joints['head'].z + .05, z) * (step(who['skull'] + .012, who['skull'] - .012, np.abs(p[:, 0]) / grow) if 'skull' in who else np.abs(p[:, 0]) < .2))
     if 'chin' in who: a, b = (v * grow for v in who['chin']); w = mix('head', step(a, a - .03, p[:, 1]) * step(b, b + .015, z) * (np.abs(p[:, 0]) < .1 * grow))
     for s, x in (('L', 1), ('R', -1)): w = mix('foot' + s, step(joints['foot' + s].z + .02, joints['foot' + s].z - .05, z) * (p[:, 0] * x > 0))
     w = np.where(w >= np.maximum(np.sort(w, 1)[:, -4][:, None], .01), w, 0); w /= w.sum(1, keepdims=True)

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LOCALS, type Local } from '../data/locals';
 import type { Fingers } from './fingers';
 import { once, open } from './packs';
 import { stack } from './surface';
@@ -9,7 +10,7 @@ import { stack } from './surface';
  * Real human bodies in real clothes, made by art/people.py. Like the other models they are not in the repository, and
  * without them the older figures stand in.
  */
-const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/zoofolk.glb', './models/dockfolk.glb', './models/soldiers.glb', './models/hero.glb', './models/gasbag.glb', './models/townsman.glb', './models/mother.glb', './models/townswoman.glb', './models/marathoner.glb', './models/tarman.glb', './models/biker.glb', './models/jumper.glb', './models/courier.glb', './models/riotcop.glb', './models/teddy.glb', './models/baby.glb', './models/people/*.webp', './models/{hero,gasbag,townsman,mother,townswoman,marathoner,tarman,biker,jumper,courier,riotcop,teddy,baby}/*.webp'], { query: '?url&pack', import: 'default', eager: true });
+const files = import.meta.glob<string>(['./models/people.glb', './models/crew.glb', './models/citizens.glb', './models/park.glb', './models/zoofolk.glb', './models/dockfolk.glb', './models/soldiers.glb', './models/hero.glb', './models/gasbag.glb', './models/townsman.glb', './models/butcher.glb', './models/firefighter.glb', './models/footballer.glb', './models/hick.glb', './models/jogger.glb', './models/paramedic.glb', './models/basketballer.glb', './models/guard.glb', './models/waitress.glb', './models/hoodie.glb', './models/office.glb', './models/mechanic.glb', './models/mother.glb', './models/townswoman.glb', './models/marathoner.glb', './models/tarman.glb', './models/biker.glb', './models/jumper.glb', './models/courier.glb', './models/riotcop.glb', './models/teddy.glb', './models/baby.glb', './models/people/*.webp', './models/{hero,gasbag,townsman,butcher,firefighter,footballer,hick,jogger,paramedic,basketballer,guard,waitress,hoodie,office,mechanic,mother,townswoman,marathoner,tarman,biker,jumper,courier,riotcop,teddy,baby}/*.webp'], { query: '?url&pack', import: 'default', eager: true });
 export const hasPeople = './models/people.glb' in files;
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'gripL', 'clavR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'thighR', 'calfR', 'footR'] as const;
@@ -57,9 +58,9 @@ const noise3 = { value: lumps() };
 interface Sheets { faces: { value: THREE.DataArrayTexture | null }; bumps: { value: THREE.DataArrayTexture | null } }
 
 /** Files of people. `people` are the dead of every street and the player. The others are those who worked in the sewers, the dead of the city center and of the amusement park, and the crew of the helicopter, made by art/crew.py, art/citizens.py, art/park.py, art/zoofolk.py, art/dockfolk.py and art/soldiers.py. The hero, by art/hero, takes the place of the player among the people. */
-export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'zoofolk' | 'dockfolk' | 'soldiers' | 'hero' | 'gasbag' | 'townsman' | 'mother' | 'townswoman' | 'marathoner' | 'tarman' | 'biker' | 'jumper' | 'courier' | 'riotcop' | 'teddy' | 'baby';
-/** Made by Brandon in Tripo3D and brought in by art/tripo.py: the bloater, the matron, the two walkers of the first two levels, a runner, and the tar man. One sheet each, painted with all their dirt, blood and rot, so the shader only adds wounds. */
-const PAINTED: Partial<Record<Folk, number>> = { hero: 4096, gasbag: 2048, townsman: 2048, mother: 2048, townswoman: 2048, marathoner: 2048, tarman: 2048, biker: 2048, jumper: 2048, courier: 2048, riotcop: 2048, teddy: 2048, baby: 1024 };
+export type Folk = 'people' | 'crew' | 'citizens' | 'park' | 'zoofolk' | 'dockfolk' | 'soldiers' | 'hero' | 'gasbag' | 'mother' | 'tarman' | Local | 'jumper' | 'courier' | 'riotcop' | 'teddy' | 'baby';
+/** Made by Brandon in Tripo3D and brought in by art/tripo.py: the bloater, the matron, the tar man, those of the city center, and everybody in LOCALS. One sheet each, painted with all their dirt, blood and rot, so the shader only adds wounds. */
+const PAINTED: Partial<Record<Folk, number>> = { hero: 4096, gasbag: 2048, mother: 2048, tarman: 2048, ...Object.fromEntries(Object.values(LOCALS).flat().map((who) => [who, 2048])), jumper: 2048, courier: 2048, riotcop: 2048, teddy: 2048, baby: 1024 };
 const folks = new Map<Folk, { names: string[]; sheets: Sheets }>();
 /** The files of people that have been read. */
 export const folksRead = (): Folk[] => [...folks.keys()];
@@ -76,8 +77,9 @@ export async function loadFolk(folk: Folk): Promise<void> {
   if (sheets.faces.value) return;
   const wide = PAINTED[folk];
   if (wide) {
-    // One large sheet each. The card has its own copy, so ours can go.
-    [sheets.faces.value, sheets.bumps.value] = await Promise.all([stack([open(files[`./models/${folk}/color.webp`])], wide, THREE.SRGBColorSpace), stack([open(files[`./models/${folk}/relief.webp`])], wide, THREE.NoColorSpace)]);
+    // One large sheet each. The card has its own copy, so ours can go. A level has many of LOCALS, so their relief is half as fine, which saves almost half the memory.
+    const rough = Object.values(LOCALS).flat().includes(folk as Local) ? wide / 2 : wide;
+    [sheets.faces.value, sheets.bumps.value] = await Promise.all([stack([open(files[`./models/${folk}/color.webp`])], wide, THREE.SRGBColorSpace), stack([open(files[`./models/${folk}/relief.webp`])], rough, THREE.NoColorSpace)]);
     return;
   }
   // Soldiers are seen from very near, so their pictures are finer.
