@@ -159,15 +159,6 @@ const SIDES = [['L', 1], ['R', -1]] as const;
 type Body = Parameters<typeof legTo>[0];
 const LINK = 0.205, MOST = 130;
 
-/** A ship's lantern, its ring at the origin. In metres. */
-export function lantern(): { root: THREE.Group; flame: THREE.MeshBasicMaterial } {
-  const root = new THREE.Group(), brass = new THREE.MeshStandardMaterial({ color: 0x6a4a1c, roughness: 0.45, metalness: 0.8 }), flame = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffa040).multiplyScalar(3.4) });
-  const add = (g: THREE.BufferGeometry, y: number, m: THREE.Material = brass) => { const o = new THREE.Mesh(g, m); o.position.y = y; o.castShadow = m === brass; root.add(o); return o; };
-  add(new THREE.TorusGeometry(0.075, 0.012, 6, 16), -0.07); add(new THREE.CylinderGeometry(0.03, 0.05, 0.06, 10), -0.17); add(new THREE.CylinderGeometry(0.055, 0.15, 0.09, 12), -0.245); add(new THREE.CylinderGeometry(0.105, 0.105, 0.27, 14), -0.425, flame); add(new THREE.CylinderGeometry(0.14, 0.155, 0.07, 14), -0.595);
-  for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2, o = add(new THREE.CylinderGeometry(0.010, 0.010, 0.28, 5), -0.425); o.position.x = Math.sin(a) * 0.132; o.position.z = Math.cos(a) * 0.132; }
-  for (const y of [-0.36, -0.49]) add(new THREE.TorusGeometry(0.132, 0.009, 5, 20).rotateX(Math.PI / 2), y);
-  return { root, flame };
-}
 const IRON = new THREE.MeshStandardMaterial({ color: 0x3a2418, roughness: 0.62, metalness: 0.45 });
 /** A link of his chain, drawn out along z. */
 export const chainLinks = (most: number): THREE.InstancedMesh => { const m = new THREE.InstancedMesh(new THREE.TorusGeometry(0.085, 0.029, 6, 12).rotateY(Math.PI / 2).scale(1, 1, 1.55), IRON, most); m.frustumCulled = false; m.castShadow = true; m.count = 0; return m; };
@@ -175,7 +166,7 @@ export const chainLinks = (most: number): THREE.InstancedMesh => { const m = new
 class RealCaptain implements CaptainLook {
   readonly root = new THREE.Group();
   private readonly skin = captainSkin(); private readonly man = new CaptainMan(this.skin);
-  private readonly anchor = CaptainMan.anchor(this.skin); private readonly chain = chainLinks(MOST); private readonly light = lantern();
+  private readonly anchor = CaptainMan.anchor(this.skin); private readonly chain = chainLinks(MOST); private readonly light = CaptainMan.lantern(this.skin);
   private now: Shape = between(STAND, STAND, 0);
   private readonly rng = makeRng(733); private readonly grip = new Grip(); private readonly jolt = new Jolt(); private readonly flaps = [0, 0, 0, 0, 0, 0]; private readonly hair = [0, 0, 0, 0];
   private readonly ring = V(0, 2, 0); private readonly points = V(0, 1, 0); private set = false;
@@ -183,7 +174,7 @@ class RealCaptain implements CaptainLook {
 
   constructor() {
     this.man.root.scale.setScalar(SIZE);
-    this.root.add(this.man.root, this.man.rags, this.anchor, this.chain, this.light.root);
+    this.root.add(this.man.root, this.man.rags, this.anchor, this.chain, this.light);
   }
 
   pose(dt: number, b: CaptainPose, time: number): void {
@@ -331,11 +322,11 @@ class RealCaptain implements CaptainLook {
   }
 
   private readonly sway = [0, 0, 0, 0]; private readonly before = V();
-  /** The lantern at his hip hangs straight down, and swings with his steps. */
+  /** The lantern at his hip hangs straight down, turns with him, and swings with his steps. */
   private hang(dt: number, b: CaptainPose, time: number): void {
-    const { root, flame } = this.light, at = this.place('hips', this.man.hip), h = Math.min(dt, 0.04), s = this.sway, d = dt > 0 ? v1.copy(at).sub(this.before).divideScalar(Math.max(dt, 0.004)) : v1.set(0, 0, 0); this.before.copy(at); if (d.lengthSq() > 400) d.set(0, 0, 0);
+    const { light } = this, at = this.place('hips', this.man.hip), h = Math.min(dt, 0.04), s = this.sway, d = dt > 0 ? v1.copy(at).sub(this.before).divideScalar(Math.max(dt, 0.004)) : v1.set(0, 0, 0); this.before.copy(at); if (d.lengthSq() > 400) d.set(0, 0, 0);
     for (const [k, to] of [[0, clamp(d.z * 0.12, -0.9, 0.9)], [2, clamp(-d.x * 0.12, -0.9, 0.9)]] as const) { s[k] += s[k + 1] * h; s[k + 1] += ((to - s[k]) * 38 - s[k + 1] * 2.6) * h; }
-    root.position.copy(at); root.rotation.set(s[0], 0, s[2]); const lit = b.dead >= END.takes + 0.3 || b.lift < -3.4 ? 0 : 1; flame.color.set(0xffa040).multiplyScalar(lit * (3.1 + 0.5 * shake(time * 8, 90))); root.visible = b.dead < END.takes + 0.5;
+    light.position.copy(at); v2.copy(this.man.hip).x += 1; const left = this.place('hips', v2).sub(at); light.rotation.set(s[0], Math.atan2(-left.z, left.x), s[2], 'XZY'); const lit = b.dead >= END.takes + 0.3 || b.lift < -3.4 ? 0 : 1; this.skin.flame.value = lit * (1 + 0.16 * shake(time * 8, 90)); light.visible = b.dead < END.takes + 0.5;
   }
 
   crown(): THREE.Vector3 { return this.place('head', V(0, 1.90, 0.04)); }
@@ -345,7 +336,7 @@ class RealCaptain implements CaptainLook {
   /** The net he tore off. */
   get rags(): THREE.Object3D { return this.man.rags; }
   shell(i: number): THREE.Vector3 { return this.man.clumps[clamp(i, 0, this.man.clumps.length - 1)].getWorldPosition(V()); }
-  lamp(): THREE.Vector3 { return this.light.root.position.clone().add(v1.set(0, -0.42, 0)); }
+  lamp(): THREE.Vector3 { return this.light.position.clone().add(v1.set(0, -0.42, 0)); }
   horn(): THREE.Vector3 { return this.place('chest', this.man.mouth); }
   iron(): THREE.Vector3 { return this.ring.clone().addScaledVector(this.points, SHANK); }
   dispose(): void { this.man.dispose(); this.chain.dispose(); (this.anchor.material as THREE.Material).dispose(); }
