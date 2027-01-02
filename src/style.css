@@ -177,10 +177,12 @@ body[data-screen="loading"] #loading { display: flex; }
 .scores .free { opacity: .45; }
 .scores .mine { background: rgba(255, 191, 71, .16); box-shadow: inset 3px 0 var(--amber); } .scores .mine span { color: var(--amber); }
 /* Ten names and the choices have to fit a low window. */
-/* Six levels and their bosses have to fit a low window as well. */
+/* Nine levels and their bosses have to fit a low window as well. */
 #menu-levels { gap: min(18px, 1.6vh); padding-block: 2.5vh; }
-#menu-levels h2 { font-size: min(84px, 7vh); }
-#menu-levels .item { font-size: min(28px, 3.3vh); line-height: 1.2; padding-block: min(6px, .5vh); }
+#menu-levels h2 { font-size: min(84px, 6.4vh); }
+#menu-levels .item { font-size: min(28px, 2.7vh); line-height: 1.2; padding-block: min(6px, .22vh); }
+#menu-levels .list { gap: min(2px, .15vh); }
+#menu-levels .aside { font-size: min(18px, 2.1vh); }
 /* The picture of the level or boss that is selected, with the records under it. It covers the hero of the menu, so the street goes dark. */
 #menu-levels { background: linear-gradient(90deg, rgba(20, 14, 18, .93), rgba(20, 14, 18, .8) 45%, rgba(20, 14, 18, .72)); }
 #menu-levels .list { width: min(460px, 42vw); }
