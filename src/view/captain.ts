@@ -157,7 +157,7 @@ function doing(b: CaptainPose, time: number): [Shape, number] {
 
 const SIDES = [['L', 1], ['R', -1]] as const;
 type Body = Parameters<typeof legTo>[0];
-const HORN = V(0.230, 1.652, 0.24), HIP = V(-0.285, 1.05, 0.04), LINK = 0.205, MOST = 130;
+const LINK = 0.205, MOST = 130;
 
 /** A ship's lantern, its ring at the origin. In metres. */
 export function lantern(): { root: THREE.Group; flame: THREE.MeshBasicMaterial } {
@@ -333,7 +333,7 @@ class RealCaptain implements CaptainLook {
   private readonly sway = [0, 0, 0, 0]; private readonly before = V();
   /** The lantern at his hip hangs straight down, and swings with his steps. */
   private hang(dt: number, b: CaptainPose, time: number): void {
-    const { root, flame } = this.light, at = this.place('hips', HIP), h = Math.min(dt, 0.04), s = this.sway, d = dt > 0 ? v1.copy(at).sub(this.before).divideScalar(Math.max(dt, 0.004)) : v1.set(0, 0, 0); this.before.copy(at); if (d.lengthSq() > 400) d.set(0, 0, 0);
+    const { root, flame } = this.light, at = this.place('hips', this.man.hip), h = Math.min(dt, 0.04), s = this.sway, d = dt > 0 ? v1.copy(at).sub(this.before).divideScalar(Math.max(dt, 0.004)) : v1.set(0, 0, 0); this.before.copy(at); if (d.lengthSq() > 400) d.set(0, 0, 0);
     for (const [k, to] of [[0, clamp(d.z * 0.12, -0.9, 0.9)], [2, clamp(-d.x * 0.12, -0.9, 0.9)]] as const) { s[k] += s[k + 1] * h; s[k + 1] += ((to - s[k]) * 38 - s[k + 1] * 2.6) * h; }
     root.position.copy(at); root.rotation.set(s[0], 0, s[2]); const lit = b.dead >= END.takes + 0.3 || b.lift < -3.4 ? 0 : 1; flame.color.set(0xffa040).multiplyScalar(lit * (3.1 + 0.5 * shake(time * 8, 90))); root.visible = b.dead < END.takes + 0.5;
   }
@@ -346,7 +346,7 @@ class RealCaptain implements CaptainLook {
   get rags(): THREE.Object3D { return this.man.rags; }
   shell(i: number): THREE.Vector3 { return this.man.clumps[clamp(i, 0, this.man.clumps.length - 1)].getWorldPosition(V()); }
   lamp(): THREE.Vector3 { return this.light.root.position.clone().add(v1.set(0, -0.42, 0)); }
-  horn(): THREE.Vector3 { return this.place('chest', HORN); }
+  horn(): THREE.Vector3 { return this.place('chest', this.man.mouth); }
   iron(): THREE.Vector3 { return this.ring.clone().addScaledVector(this.points, SHANK); }
   dispose(): void { this.man.dispose(); this.chain.dispose(); (this.anchor.material as THREE.Material).dispose(); }
 }

@@ -4,14 +4,14 @@ import { JOINTS, PARENT, TOWARD, type Joint, type Person } from './people';
 import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
 
 /**
- * The Captain made by art/captain.py, the net over him, a clump of barnacles, and his anchor.
+ * The Captain that Brandon made, his anchor and his foghorn, see art/tripo_captain.py, and the net over him and a clump of barnacles, see art/captain.py.
  * Like the other models they are not in the repository, and without them the fight goes on with boxes, see view/captainstage.ts.
  */
 const pictures = import.meta.glob<string>('./models/captain_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
 const shapes = import.meta.glob<string>('./models/captain_*/*.json', { query: '?url&pack', import: 'default', eager: true });
 
-type PartId = 'body' | 'net' | 'anchor' | 'shell';
-const IDS: readonly PartId[] = ['body', 'net', 'anchor', 'shell'];
+type PartId = 'body' | 'net' | 'anchor' | 'shell' | 'horn';
+const IDS: readonly PartId[] = ['body', 'net', 'anchor', 'shell', 'horn'];
 /** `tail` and `skirt` belong to his coat, the left and the right half of it. */
 export type CaptainBone = Joint | 'clawL' | 'clawR' | 'jaw' | 'beard' | 'tailL' | 'tailR' | 'skirtL' | 'skirtR';
 export const CAPTAIN_BONES: readonly CaptainBone[] = [...JOINTS, 'clawL', 'clawR', 'jaw', 'beard', 'tailL', 'tailR', 'skirtL', 'skirtR'];
@@ -35,10 +35,11 @@ export interface CaptainSkin {
 export const captainSkin = (): CaptainSkin => ({ ice: { value: 0 }, shock: { value: 0 }, burn: { value: 0 }, blood: { value: 0 }, wet: { value: 0 }, drop: { value: -1 } });
 
 function material({ map, relief }: Part, id: PartId, skin: CaptainSkin): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map, normalMap: relief, side: id === 'body' ? THREE.DoubleSide : THREE.FrontSide, metalness: id === 'anchor' ? 0.35 : 0 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map, normalMap: relief, metalness: id === 'anchor' || id === 'horn' ? 0.3 : 0 });
   m.normalScale.set(1.1, -1.1);
   // Weed and river mud lie on them; clean ones would outshine him.
-  if (id === 'shell') m.color.set(0x8f8f7c);
+  if (id === 'shell') m.color.set(0xb4b4a8);
+  if (id === 'net') m.color.set(0x8a857a);
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, skin);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float drop;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
@@ -54,8 +55,7 @@ function material({ map, relief }: Part, id: PartId, skin: CaptainSkin): THREE.M
         wet3 = max(soaked * 0.40, wet * (0.35 + 0.35 * smoothstep(0.4, 0.6, lumps(vec3(vRest.x * 30.0, vRest.y * 4.0, vRest.z * 30.0)))));
         diffuseColor.rgb *= 1.0 - 0.28 * wet;
         // The one eye he has left shines like that of a fish.
-        glow3 += vec3(0.42, 0.75, 0.62) * smoothstep(0.0135, 0.006, distance(vRest, vec3(0.032, 1.7075, 0.1335))) * 1.6;` : ''}${AILS}
-        if (!gl_FrontFacing) diffuseColor.rgb *= 0.4;`)
+        glow3 += vec3(0.42, 0.75, 0.62) * smoothstep(0.0135, 0.006, distance(vRest, vec3(${found().eye.map((v) => v.toFixed(4)).join(', ')}))) * 1.6;` : ''}${AILS}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness * pow(clamp(texture2D(normalMap, vNormalMapUv).b, 0.05, 1.0), 0.5), 0.16, wet3);')
       .replace('#include <normal_fragment_maps>', RELIEF)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += glow3;${MOON}`);
@@ -67,11 +67,12 @@ function material({ map, relief }: Part, id: PartId, skin: CaptainSkin): THREE.M
 const DOWN = new THREE.Vector3(0, -1, 0);
 type Bones = Record<CaptainBone, THREE.Bone>;
 
-/** Where a clump of barnacles grows: on which bone, where on him, which way, and how big. The last ones to go are on his shoulders. */
-const CLUMPS: readonly [CaptainBone, number, number, number, number, number, number, number][] = [
-  ['chest', 0.10, 1.22, -0.17, 0.3, 0.1, -1, 1.1], ['armL', 0.33, 1.42, 0.02, 0.7, 0.7, 0.1, 0.95], ['spine', -0.14, 1.16, 0.24, -0.4, 0, 1, 0.9], ['thighL', 0.25, 0.80, 0.08, 1, 0.1, 0.4, 1], ['foreR', -0.44, 1.30, 0.03, -0.6, 0.8, -0.3, 0.8],
-  ['chest', -0.10, 1.44, -0.17, -0.2, 0.5, -1, 1.25], ['chest', 0.12, 1.36, 0.22, 0.3, 0.2, 1, 0.95], ['clavR', -0.21, 1.575, 0.01, -0.25, 1, 0, 1.35],
-];
+/** What art/tripo_captain.py found on his skin: his eye, where the foot of the foghorn stands, where the lantern hangs and where its hook goes into his side, and the clumps of barnacles: on which bone, where, which way, and how big. */
+interface Found { eye: number[]; perch: number[]; hip: number[]; belt: number[]; clumps: [CaptainBone, number, number, number, number, number, number, number][] }
+const found = (): Found => parts.body.data as unknown as Found;
+
+/** His foghorn points a little away from his face. */
+const ASIDE = 0.24;
 
 /** Him, unposed. He has the joints of every other person in the game, so whatever moves them moves him too. */
 export class CaptainMan {
@@ -80,6 +81,8 @@ export class CaptainMan {
   /** Where each joint is while he stands. */
   readonly at: Record<string, THREE.Vector3> = {};
   readonly mesh: THREE.SkinnedMesh; readonly net: THREE.SkinnedMesh; readonly clumps: THREE.Mesh[] = [];
+  /** Where he carries his lantern, and where his foghorn sounds from. Both while he stands. */
+  readonly hip = new THREE.Vector3(...found().hip); readonly mouth = new THREE.Vector3(...found().perch).add(new THREE.Vector3(...(parts.horn.data as unknown as { mouth: number[] }).mouth).applyAxisAngle(new THREE.Vector3(0, 1, 0), ASIDE));
   /** The net has bones of its own, so that it can stay behind. */
   private readonly own: Bones; private readonly heap = new THREE.Group();
   private readonly fix = {} as Record<CaptainBone, THREE.Quaternion>; private readonly unfix = {} as Record<CaptainBone, THREE.Quaternion>;
@@ -92,8 +95,10 @@ export class CaptainMan {
     this.bones = tree(); this.own = tree(); this.root.add(this.bones.hips); this.heap.add(this.own.hips);
     const bind = (part: PartId, bones: Bones) => { const m = new THREE.SkinnedMesh(parts[part].shape, material(parts[part], part, skin)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.bind(new THREE.Skeleton(CAPTAIN_BONES.map((b) => bones[b]), CAPTAIN_BONES.map((b) => new THREE.Matrix4().makeTranslation(-at[b].x, -at[b].y, -at[b].z))), new THREE.Matrix4()); return m; };
     this.mesh = bind('body', this.bones); this.root.add(this.mesh); this.net = bind('net', this.own); this.heap.add(this.net);
+    const horn = new THREE.Mesh(parts.horn.shape, material(parts.horn, 'horn', skin)); horn.castShadow = horn.receiveShadow = true; horn.position.set(...(found().perch as [number, number, number])).sub(at.chest); horn.rotation.y = ASIDE; this.bones.chest.add(horn);
+    const belt = new THREE.Vector3(...found().belt), long = belt.distanceTo(this.hip), hook = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.011, long, 8).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a2418, roughness: 0.62, metalness: 0.45 })); hook.castShadow = true; hook.position.lerpVectors(belt, this.hip, 0.5).sub(at.hips); this.bones.hips.add(hook);
     const shell = material(parts.shell, 'shell', skin);
-    for (const [bone, x, y, z, u, v, w, size] of CLUMPS.slice(0, SHELLS.many)) { const m = new THREE.Mesh(parts.shell.shape, shell); m.castShadow = true; m.position.set(x, y, z).sub(at[bone]); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(u, v, w).normalize()); m.rotateY(this.clumps.length * 1.9); m.scale.setScalar(size); this.bones[bone].add(m); this.clumps.push(m); }
+    for (const [bone, x, y, z, u, v, w, size] of found().clumps.slice(0, SHELLS.many)) { const m = new THREE.Mesh(parts.shell.shape, shell); m.castShadow = true; m.position.set(x, y, z).sub(at[bone]); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(u, v, w).normalize()); m.rotateY(this.clumps.length * 1.9); m.scale.setScalar(size); this.bones[bone].add(m); this.clumps.push(m); }
   }
   /** What the net hangs in. Put it beside `root`. */
   get rags(): THREE.Object3D { return this.heap; }
