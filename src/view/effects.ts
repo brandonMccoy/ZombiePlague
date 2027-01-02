@@ -262,7 +262,6 @@ export class Effects {
     this.flash.intensity = this.fire.intensity = 0;
   }
 
-  /** Whatever is added next stands on the ground at this spot. */
   /** The ground gives way: scraps on it fall, and marks on it are gone. */
   hollow(over: Over): void { for (const o of [this.scraps, ...Object.values(this.cases), this.marks]) o.drop(over); }
 
@@ -272,12 +271,13 @@ export class Effects {
     for (const l of this.labels) if (within(from, l.mesh.position.x, l.mesh.position.z)) l.mesh.position.x += dx;
   }
 
+  /** Whatever is added next stands on the ground at this spot. */
   private stand(x: number, z: number): number { const y = this.base(x, z); for (const o of Object.values(this.cases)) o.ground = y; return (this.sprites.ground = this.scraps.ground = y); }
 
-  /** What the mist should glow with. */
   /** Moves the flashes, for a picture of a ramp's other floor. */
   shine(dx: number): void { this.flash.position.x += dx; this.fire.position.x += dx; }
 
+  /** What the mist should glow with. */
   lights(slots: AirLight[]): void {
     [this.flash, this.fire].forEach((l, i) => {
       const s = slots[i];
@@ -701,6 +701,16 @@ export class Effects {
   dust(x: number, z: number, size = 1): void {
     this.stand(x, z);
     for (let i = 0; i < 4; i++) { const a = Math.random() * 6.28; this.sprites.add({ look: 'puff', cell: 4, last: 34, x, y: 0.15, z, vx: Math.sin(a) * size, vy: 0.25, vz: Math.cos(a) * size, size: 0.35 * size, end: 1.1 * size, life: 0.6 + Math.random() * 0.4, turn: Math.random() * 6, drag: 3, color: 0x6a655c, alpha: 0.22, hold: 0 }); }
+  }
+
+  /** A heavy foot comes down: a low skirt of dust slides out from under the sole, and some grit hops. */
+  tread(x: number, z: number, heavy = 1): void {
+    this.stand(x, z);
+    const from = Math.random() * 6.28;
+    for (let i = 0; i < 6; i++) {
+      const a = from + i * 1.05 + r() * 0.3, v = (1.1 + Math.random() * 0.6) * heavy;
+      this.sprites.add({ look: 'puff', cell: 4, last: 34, x: x + Math.sin(a) * 0.14, y: 0.2, z: z + Math.cos(a) * 0.18, vx: Math.sin(a) * v, vy: 0.12 + Math.random() * 0.12, vz: Math.cos(a) * v, size: 0.3 * heavy, end: (0.85 + Math.random() * 0.35) * heavy, life: 0.65 + Math.random() * 0.4, turn: Math.random() * 6, drag: 4.5, color: 0xa89686, pale: 0.09, alpha: 0.42, hold: 0 });
+    }
   }
 
   label(text: string, x: number, y: number, z: number, color: string): void {

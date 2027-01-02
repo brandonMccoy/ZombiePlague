@@ -1,5 +1,10 @@
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** 0 to 1, slow at both ends. */
+export const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
+/** 0 before `a`, 1 after `b`, eased between. `t` comes first here, and last in `smoothstep`, which is otherwise the same. */
+export const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
+export const smoothstep = (a: number, b: number, t: number) => over(t, a, b);
 export const rad = (deg: number) => (deg * Math.PI) / 180;
 
 /** Headings: 0 faces +z, and grows toward +x. This matches rotation.y in three.js. */

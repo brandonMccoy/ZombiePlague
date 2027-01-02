@@ -1,28 +1,30 @@
 import * as THREE from 'three';
 import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
 
-/** The dead polar bear made by art/polar.py, and the ice that lies on him comes from polarice.ts. Without them the game draws something plain. */
+/** The dead polar bear that Brandon made in Tripo3D, see art/tripo_polar.py. The one made by art/polar.py can take his place. The ice that lies on him comes from polarice.ts. Without a bear the game draws something plain. */
 const pictures = import.meta.glob<string>('./models/polar/*.webp', { query: '?url&pack', import: 'default', eager: true });
 const shapes = import.meta.glob<string>('./models/polar/*.json', { query: '?url&pack', import: 'default', eager: true });
 export const POLAR_BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lipL', 'lipR', 'earL', 'earR', 'tail1',
   'scapL', 'armL', 'foreL', 'wristL', 'fingersL', 'thighL', 'shinL', 'hockL', 'toesL', 'scapR', 'armR', 'foreR', 'wristR', 'fingersR', 'thighR', 'shinR', 'hockR', 'toesR'] as const;
 export type PolarBone = (typeof POLAR_BONES)[number];
-/** The model is this many times smaller than the beast: 2.2 as in art/polar.py, and twice as large as a real one. */
+/** The model is this many times smaller than the beast: 2.2 as in both of them, and twice as large as a real one. */
 export const POLAR_SIZE = 2.2 * 2;
 
 let part: Part | undefined;
 export async function loadPolar(): Promise<void> { if ('./models/polar/polar.json' in shapes) part ??= await readPart('./models/polar/', 'polar', shapes, pictures, POLAR_BONES); }
 export const polarReady = (): boolean => !!part;
 
-/** Above this the picture shows locks of hair. */
+/** Above this the picture of the older bear shows locks of hair. Brandon's has none. */
 const HAIR = '0.866';
+/** Where the eyes and the heart are in Brandon's model. The older one does not say. */
+interface Marks { eye?: [number, number, number]; heart?: [number, number, number] }
 export interface PolarSkin { ice: { value: number }; burn: { value: number }; shock: { value: number }; hurt: { value: number }; /** How bright the heart shines out of him. */ heart: { value: number }; /** 0 to 1, water that still runs off him. */ wet: { value: number }; /** Where the heart is, in the world. */ at: { value: THREE.Vector3 } }
-function material({ map, relief }: Part, skin: PolarSkin): THREE.MeshStandardMaterial {
+function material({ map, relief, data }: Part, skin: PolarSkin): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map, normalMap: relief, side: THREE.DoubleSide, alphaTest: 0.38 });
   m.normalScale.set(1.15, -1.15);
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, skin);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vStill; varying vec3 vWorld3; varying float vHair;\n#define HAIR ${HAIR}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvStill = position;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vStill; varying vec3 vWorld3; varying float vHair;\n#define HAIR ${'heart' in data ? '9.0' : HAIR}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvStill = position;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvHair = step(HAIR, uv.y);')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWorld3 = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vStill; varying vec3 vWorld3; varying float vHair; uniform float ice, burn, shock, hurt, heart, wet; uniform vec3 at;${NOISE}`)
@@ -39,7 +41,7 @@ function material({ map, relief }: Part, skin: PolarSkin): THREE.MeshStandardMat
 }
 
 /** A frosted eye that burns blue from inside. */
-function eyeball(glow: { value: number }): THREE.Mesh {
+function eyeball(glow: { value: number }, r: number): THREE.Mesh {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d')!, X = 64, Y = 64;
   g.fillStyle = '#6d7480'; g.fillRect(0, 0, 256, 128);
   const iris = g.createRadialGradient(X, Y, 3, X, Y, 36); iris.addColorStop(0, '#f2fbff'); iris.addColorStop(0.3, '#a9dcf2'); iris.addColorStop(0.75, '#3f86ad'); iris.addColorStop(0.95, '#0d2233'); iris.addColorStop(1, 'rgba(10,20,30,0)'); g.fillStyle = iris; g.beginPath(); g.arc(X, Y, 36, 0, 7); g.fill();
@@ -47,7 +49,7 @@ function eyeball(glow: { value: number }): THREE.Mesh {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.12, emissive: '#66c8ff', emissiveMap: map });
   m.onBeforeCompile = (s) => { s.uniforms.glow = glow; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float glow;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= glow;'); };
   m.customProgramCacheKey = () => 'polareye';
-  return new THREE.Mesh(new THREE.SphereGeometry(0.0205 / 2.2, 20, 14).rotateY(-Math.PI), m);
+  return new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14).rotateY(-Math.PI), m);
 }
 
 /** A heart frozen through, with veins of light in it. In the space of the chest bone. */
@@ -78,6 +80,8 @@ export class PolarModel {
   readonly at = {} as Record<PolarBone, THREE.Vector3>;
   readonly parent = {} as Record<PolarBone, PolarBone | null>;
   readonly eyes: THREE.Mesh[];
+  /** He is Brandon's own. */
+  readonly own = 'heart' in part!.data;
   readonly glow = { value: 1 };
   readonly beat = { value: 0 };
   readonly heart: THREE.Mesh;
@@ -90,8 +94,9 @@ export class PolarModel {
     this.mesh = new THREE.SkinnedMesh(part!.shape, material(part!, this.skin)); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
     this.root.add(this.bones.hips, this.mesh);
     this.mesh.bind(new THREE.Skeleton(POLAR_BONES.map((b) => this.bones[b]), POLAR_BONES.map((b) => new THREE.Matrix4().makeTranslation(-this.at[b].x, -this.at[b].y, -this.at[b].z))), new THREE.Matrix4());
-    this.eyes = [1, -1].map((m) => { const e = eyeball(this.glow); e.position.set(m * 0.0785, 1.362, 1.556).divideScalar(2.2).sub(this.at.head); this.bones.head.add(e); return e; });
-    this.heart = heartMesh(this.beat); this.heart.position.set(0.030, 1.020, 0.14).divideScalar(2.2).sub(this.at.chest); this.heart.rotation.set(0.2, 0.3, -0.35); this.bones.chest.add(this.heart);
+    const { eye = [0.0785 / 2.2, 1.362 / 2.2, 1.556 / 2.2], heart = [0.030 / 2.2, 1.020 / 2.2, 0.14 / 2.2], heart: own } = part!.data as Marks;
+    this.eyes = [1, -1].map((m) => { const e = eyeball(this.glow, own ? 0.0100 : 0.0205 / 2.2); e.position.set(m * eye[0], eye[1], eye[2]).sub(this.at.head); this.bones.head.add(e); return e; });
+    this.heart = heartMesh(this.beat); this.heart.position.set(...heart).sub(this.at.chest); this.heart.rotation.set(0.2, 0.3, -0.35); this.bones.chest.add(this.heart);
     this.root.scale.setScalar(POLAR_SIZE);
   }
   dispose(): void { (this.mesh.material as THREE.Material).dispose(); this.mesh.skeleton.dispose(); }

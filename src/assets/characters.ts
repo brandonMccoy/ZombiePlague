@@ -2,6 +2,7 @@ import { Beast } from './beast';
 import { Dog } from './dog';
 import * as THREE from 'three';
 import type { LevelDef } from '../data/level';
+import { guisesOf, isLocal, LOCALS } from '../data/locals';
 import type { WeaponId } from '../data/weapons';
 import type { ZombieId } from '../data/zombies';
 import type { Rng } from '../sim/math';
@@ -136,14 +137,19 @@ const LAMP = new THREE.SphereGeometry(0.02, 8, 6), LIT = new THREE.MeshBasicMate
 function localsOf(kind: ZombieId, crew: LevelDef['crew']): string[] {
   const own = ({ jumper: 'jumper', courier: 'courier', riot: 'riotcop', mascot: 'teddy', crawler: 'baby' } as const)[kind as 'jumper'];
   if (own && folkReady(own)) return looksOf(own);
+  const guises = guisesOf(kind, crew).filter((n) => folkReady(n));
+  if (guises.length) return guises;
   if (kind === 'crawler') return [];
   if (kind === 'jumper') return ['ciwalker4', 'ciwalker5', 'ciwalker6'].filter((n) => looksOf('ciwalker').includes(n));
   if (kind === 'bloater') return folkReady('gasbag') ? looksOf('gasbag') : [];
   if (kind === 'matron') return folkReady('mother') ? looksOf('mother') : [];
-  // Every other runner without a trade ran the marathon.
-  if (kind === 'runner' && (!crew || crew === 'town')) { const men = looksOf('runner'); return folkReady('marathoner') ? [...men, ...men.map(() => 'marathoner')] : []; }
-  if (crew === 'town' && kind === 'brute') return folkReady('biker') ? looksOf('biker') : [];
-  if (crew === 'town') return kind === 'walker' ? (['townsman', 'townswoman'] as const).filter(folkReady).flatMap((n) => looksOf(n)) : [];
+  if (isLocal(kind) && (!crew || crew === 'town')) {
+    const here = LOCALS[kind].filter((n) => folkReady(n));
+    // Where there is but one of these runners, the older ones run along.
+    if (kind === 'runner' && here.length === 1) { const men = looksOf('runner'); return [...men, ...here.flatMap((n) => men.map(() => n))]; }
+    return here;
+  }
+  if (crew === 'town') return [];
   // The double wears what the player wears.
   if (kind === 'double') return looksOf('player');
   if (['fishmonger', 'drowned', 'diver'].includes(kind)) return looksOf(`do${kind}`);

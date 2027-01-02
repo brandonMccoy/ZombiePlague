@@ -4,7 +4,7 @@ import { shadeIn } from '../assets/river';
 import { BLAZE, GAP, CAPTAIN, CAPTAIN_ATTACKS, CAPTAIN_DEATH as END, CAPTAIN_EDGE, CAPTAIN_SCENE as SCENE, FUEL } from '../data/captain';
 import { CRATE, CRATES, HINGE, LAST, PIER, RIVER } from '../data/pier';
 import type { Captain } from '../sim/captain';
-import { clamp, lerp, makeRng } from '../sim/math';
+import { clamp, lerp, makeRng, smoothstep } from '../sim/math';
 import type { GameEvent, World } from '../sim/world';
 import type { CaptainLook, CaptainPose } from './captain';
 import type { Effects } from './effects';
@@ -13,7 +13,7 @@ import { OrcaBody } from './orca';
 /** Metres the view is away: with him close by and at his farthest, under the pier, in the opening, at the end and on the way off. */
 const VIEW = { near: 24, far: 32, under: 28, scene: 23, end: 18.5, after: 27, wide: 8, deep: 4.5 };
 const RED = 0xff3a1c, TAU = Math.PI * 2;
-const ease = (k: number) => k * k * (3 - 2 * k), smooth = (a: number, b: number, x: number) => ease(clamp((x - a) / (b - a), 0, 1));
+const ease = (k: number) => k * k * (3 - 2 * k);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 interface Light { x: number; y: number; z: number; to: { x: number; z: number }; color: number; power: number; angle: number; far: number }
 const glows = (color: number, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
@@ -53,7 +53,7 @@ export class CaptainStage {
     this.mist = new THREE.Mesh(new THREE.PlaneGeometry(190, 150).rotateX(-Math.PI / 2), mistMaterial()); this.mist.position.set(at.x - 40, this.base + 1.1, at.z); this.mist.renderOrder = 20; this.mist.visible = false;
     this.glow = new THREE.Sprite(glowMaterial()); this.glow.visible = false; this.glow.renderOrder = 22;
     for (const o of FUEL) { const m = new THREE.Mesh(pool(this.luck), oil()); m.position.set(at.x + o.x, this.base + 0.022, at.z + o.z); m.visible = false; this.pools.push(m); this.group.add(m); }
-    this.orcas = Array.from({ length: 4 }, () => { const o = new OrcaBody(); o.root.visible = false; this.group.add(o.root); return o; });
+    this.orcas = Array.from({ length: 4 }, (_, i) => { const o = new OrcaBody(i % 2); o.root.visible = false; this.group.add(o.root); return o; });
     this.group.add(pier.root, this.body.root, this.lane, this.shaky, this.mist, this.glow);
     this.update(1e-4, 0);
   }
@@ -196,7 +196,7 @@ export class CaptainStage {
       const spot = r.dangers.find((o) => o.what === 'slam' || o.what === 'punch') ?? (r.act === 'slam' ? r.lands : r.act === 'punch' && r.gaps.length ? r.gaps[r.gaps.length - 1] : null);
       const pose: CaptainPose = { x: r.x, y: this.base + r.height(r), lift: r.lift - sinks, z: r.z, heading: r.heading, speed: r.speed, gait: r.gait, act: r.act, phase: r.actPhase, t: r.t, scene: r.scene, dead: D, anger: r.anger, bared: r.bared, loose: r.loose, way: r.way, side: r.side, hook: r.hook ? { x: r.hook.x, z: r.hook.z, y: this.hookHeight(r), caught: r.hook.caught !== null, back: r.hook.back } : null, spot, tilt: r.x - at.x < HINGE ? r.tilt : 0, frozen: !!r.zombie.ailing.active.ice, electric: !!r.zombie.ailing.active.electric, burning: !!r.zombie.ailing.active.fire, hurt: this.flash, health: r.share };
       body.pose(this.seen ? dt : 1, pose, time);
-      if (D >= 0) { const heap = body.rags, x = heap.position.x - 3.4 * dt * smooth(END.tips, END.holds, D); if (r.loose) { heap.position.x = x; heap.position.y = this.base + r.height(heap.position) - Math.max(0, D - END.holds); } }
+      if (D >= 0) { const heap = body.rags, x = heap.position.x - 3.4 * dt * smoothstep(END.tips, END.holds, D); if (r.loose) { heap.position.x = x; heap.position.y = this.base + r.height(heap.position) - Math.max(0, D - END.holds); } }
       body.root.updateMatrixWorld(true);
       // Water runs off him for a while, sparks fly where the anchor scrapes, and his wounds drip.
       if (dt && this.luck() < dt * (r.lift < -0.5 ? 0 : 9 * Math.max(0.12, this.drips / 6))) { const h = body.heart(); this.effects.splash(h.x + (this.luck() - 0.5), h.y - this.base - 0.4, h.z, this.luck() * 6, 1, 1, 0.4, 0x6a7a80); }
@@ -236,7 +236,7 @@ export class CaptainStage {
     pier.crates.forEach((o, i) => {
       const c = r?.crates[i];
       if (!c) { const d = this.placed(i); o.visible = true; o.position.set(d.x, d.y, d.z); o.rotation.set(0, d.rot, 0); return; }
-      o.visible = c.state !== 'gone'; const falls = c.state === 'falls' ? Math.sin(clamp(c.age / CAPTAIN_ATTACKS.topple.seconds, 0, 1) * Math.PI) : 0, flies = c.state === 'flies' ? clamp(c.age / CAPTAIN_ATTACKS.throw.flight, 0, 1) : 0, sinks = c.state === 'sinks' ? smooth(0, 1.2, c.age) : 0;
+      o.visible = c.state !== 'gone'; const falls = c.state === 'falls' ? Math.sin(clamp(c.age / CAPTAIN_ATTACKS.topple.seconds, 0, 1) * Math.PI) : 0, flies = c.state === 'flies' ? clamp(c.age / CAPTAIN_ATTACKS.throw.flight, 0, 1) : 0, sinks = c.state === 'sinks' ? smoothstep(0, 1.2, c.age) : 0;
       o.position.set(c.x - at.x, c.y + (r!.broken && r!.torn[LAST] ? 0 : r!.height(c)), c.z - at.z); o.rotation.set(falls * 0.5 + sinks * 0.5, c.rot, c.state === 'flies' ? Math.sin(flies * Math.PI) * 0.45 : c.state === 'held' ? 0.05 * Math.sin(time * 9) : sinks * 0.6 * (i % 2 ? 1 : -1), 'YXZ');
     });
     void dt;
@@ -279,8 +279,8 @@ export class CaptainStage {
       o.root.visible = false; shadeIn(i + 1); if (!r) return;
       if (r.scene >= 0) {
         const w = r.orca; if (i || w.state === 'gone' || r.scene > SCENE.free) return;
-        o.root.visible = true; o.root.position.set(w.x, this.base + w.y + 0.45, w.z); o.root.rotation.set(w.state === 'lunges' ? -0.32 + 0.5 * smooth(SCENE.lunges, SCENE.anchor, r.scene) : w.y < -2 ? -0.05 : 0.1, w.heading, 0, 'YXZ');
-        o.pose(dt, { speed: w.state === 'dead' ? 0.2 : w.state === 'lunges' ? 9 : 5, jaw: w.jaw, roll: w.roll, dead: false, toss: w.state === 'dead' && r.scene < SCENE.still ? 0.5 * Math.sin(time * 19) * (1 - smooth(SCENE.anchor, SCENE.still, r.scene)) : 0 });
+        o.root.visible = true; o.root.position.set(w.x, this.base + w.y + 0.45, w.z); o.root.rotation.set(w.state === 'lunges' ? -0.32 + 0.5 * smoothstep(SCENE.lunges, SCENE.anchor, r.scene) : w.y < -2 ? -0.05 : 0.1, w.heading, 0, 'YXZ');
+        o.pose(dt, { speed: w.state === 'dead' ? 0.2 : w.state === 'lunges' ? 9 : 5, jaw: w.jaw, roll: w.roll, dead: false, toss: w.state === 'dead' && r.scene < SCENE.still ? 0.5 * Math.sin(time * 19) * (1 - smoothstep(SCENE.anchor, SCENE.still, r.scene)) : 0 });
         if (w.y < -1.5) shadeIn(1, w.x, w.z, w.heading, Math.max(0, water - (this.base + w.y + 0.45) - 0.9), 0.8); return;
       }
       const D = r.deadFor, u = D >= 0 ? r.orcaLeap(i) : -1;
@@ -288,19 +288,19 @@ export class CaptainStage {
         // Out of the river beside the edge he hangs on, across him with its jaws open, and back down.
         const edge = r.at(CAPTAIN_EDGE), side = [-1, 1, -0.55, 0.15][i], last = i === 3, k = Math.min(u, 1.35), over_ = 0.42, x = last ? lerp(-7.5, 0.4, Math.min(1, k / over_)) + (k > over_ ? -(k - over_) * 9 : 0) : lerp(-7, 3.2, k), z = side * (last ? 1 : lerp(7.5, -5.5, k)), y = (last ? 11 : 13) * k * (1.02 - k) - 2.4 * (1 - Math.min(1, k * 4)) - Math.max(0, k - 0.8) * 6;
         const X = edge.x + (last ? x : -3.4 + 3.2 * Math.sin(Math.PI * Math.min(1, k))), Z = edge.z + z, Y = this.base + RIVER - 0.6 + y, way = last ? Math.PI / 2 : Math.atan2(0.45, -side), rise = Math.atan2((last ? 11 : 13) * (1.02 - 2 * k), last ? 8 : 13);
-        o.root.visible = true; o.root.position.set(X, Y, Z); o.root.rotation.set(last && k > over_ ? -0.35 : -rise, way, 0, 'YXZ'); o.pose(dt, { speed: 9, jaw: k < 0.42 ? smooth(0.1, 0.3, k) : last ? 0.35 : 0.25, roll: side * 0.35, dead: false, toss: k > 0.38 && k < 0.8 ? 0.7 * Math.sin(time * 24) : 0 });
+        o.root.visible = true; o.root.position.set(X, Y, Z); o.root.rotation.set(last && k > over_ ? -0.35 : -rise, way, 0, 'YXZ'); o.pose(dt, { speed: 9, jaw: k < 0.42 ? smoothstep(0.1, 0.3, k) : last ? 0.35 : 0.25, roll: side * 0.35, dead: false, toss: k > 0.38 && k < 0.8 ? 0.7 * Math.sin(time * 24) : 0 });
         if (u < 0.1 || (u > 0.95 && u < 1.05)) this.spray(X, Z, 0.5); return;
       }
       if (u >= 1.35 && i < 3 && D < END.takes + 1.4) {
         // They stay and tear at him from three sides, until they pull him under together.
-        const [sx, sz, way] = [[-1.2, -0.7, 0.4], [-0.9, 0.9, Math.PI - 0.45], [-2.3, -0.1, 1.15]][i], edge = r.at(CAPTAIN_EDGE), here = smooth(1.35, 1.75, u), off = Math.max(0, D - END.takes), pulls = 0.35 * Math.sin(time * 5.2 + i * 2.1), back = 3.3 + pulls + 3 * (1 - here), X = edge.x + sx - Math.sin(way) * back - 5.5 * Math.min(1, off) ** 2, Z = edge.z + sz - Math.cos(way) * back;
+        const [sx, sz, way] = [[-1.2, -0.7, 0.4], [-0.9, 0.9, Math.PI - 0.45], [-2.3, -0.1, 1.15]][i], edge = r.at(CAPTAIN_EDGE), here = smoothstep(1.35, 1.75, u), off = Math.max(0, D - END.takes), pulls = 0.35 * Math.sin(time * 5.2 + i * 2.1), back = 3.3 + pulls + 3 * (1 - here), X = edge.x + sx - Math.sin(way) * back - 5.5 * Math.min(1, off) ** 2, Z = edge.z + sz - Math.cos(way) * back;
         o.root.visible = true; o.root.position.set(X, this.base + RIVER - 0.25 - 2.6 * (1 - here) + 0.18 * Math.sin(time * 4.1 + i) - 3 * Math.max(0, off - 0.5) ** 2, Z); o.root.rotation.set(-0.24 * here, way, 0, 'YXZ'); o.pose(dt, { speed: 7, jaw: 0.2 + 0.16 * Math.sin(time * 6.3 + i * 1.7), roll: 0.3 * Math.sin(time * 5.2 + i), dead: false, toss: 0.8 * Math.sin(time * 15 + i * 2) });
         if (dt && this.luck() < dt * 9) { const x = edge.x + sx, z = edge.z + sz; this.spray(x + this.luck() - 0.5, z + this.luck() - 0.5, 0.35); if (this.luck() < 0.6) this.effects.splash(x, RIVER + 0.7, z, this.luck() * TAU, 3, 7, 3); }
         return;
       }
       const many = r.dark || D >= 0 ? 4 : r.broken ? 2 : 0; if (i >= many || D > END.quiet + 5) return;
       if (i === 0) this.swims += dt * (D >= 0 ? 7 : 4.2);
-      const long = ROUND.getLength(), k = (((this.swims + (i * long) / many + 3 * Math.sin(time * 0.2 + i)) / long) % 1 + 1) % 1, a = ROUND.getPointAt(k, this.at), at = r.pier, x = at.x + a.x, z = at.z + a.z, way = ROUND.getTangentAt(k), depth = 0.34 + 0.32 * Math.sin(time * 0.55 + i * 2.1) + 3 * (1 - smooth(1, 5, this.fell)), h = Math.atan2(way.x, way.z);
+      const long = ROUND.getLength(), k = (((this.swims + (i * long) / many + 3 * Math.sin(time * 0.2 + i)) / long) % 1 + 1) % 1, a = ROUND.getPointAt(k, this.at), at = r.pier, x = at.x + a.x, z = at.z + a.z, way = ROUND.getTangentAt(k), depth = 0.34 + 0.32 * Math.sin(time * 0.55 + i * 2.1) + 3 * (1 - smoothstep(1, 5, this.fell)), h = Math.atan2(way.x, way.z);
       o.root.visible = depth < 2; o.root.position.set(x, water - depth - 0.9, z); o.root.rotation.set(0, h, 0); o.pose(dt, { speed: 4, jaw: 0, roll: 0, dead: false }); shadeIn(i + 1, x, z, h, Math.max(0, depth), 0.9);
       if (dt && depth < 0.3 && (this.fin += dt) > 0.35) { this.fin = 0; this.effects.water(x + way.x, RIVER + 0.1, z + way.z, 0.12); }
     });
@@ -316,9 +316,9 @@ export class CaptainStage {
   sink(): number { return 0; }
   distance(usual: number): number {
     const r = this.boss; if (!r) return usual;
-    const S = SCENE, fight = lerp(VIEW.near, VIEW.far, this.apart), under = r.alive && r.phase === 'fight' && (!r.up || r.dark) ? 1 : 0, scene = r.scene >= 0 ? 1 - smooth(S.shuts, S.free, r.scene) : 0, end = smooth(0.4, 2.4, r.deadFor), after = smooth(END.quiet, END.falls, r.deadFor);
+    const S = SCENE, fight = lerp(VIEW.near, VIEW.far, this.apart), under = r.alive && r.phase === 'fight' && (!r.up || r.dark) ? 1 : 0, scene = r.scene >= 0 ? 1 - smoothstep(S.shuts, S.free, r.scene) : 0, end = smoothstep(0.4, 2.4, r.deadFor), after = smoothstep(END.quiet, END.falls, r.deadFor);
     this.low += (under - this.low) * 0.03;
-    return lerp(usual, lerp(lerp(lerp(fight, VIEW.under, this.low), VIEW.scene + 4 * smooth(S.tight, S.stands, r.scene), scene), lerp(VIEW.end, VIEW.after, after), end), ease(this.watched));
+    return lerp(usual, lerp(lerp(lerp(fight, VIEW.under, this.low), VIEW.scene + 4 * smoothstep(S.tight, S.stands, r.scene), scene), lerp(VIEW.end, VIEW.after, after), end), ease(this.watched));
   }
   private low = 0;
   /** Where the middle of the picture should be: between the two. On the ramp in the opening, on the edge at the end, then along the arm of the crane. */
@@ -326,12 +326,12 @@ export class CaptainStage {
     const { player: p } = this.world, r = this.boss; if (!r || this.watched <= 0) return { x, z };
     const k = ease(this.watched), S = SCENE, s = r.scene;
     if (!r.alive) {
-      const D = r.deadFor, lets = smooth(END.free, END.free + 1.2, D), look = smooth(END.quiet + 0.2, END.groans + 0.4, D), a = { x: lerp(r.x, p.x, 0.35), z: lerp(r.z, p.z, 0.35) - 0.4 }, b = r.at({ x: -42, z: -8.5 }), to = { x: lerp(a.x, b.x, look), z: lerp(a.z, b.z, look) };
+      const D = r.deadFor, lets = smoothstep(END.free, END.free + 1.2, D), look = smoothstep(END.quiet + 0.2, END.groans + 0.4, D), a = { x: lerp(r.x, p.x, 0.35), z: lerp(r.z, p.z, 0.35) - 0.4 }, b = r.at({ x: -42, z: -8.5 }), to = { x: lerp(a.x, b.x, look), z: lerp(a.z, b.z, look) };
       return { x: lerp(x, lerp(to.x, x, lets), k), z: lerp(z, lerp(to.z, z, lets), k) };
     }
     const sees = r.up && !this.hidden, far = s >= 0 ? p : r, w = sees ? 0.5 : 0.18, mid = { x: p.x + clamp((far.x - p.x) * w, -VIEW.wide, VIEW.wide), z: p.z + clamp((far.z - p.z) * w, -VIEW.deep, VIEW.deep) - 0.6 };
     if (s < 0) { this.mid.x += (mid.x - this.mid.x) * 0.12; this.mid.z += (mid.z - this.mid.z) * 0.12; if (Math.hypot(this.mid.x - mid.x, this.mid.z - mid.z) > 12) Object.assign(this.mid, mid); return { x: lerp(x, this.mid.x, k), z: lerp(z, this.mid.z, k) }; }
-    const ramp = r.at({ x: -8.4, z: -5 }), hero = { x: lerp(r.x, p.x, 0.35), z: lerp(r.z, p.z, 0.35) - 0.6 }, a = smooth(0.2, S.thrown, s), b = smooth(S.tight - 0.2, S.stands - 0.6, s), c = smooth(S.shuts + 0.2, S.free, s), to = { x: lerp(lerp(lerp(p.x, ramp.x, a), hero.x, b), mid.x, c), z: lerp(lerp(lerp(p.z, ramp.z, a), hero.z, b), mid.z, c) }; Object.assign(this.mid, to);
+    const ramp = r.at({ x: -8.4, z: -5 }), hero = { x: lerp(r.x, p.x, 0.35), z: lerp(r.z, p.z, 0.35) - 0.6 }, a = smoothstep(0.2, S.thrown, s), b = smoothstep(S.tight - 0.2, S.stands - 0.6, s), c = smoothstep(S.shuts + 0.2, S.free, s), to = { x: lerp(lerp(lerp(p.x, ramp.x, a), hero.x, b), mid.x, c), z: lerp(lerp(lerp(p.z, ramp.z, a), hero.z, b), mid.z, c) }; Object.assign(this.mid, to);
     return { x: lerp(x, to.x, k), z: lerp(z, to.z, k) };
   }
   private readonly mid = { x: 0, z: 0 };

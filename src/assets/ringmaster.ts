@@ -3,7 +3,7 @@ import { JOINTS, PARENT, TOWARD, type Joint, type Person } from './people';
 import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
 
 /**
- * The Ringmaster made by art/ringmaster.py, and his hat with its brim of saw teeth.
+ * The Ringmaster and his hat, made by Brandon in Tripo3D and given bones by art/tripo_ring.py. The one of art/ringmaster.py still works in their place.
  * Like the other models they are not in the repository, and without them the fight goes on with boxes, see view/ringstage.ts.
  */
 const pictures = import.meta.glob<string>('./models/ringmaster_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
@@ -82,8 +82,10 @@ function peeper(): THREE.Mesh {
 }
 
 const DOWN = new THREE.Vector3(0, -1, 0), AHEAD = new THREE.Vector3(0, 0, 1);
+/** Whether he is the one from Tripo3D: his small face sits upright on his crown and has its own eyes. On the one of art/ringmaster.py it looks up, out of glass ones. */
+export const ownRingmaster = (): boolean => !!(parts.body?.data as { own?: boolean } | undefined)?.own;
 /** The way the small face looks, seen from his own. */
-export const CROWN = new THREE.Vector3(0, 0.93, 0.368).normalize();
+export const crownWay = (): THREE.Vector3 => (ownRingmaster() ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 0.93, 0.368).normalize());
 
 /** Him, unposed. He has the joints of every other person in the game, so whatever moves them moves him too. */
 export class RingMan {
@@ -110,7 +112,7 @@ export class RingMan {
     this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
     this.root.add(this.mesh);
     this.mesh.bind(new THREE.Skeleton(RING_BONES.map((b) => bones[b]), RING_BONES.map((b) => new THREE.Matrix4().makeTranslation(-at[b].x, -at[b].y, -at[b].z))), new THREE.Matrix4());
-    for (const b of ['peepL', 'peepR'] as const) { const eye = peeper(); eye.quaternion.setFromUnitVectors(AHEAD, CROWN); bones[b].add(eye); }
+    if (!ownRingmaster()) for (const b of ['peepL', 'peepR'] as const) { const eye = peeper(); eye.quaternion.setFromUnitVectors(AHEAD, crownWay()); bones[b].add(eye); }
   }
 
   /** His hat, the middle of its brim at the origin. */

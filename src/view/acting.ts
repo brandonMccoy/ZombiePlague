@@ -4,12 +4,13 @@ import { JOINTS, type Joint, type Person } from '../assets/people';
 import { DODGE } from '../data/player';
 import type { WeaponId } from '../data/weapons';
 import type { ZombieDef, ZombieId } from '../data/zombies';
-import { angleDelta, clamp, lerp } from '../sim/math';
+import { angleDelta, clamp, lerp, smooth } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import type { Handling } from './pistol';
 import { ACROSS, ASIDE, HOLDS, lettingGo, type Hold, REST, TWIST } from './holds';
 import { armAt, armTo, chestFrame, chestOf, chestTo, head, Jolt, Legs, onChest, spine, type Stance } from './motion';
 import { Grip, seizePerson } from './seizure';
+import { type Gait, gaitOf, LANDS, stalk, STRIDE } from './stalk';
 
 const legs = new Legs(), q = new THREE.Quaternion(), look = new THREE.Quaternion(), at = new THREE.Vector3(), euler = new THREE.Euler();
 const turn = (out: THREE.Quaternion, x: number, y: number, z: number) => out.setFromEuler(euler.set(x, y, z, 'YXZ'));
@@ -82,7 +83,6 @@ const DOWN = 0.09, RISE = 0.24;
 const ROLLED = 0.78;
 /** Metres of body around the thicker joints. */
 const THICK: Partial<Record<Joint, number>> = { hips: 0.13, spine: 0.13, chest: 0.14, neck: 0.1, head: 0.1, armL: 0.08, armR: 0.08, thighL: 0.1, thighR: 0.1 };
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
 export const ROLL_SECONDS = DODGE.seconds + RISE;
 /** `age` seconds after it began: how much of the body rolls, and how far it has turned from the aim toward where it goes. */
 export const rollShare = (age: number): { body: number; turn: number } => ({
@@ -255,6 +255,10 @@ export class ZombieBody {
   private lunge = 0;
   /** The recordings this one moves by, and how much longer than recorded it steps. */
   private readonly takes?: { walk: string; stand: string; blow: string; arms: number; warp: number; stride: number };
+  /** Brutes walk in their own way instead. */
+  private readonly gait?: Gait;
+  /** Where a foot came down in the last pose, in metres ahead of the body and to its left. Only brutes tell. */
+  landed: { ahead: number; left: number } | null = null;
   private striking = 0;
   private blowAt = 0;
 
@@ -272,7 +276,8 @@ export class ZombieBody {
       const walk = one(gait, 10), { travel, seconds } = clip(walk), size = legOf(person) * person.root.scale.y;
       // Too slow a recording is made up for half by quicker steps and half by longer ones.
       const warp = clamp(Math.sqrt((speed * seconds) / (travel * size)), 0.9, kind === 'runner' ? 1.35 : 1.28);
-      this.takes = { walk, stand: one('stand', 11), blow: one(kind === 'brute' ? 'slam' : 'swipe', 12), arms: kind === 'runner' ? 0.25 + r(6) * 0.5 : slow && r(6) > 0.5 ? r(7) * 0.9 : 0, warp, stride: travel * size * warp };
+      this.takes = { walk, stand: one('stand', 11), blow: one(kind === 'brute' ? 'slam' : 'swipe', 12), arms: kind === 'runner' ? 0.25 + r(6) * 0.5 : slow && r(6) > 0.5 ? r(7) * 0.9 : 0, warp, stride: kind === 'brute' ? STRIDE * size : travel * size * warp };
+      if (kind === 'brute') this.gait = gaitOf(r(3), r(6), r(7), r(8));
     }
   }
 
@@ -285,10 +290,11 @@ export class ZombieBody {
   /** Moves the way someone was recorded moving, then adds what the moment asks for. */
   private act(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number, takes: NonNullable<ZombieBody['takes']>): void {
     const { person: p, habit: h, mood: m, kind } = this, t = time * h.rush + this.id * 1.7, chase = z.state !== 'idle', bursts = !!def.bursts;
-    this.step += moved / takes.stride;
+    const last = Math.floor(this.step * 2); this.step += moved / takes.stride;
     m.going += (clamp((dt > 0 ? moved / dt : 0) / 0.7, 0, 1) - m.going) * ease(9, dt);
-    main.sample(takes.walk, this.step);
-    main.widen(takes.walk, takes.warp);
+    const foot = Math.floor(this.step * 2), leg = takes.stride / STRIDE;
+    this.landed = this.gait && foot !== last && m.going > 0.5 ? { ahead: LANDS.ahead * leg, left: (foot % 2 ? -1 : 1) * LANDS.aside * leg } : null;
+    if (this.gait) stalk(main, p, this.step, this.gait); else { main.sample(takes.walk, this.step); main.widen(takes.walk, takes.warp); }
     if (m.going < 0.99) main.blend(other.sample(takes.stand, t / clip(takes.stand).seconds), 1 - m.going);
     if (takes.arms) { m.raiseL += ((chase ? takes.arms : 0) - m.raiseL) * ease(3, dt); main.blend(other.sample('walker1', this.step), m.raiseL, ARMS); }
 

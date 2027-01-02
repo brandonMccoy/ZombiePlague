@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AnchorMan, anchorOwn, anchorReady, type AnchorSkin } from '../assets/anchor';
 import { ANCHOR, ANCHOR_ACTS, ANCHOR_DEATH as END, ANCHOR_SCENE as SCENE } from '../data/anchor';
-import { clamp, lerp, makeRng } from '../sim/math';
+import { clamp, lerp, makeRng, over, smooth } from '../sim/math';
 import type { AnchorLook, AnchorPose } from './anchorlook';
 import { PlainAnchor } from './anchorstage';
 import { legTo, pace } from './attendant';
@@ -10,8 +10,6 @@ import { armTo, chestOf, head, Jolt, spine } from './motion';
 import { Grip, shake } from './seizure';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 /** Up from 0 at `at` and back down, `wide` seconds to each side. */
 const bump = (t: number, at: number, wide: number) => smooth(1 - Math.abs(t - at) / wide);
 const e1 = new THREE.Euler(), q1 = Q(), q2 = Q(), v1 = V(), v2 = V();

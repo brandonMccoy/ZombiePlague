@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Kit, textPlane } from './kit';
 import { hasModel } from './models';
+import { hasThing, makeThing } from './things';
 
 /** What the dead of the city center ride, push and carry. The models come from art/citygear.py, and plain shapes stand in without them. */
 const model = (name: string, plain: (k: Kit) => Kit): THREE.Group => (hasModel(name) ? new Kit().model(name) : plain(new Kit())).build();
@@ -35,10 +36,15 @@ export function makeShield(): THREE.Group {
   return g;
 }
 
-export interface Cart { group: THREE.Group; /** What falls off first. */ umbrella: THREE.Object3D; tank: THREE.Object3D }
+export interface Cart { group: THREE.Group; /** What falls off first. */ umbrella: THREE.Object3D; tank: THREE.Object3D; /** Brandon's has no umbrella but a loose lid, and its wheels roll. */ wheels?: THREE.Object3D[]; /** Where his wrists go. */ grips: { x: number; y: number; z: number }; /** Metres it is closer to him, how far he draws it back, and how much more he leans on it. */ near: number; back: number; lean: number }
 /** A hot dog cart, long along z, with its middle at the origin. Whoever pushes it stands at -z with the hands at CART_GRIPS. */
 export const CART_GRIPS = { x: 0.3, y: 1.0, z: -0.8 } as const;
 export function makeCart(tank = true): Cart {
+  if (hasThing('hotdogcart')) {
+    const group = makeThing('hotdogcart', ['body', 'lid', 'tank', 'wheelL', 'wheelR']), part = (n: string) => group.getObjectByName(n)!, inside = darkness();
+    group.add(inside); part('tank').visible = tank;
+    return { group, umbrella: part('lid'), tank: part('tank'), wheels: [part('wheelL'), part('wheelR')], grips: { x: 0.3, y: 1.03, z: -0.86 }, near: 0.08, back: 0.06, lean: 0.14 };
+  }
   const group = model('hotdogcart1', (k) => k.box(0.95, 0.55, 1.35, 0, 0.72, 0, 0x9a2018).box(1, 0.04, 1.4, 0, 1, 0, 0x8d9296).cyl(0.25, 0.25, 1, 0, 0.25, -0.4, 0x101010, { rz: Math.PI / 2 }));
   const umbrella = at(model('cartumbrella1', (k) => k.cyl(0.05, 1, 0.3, 0, 0.2, 0, 0x9a2018)), 0.4, 2.0, -0.02), gas = model('carttank1', (k) => k.cyl(0.165, 0.165, 0.4, 0, 0.54, 0.84, 0xb8b4a4));
   umbrella.rotation.z = -0.09;
@@ -46,9 +52,17 @@ export function makeCart(tank = true): Cart {
   gas.visible = tank;
   for (const m of [-1, 1]) group.add(at(textPlane('HOT DOGS', 0.3, '#f0d890'), m * 0.482, 0.72, 0, (m * Math.PI) / 2));
   group.add(at(textPlane("FRANK'S", 0.2, '#f0d890'), 0, 0.74, 0.672));
-  return { group, umbrella, tank: gas };
+  return { group, umbrella, tank: gas, grips: { x: CART_GRIPS.x, y: CART_GRIPS.y + 0.04, z: CART_GRIPS.z - 0.03 }, near: 0, back: 0.34, lean: 0 };
 }
+/** What shows where its lid and its tank were. */
+const darkness = (): THREE.Mesh => { const o = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.66, 1.1), new THREE.MeshStandardMaterial({ color: 0x0b0807, roughness: 1 })); o.position.set(0, 0.66, 0.1); return o; };
 export function makeBurntCart(): THREE.Group {
+  if (hasThing('hotdogcart')) {
+    // One wheel lies beside it, and it has sunk down on that side.
+    const g = makeThing('hotdogcart', ['body', 'wheelL', 'wheelR'], true), off = g.getObjectByName('wheelR')!;
+    g.add(darkness()); off.position.set(-0.95, 0.12, 0.75); off.rotation.set(0, 0.5, 1.45);
+    return g;
+  }
   const g = model('hotdogcart2', (k) => k.box(0.95, 0.4, 1.2, 0, 0.4, 0, 0x2a1a14)), lid = at(model('cartumbrella2', (k) => k.cyl(0.05, 1, 0.3, 0, 0.2, 0, 0x5a1410)), -1.3, 0.5, 0.9);
   lid.rotation.set(1.9, 0.6, 0); g.add(lid);
   return g;

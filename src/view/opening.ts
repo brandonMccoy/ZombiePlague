@@ -2,11 +2,10 @@ import * as THREE from 'three';
 import { NEWS } from '../data/city';
 import { looksUp, OPENING } from '../data/midtown';
 import type { Person } from '../assets/people';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, smooth } from '../sim/math';
 import type { World } from '../sim/world';
 import { climbOver } from './climbing';
 
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
 /** Where the camera stands to watch the news, from the manhole, and how narrow its lens is there. */
 const SEAT = { x: 0, y: 2.5, z: 8, fov: 22 };
 /** Metres from the middle of the hole to where the player stands in the end. */

@@ -36,9 +36,10 @@ const clamp = (v: number, least: number, most: number) => Math.min(most, Math.ma
 const pen = (canvas: HTMLCanvasElement) => canvas.getContext('2d')!;
 
 /** Where the level is left, as far as the player can know. */
-function wayOut({ level, captain, ringmaster, anchor, ratking, pumper, hauler, attendant, span }: World): { x: number; z: number } | null {
+export function wayOut({ level, captain, ringmaster, bear, anchor, ratking, pumper, hauler, attendant, span }: World): { x: number; z: number } | null {
   const middle = (r: Rect) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 });
-  if (ringmaster) return null;
+  // With these two the level ends by itself.
+  if (ringmaster || bear) return null;
   if (captain) return captain.crossable ? { x: captain.pier.x + PIER.leave, z: captain.pier.z + (PIER.shore.z0 + PIER.shore.z1) / 2 } : null;
   if (anchor) return anchor.alive ? null : middle(anchor.plaza.leave);
   if (ratking) return ratking.open ? { x: ratking.den.x + DEN.ladder.x, z: ratking.den.z + DEN.ladder.z } : null;

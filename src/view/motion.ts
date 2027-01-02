@@ -8,7 +8,7 @@ const euler = new THREE.Euler(), basis = new THREE.Matrix4(), side = V(), ahead 
 type Side = 'L' | 'R';
 
 /** Turn that points a hanging limb along `along`, with its front toward `front`. */
-function limb(out: THREE.Quaternion, along: THREE.Vector3, front: THREE.Vector3): THREE.Quaternion {
+export function limb(out: THREE.Quaternion, along: THREE.Vector3, front: THREE.Vector3): THREE.Quaternion {
   up.copy(along).negate().normalize();
   ahead.copy(front).addScaledVector(up, -front.dot(up)).normalize();
   return out.setFromRotationMatrix(basis.makeBasis(side.crossVectors(up, ahead), up, ahead));

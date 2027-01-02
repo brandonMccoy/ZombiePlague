@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { ZOO_SIZE, type ZooBeast, type ZooId } from '../assets/zooanimals';
 import type { ZombieDef } from '../data/zombies';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, smoothstep } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import type { BeastBody } from './hound';
-import { bendLeg, flat, less, plus, smooth, stands, turned, wrap, type Flat } from './limb';
+import { bendLeg, flat, less, plus, stands, turned, wrap, type Flat } from './limb';
 import { Grip, shake, surge } from './seizure';
 
 /** Height of their bodies, where bullets meet them. */
@@ -110,12 +110,12 @@ class Prowler implements BeastBody {
     const { it, now, spec, g, kind } = this, { at, bones, root } = it, k = root.scale.x, t = time + z.id * 1.7, state = z.state as string;
     this.pace += ((dt > 0 ? moved / dt : 0) - this.pace) * (1 - Math.exp(-10 * dt));
     this.high = (z as { height?: number }).height ?? 0; root.position.y += this.high;
-    const bound = smooth(spec.bounds[0], spec.bounds[1], this.pace), seized = this.grip.update(dt, !!z.ailing.active.electric);
+    const bound = smoothstep(spec.bounds[0], spec.bounds[1], this.pace), seized = this.grip.update(dt, !!z.ailing.active.electric);
     const mood: Mood = z.ailing.active.electric ? 'seized' : state in spec.moods && state !== 'chase' ? state as Mood : bound > 0.4 && spec.moods.run ? 'run' : 'chase';
     const want = mood === 'seized' ? SEIZED : spec.moods[mood]!, ease = 1 - Math.exp(-(RATE[mood] ?? 8) * dt), done = (total: number) => 1 - clamp(z.timer / total, 0, 1);
     for (const key of Object.keys(now) as (keyof Stance)[]) now[key] += (want[key] - now[key]) * ease;
 
-    const stride = lerp(spec.stride[0], spec.stride[1], bound), going = smooth(0.05, 0.5, this.pace) * now.gait;
+    const stride = lerp(spec.stride[0], spec.stride[1], bound), going = smoothstep(0.05, 0.5, this.pace) * now.gait;
     this.phase = (this.phase + moved / stride) % 1;
     const beat = this.phase * TAU, flex = Math.sin(beat - 0.5) * bound * going * spec.flex, spin = this.facing === null || dt <= 0 ? 0 : wrap(root.rotation.y - this.facing) / dt;
     this.facing = root.rotation.y; this.lean += (clamp(spin * clamp(this.pace / 7, 0, 1) * 0.12, -0.28, 0.28) - this.lean) * (1 - Math.exp(-8 * dt)); this.jolt *= Math.exp(-7 * dt);
@@ -124,14 +124,14 @@ class Prowler implements BeastBody {
     const winds = state === 'windup', shiver = winds ? Math.sin(time * 61 + z.id) * 0.010 * done(def.windup) : 0, twitch = Math.max(0, Math.sin(t * 0.9) * Math.sin(t * 2.3) - 0.55) * Math.sin(t * 27);
     const arc = state === 'leap' && def.leaps && !this.high ? Math.sin(done(def.leaps.seconds) * Math.PI) * (kind === 'chimp' ? 0.95 : 0.5) : 0;
     // Tears at whatever it has hold of. A chimp drums with its fists instead, and a rhino tosses its horn.
-    const bites = kind === 'lion' || kind === 'hyena', tear = state === 'recover' && bites ? Math.sin(time * (kind === 'lion' ? 17 : 25) + z.id) * smooth(0.25, 0.9, z.timer / def.recover) : 0;
+    const bites = kind === 'lion' || kind === 'hyena', tear = state === 'recover' && bites ? Math.sin(time * (kind === 'lion' ? 17 : 25) + z.id) * smoothstep(0.25, 0.9, z.timer / def.recover) : 0;
     const roar = state === 'roar' ? 1 : 0, dazed = state === 'stunned' ? 1 : 0, fit = seized * (0.4 + 0.6 * surge(time, z.id)), j = (n: number) => shake(time * 24, z.id + n) * fit;
     root.position.y += arc + Math.max(0, j(1)) * 0.05 * k;
     root.rotation.z = -this.lean + this.jolt * this.joltSide * -0.2 + Math.sin(beat) * (kind === 'chimp' ? 0.07 : 0.03) * going * (1 - bound) + j(2) * 0.08 + dazed * Math.sin(time * 2.6) * 0.07;
 
     const breath = Math.sin(t * (bound > 0.3 ? 6 : 2.6)) * 0.014, nod = Math.sin(beat * 2 + 0.6) * 0.05 * going * (1 - bound), scream = kind === 'chimp' && (winds || state === 'drop') ? Math.sin(time * 33) * 0.05 : 0;
     // Hooks its horn upward at the end of a run.
-    const hook = kind === 'rhino' && state === 'recover' ? smooth(0.55, 1, z.timer / def.recover) * 0.35 : 0, paws = kind === 'rhino' && winds;
+    const hook = kind === 'rhino' && state === 'recover' ? smoothstep(0.55, 1, z.timer / def.recover) * 0.35 : 0, paws = kind === 'rhino' && winds;
     g.hips = now.pitch - flex * 0.28 + fit * 0.2 + j(3) * 0.07; g.spine = now.pitch * 1.03 + flex * 0.04 + j(4) * 0.06; g.chest = now.pitch * 1.06 + flex * 0.24 + breath - fit * 0.2 + j(5) * 0.07;
     g.neck = g.chest * 0.4 + now.neck + nod - flex * 0.12 - hook + j(6) * 0.22 + (paws ? Math.sin(time * 6 + z.id) * 0.1 : 0) + dazed * Math.sin(time * 1.9) * 0.1;
     g.head = g.neck + now.head - nod * 0.5 - flex * 0.04 - hook * 0.6 + this.jolt * 0.3 + j(7) * 0.28 + scream; g.jaw = g.head + Math.max(0, now.jaw + j(8) * 0.16 + Math.sin(t * 6.3) * 0.03 + bound * 0.05 + roar * Math.sin(time * 40) * 0.025 + scream * 1.6);
@@ -145,21 +145,21 @@ class Prowler implements BeastBody {
     LIMBS.forEach(({ S, front, run, walk }, i) => {
       const [girdle, upper, lower, cannon, paw] = front ? [`scap${S}`, `arm${S}`, `fore${S}`, `wrist${S}`, `fingers${S}`] : [null, `thigh${S}`, `shin${S}`, `hock${S}`, `toes${S}`], p = (this.phase + 1 - lerp(walk, run, bound)) % 1;
       let along = 0, up = 0;
-      if (p < duty) along = 0.5 - p / duty; else { const s = (p - duty) / (1 - duty); along = -0.5 + smooth(0, 1, s); up = Math.sin(s * Math.PI) ** 1.3 * lerp(spec.lift[0], spec.lift[1], bound); }
+      if (p < duty) along = 0.5 - p / duty; else { const s = (p - duty) / (1 - duty); along = -0.5 + smoothstep(0, 1, s); up = Math.sin(s * Math.PI) ** 1.3 * lerp(spec.lift[0], spec.lift[1], bound); }
       along = along * reach * going + j(10 + i * 2) * 0.07; up = up * going + Math.max(0, j(11 + i * 2)) * 0.07;
       let off = front ? now.reachF : now.reachH, raise = front ? now.liftF : now.liftH;
-      if (front && kind === 'chimp' && state === 'recover') { const s = Math.max(0, Math.sin(time * 19 + (S === 'L' ? 0 : Math.PI))) * smooth(0.3, 0.8, z.timer / def.recover); raise += s * 0.3; }
+      if (front && kind === 'chimp' && state === 'recover') { const s = Math.max(0, Math.sin(time * 19 + (S === 'L' ? 0 : Math.PI))) * smoothstep(0.3, 0.8, z.timer / def.recover); raise += s * 0.3; }
       // The lion strikes with one paw: up beside its head, then down and across.
-      if (front && kind === 'lion' && !z.charging && (S === 'L') === this.side > 0) { const up2 = winds ? smooth(0, 0.7, done(def.windup)) : 0, hit = state === 'recover' && this.pawed ? smooth(0.2, 0.62, z.timer / def.recover) : 0; raise += up2 * 0.38 + hit * 0.12; off += up2 * 0.36 + hit * 0.42; bones[upper].rotation.z = (S === 'L' ? 1 : -1) * (up2 * 0.35 - hit * 0.45); }
+      if (front && kind === 'lion' && !z.charging && (S === 'L') === this.side > 0) { const up2 = winds ? smoothstep(0, 0.7, done(def.windup)) : 0, hit = state === 'recover' && this.pawed ? smoothstep(0.2, 0.62, z.timer / def.recover) : 0; raise += up2 * 0.38 + hit * 0.12; off += up2 * 0.36 + hit * 0.42; bones[upper].rotation.z = (S === 'L' ? 1 : -1) * (up2 * 0.35 - hit * 0.45); }
       // A foot scrapes the ground before it runs.
-      if (front && paws && (S === 'L') === this.side > 0) { const s = (time * 1.9) % 1; off += s < 0.45 ? lerp(0.13, -0.17, smooth(0, 0.45, s)) : lerp(-0.17, 0.13, smooth(0.45, 1, s)); raise += s < 0.45 ? 0 : Math.sin(((s - 0.45) / 0.55) * Math.PI) * 0.09; }
+      if (front && paws && (S === 'L') === this.side > 0) { const s = (time * 1.9) % 1; off += s < 0.45 ? lerp(0.13, -0.17, smoothstep(0, 0.45, s)) : lerp(-0.17, 0.13, smoothstep(0.45, 1, s)); raise += s < 0.45 ? 0 : Math.sin(((s - 0.45) / 0.55) * Math.PI) * 0.09; }
       const rest = stands(at, paw), foot: Flat = [rest[0] + up + raise, rest[1] + along + off]; let from: Flat, base: number;
       if (girdle) { const top = plus(chest, turned(less(flat(at[girdle]), flat(at.chest)), g.chest)); g[girdle] = g.chest - clamp((along + off) * 0.65 + raise * 0.5, -0.6, 0.9); from = plus(top, turned(less(flat(at[upper]), flat(at[girdle])), g[girdle])); base = g[girdle]; }
       else { from = plus(pelvis, turned(less(flat(at[upper]), flat(at.hips)), g.hips)); base = g.hips; }
-      const heavy = kind === 'rhino' ? 0.5 : 1, high = smooth(0.4, 0.8, raise), fold = lerp(clamp(-(along + off) * 1.2 * heavy, -0.35, 0.8) + (up + Math.min(raise, 0.3) * 0.4) * (front ? 5.5 : 3) * heavy, -2.5, high);
+      const heavy = kind === 'rhino' ? 0.5 : 1, high = smoothstep(0.4, 0.8, raise), fold = lerp(clamp(-(along + off) * 1.2 * heavy, -0.35, 0.8) + (up + Math.min(raise, 0.3) * 0.4) * (front ? 5.5 : 3) * heavy, -2.5, high);
       bendLeg(at, g, [upper, lower, cannon, paw], from, base, foot, fold, front); g[paw] = high > 0.1 ? fold : fold * (up + raise > 0.02 ? 1.15 : 0);
       // Raised arms spread a little.
-      if (front && kind === 'chimp') bones[upper].rotation.z = (S === 'L' ? 1 : -1) * smooth(0.3, 0.9, raise) * 0.22;
+      if (front && kind === 'chimp') bones[upper].rotation.z = (S === 'L' ? 1 : -1) * smoothstep(0.3, 0.9, raise) * 0.22;
     });
     for (const b of it.names) if (b in g) { const parent = it.parent[b]; bones[b].rotation.x = g[b] - (parent ? g[parent] : 0); }
 
@@ -255,27 +255,27 @@ class PythonBody implements BeastBody {
     if (!this.track.length) this.curl(z);
     this.pace = to(this.pace, dt > 0 ? moved / dt : 0, 8); this.way += moved;
     // The wave is laid down where its head passes, so the rest of it runs through the same bends.
-    const sway = Math.sin(this.way * 4.6 + this.id) * 0.15 * smooth(0, 0.8, this.pace), head = { x: z.x + az * sway, z: z.z - ax * sway, s: this.way };
+    const sway = Math.sin(this.way * 4.6 + this.id) * 0.15 * smoothstep(0, 0.8, this.pace), head = { x: z.x + az * sway, z: z.z - ax * sway, s: this.way };
     if (this.way - (this.track[1]?.s ?? -9) > 0.07) this.track.unshift(head); else this.track[0] = head;
     while (this.track.length > 4 && this.track[this.track.length - 2].s < this.way - LONG - 0.6) this.track.pop();
 
     this.rear = to(this.rear, state === 'windup' ? 1 : state === 'strike' ? 0.75 : state === 'chase' ? 0.22 : state === 'recover' ? 0 : 0.1, state === 'windup' ? 9 : 12); this.lunge = to(this.lunge, state === 'windup' ? -0.55 : state === 'strike' ? 1 : 0, state === 'strike' ? 28 : 9);
     this.wound = to(this.wound, prey ? 1 : 0, prey ? 11 : 8); this.jaws = to(this.jaws, state === 'windup' ? 0.75 : state === 'strike' ? 1.2 : prey ? 0.9 : state === 'recover' ? 0.35 : 0.05, 16); this.jolt *= Math.exp(-6 * dt);
-    const { spots, tops, last } = this, dazed = state === 'recover' ? smooth(0, 0.5, z.timer / def.recover) : 0, rise = this.rear, y0 = this.floor(z.x, z.z);
+    const { spots, tops, last } = this, dazed = state === 'recover' ? smoothstep(0, 0.5, z.timer / def.recover) : 0, rise = this.rear, y0 = this.floor(z.x, z.z);
     for (let i = 0; i < spots.length; i++) {
       // The first is its nose, the second the root of its skull, then one for every piece of its body.
-      const s = i === 0 ? -0.4 : (i - 1) * STEP, p = spots[i], fit = seized * 0.09, near = smooth(1.5, 0, s), up = smooth(1.35, 0.1, s) * rise;
+      const s = i === 0 ? -0.4 : (i - 1) * STEP, p = spots[i], fit = seized * 0.09, near = smoothstep(1.5, 0, s), up = smoothstep(1.35, 0.1, s) * rise;
       this.along(Math.max(0, s), p); if (s < 0) { p.x += ax * 0.4; p.z += az * 0.4; }
       p.y = this.floor(p.x, p.z);
       // Rearing up, its neck stands in an S and its head looks down at you.
-      const bow = Math.sin(clamp(s / 1.35, 0, 1) * TAU) * rise * 0.24, ahead = near * this.lunge * (0.95 + 0.3 * rise) + bow * smooth(1.5, 1.2, s); p.x += ax * ahead; p.z += az * ahead; p.y += up * (0.95 - Math.max(0, this.lunge) * 0.25) - (s < 0 ? up * 0.10 : 0) + near * 0.03 * Math.sin(time * 1.6 + this.id);
-      const side = (Math.sin(time * 2.2 - s * 3 + this.id) * 0.02 + dazed * Math.sin(time * 9 - s * 4) * 0.10 + shake(time * 22, this.id + i) * fit + this.jolt * 0.10 * Math.sin(s * 5 + time * 26)) * smooth(-0.6, 0.2, s); p.x += az * side; p.z -= ax * side; p.y += Math.max(0, shake(time * 22, this.id + i + 40)) * fit;
+      const bow = Math.sin(clamp(s / 1.35, 0, 1) * TAU) * rise * 0.24, ahead = near * this.lunge * (0.95 + 0.3 * rise) + bow * smoothstep(1.5, 1.2, s); p.x += ax * ahead; p.z += az * ahead; p.y += up * (0.95 - Math.max(0, this.lunge) * 0.25) - (s < 0 ? up * 0.10 : 0) + near * 0.03 * Math.sin(time * 1.6 + this.id);
+      const side = (Math.sin(time * 2.2 - s * 3 + this.id) * 0.02 + dazed * Math.sin(time * 9 - s * 4) * 0.10 + shake(time * 22, this.id + i) * fit + this.jolt * 0.10 * Math.sin(s * 5 + time * 26)) * smoothstep(-0.6, 0.2, s); p.x += az * side; p.z -= ax * side; p.y += Math.max(0, shake(time * 22, this.id + i + 40)) * fit;
       tops[i].copy(UP);
     }
     if (this.wound > 0.01 && (prey || this.old)) {
-      const o = (this.old = prey ? { ...prey } : this.old!), loose = o.shaken, hy = this.floor(o.x, o.z), squeeze = Math.sin(time * 5) * 0.02, r = 0.36 + squeeze + loose * 0.16 + (1 - this.wound) * 0.5, facing = Math.atan2(z.x - o.x, z.z - o.z), jerk = Math.sin(time * 31) * 0.05 * smooth(0.02, 0.4, loose);
+      const o = (this.old = prey ? { ...prey } : this.old!), loose = o.shaken, hy = this.floor(o.x, o.z), squeeze = Math.sin(time * 5) * 0.02, r = 0.36 + squeeze + loose * 0.16 + (1 - this.wound) * 0.5, facing = Math.atan2(z.x - o.x, z.z - o.z), jerk = Math.sin(time * 31) * 0.05 * smoothstep(0.02, 0.4, loose);
       for (let i = 0; i < spots.length; i++) {
-        const s = i === 0 ? -0.4 : (i - 1) * STEP, turns = clamp((3.9 - s) / 3.9, 0, 1), a = facing + (3.9 - s) / 0.40, high = 0.14 + 1.28 * turns ** 1.15 - loose * 0.25 * turns, wrapped = this.wound * smooth(5, 3.7, s), out = lerp(r, 0.95 + s * 0.05, smooth(3.6, 4.6, s)) * (s < 0 ? 0.8 : 1);
+        const s = i === 0 ? -0.4 : (i - 1) * STEP, turns = clamp((3.9 - s) / 3.9, 0, 1), a = facing + (3.9 - s) / 0.40, high = 0.14 + 1.28 * turns ** 1.15 - loose * 0.25 * turns, wrapped = this.wound * smoothstep(5, 3.7, s), out = lerp(r, 0.95 + s * 0.05, smoothstep(3.6, 4.6, s)) * (s < 0 ? 0.8 : 1);
         v.set(o.x + Math.sin(a) * out + jerk, hy + high + (s <= 0 ? 0.22 : 0), o.z + Math.cos(a) * out); spots[i].lerp(v, wrapped); tops[i].lerp(w.set(Math.sin(a), 0.35, Math.cos(a)).normalize(), wrapped).normalize();
       }
     } else this.old = null;
@@ -303,9 +303,9 @@ class PythonBody implements BeastBody {
   /** It lashes about, turns up its belly, and the arm that sticks out of it waves for the last time. */
   fall(age: number, ground: number): void {
     const { spots, last, tops, it: { bones } } = this; if (age > 4) { return; }
-    const wild = Math.exp(-age * 1.5) * smooth(0, 0.1, age), drop = clamp(age * 2.4, 0, 1) ** 2; this.roll = smooth(0.35, 1.5, age) * 2.55 * (this.id % 2 ? 1 : -1);
+    const wild = Math.exp(-age * 1.5) * smoothstep(0, 0.1, age), drop = clamp(age * 2.4, 0, 1) ** 2; this.roll = smoothstep(0.35, 1.5, age) * 2.55 * (this.id % 2 ? 1 : -1);
     for (let i = 0; i < spots.length; i++) {
-      const s = i * STEP, a = last[Math.max(0, i - 1)], b = last[Math.min(last.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1, lash = Math.sin(age * 15 - s * 3.4) * 0.30 * wild * smooth(0, 0.8, s + 0.2); spots[i].set(last[i].x + (dz / d) * lash, 0, last[i].z - (dx / d) * lash);
+      const s = i * STEP, a = last[Math.max(0, i - 1)], b = last[Math.min(last.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1, lash = Math.sin(age * 15 - s * 3.4) * 0.30 * wild * smoothstep(0, 0.8, s + 0.2); spots[i].set(last[i].x + (dz / d) * lash, 0, last[i].z - (dx / d) * lash);
       const low = this.floor(spots[i].x, spots[i].z); spots[i].y = lerp(Math.max(low, last[i].y), low, drop) + Math.max(0, Math.sin(age * 17 - s * 5)) * 0.22 * wild; tops[i].lerp(UP, drop * 0.3).normalize();
     }
     this.lay(ground); bones.jaw.rotation.x = 0.3 + 0.5 * wild + 0.1 * Math.sin(age * 20) * wild;
@@ -345,19 +345,19 @@ class VultureBody implements BeastBody {
     const { it: { root }, now } = this, state = z.state as string, t = time + this.id * 1.3; this.high = (z as { height?: number }).height ?? 0;
     const want = this.high < 0.3 && (state === 'idle' || state === 'chase' || state === 'recover') ? (state === 'recover' ? FLIGHTS.recover : FLIGHTS.ground) : state in FLIGHTS ? FLIGHTS[state as keyof typeof FLIGHTS] : FLIGHTS.circle, ease = 1 - Math.exp(-(state === 'dive' ? 14 : 7) * dt);
     for (const key of Object.keys(now) as (keyof Flight)[]) now[key] += (want[key] - now[key]) * ease;
-    const spin = this.facing === null || dt <= 0 ? 0 : wrap(root.rotation.y - this.facing) / dt; this.facing = root.rotation.y; this.bank += (clamp(-spin * 0.55, -0.6, 0.6) * smooth(0.3, 1.5, this.high) - this.bank) * (1 - Math.exp(-4 * dt)); this.jolt *= Math.exp(-6 * dt);
+    const spin = this.facing === null || dt <= 0 ? 0 : wrap(root.rotation.y - this.facing) / dt; this.facing = root.rotation.y; this.bank += (clamp(-spin * 0.55, -0.6, 0.6) * smoothstep(0.3, 1.5, this.high) - this.bank) * (1 - Math.exp(-4 * dt)); this.jolt *= Math.exp(-6 * dt);
     this.hop = (this.hop + moved / 0.45) % 1; this.beat += dt * lerp(5, 13, now.beat);
     // It glides most of the time, with a few strokes now and then.
-    const strokes = state === 'circle' ? smooth(0.2, 0.6, Math.sin(t * 0.9)) : 1, seized = this.grip.update(dt, !!z.ailing.active.electric), flap = Math.sin(this.beat) * now.beat * (state === 'circle' ? 1.8 : 0.75) * strokes + shake(time * 24, this.id) * seized;
-    root.position.y += this.high + (now.legs < 0.3 ? Math.abs(Math.sin(this.hop * Math.PI)) * 0.14 * smooth(0, 0.5, moved / Math.max(dt, 1e-3)) : -flap * 0.10); root.rotation.z = this.bank + shake(t * 2, 3) * 0.04;
+    const strokes = state === 'circle' ? smoothstep(0.2, 0.6, Math.sin(t * 0.9)) : 1, seized = this.grip.update(dt, !!z.ailing.active.electric), flap = Math.sin(this.beat) * now.beat * (state === 'circle' ? 1.8 : 0.75) * strokes + shake(time * 24, this.id) * seized;
+    root.position.y += this.high + (now.legs < 0.3 ? Math.abs(Math.sin(this.hop * Math.PI)) * 0.14 * smoothstep(0, 0.5, moved / Math.max(dt, 1e-3)) : -flap * 0.10); root.rotation.z = this.bank + shake(t * 2, 3) * 0.04;
     this.apply(flap, t, seized); }
 
   private apply(flap: number, t: number, seized: number): void {
-    const { it: { bones: b, at }, now } = this, turn = now.pitch, shut = 1 - now.spread; b.hips.rotation.x = turn; b.hips.position.copy(at.hips); if (now.legs < 0.5) b.hips.position.y += 0.02 * (1 - now.legs);
+    const { it: { bones: b, at }, now } = this, turn = now.pitch, shut = 1 - now.spread, [drop, ...fold] = this.it.painted ? [1.25, 0.1, -0.45, 0.8] : [0.75, 1.05, 2.25, 2.35]; b.hips.rotation.x = turn; b.hips.position.copy(at.hips); if (now.legs < 0.5) b.hips.position.y += 0.02 * (1 - now.legs);
     for (const [S, m] of [['L', 1], ['R', -1]] as const) {
       // Wings fold like a Z: back at the shoulder, forward at the elbow, back at the wrist.
       const up = now.dihedral + flap, lag = Math.sin(this.beat - 0.9) * now.beat * 0.6;
-      b[`arm${S}`].rotation.set(shut * 0.25, m * (now.sweep * 0.5 + shut * 1.05), m * (up - shut * 0.75)); b[`fore${S}`].rotation.set(0, -m * (now.sweep * 0.6 + shut * 2.25), m * (lag * 0.35 + up * 0.15) * (1 - shut)); b[`hand${S}`].rotation.set(0, m * (now.sweep * 1.0 + shut * 2.35), m * (lag * 0.6 + 0.12) * (1 - shut));
+      b[`arm${S}`].rotation.set(shut * 0.25, m * (now.sweep * 0.5 + shut * fold[0]), m * (up - shut * drop)); b[`fore${S}`].rotation.set(0, -m * (now.sweep * 0.6 + shut * fold[1]), m * (lag * 0.35 + up * 0.15) * (1 - shut)); b[`hand${S}`].rotation.set(0, m * (now.sweep * 1.0 + shut * fold[2]), m * (lag * 0.6 + 0.12) * (1 - shut));
       // Legs trail behind it in the air and stand upright on the ground.
       const step = Math.sin(this.hop * TAU + (m > 0 ? 0 : 2.6)) * 0.35 * (1 - now.legs); b[`thigh${S}`].rotation.x = -turn * (1 - now.legs) + now.legs * 0.9 + step; b[`shin${S}`].rotation.x = now.legs * 0.7 - step * 0.3; b[`foot${S}`].rotation.x = now.legs * 0.4 - step * 0.7; b[`toes${S}`].rotation.x = now.legs * 0.6;
     }
@@ -369,7 +369,7 @@ class VultureBody implements BeastBody {
   /** Drops out of the sky with its wings trailing over it. */
   fall(age: number, ground: number): void {
     const { it: { root, bones: b }, now } = this, before = Math.max(0, this.high - 4.9 * age * age), landed = before <= 0; if (landed && !this.falls) this.falls = age + 0.001;
-    const lie = landed ? smooth(0, 0.3, age - this.falls) : 0, up = landed ? Math.sin(clamp((age - this.falls) / 0.25, 0, 1) * Math.PI) * 0.12 : 0; if (age > this.falls + 3 && landed) { root.position.y = ground + 0.02; return; }
+    const lie = landed ? smoothstep(0, 0.3, age - this.falls) : 0, up = landed ? Math.sin(clamp((age - this.falls) / 0.25, 0, 1) * Math.PI) * 0.12 : 0; if (age > this.falls + 3 && landed) { root.position.y = ground + 0.02; return; }
     root.position.y = ground + before + up - 0.30 * lie * root.scale.y + 0.02; root.rotation.x += ((landed ? 0.1 : 0.9) - root.rotation.x) * 0.15; if (!landed) { root.rotation.z += 0.09 * (this.id % 2 ? 1 : -1); root.rotation.y += 0.12; } else root.rotation.z += (0.25 * (this.id % 2 ? 1 : -1) - wrap(root.rotation.z)) * 0.3 * lie + 0;
     now.spread += ((landed ? 0.85 : 0.6) - now.spread) * 0.12; now.dihedral += ((landed ? -0.12 : 1.05) - now.dihedral) * 0.15; now.sweep *= 0.95; now.pitch *= 0.9; now.beat = landed ? 0 : 0.4; now.legs += (1 - now.legs) * 0.1; now.jaw = 0.5; this.beat += 0.4;
     this.apply(Math.sin(age * 30) * 0.12 * Math.exp(-age * 2), 0, 0); b.neck1.rotation.x = 0.5 * lie; b.head.rotation.y = 0.8 * lie; b.neck1.rotation.y = 0.5 * lie;
@@ -398,8 +398,8 @@ class PenguinBody implements BeastBody {
   pose(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number): void {
     const { it: { root, bones: b, at } } = this, state = z.state as string, t = time + this.id * 1.3, to = (n: number, want: number, rate: number) => n + (want - n) * (1 - Math.exp(-rate * dt)), done = (total: number) => 1 - clamp(z.timer / total, 0, 1);
     this.pace = to(this.pace, dt > 0 ? moved / dt : 0, 10); const slides = state === 'charge', winds = state === 'windup', k = root.scale.x, seized = this.grip.update(dt, !!z.ailing.active.electric);
-    this.flop = to(this.flop, slides ? 1 : winds ? -0.14 + 0.25 * smooth(0.6, 1, done(def.windup)) : state === 'recover' ? smooth(0.9, 0.35, done(def.recover)) * 0.9 : 0, slides ? 13 : 14); this.jaw = to(this.jaw, slides ? 0.75 : winds ? 0.6 : state === 'idle' ? 0 : 0.18 + 0.2 * Math.max(0, Math.sin(t * 5)), 14); this.jolt *= Math.exp(-7 * dt);
-    if (!slides) this.step += moved / (0.36 * k); const beat = this.step * Math.PI, going = smooth(0.1, 0.8, this.pace) * (1 - clamp(this.flop, 0, 1)), sway = Math.sin(beat), lie = clamp(this.flop, 0, 1);
+    this.flop = to(this.flop, slides ? 1 : winds ? -0.14 + 0.25 * smoothstep(0.6, 1, done(def.windup)) : state === 'recover' ? smoothstep(0.9, 0.35, done(def.recover)) * 0.9 : 0, slides ? 13 : 14); this.jaw = to(this.jaw, slides ? 0.75 : winds ? 0.6 : state === 'idle' ? 0 : 0.18 + 0.2 * Math.max(0, Math.sin(t * 5)), 14); this.jolt *= Math.exp(-7 * dt);
+    if (!slides) this.step += moved / (0.36 * k); const beat = this.step * Math.PI, going = smoothstep(0.1, 0.8, this.pace) * (1 - clamp(this.flop, 0, 1)), sway = Math.sin(beat), lie = clamp(this.flop, 0, 1);
     this.flap += dt * (slides ? 26 : winds ? 34 : state === 'recover' ? 30 : 9);
     // It turns about its feet as it falls forward, and rides on its belly.
     root.rotation.x = this.flop * (Math.PI / 2 - 0.06) + lie * Math.sin(time * 23 + this.id) * 0.03; root.rotation.z = sway * 0.20 * going + lie * Math.sin(time * 7 + this.id) * 0.10 - this.jolt * this.joltSide * 0.3 + shake(time * 24, this.id) * seized * 0.25; root.position.y += lie * 0.155 * k + Math.abs(sway) * 0.02 * going; const slip = -0.45 * lie * k; root.position.x += Math.sin(z.heading) * slip; root.position.z += Math.cos(z.heading) * slip;

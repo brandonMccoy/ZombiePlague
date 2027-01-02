@@ -1,8 +1,9 @@
 import { PLAYER } from '../data/player';
-import { DEN, floodAt, smooth } from '../data/ratden';
+import { DEN, floodAt } from '../data/ratden';
 import { FLOOD, LOOSE, RATKING, RAT_ACTS, RAT_ATTACKS, RAT_DEATH, RAT_SCENE, type Den, type RatAct, type RatForm, type RatPhase } from '../data/ratking';
 import { whirl } from '../data/ratwhirl';
-import { angleDelta, clamp, headingOf, lerp, turnToward } from './math';
+import { angleDelta, clamp, headingOf, lerp, smoothstep, turnToward } from './math';
+import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
 export type Spot = { x: number; z: number };
@@ -57,7 +58,7 @@ const JOINS = 1.5, HUDDLE = 1.3;
 const TOUCH = 0.1;
 
 /** The boss of the sewers. */
-export class RatKing {
+export class RatKing implements LevelBoss {
   phase: 'enter' | 'fight' | 'dying' | 'dead' = 'enter';
   /** Seconds since the opening began. */
   time = 0;
@@ -110,13 +111,14 @@ export class RatKing {
   get alive(): boolean { return this.deadFor < 0; }
   /** Health left, 1 to 0. */
   get share(): number { return clamp(this.health / RATKING.health, 0, 1); }
+  /** Health of the whole fight. */
+  get whole(): number { return this.main.zombie.fullHealth; }
   /** Seconds into the opening, or -1. */
   get scene(): number { return this.phase === 'enter' ? this.time : -1; }
   /** The player can only watch. */
   get holds(): boolean { return this.phase === 'enter' && this.time < RAT_SCENE.whole; }
   /** Out of sight, and about to strike. */
   get hidden(): boolean { return this.alive && this.bodies.some((b) => ((b.act === 'pipe' || b.act === 'drop') && b.phase === 'hit') || (b.act === 'dive' && b.wants === 'smash')); }
-  get warning(): boolean { return this.phase === 'fight' && this.bodies.some((b) => b.phase === 'windup' && b.act !== 'move' && b.act !== 'drag'); }
   /** Whoever has the player on its tail. */
   get holder(): RatBody | null { return this.bodies.find((b) => b.tail?.held) ?? null; }
   /** The way out hangs there. */
@@ -273,7 +275,7 @@ export class RatKing {
   get risen(): number { const { floodFrom: from, floodTo: to } = this; return to > from ? clamp((this.water - from) / (to - from), 0, 1) : 1; }
   get flooding(): { from: number; to: number; k: number } | null { return this.floodTo > this.floodFrom && this.risen < 1 ? { from: this.floodFrom, to: this.floodTo, k: this.risen } : null; }
   /** 0 to 1, how strong the whirlpool is that takes it. */
-  get spin(): number { const w = this.winds, { grown, drained } = RAT_DEATH; return w < 0 ? 0 : smooth(0, grown, w) * (1 - smooth(drained - 0.8, drained, w)); }
+  get spin(): number { const w = this.winds, { grown, drained } = RAT_DEATH; return w < 0 ? 0 : smoothstep(0, grown, w) * (1 - smoothstep(drained - 0.8, drained, w)); }
   private flood(dt: number): void {
     const step = (Math.abs(this.floodTo - this.floodFrom) / Math.max(0.1, this.rises)) * dt;
     this.water += clamp(this.floodTo - this.water, -step, step);

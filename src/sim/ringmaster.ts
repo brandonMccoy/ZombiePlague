@@ -3,6 +3,7 @@ import { BIGTOP, CANVAS, DAZED, RING_ACTS, RING_ATTACKS, RING_DEATH, RING_SCENE,
 import { Elephant } from './elephant';
 import { angleDelta, clamp, headingOf, lerp, turnToward } from './math';
 import { offLine } from './ratking';
+import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
 export type Spot = { x: number; z: number };
@@ -29,7 +30,7 @@ const BOX_ROUND = 1.2, RISES = 0.6;
 const STIRS = { player: 4, boss: 130, waits: 2.4 };
 
 /** The boss of the amusement park. */
-export class Ringmaster {
+export class Ringmaster implements LevelBoss {
   x: number; y = 0; z: number; heading = Math.PI;
   phase: 'enter' | 'fight' | 'dying' | 'dead' = 'enter';
   act: RingAct = 'move'; actPhase: RingPhase = 'windup'; actTime = 0;
@@ -106,9 +107,6 @@ export class Ringmaster {
   get hidden(): boolean { return this.act === 'cannon' || (this.act === 'climb' && this.actPhase === 'recover' && this.t > 0.6) || (this.act === 'box' && this.actPhase === 'hit'); }
   /** For the music: he may come out any moment. */
   get tense(): boolean { return this.alive && this.hidden; }
-  get daze(): boolean { return this.alive && (this.act === 'stunned' || this.act === 'sooty' || this.elephant?.act === 'stunned'); }
-  /** Seconds since he whistled, until the elephant is through the curtain, or -1. */
-  get calls(): number { return this.act !== 'call' ? -1 : this.actTime + (this.actPhase === 'windup' ? 0 : RING_ACTS.call.windup) + (this.actPhase === 'recover' ? RING_ACTS.call.hit : 0); }
   /** Burnt down so far, 1 to 0, or -1 while no fuse burns. */
   get fuse(): number { return this.act === 'cannon' && this.actPhase === 'windup' ? 1 - this.t : -1; }
   /** The boxes stand still, and one of them is his. */

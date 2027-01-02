@@ -3,7 +3,6 @@ import { clamp } from '../sim/math';
 
 /** What the legs of four legged beasts have in common. */
 const TAU = Math.PI * 2;
-export const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 
 /** A point or vector seen from the side: up and forward. Turning by a positive angle tips the nose down. */

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Pumper, PUMPER_BONES, pumperReady, type PumperSkin } from '../assets/pumper';
 import { makeCan, makeNozzle } from '../assets/station';
 import { PUMPER, PUMPER_ACTS, PUMPER_DEATH as END, PUMPER_DRINKS, PUMPER_SCENE as SCENE } from '../data/pumper';
-import { clamp, lerp, makeRng } from '../sim/math';
+import { clamp, lerp, makeRng, over, smooth } from '../sim/math';
 import { legTo, pace } from './attendant';
 import { Flare } from './flare';
 import { Fuel } from './fuel';
@@ -12,8 +12,6 @@ import { PlainPumper, type PumperLook, type PumperPose } from './pumperstage';
 import { Grip, shake } from './seizure';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 /** Up from 0 at `at` and back down, `wide` seconds to each side. */
 const bump = (t: number, at: number, wide: number) => smooth(1 - Math.abs(t - at) / wide);
 const e1 = new THREE.Euler(), q1 = Q(), q2 = Q(), v1 = V(), v2 = V(), ONE = V(1, 1, 1);
@@ -160,9 +158,9 @@ const drinks = (b: PumperPose) => (b.act !== 'drink' || b.dead >= 0 ? 0 : b.phas
 const SIDES = [['L', 1], ['R', -1]] as const;
 /** The middle of a fist seen from its wrist, with the hand hanging down: toward the palm, down, toward the thumb. */
 const PALM = V(0.032, -0.078, 0.012);
-/** How what each hand holds lies in it: slanted from the thumb toward the fingers. */
 /** How far the fingers of Brandon's attendant are closed before anything closes them. The right ones always are. */
 const OPEN = 0.6;
+/** How what each hand holds lies in it: slanted from the thumb toward the fingers. */
 const SLANT = { L: 0.35, R: 0.95 } as const;
 
 class RealPumper implements PumperLook {

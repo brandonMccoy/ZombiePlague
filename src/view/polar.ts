@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { POLAR_BONES, POLAR_SIZE as SIZE, PolarModel, polarReady, type PolarBone } from '../assets/polar';
 import { iceArmor } from '../assets/polarice';
 import { BEAR, BEAR_DEATH, BEAR_SCENE } from '../data/polar';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, smoothstep } from '../sim/math';
 import type { Polar } from '../sim/polar';
-import { bendLeg, flat, less, plus, smooth, turned, type Flat } from './limb';
+import { bendLeg, flat, less, plus, turned, type Flat } from './limb';
 
 /** What draws him. `pose` puts him where the fight has him, and the rest says where some parts of him are. */
 export interface PolarLook {
@@ -55,45 +55,45 @@ function stance(b: Polar, time: number): Partial<Stance> {
   if (b.deadFor >= 0) {
     const s = b.deadFor, { rears, falls, still } = BEAR_DEATH;
     if (s < rears) return { ...base, neck: 0.35, tilt: 0.25 * Math.sin(s * 3), jaw: 0.35, sink: 0.03, roll: 0.09 * Math.sin(s * 4.2), tremble: 1, heart: 1 };
-    if (s < falls) { const k = smooth(rears, rears + 0.8, s); return { rear: k, jaw: 0.95 * k, neck: -0.35 * k, snarl: 1, tremble: 2, heart: 1 + 0.6 * Math.sin(s * 30), l: k, ly: -0.05, lz: 0.32, lx: 0.5, r: k, ry: 0.02, rz: 0.30, rx: 0.5 }; }
-    const k = inn(clamp((s - falls) / 0.75, 0, 1)), rest = smooth(falls + 0.8, still, s);
-    return { rear: 1, pitch: -0.42 * k - 0.05 * rest, sit: smooth(0.4, 1, k), jaw: lerp(0.7, 0.28, rest), neck: lerp(-0.3, 0.75, rest), tilt: 0.35 * rest, turn: 0.2 * rest, snarl: 0.3, l: 1, ly: lerp(0.05, -0.32, rest), lz: 0.2, lx: 0.45, r: 1, ry: lerp(0.05, -0.33, rest), rz: 0.16, rx: 0.5, heart: Math.max(0, 1 - rest) * (0.6 + 0.4 * Math.sin(s * 14)) };
+    if (s < falls) { const k = smoothstep(rears, rears + 0.8, s); return { rear: k, jaw: 0.95 * k, neck: -0.35 * k, snarl: 1, tremble: 2, heart: 1 + 0.6 * Math.sin(s * 30), l: k, ly: -0.05, lz: 0.32, lx: 0.5, r: k, ry: 0.02, rz: 0.30, rx: 0.5 }; }
+    const k = inn(clamp((s - falls) / 0.75, 0, 1)), rest = smoothstep(falls + 0.8, still, s);
+    return { rear: 1, pitch: -0.42 * k - 0.05 * rest, sit: smoothstep(0.4, 1, k), jaw: lerp(0.7, 0.28, rest), neck: lerp(-0.3, 0.75, rest), tilt: 0.35 * rest, turn: 0.2 * rest, snarl: 0.3, l: 1, ly: lerp(0.05, -0.32, rest), lz: 0.2, lx: 0.45, r: 1, ry: lerp(0.05, -0.33, rest), rz: 0.16, rx: 0.5, heart: Math.max(0, 1 - rest) * (0.6 + 0.4 * Math.sin(s * 14)) };
   }
   if (b.scene >= 0) {
     // First only an arm comes up through the ice, then his jaws, and he goes down backward with what he has.
     const s = b.scene, S = BEAR_SCENE;
-    if (s < S.bursts) { const up = smooth(S.paw - 0.12, S.paw + 0.12, s), slam = inn(smooth(S.slams - 0.22, S.slams, s)), head = smooth(S.slams, S.bites - 0.1, s); return { rear: 1, pitch: lerp(-0.2, 0.25, head), l: 1, ly: lerp(0.38, 0.02, slam) * up, lz: lerp(0.16, 0.40, slam), lx: 0.1, r: head, ry: 0.02, rz: 0.36, rx: 0.25, neck: lerp(0.9, 0.35, head), jaw: s > S.bites - 0.35 && s < S.bites ? 0.95 : 0.2, snarl: 1, tilt: s > S.bites ? 0.35 * Math.sin(s * 22) : 0 }; }
+    if (s < S.bursts) { const up = smoothstep(S.paw - 0.12, S.paw + 0.12, s), slam = inn(smoothstep(S.slams - 0.22, S.slams, s)), head = smoothstep(S.slams, S.bites - 0.1, s); return { rear: 1, pitch: lerp(-0.2, 0.25, head), l: 1, ly: lerp(0.38, 0.02, slam) * up, lz: lerp(0.16, 0.40, slam), lx: 0.1, r: head, ry: 0.02, rz: 0.36, rx: 0.25, neck: lerp(0.9, 0.35, head), jaw: s > S.bites - 0.35 && s < S.bites ? 0.95 : 0.2, snarl: 1, tilt: s > S.bites ? 0.35 * Math.sin(s * 22) : 0 }; }
   }
   switch (act) {
     case 'move': return b.under ? { reach: 0.6, neck: 0.1, belly: 0.4 } : { ...base, neck: b.speed > 5 ? 0.22 : 0.12, jaw: 0.12 + 0.1 * fury + 0.08 * Math.max(0, Math.sin(time * 5)), sink: 0.012 };
     case 'maul': case 'club': {
       if (act === 'club') {
         // The lion hangs from his jaws and goes round with his head.
-        const a = W ? 1.15 * smooth(0, 0.8, t) : H ? lerp(1.15, -1.2, smooth(0.1, 0.42, t)) + 2.3 * smooth(0.55, 0.88, t) : 1.1 * (1 - smooth(0, 1, t));
+        const a = W ? 1.15 * smoothstep(0, 0.8, t) : H ? lerp(1.15, -1.2, smoothstep(0.1, 0.42, t)) + 2.3 * smoothstep(0.55, 0.88, t) : 1.1 * (1 - smoothstep(0, 1, t));
         return { ...base, turn: a, twist: a * 0.35, neck: H ? 0.15 : -0.15, jaw: 0.3, snarl: 1, sink: 0.03, tilt: -a * 0.3 };
       }
-      const k = H ? (t * 2) % 1 : 0, first = H ? t < 0.5 : true, high = W ? smooth(0, 0.75, t) : 0, down = smooth(0.12, 0.5, k), swing = { y: lerp(0.10, -0.30, down), z: lerp(0.10, 0.42, hill(k)), x: lerp(0.9, -0.55, down) };
-      const l = W ? high : H ? (first ? 1 : 1 - smooth(0.5, 0.65, t)) : 0, r = H ? smooth(0.32, 0.5, t) : R ? 1 - smooth(0, 0.35, t) : 0, right = first ? { y: 0.10, z: 0.10, x: 0.9 } : swing;
-      return { ...base, rear: 0.30 * (W ? high : H ? 1 : 1 - smooth(0, 0.5, t)), l, ly: W ? 0.10 : first ? swing.y : -0.3, lz: W ? 0.10 : first ? swing.z : 0.2, lx: W ? 0.9 : first ? swing.x : -0.4, r, ry: right.y, rz: right.z, rx: right.x, twist: W ? 0.25 * high : H ? (first ? lerp(0.25, -0.35, down) : lerp(-0.35, 0.3, down)) : 0, jaw: 0.75, snarl: 1, neck: 0.1 };
+      const k = H ? (t * 2) % 1 : 0, first = H ? t < 0.5 : true, high = W ? smoothstep(0, 0.75, t) : 0, down = smoothstep(0.12, 0.5, k), swing = { y: lerp(0.10, -0.30, down), z: lerp(0.10, 0.42, hill(k)), x: lerp(0.9, -0.55, down) };
+      const l = W ? high : H ? (first ? 1 : 1 - smoothstep(0.5, 0.65, t)) : 0, r = H ? smoothstep(0.32, 0.5, t) : R ? 1 - smoothstep(0, 0.35, t) : 0, right = first ? { y: 0.10, z: 0.10, x: 0.9 } : swing;
+      return { ...base, rear: 0.30 * (W ? high : H ? 1 : 1 - smoothstep(0, 0.5, t)), l, ly: W ? 0.10 : first ? swing.y : -0.3, lz: W ? 0.10 : first ? swing.z : 0.2, lx: W ? 0.9 : first ? swing.x : -0.4, r, ry: right.y, rz: right.z, rx: right.x, twist: W ? 0.25 * high : H ? (first ? lerp(0.25, -0.35, down) : lerp(-0.35, 0.3, down)) : 0, jaw: 0.75, snarl: 1, neck: 0.1 };
     }
-    case 'hurl': { const a = W ? -1.1 * smooth(0, 0.7, t) : H ? lerp(-1.1, 0.7, out(t)) : 0.7 * (1 - smooth(0, 0.8, t)); return { ...base, turn: a, twist: a * 0.4, neck: W ? 0.3 : -0.35 * (R ? 1 - t : 1), jaw: W ? 0.28 : 0.9 * (R ? 1 - t : 1), snarl: 1, sink: W ? 0.05 * t : 0 }; }
-    case 'fetch': { const k = W ? smooth(0, 1, t) : H ? 1 : 1 - smooth(0, 0.7, t); return { ...base, neck: 0.95 * k, bow: 0.08 * k, jaw: W ? 0.8 * k : 0.3, snarl: 0.8, tilt: H ? 0.3 : 0 }; }
+    case 'hurl': { const a = W ? -1.1 * smoothstep(0, 0.7, t) : H ? lerp(-1.1, 0.7, out(t)) : 0.7 * (1 - smoothstep(0, 0.8, t)); return { ...base, turn: a, twist: a * 0.4, neck: W ? 0.3 : -0.35 * (R ? 1 - t : 1), jaw: W ? 0.28 : 0.9 * (R ? 1 - t : 1), snarl: 1, sink: W ? 0.05 * t : 0 }; }
+    case 'fetch': { const k = W ? smoothstep(0, 1, t) : H ? 1 : 1 - smoothstep(0, 0.7, t); return { ...base, neck: 0.95 * k, bow: 0.08 * k, jaw: W ? 0.8 * k : 0.3, snarl: 0.8, tilt: H ? 0.3 : 0 }; }
     case 'breath': {
-      if (W) { const k = smooth(0, 0.8, t); return { ...base, rear: 0.32 * k, neck: -0.45 * k, jaw: 0.25 + 0.2 * k, tremble: 2 * k, heart: 0.5 + k, snarl: 1, turn: 0 }; }
-      const k = H ? smooth(0, 0.08, t) : 1 - smooth(0, 0.8, t); return { ...base, neck: 0.34 * k, nod: -0.1 * k, bow: 0.04 * k, jaw: 0.95 * k, tremble: 2.5 * k, snarl: 1, turn: 0, heart: 0.5 + k };
+      if (W) { const k = smoothstep(0, 0.8, t); return { ...base, rear: 0.32 * k, neck: -0.45 * k, jaw: 0.25 + 0.2 * k, tremble: 2 * k, heart: 0.5 + k, snarl: 1, turn: 0 }; }
+      const k = H ? smoothstep(0, 0.08, t) : 1 - smoothstep(0, 0.8, t); return { ...base, neck: 0.34 * k, nod: -0.1 * k, bow: 0.04 * k, jaw: 0.95 * k, tremble: 2.5 * k, snarl: 1, turn: 0, heart: 0.5 + k };
     }
-    case 'smash': case 'slam': case 'ram': { const k = W ? smooth(0, 0.62, t) - inn(smooth(0.82, 1, t)) : 0, a = W && t > 0.75 ? 1 : 0; return { ...base, rear: k, l: W ? 1 : 0, ly: lerp(0.12, -0.1, a), lz: 0.34, lx: 0.2, r: W ? 1 : 0, ry: lerp(0.12, -0.1, a), rz: 0.34, rx: 0.2, bow: W ? 0 : 0.09 * (1 - t), sink: W ? 0 : 0.05 * (1 - t), jaw: 0.85 * (W ? 1 : 1 - t), neck: W ? -0.2 : 0.35 * (1 - t), snarl: 1, heart: 0.5 + k, turn: 0 }; }
-    case 'slide': return W ? { ...base, sink: 0.10 * smooth(0, 0.6, t), bow: 0.10 * smooth(0, 0.6, t), neck: 0.2, jaw: 0.3, snarl: 0.9, tilt: 0.05 * Math.sin(time * 40), turn: 0 } : H ? { belly: 1, neck: -0.12, jaw: 0.6, snarl: 1, tremble: 1 } : { belly: 1 - smooth(0.1, 0.8, t), jaw: 0.3, neck: 0.1 };
-    case 'stunned': { const k = H ? smooth(0, 0.10, t) - smooth(0.90, 1, t) : 0; return { roll: Math.PI * 0.94 * k, tuck: k, up: 2.35 * k, neck: -0.25 * k, turn: 0.3 * Math.sin(time * 2.2) * k, jaw: 0.4, l: 0.8 * k, ly: -0.18 + 0.04 * Math.sin(time * 7), lz: 0.12, lx: 0.3, r: 0.8 * k, ry: -0.15 + 0.05 * Math.sin(time * 6 + 1), rz: 0.14, rx: 0.3, snarl: 0.3, heart: 0.4 }; }
+    case 'smash': case 'slam': case 'ram': { const k = W ? smoothstep(0, 0.62, t) - inn(smoothstep(0.82, 1, t)) : 0, a = W && t > 0.75 ? 1 : 0; return { ...base, rear: k, l: W ? 1 : 0, ly: lerp(0.12, -0.1, a), lz: 0.34, lx: 0.2, r: W ? 1 : 0, ry: lerp(0.12, -0.1, a), rz: 0.34, rx: 0.2, bow: W ? 0 : 0.09 * (1 - t), sink: W ? 0 : 0.05 * (1 - t), jaw: 0.85 * (W ? 1 : 1 - t), neck: W ? -0.2 : 0.35 * (1 - t), snarl: 1, heart: 0.5 + k, turn: 0 }; }
+    case 'slide': return W ? { ...base, sink: 0.10 * smoothstep(0, 0.6, t), bow: 0.10 * smoothstep(0, 0.6, t), neck: 0.2, jaw: 0.3, snarl: 0.9, tilt: 0.05 * Math.sin(time * 40), turn: 0 } : H ? { belly: 1, neck: -0.12, jaw: 0.6, snarl: 1, tremble: 1 } : { belly: 1 - smoothstep(0.1, 0.8, t), jaw: 0.3, neck: 0.1 };
+    case 'stunned': { const k = H ? smoothstep(0, 0.10, t) - smoothstep(0.90, 1, t) : 0; return { roll: Math.PI * 0.94 * k, tuck: k, up: 2.35 * k, neck: -0.25 * k, turn: 0.3 * Math.sin(time * 2.2) * k, jaw: 0.4, l: 0.8 * k, ly: -0.18 + 0.04 * Math.sin(time * 7), lz: 0.12, lx: 0.3, r: 0.8 * k, ry: -0.15 + 0.05 * Math.sin(time * 6 + 1), rz: 0.14, rx: 0.3, snarl: 0.3, heart: 0.4 }; }
     case 'tangled': return b.caught ? { belly: 0.8, neck: -0.25 + 0.15 * Math.sin(time * 6), turn: 0.6 * Math.sin(time * 3.7), jaw: 0.6 + 0.3 * Math.sin(time * 5), snarl: 1, tremble: 1.5, roll: 0.10 * Math.sin(time * 4.4) } : { ...base, reach: 0.6, neck: 0.2 };
-    case 'dive': return W ? { pitch: 0.75 * smooth(0.15, 0.8, t), rear: 0.35 * hill(t * 2), reach: 0.6 * smooth(0.3, 0.8, t), neck: 0.35, l: 1 - smooth(0.7, 1, t), ly: -0.1, lz: 0.42, lx: 0.05, r: 1 - smooth(0.7, 1, t), ry: -0.1, rz: 0.42, rx: 0.05, snarl: 0.5 } : H ? { reach: 0.6 } : { pitch: t < 0.62 ? lerp(-1.15, 0.25, smooth(0.05, 0.6, t)) : 0, reach: 1 - smooth(0.45, 0.62, t), jaw: 0.95 * (1 - smooth(0.6, 1, t)), snarl: 1, neck: -0.2, sink: 0.08 * hill((t - 0.6) / 0.4), bow: 0.08 * hill((t - 0.6) / 0.4) };
-    case 'hang': { const k = W ? smooth(0.35, 0.9, t) : 1, hit = H ? hill(t) : 0; return { pitch: -0.55, rear: 0.35, neck: 0.55, jaw: 0.5 + 0.4 * hit, snarl: 1, l: k, ly: H ? lerp(0.30, -0.14, smooth(0.15, 0.55, t)) : -0.10, lz: 0.40, lx: H ? lerp(0.6, -0.3, smooth(0.15, 0.6, t)) : 0.2, r: k, ry: -0.10, rz: 0.36, rx: 0.3, turn: R ? 0.3 * Math.sin(time * 3) : 0, heart: fury * (R ? 1 : 0.5), tilt: R ? 0.15 * Math.sin(time * 2.3) : 0 }; }
+    case 'dive': return W ? { pitch: 0.75 * smoothstep(0.15, 0.8, t), rear: 0.35 * hill(t * 2), reach: 0.6 * smoothstep(0.3, 0.8, t), neck: 0.35, l: 1 - smoothstep(0.7, 1, t), ly: -0.1, lz: 0.42, lx: 0.05, r: 1 - smoothstep(0.7, 1, t), ry: -0.1, rz: 0.42, rx: 0.05, snarl: 0.5 } : H ? { reach: 0.6 } : { pitch: t < 0.62 ? lerp(-1.15, 0.25, smoothstep(0.05, 0.6, t)) : 0, reach: 1 - smoothstep(0.45, 0.62, t), jaw: 0.95 * (1 - smoothstep(0.6, 1, t)), snarl: 1, neck: -0.2, sink: 0.08 * hill((t - 0.6) / 0.4), bow: 0.08 * hill((t - 0.6) / 0.4) };
+    case 'hang': { const k = W ? smoothstep(0.35, 0.9, t) : 1, hit = H ? hill(t) : 0; return { pitch: -0.55, rear: 0.35, neck: 0.55, jaw: 0.5 + 0.4 * hit, snarl: 1, l: k, ly: H ? lerp(0.30, -0.14, smoothstep(0.15, 0.55, t)) : -0.10, lz: 0.40, lx: H ? lerp(0.6, -0.3, smoothstep(0.15, 0.6, t)) : 0.2, r: k, ry: -0.10, rz: 0.36, rx: 0.3, turn: R ? 0.3 * Math.sin(time * 3) : 0, heart: fury * (R ? 1 : 0.5), tilt: R ? 0.15 * Math.sin(time * 2.3) : 0 }; }
     case 'burst': return W ? { rear: 0.8 } : { rear: 1, pitch: 0.1, jaw: H ? 0.95 : 0.5, snarl: 1, neck: H ? -0.3 : 0.35, l: 1, ly: H ? 0.2 : -0.06, lz: 0.36, lx: 0.4, r: 1, ry: H ? 0.2 : -0.06, rz: 0.36, rx: 0.4, heart: fury };
     case 'board': case 'pounce': {
-      if (W) return act === 'board' ? { pitch: -0.9 } : { ...base, sink: 0.10 * smooth(0, 0.6, t), bow: 0.06 * smooth(0, 0.6, t), neck: 0.15, jaw: 0.4, snarl: 1, turn: 0, heart: 0.5 + fury * t };
-      return H ? { pitch: lerp(-0.6, 0.4, smooth(0.1, 0.9, t)), reach: 1 - smooth(0.75, 1, t) * 0.6, jaw: 0.95, snarl: 1, neck: -0.1 } : { ...base, sink: 0.09 * hill(t), bow: 0.09 * hill(t), jaw: 0.5 * (1 - t) };
+      if (W) return act === 'board' ? { pitch: -0.9 } : { ...base, sink: 0.10 * smoothstep(0, 0.6, t), bow: 0.06 * smoothstep(0, 0.6, t), neck: 0.15, jaw: 0.4, snarl: 1, turn: 0, heart: 0.5 + fury * t };
+      return H ? { pitch: lerp(-0.6, 0.4, smoothstep(0.1, 0.9, t)), reach: 1 - smoothstep(0.75, 1, t) * 0.6, jaw: 0.95, snarl: 1, neck: -0.1 } : { ...base, sink: 0.09 * hill(t), bow: 0.09 * hill(t), jaw: 0.5 * (1 - t) };
     }
-    case 'roar': { const k = W ? smooth(0, 1, t) : H ? 1 : 1 - smooth(0, 0.8, t); return { rear: k, neck: -0.45 * k, jaw: W ? 0.3 : 0.98 * k, snarl: 1, tremble: 3 * k, heart: 0.4 + k, l: k, ly: 0.02, lz: 0.26, lx: 0.65, r: k, ry: 0.0, rz: 0.28, rx: 0.65 }; }
+    case 'roar': { const k = W ? smoothstep(0, 1, t) : H ? 1 : 1 - smoothstep(0, 0.8, t); return { rear: k, neck: -0.45 * k, jaw: W ? 0.3 : 0.98 * k, snarl: 1, tremble: 3 * k, heart: 0.4 + k, l: k, ly: 0.02, lz: 0.26, lx: 0.65, r: k, ry: 0.0, rz: 0.28, rx: 0.65 }; }
   }
 }
 
@@ -111,6 +111,8 @@ class Bear implements PolarLook {
     this.breath += dt * (b.anger === 3 ? 0.8 : 0.45);
     const breath = b.deadFor > BEAR_DEATH.still ? 0 : Math.sin(this.breath * TAU), shake = o.tremble * 0.012 * Math.sin(time * 63), beat = b.gait * TAU, walks = clamp(b.speed / 3, 0, 1) * (1 - o.belly) * (1 - o.reach) * (1 - o.rear), run = clamp((b.speed - 4) / 3, 0, 1);
     this.root.position.set(b.x, b.lift, b.z); this.root.rotation.y = b.heading;
+    // Brandon's bear is shorter from his hips to his paws, and that paw has to come up in the middle of the hole.
+    it.root.position.z = it.own && b.scene >= 0 && b.scene < BEAR_SCENE.bursts - 1 ? 0.9 - BACK : -BACK;
     // Turned over, he rolls about his own middle.
     this.tip.rotation.set(o.pitch, 0, o.roll, 'XZY'); this.tip.position.y = o.up;
 
@@ -126,7 +128,7 @@ class Bear implements PolarLook {
     const duty = lerp(0.66, 0.48, run), reach = (duty * BEAR.stride) / SIZE;
     LIMBS.forEach(({ bones: leg, girdle, front: ahead, m }, i) => {
       const [upper, , , paw] = leg, free = ahead ? (m > 0 ? o.l : o.r) : 0, p = (((b.gait - i / 4) % 1) + 1) % 1; let along = 0, high = 0, curl = 0;
-      if (p < duty) along = 0.5 - p / duty; else { const q = (p - duty) / (1 - duty); along = -0.5 + smooth(0, 1, q); high = Math.sin(q * Math.PI) ** 1.2 * (ahead ? 0.095 : 0.07); curl = Math.sin(q * Math.PI) * (q < 0.6 ? 1 : 0.5); }
+      if (p < duty) along = 0.5 - p / duty; else { const q = (p - duty) / (1 - duty); along = -0.5 + smoothstep(0, 1, q); high = Math.sin(q * Math.PI) ** 1.2 * (ahead ? 0.095 : 0.07); curl = Math.sin(q * Math.PI) * (q < 0.6 ? 1 : 0.5); }
       along *= walks; high *= walks; curl *= walks;
       const rest = flat(at[paw]); let from: Flat, base: number;
       if (girdle) { const top = plus(chest, turned(less(flat(at[girdle]), flat(at.chest)), g.chest)); g[girdle] = g.chest - along * 0.45 - free * 0.35 - o.belly * 0.4; from = plus(top, turned(less(flat(at[upper]), flat(at[girdle])), g[girdle])); base = g[girdle]; }

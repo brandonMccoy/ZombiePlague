@@ -3,8 +3,7 @@ import { CABLE, Herd, LINKS, makeCable, makeCore, RINGS, ratSkin, ratTurns, type
 import { DEN, sag } from '../data/ratden';
 import { RAT_SCENE } from '../data/ratking';
 import { WHIRL, whirl } from '../data/ratwhirl';
-import { clamp, lerp } from '../sim/math';
-import { smooth } from './limb';
+import { clamp, lerp, smoothstep } from '../sim/math';
 import { RATKING_SIZE, type MassPose, type RatKingLook, type RatKingMoment, type RatKingPose, type Spot } from './ratkinglook';
 
 /** Rats in all, more that only fly through the air, and cables of tails. */
@@ -285,7 +284,7 @@ export class RatKingBody implements RatKingLook {
       this.hang(dt, r);
       if (r.hold < 1) {
         r.hold = Math.min(1, r.hold + dt / (0.3 + r.order * 0.25 + Math.min(0.5, far * 0.04)));
-        const s = smooth(0, 1, r.hold);
+        const s = smoothstep(0, 1, r.hold);
         r.p.lerpVectors(r.from, at, s); r.p.y += Math.sin(s * Math.PI) * (0.5 + far * 0.08);
         r.q.copy(q1.copy(r.fromQ).slerp(r.q, s));
       } else r.p.copy(at);
@@ -330,7 +329,7 @@ export class RatKingBody implements RatKingLook {
       case 'roll': set(wind ? { shape: 'ball', rate: 11, shake: t, feet: 0, scream: 0.5 } : hit ? { shape: 'ball', rate: 30, feet: 0, scream: 0.3 } : { shape: 'low', feet: 1 }); break;
       case 'stunned': set({ shape: wind ? 'splat' : t < 0.85 || hit ? 'slump' : 'crawl', rate: wind ? 26 : 6, limp: wind || hit ? 1 : 0, feet: wind || hit ? 0.3 : 1 }); break;
       case 'whip': set(wind ? { shape: 'low', scream: 0.4 * t, shake: t * 0.5 } : hit ? { shape: 'crawl', rate: 14, scream: 1 } : { shape: 'low' }); break;
-      case 'bite': set(wind ? { shape: 'rear', rate: 12, scream: smooth(0.2, 0.9, t), shake: t, feet: deep ? 0 : 1 } : hit ? { shape: 'lunge', rate: 32, scream: 1, feet: deep ? 0 : 1 } : { shape: 'low', rate: 9 }); break;
+      case 'bite': set(wind ? { shape: 'rear', rate: 12, scream: smoothstep(0.2, 0.9, t), shake: t, feet: deep ? 0 : 1 } : hit ? { shape: 'lunge', rate: 32, scream: 1, feet: deep ? 0 : 1 } : { shape: 'low', rate: 9 }); break;
       case 'pipe': set(wind ? { shape: 'heap', rate: 7 } : { shape: 'lunge', rate: 20, scream: 1, feet: phase === 'recover' && t > 0.6 ? 1 : 0 }); break;
       case 'drop': set(wind ? { shape: 'fall', rate: 8, feet: 0, lift: 9 * t ** 1.6 } : hit ? { shape: 'fall', rate: 20, feet: 0, scream: 1, lift: 14 * (1 - t * t) } : { shape: t < 0.4 ? 'splat' : 'crawl', rate: t < 0.4 ? 40 : 8, feet: t > 0.3 ? 1 : 0 }); break;
       case 'toss': set({ shape: wind ? 'rear' : 'low', rate: wind ? 7 : 16, scream: hit ? 0.8 : 0.3 }); break;
@@ -339,9 +338,9 @@ export class RatKingBody implements RatKingLook {
       case 'split': set({ scream: 1 - t, shake: 1 - t, shape: this.count === 1 ? 'rear' : 'low' }); break;
       case 'stream': set(wind ? { shape: 'heap' } : hit ? { shape: 'heap', feet: 0 } : { shape: 'crawl', rate: 7 }); break;
       case 'dive': set({ shape: 'heap', feet: 0, lift: -3 * k, rate: 7 }); break;
-      case 'smash': set(wind ? { shape: 'rear', feet: 0, rate: 8, scream: smooth(0.3, 1, t), lift: lerp(-3, 0.4, smooth(0, 0.7, t)) * k } : { shape: t > 0.7 ? 'splat' : 'fall', rate: 24, feet: 0, scream: 1, lift: Math.sin(Math.min(1, t * 1.15) * Math.PI) * 1.6 * (1 - t) }); break;
-      case 'reach': set({ shape: 'hump', feet: 0, rate: 6, scream: 0.5, shake: 0.3, lift: (wind ? lerp(-2.4, 0, smooth(0, 0.9, t)) : phase === 'recover' ? lerp(0, -2.4, smooth(0, 1, t)) : 0) * k }); break;
-      case 'breach': set(wind ? { shape: 'heap', feet: 0, lift: lerp(-3, -1.6, t) } : hit ? { shape: 'fall', feet: 0, rate: 14, scream: 1, lift: Math.sin(t * Math.PI) * 5 - 0.8 } : { shape: 'heap', feet: 0, lift: lerp(-0.8, -3, smooth(0, 0.6, t)) }); break;
+      case 'smash': set(wind ? { shape: 'rear', feet: 0, rate: 8, scream: smoothstep(0.3, 1, t), lift: lerp(-3, 0.4, smoothstep(0, 0.7, t)) * k } : { shape: t > 0.7 ? 'splat' : 'fall', rate: 24, feet: 0, scream: 1, lift: Math.sin(Math.min(1, t * 1.15) * Math.PI) * 1.6 * (1 - t) }); break;
+      case 'reach': set({ shape: 'hump', feet: 0, rate: 6, scream: 0.5, shake: 0.3, lift: (wind ? lerp(-2.4, 0, smoothstep(0, 0.9, t)) : phase === 'recover' ? lerp(0, -2.4, smoothstep(0, 1, t)) : 0) * k }); break;
+      case 'breach': set(wind ? { shape: 'heap', feet: 0, lift: lerp(-3, -1.6, t) } : hit ? { shape: 'fall', feet: 0, rate: 14, scream: 1, lift: Math.sin(t * Math.PI) * 5 - 0.8 } : { shape: 'heap', feet: 0, lift: lerp(-0.8, -3, smoothstep(0, 0.6, t)) }); break;
       case 'drag': set({ shape: 'slump', rate: 5, limp: 0.45, shake: 0.4 }); break;
       default: if (deep) set({ lift: 0 });
     }
@@ -368,16 +367,16 @@ export class RatKingBody implements RatKingLook {
       // Rolling turns the whole lump over, and it comes to rest the right way up.
       const ball = RATKING_SIZE.whole.ball * m.size;
       if (p.act === 'roll' && hit) { this.spinV = Math.max(p.speed, 4) / ball; m.spin += this.spinV * dt; }
-      else if (p.act === 'roll' && wind) m.spin = -Math.sin(p.t * Math.PI * 0.5) * 0.7 * smooth(0.3, 1, p.t);
+      else if (p.act === 'roll' && wind) m.spin = -Math.sin(p.t * Math.PI * 0.5) * 0.7 * smoothstep(0.3, 1, p.t);
       else if (m.spin) { m.spin = wrap(m.spin); m.spin += ((p.act === 'stunned' ? 0 : 0) - m.spin) * ease(9, dt); if (Math.abs(m.spin) < 0.01) m.spin = 0; }
       // Round with its tails.
-      if (p.act === 'whip') m.twist = wind ? -0.9 * smooth(0, 1, p.t) : hit ? lerp(-0.9, TAU, p.t) : 0; else if (m.twist) { m.twist = wrap(m.twist) * Math.exp(-10 * dt); if (Math.abs(m.twist) < 0.01) m.twist = 0; }
+      if (p.act === 'whip') m.twist = wind ? -0.9 * smoothstep(0, 1, p.t) : hit ? lerp(-0.9, TAU, p.t) : 0; else if (m.twist) { m.twist = wrap(m.twist) * Math.exp(-10 * dt); if (Math.abs(m.twist) < 0.01) m.twist = 0; }
 
       if (p.act === 'pipe' && p.from && wind) {
         // Rat by rat into the pipe, and what holds them together last.
         for (const r of mine) if (r.state === 'on' && p.t > r.order * 0.72) { this.free(r, 0, 1.5, 0); r.goal = p.from; r.pace = 9 + r.order * 4; }
         for (const r of mine) if (r.state === 'free' && Math.hypot(r.p.x - p.from.x, r.p.z - p.from.z) < 1.1) r.state = 'gone';
-        const k = smooth(0.45, 1, p.t); x = lerp(x, p.from.x, k); z = lerp(z, p.from.z, k); grown = lerp(1, 0.55, p.t);
+        const k = smoothstep(0.45, 1, p.t); x = lerp(x, p.from.x, k); z = lerp(z, p.from.z, k); grown = lerp(1, 0.55, p.t);
       } else if (p.act === 'pipe' && hit) { for (const r of mine) r.state = 'gone'; grown = 0; m.grown = 0; }
       else if (p.act === 'pipe' && begins) {
         const o = p.to ?? p;
@@ -399,7 +398,7 @@ export class RatKingBody implements RatKingLook {
         const k = clamp((run - 4.5) / far, 0, 1); x = p.from.x + dx * k; z = p.from.z + dz * k; grown = wind ? lerp(1, 0.45, p.t) : 0.45; rate = 12;
       } else for (const r of mine) if (r.state !== 'on') this.back(r);
 
-      if (p.act === 'split' && whole === false) grown = smooth(0, 0.45, p.t);
+      if (p.act === 'split' && whole === false) grown = smoothstep(0, 0.45, p.t);
       m.grown += (grown - m.grown) * ease(rate, dt);
       const ground = p.act === 'smash' || p.act === 'stunned' ? p.ground ?? 0 : p.act === 'dive' || p.act === 'breach' || p.act === 'reach' ? 0 : p.ground ?? 0;
       m.place(dt, mood, x, ground, z, p.heading, this.clock);
@@ -540,19 +539,19 @@ export class RatKingBody implements RatKingLook {
       }
       if (r.state === 'on') on += r.hold;
     }
-    const heap = on / RATS, knot = smooth(S.knot, S.rears, age), shout = smooth(S.scream - 0.1, S.scream + 0.15, age) * (1 - smooth(S.ends - 0.7, S.ends, age));
-    m.grown = Math.max(m.grown, 0.25 + 0.75 * smooth(0, 1, heap)) * (heap > 0.02 ? 1 : 0);
+    const heap = on / RATS, knot = smoothstep(S.knot, S.rears, age), shout = smoothstep(S.scream - 0.1, S.scream + 0.15, age) * (1 - smoothstep(S.ends - 0.7, S.ends, age));
+    m.grown = Math.max(m.grown, 0.25 + 0.75 * smoothstep(0, 1, heap)) * (heap > 0.02 ? 1 : 0);
     const shape = age < S.knot ? 'heap' : age < S.rears ? 'low' : age < S.ends - 0.4 ? 'rear' : 'crawl';
-    m.place(dt, { shape, rate: age < S.rears ? 3 : 5.5, lift: 0, scream: Math.max(shout, knot * 0.25), feet: smooth(S.rears - 0.3, S.rears + 0.4, age), limp: 0, shake: knot * (1 - smooth(S.rears, S.scream, age)) * 0.6 + shout }, p.x, p.ground ?? 0, p.z, p.heading, this.clock);
+    m.place(dt, { shape, rate: age < S.rears ? 3 : 5.5, lift: 0, scream: Math.max(shout, knot * 0.25), feet: smoothstep(S.rears - 0.3, S.rears + 0.4, age), limp: 0, shake: knot * (1 - smoothstep(S.rears, S.scream, age)) * 0.6 + shout }, p.x, p.ground ?? 0, p.z, p.heading, this.clock);
     for (const [c, o] of this.cables.entries()) {
       // Tail finds tail: they grow out of the heap, wind up over it and pull tight.
-      const out = smooth(S.knot - 0.2 + c * 0.07, S.rears + c * 0.04, age);
+      const out = smoothstep(S.knot - 0.2 + c * 0.07, S.rears + c * 0.04, age);
       o.made.mesh.visible = out > 0;
       if (!out) continue;
       m.on(o.u, o.root, o.dir);
       if (o.grown === 0) { o.tip.copy(o.root); o.bend.copy(o.root); o.tipV.set(0, 0, 0); o.bendV.set(0, 0, 0); }
       o.grown = out;
-      const w = o.seed + age * 2.2, tight = 1 - smooth(S.rears - 0.2, S.scream, age), r = lerp(3.0, 0.8, tight);
+      const w = o.seed + age * 2.2, tight = 1 - smoothstep(S.rears - 0.2, S.scream, age), r = lerp(3.0, 0.8, tight);
       const far = Math.atan2(o.dir.x, o.dir.z) * (1 - tight) + w * tight;
       a.set(p.x + Math.sin(far) * r * 0.7, m.root.y + lerp(3.6, 2.8, tight), p.z + Math.cos(far) * r * 0.7);
       b.set(p.x + Math.sin(far + 0.4) * r, m.root.y + lerp(3.2 + shout * 1.4 + Math.sin(age * 9 + c) * 0.4, 2.2, tight), p.z + Math.cos(far + 0.4) * r);
@@ -570,7 +569,7 @@ export class RatKingBody implements RatKingLook {
     if (this.stage !== 'die') { this.stage = 'die'; if (this.count !== 1) this.sortOut(1); for (const r of this.rats) { if (r.state !== 'on') this.back(r); r.goal = null; r.dive = 0; } m.grown = 1; m.size = 1; this.last.age = -1; }
     for (const o of [this.masses[1], this.masses[2]]) o.core.mesh.visible = false;
     if (done && this.last.stage === 'dead') return;
-    const slips = smooth(W.pulls - 0.3, W.pulls + 0.5, age), over = smooth(W.sinks - 1.2, W.sinks, age), shout = smooth(0.1, 0.4, age) * (1 - 0.45 * smooth(W.pulls, W.pulls + 1, age)) * (1 - smooth(0.5, 0.9, sink));
+    const slips = smoothstep(W.pulls - 0.3, W.pulls + 0.5, age), over = smoothstep(W.sinks - 1.2, W.sinks, age), shout = smoothstep(0.1, 0.4, age) * (1 - 0.45 * smoothstep(W.pulls, W.pulls + 1, age)) * (1 - smoothstep(0.5, 0.9, sink));
 
     for (const r of this.rats) {
       const tears = W.pulls + 0.7 + r.order * (W.sinks - W.pulls - 0.2), stays = r.i % 9 === 4;
@@ -601,9 +600,9 @@ export class RatKingBody implements RatKingLook {
     // Afloat, it sits as deep as the water lets it. Over the hole it stands up on end and goes.
     const ground = this.floor(p.x, p.z), base = Math.max(Math.hypot(p.x - grate.x, p.z - grate.z) < DEN.grate.r ? -2 : ground, (water - sag(king.spin ?? 0, Math.hypot(p.x - grate.x, p.z - grate.z)) - 0.75) * slips), down = sink * sink * 5.2;
     this.afloat += (base - this.afloat) * (age < 0.05 ? 1 : ease(9, dt));
-    m.size = 1 - 0.42 * smooth(0, 0.8, sink); m.twist = turn;
+    m.size = 1 - 0.42 * smoothstep(0, 0.8, sink); m.twist = turn;
     m.wring = way * (0.7 * slips + 1.9 * over);
-    m.place(dt, { shape: age < W.pulls ? 'low' : sink > 0 || over > 0.5 ? 'fall' : 'crawl', rate: age < W.pulls ? 4 : 2.6, lift: Math.sin(age * 5.3) * 0.12 * slips * (1 - sink) - down, scream: shout, feet: 1 - slips, limp: 0.35 * smooth(0.4, 1, sink), shake: (1 - slips) * smooth(0, 0.5, age) * 0.9 + 0.25 }, p.x, this.afloat, p.z, p.heading, this.clock);
+    m.place(dt, { shape: age < W.pulls ? 'low' : sink > 0 || over > 0.5 ? 'fall' : 'crawl', rate: age < W.pulls ? 4 : 2.6, lift: Math.sin(age * 5.3) * 0.12 * slips * (1 - sink) - down, scream: shout, feet: 1 - slips, limp: 0.35 * smoothstep(0.4, 1, sink), shake: (1 - slips) * smoothstep(0, 0.5, age) * 0.9 + 0.25 }, p.x, this.afloat, p.z, p.heading, this.clock);
     if (sink >= 1) { m.core.mesh.visible = false; for (const r of this.rats) if (r.state === 'on') r.state = 'gone'; }
 
     if (passed(0.2)) this.say('scream', m.root, 1);
@@ -623,7 +622,7 @@ export class RatKingBody implements RatKingLook {
         this.spring(dt, o, 160, 13); this.lay(o, age * 5, 0.05, 1.2, 0.05);
       } else if (last && (sink > 0.12 || sink >= 1)) {
         // The last hold it has: over the edge of the hole. They stay there when the rest is gone.
-        const limp = smooth(0.9, 1, sink), out = edge * (1 - 0.12 * limp);
+        const limp = smoothstep(0.9, 1, sink), out = edge * (1 - 0.12 * limp);
         b.set(grate.x + Math.sin(rim) * out, 0.1, grate.z + Math.cos(rim) * out); a.set(lerp(grate.x, b.x, 0.68), 0.34 + (1 - limp) * 0.5 + Math.sin(age * 37 + c) * 0.06 * (1 - limp), lerp(grate.z, b.z, 0.68));
         this.spring(dt, o, 240, 17); this.lay(o, o.seed * 3, 0.03, 1.15, -9);
       } else if (sink >= 1) o.made.mesh.visible = false;

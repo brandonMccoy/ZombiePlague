@@ -107,11 +107,4 @@ export class Fall {
     if (!this.mesh) return;
     const { position, normal } = this.mesh.geometry.attributes; position.needsUpdate = normal.needsUpdate = true;
   }
-
-  /** Height of the canvas over a spot, or null where there is none. Slow, so not for every picture. */
-  over(x: number, z: number): number | null {
-    const { p } = this; let best = 0.9, y: number | null = null;
-    for (let i = 0; i < p.length; i += 3) { const d = Math.hypot(p[i] - x, p[i + 2] - z); if (d < best) { best = d; y = p[i + 1]; } }
-    return y;
-  }
 }

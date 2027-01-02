@@ -49,8 +49,6 @@ export class BossCards {
     if (counter) this.counterUntil = this.time + counter.seconds;
   }
 
-  /** Whether Counterpunch is at work. */
-  get countering(): boolean { return this.time < this.counterUntil; }
 
   /**
    * Counts health taken off a boss that had `total` in all its parts together. Leave out damage beyond what a part had left.

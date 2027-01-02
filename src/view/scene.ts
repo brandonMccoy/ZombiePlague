@@ -35,19 +35,24 @@ import { Bolts, type Bolt } from './bolts';
 import { BOSS_VIEW, BossStage } from './bossstage';
 import { HAULER_ENTRANCE } from '../data/hauler';
 import { LEAP } from '../data/ratking';
-import { AttendantStage, PlainAttendant, type AttendantLook } from './attendantstage';
-import { PlainPumper, PumperStage, sunk, type PumperLook } from './pumperstage';
+import { AttendantBody } from './attendant';
+import { AttendantStage, PlainAttendant } from './attendantstage';
+import { PumperBody } from './pumper';
+import { PlainPumper, PumperStage, sunk } from './pumperstage';
 import { denLift, PlainRatKing, RatStage } from './ratstage';
-import type { RatKingLook } from './ratkinglook';
-import type { AnchorLook } from './anchorlook';
-import { AnchorStage, PlainAnchor, plainPlaza, type PlazaModel } from './anchorstage';
+import { RatKingBody } from './ratking';
+import { makePlaza } from '../assets/plaza';
+import { AnchorBody } from './anchor';
+import { AnchorStage, PlainAnchor } from './anchorstage';
 import { LionBody, lionReady } from './lion';
 import { CaptainBody, captainReady } from './captain';
 import { CaptainStage, PlainCaptain } from './captainstage';
 import { PolarBody, polarReady } from './polar';
 import { PlainLion, PlainPolar, PolarStage } from './polarstage';
-import { plainBigTop, PlainElephant, PlainRingmaster, RingStage } from './ringstage';
-import type { BigTopModel, ElephantLook, RingLook } from './ringlook';
+import { makeBigTop } from '../assets/bigtop';
+import { ElephantBody, elephantReady } from './elephant';
+import { RingmasterBody, ringmasterReady } from './ringmaster';
+import { PlainElephant, PlainRingmaster, RingStage } from './ringstage';
 import { FairStage, rideLamps } from './fairview';
 import { ZooStage } from './zoostage';
 import { zooLamps } from '../assets/zooworld';
@@ -56,12 +61,14 @@ import { DocksStage } from './docksstage';
 import { Carny, isCarny, PARK_GAIT } from './carnies';
 import { CRAB_HEIGHT, CrabBody, DOCK_GAIT, Docker, isDockFolk } from './dockers';
 import { DEN_LIGHTS } from '../assets/ratden';
-import { HaulerStage, PlainHauler, type HaulerLook } from './haulerstage';
+import { HaulerBody } from './hauler';
+import { HaulerStage, PlainHauler } from './haulerstage';
 import { Grip, seizeModel } from './seizure';
 import { burns, live, parts, patchRadius, type GameEvent, type Pickup, type StreetObject, type World, type Zombie } from '../sim/world';
 import { Acid } from './acid';
 import { EnemyBars } from './bars';
 import { PlayerBody, ROLL_SECONDS, ZombieBody, rollShare, tumble } from './acting';
+import type { Footfall } from './stalk';
 import { TIP } from './holds';
 import { drillsOf } from './drills';
 import { dropMagazine } from './pistol';
@@ -79,6 +86,8 @@ import { makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart
 import { crawl } from './crawler';
 import { Citizen, felled, GAIT, hugged, isCitizen, limp, Litter } from './citizens';
 import { arrive, castOf, fightThrough, parade, keepPrograms, PATIENCE, Scout } from './rehearsal';
+import { climbOver } from './climbing';
+import { jumpInto } from './jumping';
 import { climbLadder, held, leapOver, wade } from './wading';
 import { wakes } from './water';
 import { CREEK } from '../data/woods';
@@ -96,33 +105,12 @@ import { makeThrowable, Throwing } from './throwing';
 /** What lies under everything that can be picked up. */
 const RING = new THREE.RingGeometry(0.66, 0.7, 48).rotateX(-Math.PI / 2), DISC = new THREE.CircleGeometry(1.8, 24).rotateX(-Math.PI / 2);
 
-/** The body of the parking lot's boss. Loaded this way so the game also runs without it. */
-const BODY = Object.values(import.meta.glob<new () => HaulerLook>('./hauler.ts', { eager: true, import: 'HaulerBody' }))[0];
-
-/** The boss of the garage's roof, and how a common zombie climbs over its wall. */
-const ATTENDANT_BODY = Object.values(import.meta.glob<new () => AttendantLook>('./attendant.ts', { eager: true, import: 'AttendantBody' }))[0];
-/** The boss of the gas station, and how the player jumps into the hole he leaves: `k` from 0 to 1, from its edge to its middle. */
-const PUMPER_BODY = Object.values(import.meta.glob<new () => PumperLook>('./pumper.ts', { eager: true, import: 'PumperBody' }))[0];
-const ANCHOR_BODY = Object.values(import.meta.glob<new () => AnchorLook>('./anchor.ts', { eager: true, import: 'AnchorBody' }))[0];
-const makePlaza = Object.values(import.meta.glob<() => PlazaModel>('../assets/plaza.ts', { eager: true, import: 'makePlaza' }))[0];
-const RING_BODY = Object.values(import.meta.glob<new () => RingLook>('./ringmaster.ts', { eager: true, import: 'RingmasterBody' }))[0];
-/** Each says whether its model is here. Without it the boxes stand in. */
-const ready = (of: Record<string, () => boolean>) => Object.values(of).every((f) => f());
-const RING_READY = import.meta.glob<() => boolean>('./ringmaster.ts', { eager: true, import: 'ringmasterReady' });
-const ELEPHANT_READY = import.meta.glob<() => boolean>('./elephant.ts', { eager: true, import: 'elephantReady' });
-const ELEPHANT_BODY = Object.values(import.meta.glob<new () => ElephantLook>('./elephant.ts', { eager: true, import: 'ElephantBody' }))[0];
-const makeBigTop = Object.values(import.meta.glob<() => BigTopModel>('../assets/bigtop.ts', { eager: true, import: 'makeBigTop' }))[0];
-const RATKING_BODY = Object.values(import.meta.glob<new () => RatKingLook>('./ratking.ts', { eager: true, import: 'RatKingBody' }))[0];
-type Jump = (root: THREE.Object3D, person: Person, k: number, edge: Spot, middle: Spot) => void;
-const jumpInto = Object.values(import.meta.glob<Jump>('./jumping.ts', { eager: true, import: 'jumpInto' }))[0];
-type Climb = (root: THREE.Object3D, person: Person, climb: number, wallHeight: number, depth: number) => void;
-const climbOver = Object.values(import.meta.glob<Climb>('./climbing.ts', { eager: true, import: 'climbOver' }))[0];
 /** Metres the wall of the roof is high, and from its outer side to where somebody lands behind it. */
 const WALL = { high: 1.02, deep: 1.2 };
 
-/** The 3/4 view. Change these to reframe the whole game. */
 /** Metres and degrees for the picture behind the main menu. */
 const PORTRAIT = { distance: 5.2, height: 1.35, eye: 1.25, aside: 1.15, side: 32, sway: 7 };
+/** The 3/4 view. Change these to reframe the whole game. */
 export const CAMERA = { pitch: 54, fov: 34, distance: 22, lookAhead: 2.4 };
 /** How far the camera looks down on the path into the park, in degrees. */
 const PARK_PITCH = 9;
@@ -161,8 +149,10 @@ const FROST = new THREE.Color(0.5, 0.85, 1.35);
 const SOUR = new THREE.Color(0.55, 0.8, 0.12);
 
 interface Spot { x: number; z: number }
+/** Whose steps are heard and raise dust, and how heavy they are. A mascot walks on foam. */
+const TREADS: Partial<Record<ZombieId, number>> = { brute: 1, diver: 1, strongman: 1.25 };
 /** Metres above the ground at which the bars of an enemy stand, for those of another height than a walker. */
-const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35, rat: 0.7, roaches: 0.5, strongman: 2.5, stilts: 3.9, clowncar: 1.9, clown: 1.5, lion: 2.1, hyena: 1.75, chimp: 1.7, rhino: 2.6, python: 1.5, vulture: 1.3, penguin: 1.25, crab: 0.6, diver: 2.4 };
+const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35, rat: 0.7, roaches: 0.5, strongman: 2.5, stilts: 3.9, clowncar: 1.9, clown: 1.68, lion: 2.1, hyena: 1.75, chimp: 1.7, rhino: 2.6, python: 1.5, vulture: 1.3, penguin: 1.25, crab: 0.6, diver: 2.4 };
 /** How high each low kind is hit. */
 const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT, ghoul: GHOUL_HEIGHT, glutton: GLUTTON_HEIGHT, rat: RAT_HEIGHT, roaches: 0.08, crab: CRAB_HEIGHT, ...ZOO_HEIGHT };
 interface ZombieView { model: ZombieModel; /** What the dead of the city center do besides, and what they carry. */ city?: Citizen | Carny | Docker; /** Made for one that rides the carousel. */ rides?: boolean; body?: ZombieBody; hound?: BeastBody; /** How plainly its wake shows while it swims under water, 0 to 1. */ wake?: number; /** Time and way since it was last posed. */ late: number; moved: number; stride: number; flash: number; lastX: number; lastZ: number; thrown: boolean; /** How fast its fat is swinging. */ swing: THREE.Vector3; /** Only used by those without a body class. */ grip?: Grip }
@@ -185,10 +175,10 @@ function layDown(root: THREE.Object3D, flat: number, heading: number): void {
   root.position.y += flat * 0.13;
 }
 
-/** Draws a World. It reads the simulation and never changes it. */
 /** One of the dead in the gallery. */
 export interface Exhibited { root: THREE.Object3D; tall: number; pose(dt: number): void; /** Dies, thrown over toward `heading`. */ fall(heading: number, push: number): void; remove(): void }
 
+/** Draws a World. It reads the simulation and never changes it. */
 export class SceneView {
   readonly renderer: THREE.WebGLRenderer;
   /** Share of full resolution to draw at, 1 = sharpest. */
@@ -229,9 +219,9 @@ export class SceneView {
   private readonly wrecks: Wrecks;
   /** Whatever can explode and has not. */
   private readonly barrels = new Map<number, THREE.Object3D>();
-  /** `gone` counts the seconds since it was destroyed. */
   /** They are light enough to run on filthy water. */
   private roaches?: Roaches;
+  /** `gone` counts the seconds since it was destroyed. */
   private readonly nests = new Map<number, { nest: Nest; gone: number }>();
   private readonly bolts: Bolts;
   /** The bridge of a boss, and the boss. */
@@ -260,6 +250,8 @@ export class SceneView {
   readonly bars: EnemyBars;
   private readonly rain: Rain;
   private readonly rng = makeRng(77);
+  /** Heavy feet that came down since somebody last emptied this. */
+  readonly footfalls: Footfall[] = [];
   private pain = 0;
   private shake = 0;
   private kick = 0;
@@ -334,12 +326,12 @@ export class SceneView {
     this.wrecks = new Wrecks(this.scene, floor, base);
     this.bolts = new Bolts(this.scene);
     this.boss = new BossStage(this.scene, this.effects, this.fires);
-    this.hauler = new HaulerStage(this.scene, this.effects, () => new (BODY && hasModels ? BODY : PlainHauler)());
-    this.attendant = new AttendantStage(this.scene, this.effects, base, () => new (ATTENDANT_BODY && hasModels ? ATTENDANT_BODY : PlainAttendant)());
-    this.pumper = new PumperStage(this.scene, this.effects, floor, () => new (PUMPER_BODY && hasModels ? PUMPER_BODY : PlainPumper)(), (over) => this.wrecks.hollow(over));
-    this.ratking = new RatStage(this.scene, this.effects, () => new (RATKING_BODY && hasModels ? RATKING_BODY : PlainRatKing)());
-    this.anchor = new AnchorStage(this.scene, this.effects, floor, () => new (ANCHOR_BODY && hasModels ? ANCHOR_BODY : PlainAnchor)(), makePlaza ?? plainPlaza);
-    this.ring = new RingStage(this.scene, this.effects, () => new (RING_BODY && ready(RING_READY) ? RING_BODY : PlainRingmaster)(), () => new (ELEPHANT_BODY && ready(ELEPHANT_READY) ? ELEPHANT_BODY : PlainElephant)(), makeBigTop ?? plainBigTop);
+    this.hauler = new HaulerStage(this.scene, this.effects, () => new (hasModels ? HaulerBody : PlainHauler)());
+    this.attendant = new AttendantStage(this.scene, this.effects, base, () => new (hasModels ? AttendantBody : PlainAttendant)());
+    this.pumper = new PumperStage(this.scene, this.effects, floor, () => new (hasModels ? PumperBody : PlainPumper)(), (over) => this.wrecks.hollow(over));
+    this.ratking = new RatStage(this.scene, this.effects, () => new (hasModels ? RatKingBody : PlainRatKing)());
+    this.anchor = new AnchorStage(this.scene, this.effects, floor, () => new (hasModels ? AnchorBody : PlainAnchor)(), makePlaza);
+    this.ring = new RingStage(this.scene, this.effects, () => new (ringmasterReady() ? RingmasterBody : PlainRingmaster)(), () => new (elephantReady() ? ElephantBody : PlainElephant)(), makeBigTop);
     this.fair = new FairStage(this.scene, this.effects, floor, this.player.root);
     this.zoo = new ZooStage(this.scene, this.effects, floor);
     this.docks = new DocksStage(this.scene, this.effects, floor);
@@ -484,9 +476,9 @@ export class SceneView {
     this.plants = [...old.filter((p) => p.within(this.scene)), ...joinPlants(this.scene)];
     for (const p of old) if (!this.plants.includes(p)) p.dispose();
   }
-  /** Called for every picture that is taken of the street, when its camera is in place. */
   /** Pictures under way. A mirror takes one of its own in the middle of another, and must leave the lists of that one alone. */
   private within = 0;
+  /** Called for every picture that is taken of the street, when its camera is in place. */
   private gatherFor(camera: THREE.Camera): void {
     const { moon, torch } = this;
     moon.shadow.updateMatrices(moon); torch.shadow.updateMatrices(torch);
@@ -953,9 +945,10 @@ export class SceneView {
         case 'jumperLands':
           this.effects.dust(e.x, e.z, 1.7); this.effects.pool(e.x, e.z, 0.9); this.effects.splash(e.x, 0.15, e.z, 0, Math.PI, 22, 3.2); this.effects.meatFrom(e.x, 0.3, e.z, 0, Math.PI, 5, 3);
           this.shake = Math.max(this.shake, 0.32); break;
-        case 'cartBlows':
+        case 'cartBlows': { // Most often the blast kills him too, and then nobody poses him again.
+          const c = this.zombies.get(e.id)?.city; if (c instanceof Citizen) c.blow(e.heading);
           this.effects.blast(e.x, e.z, e.radius * 0.66); this.effects.ring(e.x, e.z, e.radius, 0xffb070); this.effects.splashFire(e.x, e.z, e.radius * 0.6);
-          this.shake = Math.max(this.shake, clamp(1 - Math.hypot(e.x - player.x, e.z - player.z) / 26, 0, 1)); break;
+          this.shake = Math.max(this.shake, clamp(1 - Math.hypot(e.x - player.x, e.z - player.z) / 26, 0, 1)); break; }
         case 'bowled': this.effects.dust(e.x, e.z, 1.2); this.shake = Math.max(this.shake, 0.16); break;
         case 'bulletTime': this.effects.ring(player.x, player.z, 6, 0x9cc4ff); break;
         case 'shove': this.effects.ring(e.x, e.z, e.radius, 0x8cc4ff); break;
@@ -1452,7 +1445,7 @@ export class SceneView {
     hero.seize(dt, !!p.ailing.active.electric, this.time, m.hand);
     if (p.ailing.active.electric) this.shake = Math.max(this.shake, 0.1);
     if (this.world.opening !== null && climbOut(m.root, hero.person, this.world.opening)) m.hand.visible = false;
-    if (p.plunge) { if (jumpInto) jumpInto(m.root, hero.person, p.plunge.t, p.plunge, { x: p.plunge.mx, z: p.plunge.mz }); else this.plunge(p.plunge); }
+    if (p.plunge) jumpInto(m.root, hero.person, p.plunge.t, p.plunge, { x: p.plunge.mx, z: p.plunge.mz });
     if (p.aiming) {
       const held = this.throwing.held[p.throwable];
       hero.person.bones.gripR.getWorldPosition(held.position);
@@ -1551,9 +1544,10 @@ export class SceneView {
       if (!view) this.zombies.set(z.id, (view = this.dress(z, this.world.level.crew, this.rng)));
       if (view.rides && z.state !== 'rides' && view.model.person) { view.rides = false; view.city = isCarny(z, this.world.level.crew) ? this.carny(view.model.root, view.model.person, z) : undefined; }
       this.poseZombie(z, view, dt);
+      if (view.body?.landed) this.footfall(z, view.body);
       if (z.climb !== undefined) {
         const { root, person } = view.model;
-        if (climbOver && person) climbOver(root, person, z.climb, WALL.high, WALL.deep);
+        if (person) climbOver(root, person, z.climb, WALL.high, WALL.deep);
         else { const k = z.climb, back = WALL.deep * (1 - k); root.position.x -= Math.sin(z.heading) * back; root.position.z -= Math.cos(z.heading) * back; root.position.y += k < 0.6 ? lerp(-1.7, WALL.high, k / 0.6) : lerp(WALL.high, 0, (k - 0.6) / 0.4); }
       }
       this.stir(z, view, dt);
@@ -1569,6 +1563,16 @@ export class SceneView {
       (view.city as Carny | undefined)?.gone?.(); this.discard(view.model);
       this.zombies.delete(id);
     }
+  }
+
+  /** A heavy foot comes down. Whoever plays the sounds takes `footfalls` from here. */
+  private footfall(z: Zombie, body: ZombieBody): void {
+    const at = body.landed!, heavy = TREADS[z.kind], sin = Math.sin(z.heading), cos = Math.cos(z.heading);
+    body.landed = null;
+    if (!heavy || z.under || z.climb !== undefined || z.state === 'down' || !this.near(z, 20, 16)) return;
+    const x = z.x + sin * at.ahead + cos * at.left, y = z.z + cos * at.ahead - sin * at.left;
+    this.footfalls.push({ x, z: y, heavy });
+    if (this.world.wet(x, y) < 0.05) this.effects.tread(x, y, heavy);
   }
 
   /** What a body does to the water it is in: a wake above one that swims under it, and splashes round one that wades. */

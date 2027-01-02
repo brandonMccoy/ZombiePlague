@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { Elephant, ELEPHANT_BONES, ELEPHANT_SIZE as SIZE, elephantReady, TRUNK, type BeastSkin, type ElephantBone } from '../assets/elephant';
 import { ELEPHANT } from '../data/ringmaster';
-import { clamp, lerp, makeRng } from '../sim/math';
-import { flat, less, plus, smooth, turned, wrap, type Flat } from './limb';
+import { clamp, lerp, makeRng, smoothstep } from '../sim/math';
+import { flat, less, plus, turned, wrap, type Flat } from './limb';
 import { Jolt } from './motion';
 import type { ElephantLook, ElephantPose } from './ringlook';
 import { Grip, shake } from './seizure';
@@ -37,7 +37,7 @@ const between = (a: Stance, b: Stance, k: number) => Object.fromEntries(KEYS.map
 function along(t: number, keys: readonly (readonly [number, Stance])[]): Stance {
   let i = 0; while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
   const [t0, a] = keys[i], [t1, b] = keys[Math.min(i + 1, keys.length - 1)];
-  return between(a, b, t1 > t0 ? smooth(t0, t1, t) : 1);
+  return between(a, b, t1 > t0 ? smoothstep(t0, t1, t) : 1);
 }
 /** Head thrown up, trunk in the air like an S, ears wide. */
 const TRUMPET = s({ body: [0.03, -0.02, -0.10, 0], head: [-0.30, -0.22, 0, 0, 0.55], ears: [1], trunk: [-0.95, -0.62, -0.42, -0.22, 0.10, 0.34, 0.42, 0.40], tail: [0.8] });
@@ -67,7 +67,7 @@ function doing(b: ElephantPose): [Stance, number] {
     case 'stomp': return w ? [along(t, [[0, rest], [0.62, REARS], [1, REARS]]), 22] : h ? [STAMPS, 40] : [along(t, [[0, STAMPS], [0.35, STAMPS], [1, rest]]), 16];
     case 'spray': return w ? [along(t, [[0, rest], [0.35, SUCKS], [0.72, SUCKS], [1, SPRAYS]]), 22] : h ? [SPRAYS, 24] : [along(t, [[0, SPRAYS], [1, rest]]), 12];
     case 'stunned': return w ? [REELS, 20] : h ? [along(t, [[0, REELS], [0.10, DAZED_], [1, DAZED_]]), 12] : [along(t, [[0, DAZED_], [1, rest]]), 14];
-    case 'fall': return w ? [along(t, [[0, REELS], [0.35, REELS], [0.6, KNEELS], [1, KNEELS]]), 16] : [s({ side: [t * t] }, between(KNEELS, DEAD, smooth(0, 1, t))), 60];
+    case 'fall': return w ? [along(t, [[0, REELS], [0.35, REELS], [0.6, KNEELS], [1, KNEELS]]), 16] : [s({ side: [t * t] }, between(KNEELS, DEAD, smoothstep(0, 1, t))), 60];
     case 'down': return [DEAD, 60];
     default: return [rest, 6];
   }
@@ -111,7 +111,7 @@ class RealElephant implements ElephantLook {
 
     const spin = dt > 0 ? wrap(b.heading - this.heading) / dt : 0; this.heading = b.heading;
     this.turn += (clamp(spin, -2.5, 2.5) - this.turn) * ease(5); this.pace += (b.speed - this.pace) * ease(10);
-    const fast = smooth(ELEPHANT.walk * 1.4, ELEPHANT.charge.speed * 0.7, this.pace), going = clamp(this.pace / (ELEPHANT.walk * 0.5), 0, 1), steps = dead ? 0 : Math.max(going, 0);
+    const fast = smoothstep(ELEPHANT.walk * 1.4, ELEPHANT.charge.speed * 0.7, this.pace), going = clamp(this.pace / (ELEPHANT.walk * 0.5), 0, 1), steps = dead ? 0 : Math.max(going, 0);
     // On the spot it treads from foot to foot as it turns.
     this.shuffle += dt * 0.55 * clamp(Math.abs(this.turn), 0, 1) * (1 - going);
     const gait = going > 0.03 ? b.gait : (this.shuffle % 1), beat = gait * TAU, walks = Math.max(going, clamp(Math.abs(this.turn) * 0.8, 0, 1) * 0.5) * (dead ? 0 : 1);
@@ -139,14 +139,14 @@ class RealElephant implements ElephantLook {
     TRUNK.forEach((name, i) => {
       const loose = i / 7, bend = now.trunk[i], wave = dead ? 0 : (0.05 + 0.04 * loose) * Math.sin(time * 1.3 - i * 0.7) + aims * 0.03 * Math.sin(time * 31 - i * 1.5) * Number(b.phase === 'hit');
       // It hangs by itself, whatever the head does.
-      last = lerp(last, dead ? last : g.chest * 0.4, i === 0 ? 0.55 : 0.1) + bend + w[2] * 0.4 + wave + j(20 + i) * 0.3; g[name] = last;
+      last = lerp(last, dead ? last : g.chest * 0.4, i === 0 ? 0.55 : 0.1) + bend + w[2] * 0.4 + wave + j(20 + i) * 0.3; g[name] = last + it.curl[i];
     });
 
     // Legs.
     const duty = lerp(0.70, 0.46, fast), reach = (duty * ELEPHANT.stride) / SIZE; bones.hips.position.set(rock * 0.25, pelvis[0], pelvis[1]);
     LEGS.forEach(({ bones: [upper, lower, foot], front, m }, i) => {
       const p = (((gait - (i + 1) / 4) % 1) + 1) % 1, own = front && m < 0 ? 1 : 0; let along = 0, up = 0, toe = 0;
-      if (p < duty) along = 0.5 - p / duty; else { const q = (p - duty) / (1 - duty); along = -0.5 + smooth(0, 1, q); up = Math.sin(q * Math.PI) * lerp(0.075, 0.17, fast); toe = Math.sin(q * Math.PI) * lerp(0.35, 0.75, fast) * (q < 0.5 ? 1 : 0.6); }
+      if (p < duty) along = 0.5 - p / duty; else { const q = (p - duty) / (1 - duty); along = -0.5 + smoothstep(0, 1, q); up = Math.sin(q * Math.PI) * lerp(0.075, 0.17, fast); toe = Math.sin(q * Math.PI) * lerp(0.35, 0.75, fast) * (q < 0.5 ? 1 : 0.6); }
       const rake = b.act === 'charge' && b.phase === 'windup' && b.t > 0.45 && own ? 1 : 0, r = rake * ((time * 2.6) % 1), scrape = rake ? (r < 0.4 ? [0.16 - 0.3 * (r / 0.4), 0.10 * Math.sin((r / 0.4) * Math.PI)] : [-0.14 + 0.3 * ((r - 0.4) / 0.6), -0.05]) : [0, 0];
       const push = now.feet[front ? 0 : 2] + own * now.feet[4] + scrape[0], raise = now.feet[front ? 1 : 3] + own * now.feet[5] + Math.max(0, scrape[1]), rest = flat(at[foot]);
       const goal: Flat = [rest[0] + up * walks + raise + Math.max(0, j(8 + i)) * 0.05, rest[1] + along * reach * going + push + j(12 + i) * 0.03], base = front ? g.chest : g.hips, from = front ? plus(chest, turned(less(flat(at[upper]), flat(at.chest)), g.chest)) : plus(pelvis, turned(less(flat(at[upper]), flat(at.hips)), g.hips));

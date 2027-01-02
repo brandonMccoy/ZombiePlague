@@ -25,6 +25,21 @@ const width = (id: string, share: number) => changed(id, `${(share * 100).toFixe
 
 export type Screen = 'film' | 'start' | 'splash' | 'loading' | 'menu' | 'levels' | 'playing' | 'map' | 'paused' | 'levelup' | 'dead' | 'waves' | 'name' | 'over' | 'settings' | 'gallery' | 'quit';
 
+/** What the box at the top says: the wave, what is left of the boss, or how far it is to go. */
+export function scoreOf(world: World): { main: string; more: string } {
+  const { goal } = world.level, { wave, boss, levelBoss } = world;
+  if (wave) {
+    const left = world.zombies.length + wave.coming.reduce((sum, g) => sum + g.count, 0);
+    return { main: wave.number ? `Wave ${wave.number}` : 'Get ready', more: wave.rest > 0 ? `next in ${Math.ceil(wave.rest)}` : `${left} left` };
+  }
+  if (boss && boss.deadFor < 0) return { main: bossName(world.level)!, more: `${boss.alive.length} ${boss.alive.length === 1 ? 'head' : 'heads'} left` };
+  if (levelBoss?.alive) return { main: bossName(world.level)!, more: `${Math.ceil(levelBoss.share * 100)}% left` };
+  // Nobody has to walk out of the ring or off the ice: the level ends by itself.
+  if (world.ringmaster || world.bear) return { main: '', more: '' };
+  const more = boss ? 'to the end of the bridge' : world.hauler ? 'to the alley in the west' : world.attendant ? 'to the stairs' : world.pumper ? 'to the hole' : world.ratking ? 'to the ladder' : world.anchor ? 'to the park' : world.captain ? 'to the gate' : 'name' in goal ? `to ${goal.name}` : '';
+  return { main: `${Math.round(world.toGoal ?? 0)} m`, more };
+}
+
 /** Health, ammo, XP and menus, drawn as HTML over the game. */
 export class Hud {
   private slotsKey = '';
@@ -63,22 +78,9 @@ export class Hud {
     width('xp-fill', xp.xp / xp.xpNeeded);
     text('level', `Level ${xp.level}`);
     text('xp-text', `${xp.xp} / ${xp.xpNeeded} XP`);
-    const { goal } = world.level, { wave } = world;
-    if (wave) {
-      const left = world.zombies.length + wave.coming.reduce((sum, g) => sum + g.count, 0);
-      text('score-main', wave.number ? `Wave ${wave.number}` : 'Get ready');
-      text('score-more', wave.rest > 0 ? `next in ${Math.ceil(wave.rest)}` : `${left} left`);
-    } else if (world.boss && world.boss.deadFor < 0) {
-      const left = world.boss.alive.length;
-      text('score-main', bossName(world.level)!);
-      text('score-more', `${left} ${left === 1 ? 'head' : 'heads'} left`);
-    } else if (world.hauler?.alive || world.attendant?.alive || world.pumper?.alive || world.ratking?.alive || world.anchor?.alive || world.ringmaster?.alive || world.captain?.alive) {
-      text('score-main', bossName(world.level)!);
-      text('score-more', `${Math.ceil((world.hauler ?? world.attendant ?? world.pumper ?? world.ratking ?? world.anchor ?? world.ringmaster ?? world.captain)!.share * 100)}% left`);
-    } else {
-      text('score-main', `${Math.round(world.toGoal ?? 0)} m`);
-      text('score-more', world.ringmaster ? '' : world.boss ? 'to the end of the bridge' : world.hauler ? 'to the alley in the west' : world.attendant ? 'to the stairs' : world.pumper ? 'to the hole' : world.ratking ? 'to the ladder' : world.anchor ? 'to the park' : world.captain ? 'to the gate' : 'name' in goal ? `to ${goal.name}` : '');
-    }
+    const score = scoreOf(world);
+    text('score-main', score.main);
+    text('score-more', score.more);
     // A gun loaded shell by shell can fire at any point, so its count stays on show.
     const { shells }: WeaponDef = WEAPONS[w.id], reloading = p.reloading > 0;
     text('mag', reloading && !shells ? '…' : String(w.mag));

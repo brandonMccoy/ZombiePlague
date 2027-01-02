@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { needsOf } from '../src/assets/supplies';
 import { cast } from '../src/data/gallery';
 import { LEVELS, WAVES_ENTRY } from '../src/data/levels';
+import { EVERYWHERE, LOCALS } from '../src/data/locals';
 
 describe('the dead made by Brandon', () => {
+  it('take the place of the older brutes, and there are some of each kind in the first two levels', () => {
+    for (const { def } of [WAVES_ENTRY, ...LEVELS]) if (!def.crew) for (const who of LOCALS.brute) expect(needsOf(def).folks.includes(who)).toBe(EVERYWHERE.includes(who));
+    for (const { def } of LEVELS.slice(0, 2)) for (const kind of ['walker', 'runner', 'brute'] as const) expect(LOCALS[kind].filter((w) => needsOf(def).folks.includes(w)).length).toBeGreaterThan(1);
+  });
   it('walk only the first two levels', () => {
     for (const who of ['townsman', 'townswoman', 'biker'] as const) expect(LEVELS.map((l) => needsOf(l.def).folks.includes(who))).toEqual(LEVELS.map((_, i) => i < 2));
   });

@@ -95,7 +95,6 @@ export function zooWalls(level: LevelDef): THREE.Object3D[] {
 
 /** Where the track goes through a low fence. */
 const GAP = 1.9;
-export interface Swing { leaf: THREE.Object3D; x: number; z: number; metres: number }
 /** The low green fences, with a gate wherever the train goes through one. */
 export function zooRails(): { fixed: THREE.Object3D[]; gates: THREE.Object3D[] } {
   const lots = new Lots(), gates: THREE.Object3D[] = [];

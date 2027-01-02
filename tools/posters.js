@@ -1,7 +1,10 @@
 // Makes the pictures of level selection, one for each level and one for its boss, with the game's own models and light.
 //   node tools/shoot.mjs tools/posters.js src/assets/posters 1280 720
+// Poses differ each time, so take several of each boss with TAKES and look at them before using them.
 // To make only some of them, change ONLY to a list of level ids.
 const ONLY = null;
+/** More than 1 takes that many of each boss, a moment apart and from both sides, to pick the best from. They get a number behind the name. */
+const TAKES = 1;
 const { view } = game, R = Math.PI / 180, SIZE = [960, 540];
 const still = { moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false, aimAssist: false, reload: false, cycleWeapon: 0, selectWeapon: null };
 let step;
@@ -37,7 +40,7 @@ async function poster(name, x, y, z, yaw, pitch, distance, fov, bright = 1) {
 }
 
 /** Where the hero stands and looks: x, z, degrees. */
-const PLACES = { 'way-out': [-24, 1, 90], garage: [227.1, -8.9, 270], forest: [0, 2, 180], town: [62, -162, 270], sewer: [6, 0.5, 90], city: [0, -8, 180], park: [0, 10, 180], zoo: [72, -84, 180], docks: [4, 0, 180] };
+const PLACES = { 'way-out': [-24, 1, 90], garage: [227.1, -8.9, 270], forest: [0, 2, 180], town: [30, -162, 90], sewer: [30, -112, 90], city: [0, -8, 180], park: [0, 10, 180], zoo: [72, -84, 180], docks: [4, -30, 180] };
 /** The dead before them: kind, metres ahead, metres to the side. */
 const DEAD = [['walker', 5, -1.8], ['runner', 6.6, -0.1], ['walker', 7.8, -3.6], ['walker', 9, 2.2], ['walker', 10.5, -1.6], ['runner', 12, -5], ['walker', 13.5, 3.8], ['walker', 15, -3], ['walker', 17, 0.6], ['walker', 19, -5.5]];
 const ZOO_DEAD = [['hyena', 5, -2], ['walker', 6.4, 0.6], ['hyena', 7.4, -4.2], ['rhino', 10.5, -1.6], ['walker', 9, 2.8], ['runner', 12.5, -5.6], ['walker', 13.5, 4], ['walker', 16, 1]];
@@ -48,8 +51,11 @@ async function level(id) {
   tools.at(x, z, f); run(0.3); game.world.zombies = [];
   for (const [kind, a, b] of id === 'zoo' ? ZOO_DEAD : id === 'docks' ? DOCK_DEAD : DEAD) tools.zombie(kind, ...at(a, b), 'chase', f + 180);
   run(0.35, { aimX: s[0], aimZ: s[1] }, 1);
+  // Up close the torch would turn the dead white.
+  const { torch } = view, full = torch.intensity; torch.intensity = full * 0.4;
   const [cx, cz] = at(3, 0.2);
-  await poster(id, cx, view.base(x, z) + 1.3, cz, f + 180 - 17, 1, 6, 46, 1.45);
+  await poster(id, cx, view.base(x, z) + 1.3, cz, f + 180 - 17, 1, 6, 46, 1.35);
+  torch.intensity = full;
 }
 
 /** Of each boss: seconds into the fight, height looked at, metres away, lens, degrees to the side and up, light, metres looked at beside it. */
@@ -63,10 +69,12 @@ async function boss(id) {
   for (let i = 0; i < 70 && foe()?.phase !== 'fight'; i++) { run(0.5, {}, 15); if (id === 'forest' && !foe() && i > 6) p.x += 3; /* Past the cars, which stand elsewhere each time. */ }
   w.pickups = [];
   const [after, y, distance, fov, side, up, bright] = BOSSES[id];
-  run(after, id === 'forest' ? { aimX: -1 } : {});
-  const f = foe(), z = f.zombie ?? f.main?.zombie ?? f.heads[1].zombie, x0 = f.x ?? z.x, z0 = f.z ?? z.z;
-  const toward = id === 'forest' ? 90 : Math.atan2(p.x - x0, p.z - z0) / R;
-  await poster(`${id}-boss`, x0 + (id === 'forest' ? 6 : 0), view.base(x0, z0) + y, z0, toward + side, up, distance, fov, bright);
+  for (let take = 0; take < TAKES; take++) {
+    run(take ? 0.8 : after, id === 'forest' ? { aimX: -1 } : {});
+    const f = foe(), z = f.zombie ?? f.main?.zombie ?? f.heads[1].zombie, x0 = f.x ?? z.x, z0 = f.z ?? z.z;
+    const toward = id === 'forest' ? 90 : Math.atan2(p.x - x0, p.z - z0) / R;
+    await poster(`${id}-boss${TAKES > 1 ? `-${take}` : ''}`, x0 + (id === 'forest' ? 6 : 0), view.base(x0, z0) + y, z0, toward + (take % 2 ? -side : side), up, distance, fov, bright);
+  }
 }
 
 for (const { id } of game.levels) if (!ONLY || ONLY.includes(id)) { await level(id); await boss(id); }

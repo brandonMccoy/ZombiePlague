@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { movingMaterial, movingPicture } from '../assets/moving';
 import { ANCHOR_ACTS, WEATHER, type Weather } from '../data/anchor';
+import { drawAd } from '../assets/ads';
 import { drawDifficulties, drawLogo, drawLowerThird } from '../assets/broadcast';
 import { NETWORK } from '../data/city';
 import type { Anchor } from '../sim/anchor';
@@ -31,8 +32,6 @@ export function weatherSign(g: G, kind: Weather, x: number, y: number, s: number
   }
   g.restore();
 }
-
-const drawAd = Object.values(import.meta.glob<(g: G, id: string, x: number, y: number, w: number, h: number, t?: number) => void>('../assets/ads.ts', { eager: true, import: 'drawAd' }))[0];
 
 /** What the giant screen over the studio shows: the fight live, the weather map, a commercial, static, and the card at the end. */
 export class AnchorScreen {
@@ -114,7 +113,7 @@ export class AnchorScreen {
   /** Two of them, one for his own hair spray and one for something the city no longer needs. */
   private ad(t: number, word: (s: string, x: number, y: number, size: number, color: string, align?: CanvasTextAlign) => void): void {
     const { g } = this;
-    if (t > ANCHOR_ACTS.break.hit * 0.55 && drawAd) { drawAd(g, 'perfume', 0, 0, W, H, t); return; }
+    if (t > ANCHOR_ACTS.break.hit * 0.55) { drawAd(g, 'perfume', 0, 0, W, H, t); return; }
     const b = g.createLinearGradient(0, 0, W, H); b.addColorStop(0, '#ff7ab8'); b.addColorStop(1, '#ffd23c');
     g.fillStyle = b; g.fillRect(0, 0, W, H);
     g.save(); g.translate(170, H / 2); g.globalAlpha = 0.25; g.fillStyle = '#fff';

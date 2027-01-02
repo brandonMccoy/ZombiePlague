@@ -77,7 +77,6 @@ function material(): THREE.MeshStandardMaterial {
 export function hullIn(i: number, x = 0, z = 0, heading = 0, fast: number | null = null, half = 10.6, wide = 3.2): void { u.hullAt.value[i].set(x, z, heading, 0); u.hull.value[i].set(half, wide, fast ?? 0, fast === null ? 0 : 1); }
 /** Shows the shadow of a swimmer, `depth` metres of water over its back. `heading` in radians, 0 is +z. */
 export function shadeIn(i: number, x = 0, z = 0, heading = 0, depth = 0, seen = 0): void { u.shadeAt.value[i].set(x, z, heading, 0); u.shade.value[i].set(depth, seen); }
-export const MOST_SHADES = SHADES;
 export function stillRiver(): void { for (let i = 0; i < HULLS; i++) hullIn(i); for (let i = 0; i < SHADES; i++) shadeIn(i); }
 
 export interface River { root: THREE.Object3D; /** `flowX`: metres of water that have gone by, on top of the current. */ update(dt: number, time: number, flowX?: number): void }

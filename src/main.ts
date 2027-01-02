@@ -16,6 +16,7 @@ import { World } from './sim/world';
 import { Sound } from './view/audio';
 import { Display } from './view/display';
 import { Gallery } from './view/gallery/gallery';
+import { playSplash } from './view/splash';
 import { Hud, type Screen } from './view/hud';
 import { comingTo, escapeReady, Reel, rehearse, rescueReady, type Title, type Waking } from './view/film/reel';
 import { LevelUpScreen } from './view/levelup';
@@ -70,10 +71,10 @@ let found = new Discovery(world.level);
 const map = new MapView();
 map.reset(world, found);
 document.getElementById('version')!.textContent = `v${__VERSION__} beta${__TRIAL__ && `, ${__TRIAL__}`}`;
-// How far along each step is, and about how long it takes, both as measured in Chrome.
 /** A pack is missing, so there is nothing to go on with. */
 const broken = (error: unknown): void => { console.error('The game cannot go on', error); document.getElementById('broken')!.hidden = false; };
 addEventListener('unhandledrejection', (e) => { if (document.body.hasAttribute('data-loading')) broken(e.reason); });
+// How far along each step is, and about how long it takes, both as measured in Chrome.
 await flowTo(0.38, 700);
 const [settle] = await Promise.all([gather(world.level), loadBasics()]);
 settle();
@@ -421,8 +422,6 @@ function quit(): void { go('quit'); window.close(); }
 
 // ---- the opening
 
-// Loaded this way so the game also builds without it.
-const splashes = import.meta.glob<{ playSplash(host: { renderer: SceneView['renderer']; audio: Sound['outputs'] }): { done: Promise<void>; skip(): void } }>('./view/splash.ts', { eager: true });
 let splash: { done: Promise<void>; skip(): void } | null = null;
 let starting = false, refused = false;
 
@@ -436,7 +435,7 @@ async function start(): Promise<void> {
   fillMain();
   go('splash');
   try {
-    splash = Object.values(splashes)[0]?.playSplash({ renderer: view.renderer, audio: sound.outputs }) ?? null;
+    splash = playSplash({ renderer: view.renderer, audio: sound.outputs });
     await splash?.done;
   } catch (error) { console.error('The splash screen failed', error); }
   splash = null;
@@ -623,7 +622,7 @@ function react(dt: number): void {
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
   }
-  sound.streets(world, events, dt);
+  sound.streets(world, events, dt, view.footfalls.splice(0));
 }
 
 // For trying things from the browser console with `npm run dev`. Left out of builds.

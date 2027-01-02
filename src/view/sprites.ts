@@ -44,6 +44,8 @@ export interface Sprite {
   /** Seconds. */
   life: number;
   color?: number;
+  /** Light that a puff without heat has of its own, so that dust shows even where the street is dark. */
+  pale?: number;
   alpha?: number;
   /** First cell, and for films the last. */
   cell?: number; last?: number;
@@ -146,10 +148,10 @@ export class Sprites {
             vec3 t = vFilm.x < 0.5 ? film(blast, 6.0) : film(puff, 6.0);
             // It thins out from its edges in, and no hard rim is left glowing.
             a = smoothstep(0.0, 1.0, t.b) * smoothstep(1.0 - vAlpha, 1.55 - vAlpha, t.b + 0.45 - 0.5 * length(vUv - 0.5)) * min(1.0, vAlpha * 1.6);
-            float h = t.r * 1.6 * vFilm.z * smoothstep(0.25, 0.95, t.b);
+            float h = t.r * 1.6 * max(vFilm.z, 0.0) * smoothstep(0.25, 0.95, t.b);
             // From deep red through orange to white, as burning petrol does.
             vec3 fire = vec3(1.0, 0.16, 0.012) * h * 2.4 + vec3(1.0, 0.4, 0.06) * h * h * h * 3.2;
-            c = vTint.rgb * vLit * (0.12 + t.g * 1.05) + fire;
+            c = vTint.rgb * (vLit + max(-vFilm.z, 0.0)) * (0.12 + t.g * 1.05) + fire;
           } else if (vFilm.x < 2.5) {
             vec3 t = texture2D(bits, cellAt(vFilm.y, 4.0)).rgb;
             a = t.b * vAlpha;
@@ -180,7 +182,7 @@ export class Sprites {
   add(s: Sprite): void {
     if (this.live.length >= MAX) this.live.shift();
     this.live.push({
-      vx: 0, vy: 0, vz: 0, end: s.size, color: 0xffffff, alpha: 1, cell: 0, last: s.cell ?? 0, heat: 0, glows: false, turn: 0, spin: 0, drag: 0, gravity: 0, wide: 1, flies: false, wait: 0, hold: 0.5,
+      vx: 0, vy: 0, vz: 0, end: s.size, color: 0xffffff, pale: 0, alpha: 1, cell: 0, last: s.cell ?? 0, heat: 0, glows: false, turn: 0, spin: 0, drag: 0, gravity: 0, wide: 1, flies: false, wait: 0, hold: 0.5,
       ...s, y: s.y + this.ground, ground: this.ground, sheet: SHEET[s.look], age: -(s.wait ?? 0), ax: s.along?.x ?? 0, ay: s.along?.y ?? 0, az: s.along?.z ?? 0, tint: new THREE.Color(s.color ?? 0xffffff),
     });
   }
@@ -218,7 +220,7 @@ export class Sprites {
         this.shape.setXYZW(k, size, size * s.wide, s.turn, alpha);
       }
       this.tint.setXYZW(k, s.tint.r, s.tint.g, s.tint.b, s.ground);
-      this.film.setXYZW(k, s.sheet, s.cell + (s.last - s.cell) * t, s.heat * (s.sheet === 2 || s.sheet === 4 ? 1 - t * 0.6 : (1 - t) ** 2.2), s.glows ? 1 : s.sheet === 3 || s.ax || s.az ? 2 : 0);
+      this.film.setXYZW(k, s.sheet, s.cell + (s.last - s.cell) * t, s.pale ? -s.pale : s.heat * (s.sheet === 2 || s.sheet === 4 ? 1 - t * 0.6 : (1 - t) ** 2.2), s.glows ? 1 : s.sheet === 3 || s.ax || s.az ? 2 : 0);
       k++;
     }
     for (const a of [this.place, this.shape, this.tint, this.film, this.way]) { a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true; }

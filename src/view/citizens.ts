@@ -1,15 +1,13 @@
 import * as THREE from 'three';
-import { BIKE, CART_GRIPS, Carried, makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield, type Bike, type Cart } from '../assets/citygear';
+import { BIKE, Carried, makeBag, makeBentBike, makeBike, makeBriefcase, makeBurntCart, makeCart, makeShield, type Bike, type Cart } from '../assets/citygear';
 import type { Person } from '../assets/people';
 import { CART, COURIER, HUG, SHIELD, type ZombieDef, type ZombieId } from '../data/zombies';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, over, smooth } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import { legTo } from './attendant';
 import { armAt, armTo, chestOf, head, spine } from './motion';
 
 /** How the dead of the city center move, on top of the shambling and running that every zombie does, and the things they ride, push and carry. */
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), hipsTurn = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ'), at = new THREE.Vector3(), pole = new THREE.Vector3(), foot = new THREE.Vector3(), v1 = new THREE.Vector3();
 const SIDES = [['L', 1], ['R', -1]] as const;
 type J = Parameters<Person['turn']>[0];
@@ -61,10 +59,10 @@ export class Litter {
   clear(): void { for (const l of this.list) l.o.removeFromParent(); this.list = []; }
 }
 
-/** What the city's dead ask of the scene. `y` is above the floor. */
 /** How the courier lies on his back: height of his hips, and how far he leans back. */
 const PROPPED = { y: 0.18, back: 1.48 };
 
+/** What the city's dead ask of the scene. `y` is above the floor. */
 export interface CityHooks {
   litter: Litter;
   floor(x: number, z: number): number;
@@ -91,8 +89,8 @@ function shadeOf(scene: THREE.Object3D): THREE.Mesh {
 }
 
 const OWN: ReadonlySet<ZombieId> = new Set<ZombieId>(['courier', 'riot', 'mascot', 'jumper', 'vendor']);
-/** Whether this one needs a Citizen on top of its body. */
-export const isCitizen = (z: Zombie, crew?: string): boolean => OWN.has(z.kind) || (crew === 'city' && z.kind === 'walker' && z.id % 5 < 3);
+/** Whether this one needs a Citizen on top of its body. Few walkers carry anything, as it hides the wounds on their chests. */
+export const isCitizen = (z: Zombie, crew?: string): boolean => OWN.has(z.kind) || (crew === 'city' && z.kind === 'walker' && z.id % 5 < 2);
 
 export class Citizen {
   private readonly kind: ZombieId;
@@ -124,7 +122,7 @@ export class Citizen {
     if (z.kind === 'walker') {
       const pick = z.id % 5, hand = (S: 'L' | 'R', o: THREE.Object3D, long: number) => root.add(new Carried(o, p.bones[`grip${S}`], root, long, () => hooks.floor(root.position.x, root.position.z)));
       if (pick === 0) hand('R', makeBriefcase(), 0.36);
-      else { hand('L', makeBag((1 + (z.id % 3)) as 1 | 2 | 3), 0.5); if (pick === 2) hand('R', makeBag((1 + ((z.id + 1) % 3)) as 1 | 2 | 3), 0.5); }
+      else hand('L', makeBag((1 + (z.id % 3)) as 1 | 2 | 3), 0.5);
     }
     root.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
   }
@@ -346,13 +344,13 @@ export class Citizen {
     const cart = this.cart;
     if (!cart) return;
     const charge = z.state === 'charge', wind = z.state === 'windup' ? smooth(1 - z.timer / def.windup) : 0, e = 1 - Math.exp(-(charge ? 25 : 10) * dt), going = clamp(this.speed(z, dt), 0, 7);
-    this.push += ((charge ? 0.12 : -0.34 * wind) - this.push) * e; this.flail += ((charge ? 0.55 : 0.2 - 0.3 * wind) - this.flail) * e;
+    this.push += ((charge ? 0.12 : -cart.back * wind) - this.push) * e; this.flail += ((charge ? 0.55 : 0.2 - 0.3 * wind) - this.flail) * e;
     const rattle = Math.sin(time * 31 + z.id) * 0.012 * Math.min(1.6, going / 2), g = cart.group;
-    g.position.set(0, Math.abs(rattle) * 0.7, CART.ahead + this.push).divideScalar(s); g.rotation.set(-0.12 * wind + rattle * 0.6, 0, rattle * 0.8);
-    cart.umbrella.rotation.z = -0.09 + Math.sin(time * 2.7 + z.id) * 0.03 + rattle * 3; cart.umbrella.rotation.x = (charge ? -0.14 : 0) + rattle * 2;
-    spine(p, this.flail, 0, Math.sin(time * 2.2) * 0.04); head(p, -this.flail * 0.7, Math.sin(time * 1.4 + z.id) * 0.2, Math.sin(time * 1.1) * 0.2);
+    g.position.set(0, Math.abs(rattle) * 0.7, CART.ahead - cart.near + this.push).divideScalar(s); g.rotation.set(-0.12 * wind + rattle * 0.6, 0, rattle * 0.8);
+    if (cart.wheels) { for (const w of cart.wheels) w.rotation.x += (going * dt) / 0.265; cart.umbrella.rotation.set(Math.abs(rattle) * 4, 0, rattle * 3); } else { cart.umbrella.rotation.z = -0.09 + Math.sin(time * 2.7 + z.id) * 0.03 + rattle * 3; cart.umbrella.rotation.x = (charge ? -0.14 : 0) + rattle * 2; }
+    spine(p, this.flail + cart.lean, 0, Math.sin(time * 2.2) * 0.04); head(p, -(this.flail + cart.lean) * 0.7, Math.sin(time * 1.4 + z.id) * 0.2, Math.sin(time * 1.1) * 0.2);
     root.updateMatrixWorld(true); chestOf(p);
-    for (const [S, m] of SIDES) { at.set(m * CART_GRIPS.x, CART_GRIPS.y + 0.04, CART.ahead + this.push + CART_GRIPS.z - 0.03).divideScalar(s); armTo(p, S, at, pole.set(m * 0.9, -0.6, -0.5), turned(-1.2, 0, 0), 1.4); }
+    for (const [S, m] of SIDES) { at.set(m * cart.grips.x, cart.grips.y, CART.ahead - cart.near + this.push + cart.grips.z).divideScalar(s); armTo(p, S, at, pole.set(m * 0.9, -0.6, -0.5), turned(-1.2, 0, 0), 1.4); }
     if (z.cart < 0.5) { cart.tank.getWorldPosition(v1); const sin = Math.sin(z.heading), cos = Math.cos(z.heading); this.hooks.jet(z.x + sin * (CART.ahead + 0.9) + cos * 0.2, 0.75, z.z + cos * (CART.ahead + 0.9) - sin * 0.2, z.heading + 0.5, 1 - z.cart * 2); }
   }
   private lastX = NaN;
@@ -374,6 +372,8 @@ export class Citizen {
   private shade?: THREE.Mesh;
   private clearShade(): void { if (this.shade) { this.shade.removeFromParent(); (this.shade.material as THREE.Material).dispose(); this.shade = undefined; } }
 
+  /** His cart goes up. */
+  blow(heading: number): void { if (this.cart) this.wreck({ heading }, true); }
   /** It died. What it held stays behind. */
   die(z: { heading: number; push: number }): void {
     const sin = Math.sin(z.heading), cos = Math.cos(z.heading), way = this.root.rotation.y;

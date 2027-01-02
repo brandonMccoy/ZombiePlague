@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { type Breed, breedOf, hasBreed, lightEyes, loadBreed, pickBreed } from './breeds';
+import { type Breed, breedOf, lightEyes, loadBreed, pickBreed } from './breeds';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * The undead dog and the police dog of the city center. Both are Brandon's own, see art/tripo_beasts.py. The dog made by art/dog.py is kept
  * in art/library/dog/hand-made/. Like the other models they are not in the repository, and without them a plain one of boxes stands in.
  */
-export const hasDog = hasBreed('dog');
 
 /** The dog of boxes. Bone: its parent, where it turns and where it ends on the standing dog, metres. Same as in art/dog.py. */
 const LAYOUT = {

@@ -34,7 +34,7 @@ function oddOne(z: Zombie, group: THREE.Object3D): Exhibited | null {
       const out = z.state === 'recover', drives = z.state === 'chase';
       time += dt; open += (Number(out) - open) * (1 - Math.exp(-9 * dt));
       car.group.position.set(z.x, drives ? Math.abs(Math.sin(time * 17)) * 0.05 : 0, z.z); car.group.rotation.set(0, z.heading - Math.PI / 2, 0);
-      car.door(open); car.shake(out ? 1 : drives ? 0.35 : 0);
+      car.roll(); car.door(open); car.shake(out ? 1 : drives ? 0.35 : 0);
     },
   };
 }

@@ -167,4 +167,3 @@ export function makeFenceEnd() {
   return { group, burst(k: number) { whole.visible = k <= 0; ruin.visible = k > 0; } };
 }
 /** The film looks for it in both files. */
-export { makeParkLights } from './rides';

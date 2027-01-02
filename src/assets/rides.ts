@@ -7,6 +7,7 @@ import { board, letters } from './city';
 import { Kit, mergeModels } from './kit';
 import { hasModel } from './models';
 import { makeBalloon } from './parkgear';
+import { hasThing, makeThingCar } from './things';
 
 /** The rides of the amusement park, put together from the models of art/fairrides.py. src/view/fairview.ts moves them. */
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), tau = Math.PI * 2;
@@ -216,13 +217,13 @@ export function makeHauntFigure(kind: number) {
 
 /** Its nose is at +x and its door on the side of +z. `heading` of the game turns +z, so whoever places it turns it a quarter more. */
 export function makeClownCar() {
-  const whole = model('clowncar1'), wreck = model('clowncarwreck1'), hinge = holder(model('clowncardoor1')), strings = new Kit(), body = holder(whole, hinge), balloons = [[-1.2, 2.35, 0.1, 0], [-1.42, 2.75, -0.2, 1], [-1.05, 2.95, 0.3, 2]].map(([x, y, z, c]) => { const b = makeBalloon([0x9a1410, 0xb07a12, 0x1f5f8a][c]); b.position.set(x, y, z); bar(strings, V(x, y - 0.42, z), V(-1.02, 0.7, 0), 0.008, 0.008, 0xb0a890, 'metal'); return b; });
+  const own = hasThing('clowncar') ? makeThingCar() : null, whole = model('clowncar1'), wreck = model('clowncarwreck1'), hinge = holder(model('clowncardoor1')), strings = new Kit(), body = own?.body ?? holder(whole, hinge), balloons = [[-1.2, 2.35, 0.1, 0], [-1.42, 2.75, -0.2, 1], [-1.05, 2.95, 0.3, 2]].map(([x, y, z, c]) => { const b = makeBalloon([0x9a1410, 0xb07a12, 0x1f5f8a][c]); b.position.set(x, y, z); bar(strings, V(x, y - 0.42, z), V(-1.02, 0.7, 0), 0.008, 0.008, 0xb0a890, 'metal'); return b; });
   hinge.position.set(0.24, 0, 0.66); wreck.visible = false; body.add(...balloons, strings.build());
   return {
-    group: holder(body, wreck),
-    door(k: number) { hinge.rotation.y = k * 1.9; },
+    group: own?.group ?? holder(body, wreck), roll: own?.roll ?? (() => {}),
+    door: own?.door ?? ((k: number) => { hinge.rotation.y = k * 1.9; }),
     shake(k: number) { const t = performance.now() / 1000; body.rotation.set(Math.sin(t * 31) * 0.05 * k, 0, Math.sin(t * 23) * 0.035 * k); body.position.y = Math.abs(Math.sin(t * 19)) * 0.06 * k; },
-    wrecked(b: boolean) { body.visible = !b; wreck.visible = b; },
+    wrecked: own?.wrecked ?? ((b: boolean) => { body.visible = !b; wreck.visible = b; }),
   };
 }
 

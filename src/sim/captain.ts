@@ -3,8 +3,9 @@ import { BARE, BLAZE, BOAT, CAPTAIN, CAPTAIN_ACTS, CAPTAIN_ATTACKS, CAPTAIN_DEAT
 import { CRATE, CRATES, DECKS, HINGE, inside, JUMP, LAST, PIECES, PIER, STACKS, type Pier } from '../data/pier';
 import { into, middle, outside, toEdge, type Shape } from '../data/rink';
 import type { BoxCollider } from './collision';
-import { angleDelta, clamp, headingOf, lerp, rad, turnToward } from './math';
+import { angleDelta, clamp, headingOf, lerp, rad, smoothstep, turnToward } from './math';
 import { offLine } from './ratking';
+import type { LevelBoss } from './levelboss';
 import type { World, Zombie } from './world';
 
 export type Spot = { x: number; z: number };
@@ -21,7 +22,6 @@ export interface Throw extends Spot { way: number; out: number; back: boolean; c
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 const toward = (a: Spot, b: Spot) => headingOf(b.x - a.x, b.z - a.z);
 const ahead = (o: Spot, way: number, metres: number): Spot => ({ x: o.x + Math.sin(way) * metres, z: o.z + Math.cos(way) * metres });
-const smooth = (a: number, b: number, t: number) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 const DEG = Math.PI / 180;
 /** What he and the player keep from the edge of the deck. */
 const ROOM = 1.25, EDGE = PLAYER.radius * 0.8;
@@ -42,7 +42,7 @@ const offBox = (o: Spot, b: Spot & { rot: number }, long: number, wide: number, 
 };
 
 /** The boss of the docks. Everything of his is a place in the world; `at` and `own` turn those out of and into metres from the foot of the pier. */
-export class Captain {
+export class Captain implements LevelBoss {
   x: number; z: number; heading = 0;
   phase: 'enter' | 'fight' | 'dying' | 'dead' = 'enter';
   act: CaptainAct = 'move'; actPhase: CaptainPhase = 'windup'; actTime = 0;
@@ -118,6 +118,8 @@ export class Captain {
   /** The player still stands on the boat. */
   get aboard(): boolean { return this.phase === 'enter' && this.time < CAPTAIN_SCENE.thrown; }
   get share(): number { return clamp(this.zombie.health / this.zombie.fullHealth, 0, 1); }
+  /** Health of the whole fight. */
+  get whole(): number { return this.zombie.fullHealth; }
   /** Seconds into the opening, or -1. */
   get scene(): number { return this.phase === 'enter' ? this.time : -1; }
   /** The player can only watch. */
@@ -134,7 +136,7 @@ export class Captain {
   /** How far the last piece is tipped, in radians. */
   get tilt(): number {
     const D = CAPTAIN_DEATH, d = this.deadFor;
-    return d < 0 ? 0 : lerp(D.steep * smooth(D.tips, D.slides + 0.9, d) + 0.012 * Math.sin(d * 5) * smooth(D.slides, D.holds, d), D.after, smooth(D.takes + 0.2, D.groans + 0.6, d));
+    return d < 0 ? 0 : lerp(D.steep * smoothstep(D.tips, D.slides + 0.9, d) + 0.012 * Math.sin(d * 5) * smoothstep(D.slides, D.holds, d), D.after, smoothstep(D.takes + 0.2, D.groans + 0.6, d));
   }
   /** How high the deck is at a spot, now that it tips. */
   height(o: Spot): number { const x = o.x - this.pier.x; return x > HINGE || !this.tilt ? 0 : (x - HINGE) * Math.sin(this.tilt); }
@@ -143,9 +145,9 @@ export class Captain {
   // ---- the deck, and what stands on it
 
   private shapes(): readonly Shape[] { return this.broken ? this.standing.map((i) => PIECES[i]) : DECKS; }
-  /** The nearest spot of the deck. */
   /** Whether there still is deck at a spot. */
   solid(o: Spot): boolean { const q = this.own(o); return this.shapes().some((s) => outside(s, q.x, q.z) <= 0); }
+  /** The nearest spot of the deck. */
   private onDeck(o: Spot, inset: number): Spot {
     const q = this.own(o); let best: Spot = q, least = Infinity;
     for (const s of this.shapes()) { const to = into(s, q.x, q.z, inset), d = apart(to, q); if (d < least) { least = d; best = to; } }
@@ -322,9 +324,9 @@ export class Captain {
   get lift(): number {
     const { t, act, actPhase: phase } = this, S = CAPTAIN_SCENE;
     if (!this.alive) return 0;
-    if (this.scene >= 0) return -5.2 + 5.2 * (0.45 * smooth(S.hand, S.hand + 0.9, this.time) + 0.55 * smooth(S.hand + 0.9, S.stands, this.time));
+    if (this.scene >= 0) return -5.2 + 5.2 * (0.45 * smoothstep(S.hand, S.hand + 0.9, this.time) + 0.55 * smoothstep(S.hand + 0.9, S.stands, this.time));
     if (act === 'plunge') return phase === 'windup' ? 0 : 1.2 * Math.sin(Math.min(1, t * 1.6) * Math.PI) - 5.2 * t * t;
-    if (act === 'hang') return phase === 'windup' ? lerp(-5.2, -2.3, smooth(0.35, 1, t)) : phase === 'recover' && t > 0.88 ? lerp(-2.3, -5.2, (t - 0.88) / 0.12) : -2.3;
+    if (act === 'hang') return phase === 'windup' ? lerp(-5.2, -2.3, smoothstep(0.35, 1, t)) : phase === 'recover' && t > 0.88 ? lerp(-2.3, -5.2, (t - 0.88) / 0.12) : -2.3;
     if (act === 'punch') return -4;
     if (act === 'board') return phase === 'windup' ? -5.2 + 3 * t : phase === 'hit' ? lerp(-2.2, 0, t) + 7 * t * (1 - t) : 0;
     return this.up ? 0 : -5.2;
@@ -336,7 +338,7 @@ export class Captain {
     for (const c of this.crates) {
       if (c.state === 'lies' || c.state === 'stacked' || c.state === 'gone') continue;
       c.age += dt;
-      if (c.state === 'held') { const up = this.act === 'throw' && this.actPhase === 'windup' ? smooth(0.2, 0.85, this.t) : 1, o = ahead(this, this.heading, lerp(2.4, 0.3, up)); c.x = lerp(c.from.x, o.x, Math.min(1, up * 2)); c.z = lerp(c.from.z, o.z, Math.min(1, up * 2)); c.y = up * 4.3; c.rot = c.from.rot + angleDelta(c.from.rot, this.heading) * up; continue; }
+      if (c.state === 'held') { const up = this.act === 'throw' && this.actPhase === 'windup' ? smoothstep(0.2, 0.85, this.t) : 1, o = ahead(this, this.heading, lerp(2.4, 0.3, up)); c.x = lerp(c.from.x, o.x, Math.min(1, up * 2)); c.z = lerp(c.from.z, o.z, Math.min(1, up * 2)); c.y = up * 4.3; c.rot = c.from.rot + angleDelta(c.from.rot, this.heading) * up; continue; }
       if (c.state === 'sinks') { const k = Math.min(1, c.age / 1.6); c.x = lerp(c.from.x, c.to.x, k); c.z = lerp(c.from.z, c.to.z, k); c.rot = lerp(c.from.rot, c.to.rot, k); c.y = c.from.y - 6.5 * k * k; if (c.age > 1.8) c.state = 'gone'; continue; }
       const falls = c.state === 'falls', { flight, high, radius, damage, knock } = CAPTAIN_ATTACKS.throw, k = clamp(c.age / (falls ? CAPTAIN_ATTACKS.topple.seconds : flight), 0, 1);
       c.x = lerp(c.from.x, c.to.x, falls ? k ** 1.3 : k); c.z = lerp(c.from.z, c.to.z, falls ? k ** 1.3 : k); c.rot = lerp(c.from.rot, c.to.rot, k); c.y = falls ? c.from.y * (1 - k ** 2.4) : c.from.y * (1 - k) + 4 * high * k * (1 - k);
@@ -361,7 +363,7 @@ export class Captain {
     let to = null;
     if (boat.state === 'sails' || boat.state === 'rammed') { to = sail(RAMMING, this.scene >= 0 ? this.time : 99); if (boat.state === 'sails' && this.time >= CAPTAIN_SCENE.rams) boat.state = 'rammed'; }
     else if (boat.state === 'dragged') to = sail(HAULING, act === 'haul' && this.actPhase === 'hit' ? this.actTime : 99);
-    else if (boat.state === 'sinks') { this.under += dt; to = sail(SINKING, Math.max(this.under, this.anger === 3 ? 40 * smooth(0, 6, this.under - this.left) : 0)); }
+    else if (boat.state === 'sinks') { this.under += dt; to = sail(SINKING, Math.max(this.under, this.anger === 3 ? 40 * smoothstep(0, 6, this.under - this.left) : 0)); }
     if (to) Object.assign(boat, to, this.at(to));
   }
 
@@ -388,7 +390,7 @@ export class Captain {
     else p.heading = turnToward(p.heading, toward(p, this.time < S.tight ? this.at({ x: -4, z: -12 }) : this), 5 * dt);
     p.vx = p.vz = 0;
     // The orca: along behind the boat, up the ramp after them, and pinned to it.
-    const swims = this.at({ x: lerp(-44, -17, smooth(0.4, S.lunges, this.time)), z: -14.5 }), up = smooth(S.lunges, S.anchor, this.time), dead = smooth(S.anchor, S.anchor + 0.35, this.time);
+    const swims = this.at({ x: lerp(-44, -17, smoothstep(0.4, S.lunges, this.time)), z: -14.5 }), up = smoothstep(S.lunges, S.anchor, this.time), dead = smoothstep(S.anchor, S.anchor + 0.35, this.time);
     orca.state = this.time < S.lunges ? 'follows' : this.time < S.anchor ? 'lunges' : 'dead';
     orca.x = lerp(swims.x, this.pier.x - 4.6, up); orca.z = lerp(swims.z, this.pier.z - 9.6, up); orca.y = lerp(-3.2, 0.5, up) + 2.4 * Math.sin(up * Math.PI) - 0.1 * dead; orca.heading = lerp(Math.PI / 2, 1.0, up); orca.jaw = up * (1 - dead * 0.7); orca.roll = dead * 0.7;
     // Out of his fist it flies low over the water, and that is where he pulls himself up.
@@ -399,8 +401,8 @@ export class Captain {
     else if (this.time < S.shuts + 0.4) { const to = this.at({ x: 7, z: -1 }), k = this.time < S.shuts ? clamp((this.time - S.shuts + 0.55) / 0.4, 0, 1) : 1 - (this.time - S.shuts) / 0.4, w = toward(this, to); this.hook = { ...ahead(this, w, apart(this, to) * k), way: w, out: apart(this, to) * k, back: this.time >= S.shuts, caught: null }; }
     else this.hook = null;
     if (at(S.frees + 0.2)) orca.state = 'dead';
-    if (this.time > S.frees) { const k = smooth(S.frees, S.frees + 1.4, this.time); orca.x -= 6.5 * k; orca.z -= 5 * k; orca.y -= 3.6 * k * k; orca.roll += 1.6 * k; if (k >= 1) orca.state = 'gone'; }
-    const out = this.at(PIER.climbs), stands = this.at({ x: PIER.climbs.x + 0.4, z: PIER.climbs.z + 2.6 }), climbs = smooth(S.hand + 0.9, S.stands, this.time);
+    if (this.time > S.frees) { const k = smoothstep(S.frees, S.frees + 1.4, this.time); orca.x -= 6.5 * k; orca.z -= 5 * k; orca.y -= 3.6 * k * k; orca.roll += 1.6 * k; if (k >= 1) orca.state = 'gone'; }
+    const out = this.at(PIER.climbs), stands = this.at({ x: PIER.climbs.x + 0.4, z: PIER.climbs.z + 2.6 }), climbs = smoothstep(S.hand + 0.9, S.stands, this.time);
     this.x = lerp(out.x, stands.x, climbs); this.z = lerp(out.z - 0.7, stands.z, climbs);
     this.zombie.under = this.time < S.stands;
     this.heading = this.time < S.stands ? 0.25 : turnToward(this.heading, this.time < S.shuts - 0.7 ? toward(this, hits) : this.time < S.shuts + 0.3 ? Math.PI / 2 : toward(this, p), 4.5 * dt);
@@ -602,7 +604,7 @@ export class Captain {
         break;
       case 'topple': {
         this.heading = turnToward(this.heading, this.way, 6 * dt);
-        const c = this.crates[this.crate], far = apart(this, c), k = phase === 'windup' ? smooth(0.45, 0.8, t) : phase === 'hit' ? 1 - t : 0; this.hook = k > 0.02 ? { ...ahead(this, this.way, far * k), way: this.way, out: far * k, back: phase === 'hit', caught: null } : null;
+        const c = this.crates[this.crate], far = apart(this, c), k = phase === 'windup' ? smoothstep(0.45, 0.8, t) : phase === 'hit' ? 1 - t : 0; this.hook = k > 0.02 ? { ...ahead(this, this.way, far * k), way: this.way, out: far * k, back: phase === 'hit', caught: null } : null;
         if (phase === 'windup' && over && c.state === 'stacked') this.pullDown(c);
         break;
       }
@@ -715,12 +717,12 @@ export class Captain {
     const { world, boat } = this, p = world.player;
     if (this.actPhase === 'windup') {
       this.speed = 0; this.heading = turnToward(this.heading, toward(this, boat), 5 * dt);
-      const bow = this.bow(), k = smooth(0.35, 0.7, this.t), w = toward(this, bow); this.hook = k > 0 ? { ...ahead(this, w, apart(this, bow) * k), way: w, out: apart(this, bow) * k, back: false, caught: null } : null;
+      const bow = this.bow(), k = smoothstep(0.35, 0.7, this.t), w = toward(this, bow); this.hook = k > 0 ? { ...ahead(this, w, apart(this, bow) * k), way: w, out: apart(this, bow) * k, back: false, caught: null } : null;
       if (over) { this.next('hit'); boat.state = 'dragged'; }
       return true;
     }
     if (this.actPhase === 'recover') { this.hook = null; this.speed = 0; return false; }
-    const bow = this.bow(), to = this.at({ x: lerp(-13, -38.5, smooth(1.2, 5.6, this.actTime)), z: lerp(-3.4, 0.2, smooth(0.5, 3, this.actTime)) }), was = { x: this.x, z: this.z };
+    const bow = this.bow(), to = this.at({ x: lerp(-13, -38.5, smoothstep(1.2, 5.6, this.actTime)), z: lerp(-3.4, 0.2, smoothstep(0.5, 3, this.actTime)) }), was = { x: this.x, z: this.z };
     this.x = to.x; this.z = to.z; this.speed = dt > 0 ? apart(was, this) / dt : 0; this.heading = turnToward(this.heading, toward(this, bow), 5 * dt);
     this.hook = { ...bow, way: toward(this, bow), out: apart(this, bow), back: true, caught: null };
     const hull = this.keel();
@@ -877,7 +879,7 @@ export class Captain {
   private die(dt: number): void {
     const { world, deadFor: was } = this, p = world.player, now = (this.deadFor += dt), D = CAPTAIN_DEATH, at = (t: number) => was < t && now >= t, edge = this.at(CAPTAIN_EDGE);
     for (const beat of ['tips', 'slides', 'holds', 'first', 'second', 'third', 'takes', 'quiet', 'groans', 'falls', 'lands'] as const) if (at(D[beat])) world.events.push({ type: 'captainBeat', beat, x: this.x, z: this.z });
-    const slid = clamp((now - D.slides) / (D.holds - D.slides), 0, 1) ** 1.7, gone = smooth(D.takes, D.takes + 0.9, now);
+    const slid = clamp((now - D.slides) / (D.holds - D.slides), 0, 1) ** 1.7, gone = smoothstep(D.takes, D.takes + 0.9, now);
     this.x = lerp(this.fell.x, edge.x, slid) - 5 * gone; this.z = lerp(this.fell.z, edge.z, slid);
     this.heading = turnToward(this.heading, now < D.slides ? toward(this, p) : Math.PI / 2, 3 * dt);
     if (at(D.quiet)) this.phase = 'dead';
@@ -886,7 +888,7 @@ export class Captain {
     if (p.dead) return;
     // The player gets hold of the edge that stays up, where the arm of the crane will not come down on them.
     if (now < D.free) {
-      const safe = this.at({ x: -49.6, z: clamp(this.stood.z - this.pier.z, -2, 6) }), k = smooth(0.5, D.slides + 0.4, now);
+      const safe = this.at({ x: -49.6, z: clamp(this.stood.z - this.pier.z, -2, 6) }), k = smoothstep(0.5, D.slides + 0.4, now);
       p.roll = null; p.aiming = null; p.x = lerp(this.stood.x, safe.x, k); p.z = lerp(this.stood.z, safe.z, k); p.vx = p.vz = 0; p.heading = turnToward(p.heading, now < D.quiet ? toward(p, this) : Math.PI / 2, 4 * dt);
     }
     if (at(D.lands)) { for (const w of this.walls.values()) world.dropCollider(w); this.walls.clear(); }

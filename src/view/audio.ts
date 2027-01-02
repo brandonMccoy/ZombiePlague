@@ -8,6 +8,7 @@ import { Music, type Mood } from './music';
 import { clips, dueSounds, PUMP_AT } from './handling';
 import { Place } from './spatial';
 import { Street, streetClips } from './street';
+import type { Footfall } from './stalk';
 
 /** Loudness of each gun. The SMG sits lower because its shots pile up. */
 const SHOT_GAIN: Record<WeaponId, number> = { pistol: 0.5, smg: 0.38, shotgun: 0.8, rifle: 0.62, minigun: 0.6, flamethrower: 0, chainsaw: 0 };
@@ -28,7 +29,7 @@ const JET_GAIN = 0.5, LIGHT_GAIN = 0.5;
 const SAW_GAIN = { idle: 0.2, rev: 0.36, cut: 0.5 };
 
 /** Folders of sounds that every level needs. */
-const EVERYWHERE = ['street', 'effects', 'bloater', 'matron', 'dog', 'beasts', 'throw', 'player', 'electric'];
+const EVERYWHERE = ['street', 'brute', 'effects', 'bloater', 'matron', 'dog', 'beasts', 'throw', 'player', 'electric'];
 
 /** The test of directions: where the zombie stands each time, and seconds from one groan to the next. */
 const TEST = { gap: 1.5, spots: [{ name: 'In front', dx: 0, dz: -3 }, { name: 'Right', dx: 3, dz: 0 }, { name: 'Behind', dx: 0, dz: 3 }, { name: 'Left', dx: -3, dz: 0 }] };
@@ -313,7 +314,7 @@ export class Sound {
 
   click(): void { this.play('empty'); }
   /** Zombies, and whatever the bullets hit. Call every frame of play. */
-  streets(world: World, events: readonly GameEvent[], dt: number): void { if (!this.waiting) this.street?.update(world, events, dt); }
+  streets(world: World, events: readonly GameEvent[], dt: number, steps: readonly Footfall[] = []): void { if (!this.waiting) { this.street?.update(world, events, dt); this.street?.treads(steps, dt); } }
   /** A new game began. */
   clear(): void { this.street?.clear(); }
 

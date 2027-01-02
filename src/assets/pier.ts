@@ -94,7 +94,6 @@ export class PierModel {
   /** Its root end is at the crane, and it runs from there along -x. */
   readonly boom = new THREE.Group(); private readonly stays: THREE.Mesh[] = [];
   readonly load: THREE.Object3D; private readonly rope: THREE.Mesh; private readonly hook: THREE.Object3D;
-  readonly fuel: THREE.Mesh[] = [];
   private readonly holes = { value: Array.from({ length: MOST_HOLES }, () => new THREE.Vector3(0, 0, 0)) };
   private readonly lit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe4f0ff).multiplyScalar(4) }); private readonly burst = new THREE.MeshBasicMaterial({ color: 0x0a0a0b });
   private readonly own: { dispose(): void }[] = [];

@@ -3,7 +3,7 @@ import { crystal, iceMaterial, MOST_CRACKS, RinkModel, type RinkView } from '../
 import { ZooTrain } from '../assets/zootrain';
 import { BEAR_ATTACKS, BEAR_CRASH, BEAR_DEATH, BEAR_SCENE } from '../data/polar';
 import { RINK, SLABS, SLAB_MIDDLES } from '../data/rink';
-import { clamp, lerp, makeRng } from '../sim/math';
+import { clamp, lerp, makeRng, smoothstep } from '../sim/math';
 import type { Polar } from '../sim/polar';
 import type { GameEvent, World } from '../sim/world';
 import type { Effects } from './effects';
@@ -13,7 +13,7 @@ import type { PolarLook } from './polar';
 /** Metres the view is away: with him close by and at his farthest, in the opening, while the train comes and at the end. */
 const VIEW = { near: 24, far: 32, scene: 15.5, crash: 31, end: 25, wide: 8, deep: 4.5 };
 const COLD = 0x9fdcff, RED = 0xff3a1c, PLATE_ICE = 0xbfe4f2;
-const ease = (k: number) => k * k * (3 - 2 * k), smooth = (a: number, b: number, x: number) => ease(clamp((x - a) / (b - a), 0, 1));
+const ease = (k: number) => k * k * (3 - 2 * k);
 const TAU = Math.PI * 2;
 interface Light { x: number; y: number; z: number; to: { x: number; z: number }; color: number; power: number; angle: number; far: number }
 export interface LionLook { readonly root: THREE.Object3D; pose(o: LionPose): void; dispose?(): void }
@@ -80,7 +80,7 @@ export class PolarStage {
     return out;
   }
   /** Metres the player floats while the flood has them. */
-  lift(): number { const r = this.boss; return r ? 1.05 * smooth(BEAR_DEATH.takes - 0.3, BEAR_DEATH.takes + 0.7, r.deadFor) : 0; }
+  lift(): number { const r = this.boss; return r ? 1.05 * smoothstep(BEAR_DEATH.takes - 0.3, BEAR_DEATH.takes + 0.7, r.deadFor) : 0; }
 
   private jolt(k: number): void { this.shake = Math.max(this.shake, k); }
   private crack(x: number, z: number, r: number, lasts = 6): void { const at = this.world.level.rink!; this.cracks = this.cracks.slice(-(MOST_CRACKS - 2)); this.cracks.push({ x: x - at.x, z: z - at.z, r, k: 0, age: 0, lasts }); }
@@ -164,18 +164,18 @@ export class PolarStage {
     for (const c of this.cracks) { c.age += dt; c.k = Math.min(1, c.age * 3.2) * clamp((c.lasts - c.age) / 1.5, 0, 1); }
     this.cracks = this.cracks.filter((c) => c.age < c.lasts);
     // Under solid ice he is a shape. In open water it shows between the slabs, and through them.
-    const shows = !r || !r.alive ? 0 : r.scene >= 0 ? (r.time < BEAR_SCENE.stalks + 2.6 ? 0.35 * smooth(0.6, 2, r.time) : r.time < BEAR_SCENE.under ? 0.8 : smooth(BEAR_SCENE.quiet + 1, BEAR_SCENE.cracks, r.time)) : r.under ? 1 : 0;
+    const shows = !r || !r.alive ? 0 : r.scene >= 0 ? (r.time < BEAR_SCENE.stalks + 2.6 ? 0.35 * smoothstep(0.6, 2, r.time) : r.time < BEAR_SCENE.under ? 0.8 : smoothstep(BEAR_SCENE.quiet + 1, BEAR_SCENE.cracks, r.time)) : r.under ? 1 : 0;
     this.shade += (shows - this.shade) * (1 - Math.exp(-5 * dt));
     let shade = r ? { ...own(r), heading: r.heading } : { x: 0, z: 0, heading: 0 };
     if (r && r.scene >= 0) {
       // He circles while the lion comes, waits below it, and at last goes for the player.
-      const s = r.time, paw = own(r.stage.paw), p = own(r.stage.player), S = BEAR_SCENE, a = s * 1.1 + 2, near = smooth(1.6, S.leaps, s), goes = smooth(S.cracks - 0.6, S.bursts - 0.4, s), x = lerp(paw.x + Math.sin(a) * 6 * (1 - near), p.x, goes), z = lerp(paw.z + Math.cos(a) * 4 * (1 - near), p.z, goes);
+      const s = r.time, paw = own(r.stage.paw), p = own(r.stage.player), S = BEAR_SCENE, a = s * 1.1 + 2, near = smoothstep(1.6, S.leaps, s), goes = smoothstep(S.cracks - 0.6, S.bursts - 0.4, s), x = lerp(paw.x + Math.sin(a) * 6 * (1 - near), p.x, goes), z = lerp(paw.z + Math.cos(a) * 4 * (1 - near), p.z, goes);
       const way = goes > 0 ? Math.atan2(p.x - paw.x, p.z - paw.z) : lerp(a + Math.PI / 2, r.heading, near); shade = { x, z, heading: way };
     }
     const view: RinkView = {
       seen: this.under(r), time, holes: r && !r.broken ? r.holes.map((h) => ({ ...own(h), r: 1.9 * r.open(h) * clamp(h.age * 9, 0.4, 1) })) : [], cracks: this.cracks, shade: { ...shade, k: this.shade },
       broken: !!r?.broken, smashed: r?.smashed ?? SLABS.map(() => false), shakes: r?.shakes ?? null, bergs: r?.bergs ?? RINK.bergs.map(() => ({ up: true, age: 0 })), crash: r?.crash ?? -1, blows: r?.blows ?? [0, 0],
-      crack: r && r.deadFor >= 0 ? 0.45 * smooth(BEAR_DEATH.falls + 0.7, BEAR_DEATH.falls + 1, r.deadFor) + 0.55 * smooth(BEAR_DEATH.still, BEAR_DEATH.bursts, r.deadFor) : 0, flood: r?.flood ?? 0, after: r && r.deadFor > BEAR_DEATH.takes ? world.player.z - at.z : -99, gate: this.gate,
+      crack: r && r.deadFor >= 0 ? 0.45 * smoothstep(BEAR_DEATH.falls + 0.7, BEAR_DEATH.falls + 1, r.deadFor) + 0.55 * smoothstep(BEAR_DEATH.still, BEAR_DEATH.bursts, r.deadFor) : 0, flood: r?.flood ?? 0, after: r && r.deadFor > BEAR_DEATH.takes ? world.player.z - at.z : -99, gate: this.gate,
     };
     rink.update(dt, view);
     this.drawTrain(dt, r, at); this.drawShards(dt); this.drawMarks(r, time);
@@ -199,13 +199,13 @@ export class PolarStage {
   private under(r: Polar | null): THREE.Vector4[] {
     const at = this.world.level.rink!;
     if (!r || (r.alive && (r.crash >= 0 || r.broken))) return [];
-    return [r, this.world.player].map((o, i) => { const v = this.at.set(o.x, this.base + (i ? 1 : 1.7), o.z).project(this.camera), k = i || !r.under ? smooth(-2, -5, o.z - at.z) : 0; return new THREE.Vector4(v.x, v.y, i ? 0.24 : r.alive ? 0.62 : 0.8, k); });
+    return [r, this.world.player].map((o, i) => { const v = this.at.set(o.x, this.base + (i ? 1 : 1.7), o.z).project(this.camera), k = i || !r.under ? smoothstep(-2, -5, o.z - at.z) : 0; return new THREE.Vector4(v.x, v.y, i ? 0.24 : r.alive ? 0.62 : 0.8, k); });
   }
   /** Only an arm of him, or his head and shoulders, are up through the hole. */
   private arm(r: Polar): boolean { return r.scene >= BEAR_SCENE.paw - 0.1 && r.scene < BEAR_SCENE.under + 0.8; }
   private arms(r: Polar): number {
     if (r.scene < 0 || r.scene >= BEAR_SCENE.bursts) return 0;
-    const s = r.scene, S = BEAR_SCENE; return 3.4 + lerp(-6.2, lerp(-4.5, -2.7, smooth(S.slams, S.bites, s)), smooth(S.paw - 0.12, S.paw + 0.1, s)) - 4 * smooth(S.under - 0.35, S.under + 0.35, s) ** 2;
+    const s = r.scene, S = BEAR_SCENE; return 3.4 + lerp(-6.2, lerp(-4.5, -2.7, smoothstep(S.slams, S.bites, s)), smoothstep(S.paw - 0.12, S.paw + 0.1, s)) - 4 * smoothstep(S.under - 0.35, S.under + 0.35, s) ** 2;
   }
 
   private drawLion(r: Polar, time: number): void {
@@ -214,7 +214,7 @@ export class PolarStage {
     if (!root.visible) return;
     if (s >= 0 && s < S.paw + 0.02) {
       // It comes over the ice, stops to roar, crouches and jumps. The paw is where the jump is highest.
-      const way = Math.atan2(stage.player.x - stage.from.x, stage.player.z - stage.from.z), k = ease(clamp(s / S.roars, 0, 1)), leap = clamp((s - S.leaps) / (S.paw - S.leaps), 0, 1), walk = k * 3.6, roar = smooth(S.roars, S.roars + 0.3, s) - smooth(S.leaps - 0.75, S.leaps - 0.4, s), low = smooth(S.leaps - 0.6, S.leaps - 0.1, s) * (1 - leap);
+      const way = Math.atan2(stage.player.x - stage.from.x, stage.player.z - stage.from.z), k = ease(clamp(s / S.roars, 0, 1)), leap = clamp((s - S.leaps) / (S.paw - S.leaps), 0, 1), walk = k * 3.6, roar = smoothstep(S.roars, S.roars + 0.3, s) - smoothstep(S.leaps - 0.75, S.leaps - 0.4, s), low = smoothstep(S.leaps - 0.6, S.leaps - 0.1, s) * (1 - leap);
       const from = { x: stage.from.x - Math.sin(way) * 1.2, z: stage.from.z - Math.cos(way) * 1.2 }, there = { x: from.x + Math.sin(way) * walk, z: from.z + Math.cos(way) * walk };
       this.lion!.pose({ rise: 1, walk: walk / 0.7, stalk: clamp(0.75 - roar * 0.5 + low * 0.6, 0, 1.2), headLow: 0.25 * (1 - roar), headTurn: 0, snarl: 0.8, roar: Math.max(roar, leap > 0 ? 0.9 : 0), eyes: 1, breath: time * 0.6 });
       root.position.set(lerp(there.x, stage.paw.x, leap), this.base + 2.1 * Math.sin((leap * Math.PI) / 2), lerp(there.z, stage.paw.z, leap)); root.rotation.set(-0.5 * leap * (1 - leap) * 2.5, way, 0, 'YXZ');
@@ -224,7 +224,7 @@ export class PolarStage {
     const mouth = this.body!.mouth();
     if (s >= 0 && s < S.bursts) {
       // Struck out of the air, onto the ice, and then he has it.
-      const slam = smooth(S.paw, S.slams, s), bitten = smooth(S.bites - 0.15, S.bites, s), spin = r.heading + slam * 1.6; root.position.set(stage.paw.x + Math.sin(r.heading) * 1.7 * slam, this.base + lerp(2.1 + 1.1 * Math.sin(slam * Math.PI), 0.42, slam * slam), stage.paw.z + Math.cos(r.heading) * 1.7 * slam);
+      const slam = smoothstep(S.paw, S.slams, s), bitten = smoothstep(S.bites - 0.15, S.bites, s), spin = r.heading + slam * 1.6; root.position.set(stage.paw.x + Math.sin(r.heading) * 1.7 * slam, this.base + lerp(2.1 + 1.1 * Math.sin(slam * Math.PI), 0.42, slam * slam), stage.paw.z + Math.cos(r.heading) * 1.7 * slam);
       root.rotation.set(0, spin, lerp(0, 1.5, slam), 'YXZ'); if (bitten > 0) root.position.lerp(mouth.clone().add(new THREE.Vector3(0, 0.1, 0)), bitten);
       return;
     }
@@ -295,7 +295,7 @@ export class PolarStage {
   distance(usual: number): number {
     const r = this.boss;
     if (!r) return usual;
-    const S = BEAR_SCENE, fight = lerp(VIEW.near, VIEW.far, this.apart), scene = r.scene >= 0 ? 1 - smooth(S.cracks, S.bursts, r.scene) : 0, end = smooth(0.4, 2.4, r.deadFor), train = r.crash >= 0 ? smooth(0, 1, r.crash) * (1 - smooth(BEAR_CRASH.breaks, BEAR_CRASH.ends, r.crash)) : 0;
+    const S = BEAR_SCENE, fight = lerp(VIEW.near, VIEW.far, this.apart), scene = r.scene >= 0 ? 1 - smoothstep(S.cracks, S.bursts, r.scene) : 0, end = smoothstep(0.4, 2.4, r.deadFor), train = r.crash >= 0 ? smoothstep(0, 1, r.crash) * (1 - smoothstep(BEAR_CRASH.breaks, BEAR_CRASH.ends, r.crash)) : 0;
     return lerp(usual, lerp(lerp(lerp(fight, VIEW.crash, train), VIEW.scene, scene), VIEW.end, end), ease(this.watched));
   }
   /** Where the middle of the picture should be: between the two. On the lion in the opening, and toward the glass at the end. */
@@ -303,8 +303,8 @@ export class PolarStage {
     const { player: p } = this.world, r = this.boss, at = this.world.level.rink;
     if (!r || !at || this.watched <= 0) return { x, z };
     const k = ease(this.watched), S = BEAR_SCENE;
-    if (!r.alive) { const lets = smooth(BEAR_DEATH.bursts, BEAR_DEATH.takes + 0.5, r.deadFor), to = { x: lerp(r.x, p.x, 0.25), z: Math.max(r.z, at.z - 9) + 2.2 }; return { x: lerp(to.x, p.x, lets), z: lerp(to.z, p.z - 1.5, lets) }; }
-    const scene = r.scene >= 0 ? 1 - smooth(S.cracks, S.bursts, r.scene) : 0, train = r.crash >= 0 ? smooth(0, 1, r.crash) * (1 - smooth(BEAR_CRASH.breaks, BEAR_CRASH.ends, r.crash)) : 0, far = r.scene >= 0 ? p : r;
+    if (!r.alive) { const lets = smoothstep(BEAR_DEATH.bursts, BEAR_DEATH.takes + 0.5, r.deadFor), to = { x: lerp(r.x, p.x, 0.25), z: Math.max(r.z, at.z - 9) + 2.2 }; return { x: lerp(to.x, p.x, lets), z: lerp(to.z, p.z - 1.5, lets) }; }
+    const scene = r.scene >= 0 ? 1 - smoothstep(S.cracks, S.bursts, r.scene) : 0, train = r.crash >= 0 ? smoothstep(0, 1, r.crash) * (1 - smoothstep(BEAR_CRASH.breaks, BEAR_CRASH.ends, r.crash)) : 0, far = r.scene >= 0 ? p : r;
     const mid = { x: p.x + clamp((far.x - p.x) * 0.5, -VIEW.wide, VIEW.wide), z: p.z + clamp((far.z - p.z) * 0.5, -VIEW.deep, VIEW.deep) - 0.6 }, scenes = { x: lerp(r.stage.player.x, r.stage.paw.x, 0.72), z: lerp(r.stage.player.z, r.stage.paw.z, 0.72) - 0.4 }, wreck = { x: lerp(p.x, at.x - 2, 0.75), z: lerp(p.z, at.z - 8, 0.75) };
     const o = { x: lerp(lerp(mid.x, wreck.x, train), scenes.x, scene), z: lerp(lerp(mid.z, wreck.z, train), scenes.z, scene) };
     return { x: lerp(x, o.x, k), z: lerp(z, o.z, k) };
@@ -314,7 +314,6 @@ const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e3 = new THREE.Eule
 
 const NOISE2 = /* glsl */ `float h2(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float n2(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h2(i), h2(i + vec3(1,0,0)), f.x), mix(h2(i + vec3(0,1,0)), h2(i + vec3(1,1,0)), f.x), f.y), mix(mix(h2(i + vec3(0,0,1)), h2(i + vec3(1,0,1)), f.x), mix(h2(i + vec3(0,1,1)), h2(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
-/** Cold that streams out of him. It has its point at the origin and runs along +z. */
 /** Light round the bare heart. Seen through him, as he hides it from above. */
 function glowMaterial(): THREE.SpriteMaterial {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!, k = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -322,6 +321,7 @@ function glowMaterial(): THREE.SpriteMaterial {
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.SpriteMaterial({ map, color: new THREE.Color(1.6, 1.6, 1.6), depthTest: false, depthWrite: false, transparent: true, fog: false });
 }
+/** Cold that streams out of him. It has its point at the origin and runs along +z. */
 function breathMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,

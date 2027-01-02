@@ -1,11 +1,9 @@
 import * as THREE from 'three';
 import type { Person } from '../assets/people';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, over } from '../sim/math';
 import { armTo, chestOf, head, spine } from './motion';
 
 /** What the player does in the Rat King's chamber. Every pose goes on top of the usual one, which has the gun in both hands, unless it says otherwise. */
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ'), at = new THREE.Vector3(), elbow = new THREE.Vector3();
 type J = Parameters<Person['turn']>[0];
 const SIDES = [['L', 1], ['R', -1]] as const;

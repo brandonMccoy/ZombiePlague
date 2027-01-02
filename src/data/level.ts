@@ -4,6 +4,7 @@ import type { Roof } from './attendant';
 import type { CityId } from './city';
 import type { FairId, Partition } from './funfair';
 import type { Lot } from './hauler';
+import type { Local } from './locals';
 import type { PlacedItem } from './pickups';
 import type { Station } from './pumper';
 import type { PropId } from './props';
@@ -147,6 +148,8 @@ export interface LevelDef {
   sewer?: Sewer;
   /** What the walkers and runners did for a living, where it shows. */
   crew?: 'town' | 'sewer' | 'city' | 'park' | 'zoo' | 'docks';
+  /** Which of the dead in LOCALS are here, where it is not those of every street. Each has pictures of its own to read, so not all of them everywhere. */
+  locals?: readonly Local[];
   /** Walls inside of the haunted house and the fun house. */
   partitions?: Partition[];
   props: PropPlacement[];

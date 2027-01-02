@@ -3,14 +3,12 @@ import { HAULER_SCALE as S, haulerSkin, haulerReady, LIMB_KINDS, isLeg, Limbs, T
 import { hasMoves, movesOf, Pose } from '../assets/moves';
 import { JOINTS, type Joint } from '../assets/people';
 import { HAUL, HAULER, HAULER_DEATH } from '../data/hauler';
-import { clamp, lerp, makeRng } from '../sim/math';
+import { clamp, lerp, makeRng, over, smooth } from '../sim/math';
 import { PlainHauler, type FlyingLimb, type HaulerLook, type HaulerPose } from './haulerstage';
 import { armAt, armTo, chestOf, head, Jolt, Legs, spine } from './motion';
 import { Grip, seizePerson, shake } from './seizure';
 
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
-const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
-const over = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
 
 // ---- what he does with his body, as numbers that flow into each other
 
@@ -535,7 +533,6 @@ class RealHauler implements HaulerLook {
 
   // ---- where things are on him
 
-  spouts(): THREE.Vector3[] { return this.man.holes.map((h) => V().copy(h.at).sub(this.man.at[h.bone]).applyMatrix4(this.man.bones[h.bone].matrixWorld)); }
   crown(): THREE.Vector3 { const v = this.man.bones.head.getWorldPosition(V()); v.y += 0.3 * S; return v; }
   foot(side: 'L' | 'R'): THREE.Vector3 { return this.man.bones[`foot${side}`].getWorldPosition(V()).setY(0); }
   hand(): THREE.Vector3 { return this.man.bones.handR.getWorldPosition(V()); }

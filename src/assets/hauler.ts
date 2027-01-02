@@ -234,8 +234,6 @@ export class Limbs {
     b.setXYZW(n, ...bend); mood.setXYZW(n, glow, blood, veins, seed);
   }
   end(): void { for (const k of LIMB_KINDS) { const { mesh, bend, mood } = this.kinds[k]; mesh.instanceMatrix.needsUpdate = bend.needsUpdate = mood.needsUpdate = true; mesh.visible = mesh.count > 0; } }
-  /** For drawing all there is once in advance. */
-  get drawn(): number { return LIMB_KINDS.reduce((sum, k) => sum + this.kinds[k].mesh.count, 0); }
 
   dispose(): void { for (const { mesh, depth } of Object.values(this.kinds)) { (mesh.material as THREE.Material).dispose(); depth.dispose(); mesh.dispose(); } }
 }

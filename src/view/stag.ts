@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import type { Beast, DeerBone } from '../assets/beast';
 import type { ZombieDef } from '../data/zombies';
-import { clamp, lerp } from '../sim/math';
+import { clamp, lerp, smoothstep } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import type { BeastBody } from './hound';
-import { bendLeg, flat, less, plus, smooth, stands, turned, wrap, type Flat } from './limb';
+import { bendLeg, flat, less, plus, stands, turned, wrap, type Flat } from './limb';
 import { Grip, shake, surge } from './seizure';
 
 /** Height of its body, where bullets meet it. */
@@ -79,7 +79,7 @@ export class DeerBody implements BeastBody {
     const ease = 1 - Math.exp(-rate * dt);
     for (const key of Object.keys(now) as (keyof Stance)[]) now[key] += (want[key] - now[key]) * ease;
 
-    const trot = smooth(0.2, 0.4, speed), bound = smooth(0.45, 0.8, speed), stride = lerp(lerp(1.15, 1.9, trot), 3.1, bound) * k, going = smooth(0.01, 0.06, speed) * now.gait;
+    const trot = smoothstep(0.2, 0.4, speed), bound = smoothstep(0.45, 0.8, speed), stride = lerp(lerp(1.15, 1.9, trot), 3.1, bound) * k, going = smoothstep(0.01, 0.06, speed) * now.gait;
     this.phase = (this.phase + moved / stride) % 1;
     const beat = this.phase * TAU, flex = Math.sin(beat - 0.5) * bound * going;
     const spin = this.facing === null || dt <= 0 ? 0 : wrap(deer.root.rotation.y - this.facing) / dt;
@@ -94,7 +94,7 @@ export class DeerBody implements BeastBody {
 
     const breath = Math.sin(t * 2.4) * 0.012, nod = Math.sin(beat * 2 + 0.6) * 0.05 * going * (1 - bound);
     // Tosses its head before it runs, and hooks upward with its antlers at the end.
-    const toss = lowers ? Math.sin(time * 9 + z.id) * 0.16 * smooth(0, 0.3, z.timer / run.windup) : 0, hook = z.state === 'recover' && z.charging ? smooth(0.7, 1, z.timer / run.recover) : 0;
+    const toss = lowers ? Math.sin(time * 9 + z.id) * 0.16 * smoothstep(0, 0.3, z.timer / run.windup) : 0, hook = z.state === 'recover' && z.charging ? smoothstep(0.7, 1, z.timer / run.recover) : 0;
     g.hips = now.pitch - flex * 0.26 + fit * 0.15 + j(3) * 0.06; g.spine = now.pitch * (rears ? 1.05 : 1) + flex * 0.03 + j(4) * 0.05; g.chest = now.pitch * (rears ? 1.1 : 1) + flex * 0.22 + breath - fit * 0.15 + j(5) * 0.06;
     g.neck = g.chest * 0.45 + now.neck + nod - flex * 0.16 - hook * 0.5 + toss + j(6) * 0.2;
     g.nape = g.neck + now.nape + toss * 0.6 - hook * 0.25 + j(7) * 0.2;
@@ -113,12 +113,12 @@ export class DeerBody implements BeastBody {
       const p = (this.phase + 1 - lerp(limb.walk, limb.gallop, bound)) % 1;
       let along = 0, up = 0;
       if (p < duty) along = 0.5 - p / duty;
-      else { const s = (p - duty) / (1 - duty); along = -0.5 + smooth(0, 1, s); up = Math.sin(s * Math.PI) ** 1.2 * lerp(lerp(0.1, 0.2, trot), front ? 0.34 : 0.28, bound); }
+      else { const s = (p - duty) / (1 - duty); along = -0.5 + smoothstep(0, 1, s); up = Math.sin(s * Math.PI) ** 1.2 * lerp(lerp(0.1, 0.2, trot), front ? 0.34 : 0.28, bound); }
       along = along * reach * going + j(10 + i * 2) * 0.09; up = up * going + Math.max(0, j(11 + i * 2)) * 0.09;
       let off = front ? now.reachF : now.reachH, raise = front ? now.liftF : 0;
       if (front && rears) { const paw = Math.sin(time * 11 + z.id + (left ? 0 : 2.4)); off += paw * 0.17 * (raise / 0.86); raise += Math.cos(time * 11 + z.id + (left ? 0 : 2.4)) * 0.15 * (raise / 0.86); }
       // One hoof scrapes the ground before it runs.
-      if (front && lowers && left === this.side > 0) { const s = (time * 2.6) % 1; off += lerp(0.16, -0.26, smooth(0, 0.45, s)) * (s < 0.45 ? 1 : 0) + (s < 0.45 ? 0 : lerp(-0.26, 0.16, smooth(0.45, 1, s))); raise += s < 0.45 ? 0 : Math.sin(((s - 0.45) / 0.55) * Math.PI) * 0.17; }
+      if (front && lowers && left === this.side > 0) { const s = (time * 2.6) % 1; off += lerp(0.16, -0.26, smoothstep(0, 0.45, s)) * (s < 0.45 ? 1 : 0) + (s < 0.45 ? 0 : lerp(-0.26, 0.16, smoothstep(0.45, 1, s))); raise += s < 0.45 ? 0 : Math.sin(((s - 0.45) / 0.55) * Math.PI) * 0.17; }
       const rest = stands(AT, hoof), foot: Flat = [rest[0] + up + raise, rest[1] + along + off];
       let from: Flat, base: number;
       if (girdle) {
