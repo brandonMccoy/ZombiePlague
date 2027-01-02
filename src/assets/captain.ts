@@ -4,14 +4,14 @@ import { JOINTS, PARENT, TOWARD, type Joint, type Person } from './people';
 import { AILS, MOON, NOISE, readPart, RELIEF, type Part } from './sculpt';
 
 /**
- * The Captain that Brandon made, his anchor and his foghorn, see art/tripo_captain.py, and the net over him and a clump of barnacles, see art/captain.py.
+ * The Captain that Brandon made, his anchor, his foghorn and his lantern, see art/tripo_captain.py, and the net over him and a clump of barnacles, see art/captain.py.
  * Like the other models they are not in the repository, and without them the fight goes on with boxes, see view/captainstage.ts.
  */
 const pictures = import.meta.glob<string>('./models/captain_*/*.webp', { query: '?url&pack', import: 'default', eager: true });
 const shapes = import.meta.glob<string>('./models/captain_*/*.json', { query: '?url&pack', import: 'default', eager: true });
 
-type PartId = 'body' | 'net' | 'anchor' | 'shell' | 'horn';
-const IDS: readonly PartId[] = ['body', 'net', 'anchor', 'shell', 'horn'];
+type PartId = 'body' | 'net' | 'anchor' | 'shell' | 'horn' | 'lantern';
+const IDS: readonly PartId[] = ['body', 'net', 'anchor', 'shell', 'horn', 'lantern'];
 /** `tail` and `skirt` belong to his coat, the left and the right half of it. */
 export type CaptainBone = Joint | 'clawL' | 'clawR' | 'jaw' | 'beard' | 'tailL' | 'tailR' | 'skirtL' | 'skirtR';
 export const CAPTAIN_BONES: readonly CaptainBone[] = [...JOINTS, 'clawL', 'clawR', 'jaw', 'beard', 'tailL', 'tailR', 'skirtL', 'skirtR'];
@@ -31,11 +31,13 @@ export interface CaptainSkin {
   blood: { value: number }; wet: { value: number };
   /** Seconds since his net was torn off, or below zero. */
   drop: { value: number };
+  /** How bright his lantern burns, 1 at rest and 0 when it is out. */
+  flame: { value: number };
 }
-export const captainSkin = (): CaptainSkin => ({ ice: { value: 0 }, shock: { value: 0 }, burn: { value: 0 }, blood: { value: 0 }, wet: { value: 0 }, drop: { value: -1 } });
+export const captainSkin = (): CaptainSkin => ({ ice: { value: 0 }, shock: { value: 0 }, burn: { value: 0 }, blood: { value: 0 }, wet: { value: 0 }, drop: { value: -1 }, flame: { value: 1 } });
 
 function material({ map, relief }: Part, id: PartId, skin: CaptainSkin): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map, normalMap: relief, metalness: id === 'anchor' || id === 'horn' ? 0.3 : 0 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map, normalMap: relief, metalness: id === 'anchor' || id === 'horn' || id === 'lantern' ? 0.3 : 0 });
   m.normalScale.set(1.1, -1.1);
   // Weed and river mud lie on them; clean ones would outshine him.
   if (id === 'shell') m.color.set(0xb4b4a8);
@@ -47,7 +49,7 @@ function material({ map, relief }: Part, id: PartId, skin: CaptainSkin): THREE.M
     if (id === 'net') s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `if (drop > 0.0) { float low = 0.012 + 0.05 * (0.5 + 0.5 * sin(position.x * 23.0 + position.y * 31.0) * sin(position.z * 19.0 - position.y * 17.0)); float was = transformed.y; transformed.y = max(low, was + 0.5 * drop - 2.3 * drop * drop); transformed.xz += (position.xz * 0.5 + vec2(sin(position.y * 9.0), cos(position.y * 7.0)) * 0.17) * min(1.0, drop * 1.4); }
       #include <project_vertex>`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vRest; uniform float ice, shock, burn, blood, wet; float wet3 = 0.0; vec3 glow3 = vec3(0.0);${NOISE}`)
+        varying vec3 vRest; uniform float ice, shock, burn, blood, wet, flame; float wet3 = 0.0; vec3 glow3 = vec3(0.0);${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float rough3 = lumps(vRest * 7.0) * 0.5 + lumps(vRest * 19.0) * 0.3 + lumps(vRest * 53.0) * 0.2;
         ${id === 'body' ? `float soaked = smoothstep(0.0, 0.10, blood * 0.62 + smoothstep(-0.05, 0.10, vRest.z) * 0.06 * step(0.01, blood) - rough3) * smoothstep(1.92, 1.75, vRest.y);
@@ -55,13 +57,22 @@ function material({ map, relief }: Part, id: PartId, skin: CaptainSkin): THREE.M
         wet3 = max(soaked * 0.40, wet * (0.35 + 0.35 * smoothstep(0.4, 0.6, lumps(vec3(vRest.x * 30.0, vRest.y * 4.0, vRest.z * 30.0)))));
         diffuseColor.rgb *= 1.0 - 0.28 * wet;
         // The one eye he has left shines like that of a fish.
-        glow3 += vec3(0.42, 0.75, 0.62) * smoothstep(0.0135, 0.006, distance(vRest, vec3(${found().eye.map((v) => v.toFixed(4)).join(', ')}))) * 1.6;` : ''}${AILS}`)
+        glow3 += vec3(0.42, 0.75, 0.62) * smoothstep(0.0135, 0.006, distance(vRest, vec3(${found().eye.map((v) => v.toFixed(4)).join(', ')}))) * 1.6;` : ''}${id === 'lantern' ? shine() : ''}${AILS}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness * pow(clamp(texture2D(normalMap, vNormalMapUv).b, 0.05, 1.0), 0.5), 0.16, wet3);')
       .replace('#include <normal_fragment_maps>', RELIEF)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += glow3;${MOON}`);
   };
   m.customProgramCacheKey = () => `captain-${id}`;
   return m;
+}
+
+/** The fire behind the glass: dirt and cracks stay dark in front of it, and the bars catch some of it. */
+function shine(): string {
+  const [wide, low, high] = (parts.lantern.data as unknown as { glass: number[] }).glass.map((v) => v.toFixed(4)), middle = ((Number(low) + Number(high)) / 2).toFixed(4);
+  return `
+        float off3 = length(vRest.xz), tall3 = smoothstep(${low}, ${low} + 0.012, vRest.y) * smoothstep(${high}, ${high} - 0.012, vRest.y), pane = tall3 * smoothstep(${wide} + 0.003, ${wide} - 0.001, off3);
+        float clear3 = smoothstep(0.01, 0.16, dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1))), heart3 = exp(-pow((vRest.y - ${middle}) / 0.10, 2.0));
+        glow3 += flame * (pane * clear3 * mix(vec3(1.5, 0.42, 0.05), vec3(3.6, 1.55, 0.30), heart3) + tall3 * (1.0 - pane) * vec3(0.16, 0.05, 0.008));`;
 }
 
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -109,6 +120,8 @@ export class CaptainMan {
   }
   /** His anchor, its ring at the origin and the rest of it below. In metres. */
   static anchor(skin: CaptainSkin): THREE.Mesh { const m = new THREE.Mesh(parts.anchor.shape, material(parts.anchor, 'anchor', skin)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m; }
+  /** His lantern, its ring at the origin and the rest of it below. In metres. */
+  static lantern(skin: CaptainSkin): THREE.Mesh { const m = new THREE.Mesh(parts.lantern.shape, material(parts.lantern, 'lantern', skin)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m; }
   /** For everything that knows how to pose a person. */
   get person(): Person { return this as unknown as Person; }
   /** Turns a joint, relative to the one it hangs from. */

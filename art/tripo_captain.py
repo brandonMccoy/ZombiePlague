@@ -1,11 +1,12 @@
-"""Brings the Captain that Brandon made in Tripo3D into the game, with his anchor and his foghorn.
+"""Brings the Captain that Brandon made in Tripo3D into the game, with his anchor, his foghorn and his lantern.
 
-    blender --background --python art/tripo_captain.py [-- body shell net anchor horn]
+    blender --background --python art/tripo_captain.py [-- body shell net anchor horn lantern]
 
-Reads art/library/captain/tripo/model.glb, art/library/captain_anchor/tripo/model.glb and art/library/captain_horn/tripo/model.glb: each one closed
-skin with three pictures. He gets the bones of art/captain.py, and his mouth is shut, because the game opens it from there. Anchor and foghorn become
-pieces of their own, the anchor with its ring at the origin, the foghorn with the foot of its bracket there. `net` lays the net of art/captain.py over
-him, out of art/library/captain/hand-made/, where the older model is kept. Writes src/assets/models/captain_body/, _shell/, _net/, _anchor/ and _horn/.
+Reads art/library/captain/tripo/model.glb and the same in captain_anchor/, captain_horn/ and captain_lantern/: each one closed
+skin with three pictures. He gets the bones of art/captain.py, and his mouth is shut, because the game opens it from there. Anchor, foghorn and lantern
+become pieces of their own, anchor and lantern with their ring at the origin, the foghorn with the foot of its bracket there. `net` lays the net of art/captain.py over
+him, out of art/library/captain/hand-made/, where the older model is kept. Writes src/assets/models/captain_body/, _shell/, _net/, _anchor/, _horn/ and
+_lantern/.
 """
 import base64, heapq, json, math, os, shutil, sys
 import bpy
@@ -140,6 +141,10 @@ def horn():   # It sounds ahead.
     foot = np.array([-.043, .112, -.298]); piece('captain_horn', 0, 22000, 2048, lambda p: foot, .47, more=lambda g: {'mouth': g(np.array([0, -.47, .005]) - foot).round(4).tolist()})
 
 
+def lantern():   # Its ring hangs on a hook that sticks out of his side. `glass`: how far from the middle the glass reaches, and between which heights it shines. The bloody handprint points outward.
+    top = np.array([0, 0, .448]); piece('captain_lantern', math.pi, 18000, 2048, lambda p: top, .72, more=lambda g: {'glass': [round(.177 * .72, 4), round((-.318 - .448) * .72, 4), round((.056 - .448) * .72, 4)]})
+
+
 if __name__ == '__main__':
-    every = dict(body=body, shell=shell, net=net, anchor=anchor, horn=horn)
+    every = dict(body=body, shell=shell, net=net, anchor=anchor, horn=horn, lantern=lantern)
     for name in [n for n in sys.argv[sys.argv.index('--') + 1:] if n in every] if '--' in sys.argv else every: every[name]()
