@@ -623,7 +623,7 @@ function react(dt: number): void {
       case 'playerDied': sound.death(); input.rumble(1, 500); break;
     }
   }
-  sound.streets(world, events, dt);
+  sound.streets(world, events, dt, view.footfalls.splice(0));
 }
 
 // For trying things from the browser console with `npm run dev`. Left out of builds.

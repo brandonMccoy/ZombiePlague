@@ -10,7 +10,7 @@ import type { Handling } from './pistol';
 import { ACROSS, ASIDE, HOLDS, lettingGo, type Hold, REST, TWIST } from './holds';
 import { armAt, armTo, chestFrame, chestOf, chestTo, head, Jolt, Legs, onChest, spine, type Stance } from './motion';
 import { Grip, seizePerson } from './seizure';
-import { type Gait, gaitOf, stalk, STRIDE } from './stalk';
+import { type Gait, gaitOf, LANDS, stalk, STRIDE } from './stalk';
 
 const legs = new Legs(), q = new THREE.Quaternion(), look = new THREE.Quaternion(), at = new THREE.Vector3(), euler = new THREE.Euler();
 const turn = (out: THREE.Quaternion, x: number, y: number, z: number) => out.setFromEuler(euler.set(x, y, z, 'YXZ'));
@@ -258,6 +258,8 @@ export class ZombieBody {
   private readonly takes?: { walk: string; stand: string; blow: string; arms: number; warp: number; stride: number };
   /** Brutes walk in their own way instead. */
   private readonly gait?: Gait;
+  /** Where a foot came down in the last pose, in metres ahead of the body and to its left. Only brutes tell. */
+  landed: { ahead: number; left: number } | null = null;
   private striking = 0;
   private blowAt = 0;
 
@@ -289,8 +291,10 @@ export class ZombieBody {
   /** Moves the way someone was recorded moving, then adds what the moment asks for. */
   private act(dt: number, z: Zombie, def: ZombieDef, moved: number, time: number, takes: NonNullable<ZombieBody['takes']>): void {
     const { person: p, habit: h, mood: m, kind } = this, t = time * h.rush + this.id * 1.7, chase = z.state !== 'idle', bursts = !!def.bursts;
-    this.step += moved / takes.stride;
+    const last = Math.floor(this.step * 2); this.step += moved / takes.stride;
     m.going += (clamp((dt > 0 ? moved / dt : 0) / 0.7, 0, 1) - m.going) * ease(9, dt);
+    const foot = Math.floor(this.step * 2), leg = takes.stride / STRIDE;
+    this.landed = this.gait && foot !== last && m.going > 0.5 ? { ahead: LANDS.ahead * leg, left: (foot % 2 ? -1 : 1) * LANDS.aside * leg } : null;
     if (this.gait) stalk(main, p, this.step, this.gait); else { main.sample(takes.walk, this.step); main.widen(takes.walk, takes.warp); }
     if (m.going < 0.99) main.blend(other.sample(takes.stand, t / clip(takes.stand).seconds), 1 - m.going);
     if (takes.arms) { m.raiseL += ((chase ? takes.arms : 0) - m.raiseL) * ease(3, dt); main.blend(other.sample('walker1', this.step), m.raiseL, ARMS); }

@@ -16,10 +16,14 @@ export const gaitOf = (a: number, b: number, c: number, d: number): Gait => ({ h
 
 /** Leg lengths that one pair of steps covers. */
 export const STRIDE = 1.95;
+/** A foot has come down here, in the street. `heavy` is 1 for a brute. */
+export interface Footfall { x: number; z: number; heavy: number }
 /** Share of a pair of steps that each foot stands. */
 const STANDS = 0.61;
 /** How far ahead of the hips a foot comes down, as a share of the way it goes while it stands. */
 const AHEAD = 0.43;
+/** Where a foot lands, in leg lengths ahead of the middle of the body and to its side. */
+export const LANDS = { ahead: AHEAD * STRIDE * STANDS, aside: 0.16 };
 /** In leg lengths: how high a foot is lifted, how deep the knees stay bent, how far the body drops as a foot lands, and how far it leans over that foot. */
 const LIFT = 0.21, CROUCH = 0.085, DROP = 0.06, OVER = 0.075;
 

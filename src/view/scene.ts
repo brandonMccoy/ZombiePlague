@@ -62,6 +62,7 @@ import { burns, live, parts, patchRadius, type GameEvent, type Pickup, type Stre
 import { Acid } from './acid';
 import { EnemyBars } from './bars';
 import { PlayerBody, ROLL_SECONDS, ZombieBody, rollShare, tumble } from './acting';
+import type { Footfall } from './stalk';
 import { TIP } from './holds';
 import { drillsOf } from './drills';
 import { dropMagazine } from './pistol';
@@ -162,6 +163,8 @@ const SOUR = new THREE.Color(0.55, 0.8, 0.12);
 
 interface Spot { x: number; z: number }
 /** Metres above the ground at which the bars of an enemy stand, for those of another height than a walker. */
+/** Whose steps are heard and raise dust, and how heavy they are. A mascot walks on foam. */
+const TREADS: Partial<Record<ZombieId, number>> = { brute: 1, diver: 1, strongman: 1.25 };
 const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35, rat: 0.7, roaches: 0.5, strongman: 2.5, stilts: 3.9, clowncar: 1.9, clown: 1.68, lion: 2.1, hyena: 1.75, chimp: 1.7, rhino: 2.6, python: 1.5, vulture: 1.3, penguin: 1.25, crab: 0.6, diver: 2.4 };
 /** How high each low kind is hit. */
 const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT, ghoul: GHOUL_HEIGHT, glutton: GLUTTON_HEIGHT, rat: RAT_HEIGHT, roaches: 0.08, crab: CRAB_HEIGHT, ...ZOO_HEIGHT };
@@ -260,6 +263,8 @@ export class SceneView {
   readonly bars: EnemyBars;
   private readonly rain: Rain;
   private readonly rng = makeRng(77);
+  /** Heavy feet that came down since somebody last emptied this. */
+  readonly footfalls: Footfall[] = [];
   private pain = 0;
   private shake = 0;
   private kick = 0;
@@ -1552,6 +1557,7 @@ export class SceneView {
       if (!view) this.zombies.set(z.id, (view = this.dress(z, this.world.level.crew, this.rng)));
       if (view.rides && z.state !== 'rides' && view.model.person) { view.rides = false; view.city = isCarny(z, this.world.level.crew) ? this.carny(view.model.root, view.model.person, z) : undefined; }
       this.poseZombie(z, view, dt);
+      if (view.body?.landed) this.footfall(z, view.body);
       if (z.climb !== undefined) {
         const { root, person } = view.model;
         if (climbOver && person) climbOver(root, person, z.climb, WALL.high, WALL.deep);
@@ -1570,6 +1576,16 @@ export class SceneView {
       (view.city as Carny | undefined)?.gone?.(); this.discard(view.model);
       this.zombies.delete(id);
     }
+  }
+
+  /** A heavy foot comes down. Whoever plays the sounds takes `footfalls` from here. */
+  private footfall(z: Zombie, body: ZombieBody): void {
+    const at = body.landed!, heavy = TREADS[z.kind], sin = Math.sin(z.heading), cos = Math.cos(z.heading);
+    body.landed = null;
+    if (!heavy || z.under || z.climb !== undefined || z.state === 'down' || !this.near(z, 20, 16)) return;
+    const x = z.x + sin * at.ahead + cos * at.left, y = z.z + cos * at.ahead - sin * at.left;
+    this.footfalls.push({ x, z: y, heavy });
+    if (this.world.wet(x, y) < 0.05) this.effects.tread(x, y, heavy);
   }
 
   /** What a body does to the water it is in: a wake above one that swims under it, and splashes round one that wades. */

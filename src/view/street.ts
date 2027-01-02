@@ -16,9 +16,10 @@ import { burns, live, type GameEvent, type World } from '../sim/world';
 import { Horde, PITCH, VOICES, type Voice } from './horde';
 import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
+import type { Footfall } from './stalk';
 
 /** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/pumper_sounds.py, art/sewer_creature_sounds.py, art/ratking_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{docks,street,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking,anchor,city,ringmaster,park,rides,zoopark,zoo,polar,captain}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?url&pack', import: 'default', eager: true });
+const files = import.meta.glob<string>(['../assets/sounds/{docks,street,brute,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking,anchor,city,ringmaster,park,rides,zoopark,zoo,polar,captain}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?url&pack', import: 'default', eager: true });
 
 export type Impact =
   | 'docks-bang' | 'docks-doors' | 'docks-hook' | 'docks-load' | 'docks-horn' | 'docks-creak' | 'docks-crate' | 'docks-ready' | 'docks-net' | 'docks-splash' | 'docks-orca-blow' | 'docks-orca-bump' | 'docks-orca-beach' | 'docks-orca-bite' | 'docks-orca-hurt' | 'docks-orca-slide' | 'docks-engine' | 'docks-lap' | 'docks-wake' | 'docks-winch' | 'drowned-moan' | 'drowned-cry' | 'drowned-hurt' | 'drowned-die' | 'drowned-rise' | 'diver-breath' | 'diver-cry' | 'diver-hurt' | 'diver-die' | 'cleaver-throw' | 'cleaver-lands' | 'crab-click' | 'crab-snap' | 'crab-crack' | 'crab-die'
@@ -33,12 +34,19 @@ export type Impact =
   | 'city-bell' | 'city-bike-crash' | 'city-skid' | 'city-shield' | 'city-hug' | 'city-falls' | 'city-lands' | 'city-jet' | 'city-cart' | 'city-ram' | 'city-blast'
   | 'anchor-steps' | 'anchor-glass' | 'anchor-land' | 'anchor-cables' | 'anchor-jaw' | 'anchor-scream' | 'anchor-hurt' | 'anchor-breath' | 'anchor-whirl' | 'anchor-swish' | 'anchor-slam' | 'anchor-sonic' | 'anchor-hook' | 'anchor-drag' | 'anchor-van-hit' | 'anchor-desk-throw' | 'anchor-desk-land' | 'anchor-desk-smash' | 'anchor-tower-creak' | 'anchor-tower-fall' | 'anchor-light-pop' | 'anchor-camera-pop' | 'anchor-camera-on' | 'anchor-jingle' | 'anchor-forecast' | 'anchor-thunder' | 'anchor-hail' | 'anchor-heat' | 'anchor-wire' | 'anchor-shock' | 'anchor-power-down' | 'anchor-mumble' | 'anchor-stops' | 'anchor-tie' | 'anchor-signoff' | 'anchor-burst' | 'anchor-fall' | 'anchor-gate' | 'anchor-laugh'
   | 'ratking-patter' | 'ratking-knot' | 'ratking-scream' | 'ratking-breath' | 'ratking-hurt' | 'ratking-snarl' | 'ratking-roll' | 'ratking-wall' | 'ratking-whip' | 'ratking-pour' | 'ratking-walls' | 'ratking-drips' | 'ratking-bursts' | 'ratking-climb' | 'ratking-rubble' | 'ratking-lands' | 'ratking-rip' | 'ratking-throw' | 'ratking-splat' | 'ratking-tail' | 'ratking-reel' | 'ratking-snap' | 'ratking-bite' | 'ratking-grate' | 'ratking-flood' | 'ratking-drain' | 'ratking-split' | 'ratking-stream' | 'ratking-joins' | 'ratking-swim' | 'ratking-splash' | 'ratking-slab' | 'ratking-slam' | 'ratking-breach' | 'ratking-current' | 'ratking-whirl' | 'ratking-grips' | 'ratking-pulled' | 'ratking-swirl' | 'ratking-sinks' | 'ratking-gone' | 'ratking-ladder' | 'player-leap' | 'player-lands' | 'player-wade' | 'player-climb'
-  | 'glutton-split' | 'glutton-lash' | 'glutton-writhe' | 'roach-crunch' | 'roach-pour' | 'flesh' | 'gore' | 'fall' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
+  | 'glutton-split' | 'glutton-lash' | 'glutton-writhe' | 'roach-crunch' | 'roach-pour' | 'flesh' | 'gore' | 'fall' | 'brute-step' | 'metal' | 'pole' | 'wood' | 'brick' | 'ricochet' | 'glass' | 'swing' | 'shove' | 'explosion' | 'gurgle' | 'burst' | 'sizzle' | 'scorch' | 'gush' | 'tear'
   | 'pin' | 'bottle' | 'whoosh' | 'crackle' | 'icebreak' | 'freeze' | 'tumble' | 'footing' | 'zap' | 'arcing' | 'electrocute' | 'snap' | 'hoofs' | 'splash' | 'wade' | 'gator-hiss' | 'deer-snort'
   | 'boss-roar' | 'boss-rumble' | 'boss-growl' | 'boss-lunge' | 'boss-bite' | 'boss-step' | 'boss-slam' | 'boss-retch' | 'boss-spew' | 'boss-burst' | 'boss-dying' | 'boss-fall' | 'boss-car'
   | 'hauler-roar' | 'hauler-groan' | 'hauler-swing' | 'hauler-strain' | 'hauler-tear' | 'hauler-spasm' | 'hauler-burst' | 'hauler-step' | 'hauler-land' | 'hauler-limb' | 'hauler-dying' | 'hauler-heap'
   | 'attendant-hey' | 'attendant-bitten' | 'attendant-shove' | 'attendant-skull' | 'attendant-knees' | 'attendant-grow' | 'attendant-roar' | 'attendant-breath' | 'attendant-grunt' | 'attendant-swing' | 'attendant-lift' | 'attendant-car' | 'attendant-crush' | 'attendant-step' | 'attendant-fists' | 'attendant-land' | 'attendant-roll' | 'attendant-bounce' | 'attendant-climb' | 'attendant-dying' | 'attendant-fall' | 'attendant-torn'
   | 'pumper-kick' | 'pumper-doors' | 'pumper-nozzle' | 'pumper-cap' | 'pumper-light' | 'pumper-scream' | 'pumper-roar' | 'pumper-laugh' | 'pumper-grunt' | 'pumper-breath' | 'pumper-line' | 'pumper-sweep' | 'pumper-burst' | 'pumper-shot' | 'pumper-toss' | 'pumper-can' | 'pumper-step' | 'pumper-dying' | 'pumper-pull' | 'pumper-snap' | 'pumper-lit' | 'pumper-pump' | 'pumper-burns' | 'pumper-falls' | 'pumper-out' | 'pumper-spin' | 'pumper-drink' | 'pumper-gulp' | 'pumper-belch' | 'sewer-jump';
+/**
+ * The steps of brutes are felt more than heard: softer than any cry or blow, and no louder for a whole pack than for one or two.
+ * `gap` is the least seconds between two of them, and `tires` the share of what was heard that the ear gets over in a second.
+ */
+export const TREAD = { gain: 0.22, gap: 0.09, tires: 1.6 };
+/** How loud the next step is after those just heard, whose weight has added up to `heard`. */
+export const treadGain = (heard: number): number => 1 / (1 + heard * 0.3);
 const IMPACT_GAIN: Record<Impact, number> = {
   'docks-bang': 0.6, 'docks-doors': 1.05, 'docks-hook': 0.7, 'docks-load': 1.3, 'docks-horn': 0.8, 'docks-creak': 0.3, 'docks-crate': 0.55, 'docks-ready': 0.5, 'docks-net': 0.75, 'docks-splash': 0.7, 'docks-orca-blow': 0.55, 'docks-orca-bump': 1.15, 'docks-orca-beach': 1.3, 'docks-orca-bite': 1.1, 'docks-orca-hurt': 0.8, 'docks-orca-slide': 0.95, 'docks-engine': 0.34, 'docks-lap': 0.2, 'docks-wake': 0.26, 'docks-winch': 0.3, 'drowned-moan': 1, 'drowned-cry': 1, 'drowned-hurt': 1, 'drowned-die': 1, 'drowned-rise': 0.6, 'diver-breath': 1, 'diver-cry': 1, 'diver-hurt': 1, 'diver-die': 1, 'cleaver-throw': 0.5, 'cleaver-lands': 0.45, 'crab-click': 0.7, 'crab-snap': 0.9, 'crab-crack': 0.8, 'crab-die': 0.9,
   'zoo-lion-roar': 1.3, 'zoo-lion-growl': 0.9, 'zoo-lion-attack': 1, 'zoo-lion-hurt': 0.55, 'zoo-lion-spring': 1.1, 'zoo-hyena-laugh': 0.6, 'zoo-hyena-growl': 0.5, 'zoo-hyena-bite': 0.6, 'zoo-hyena-hurt': 0.4, 'zoo-hyena-die': 0.6, 'zoo-chimp-hoot': 0.5, 'zoo-chimp-scream': 0.75, 'zoo-chimp-hurt': 0.4, 'zoo-chimp-die': 0.7, 'zoo-chimp-lands': 0.8, 'zoo-chimp-throws': 0.55, 'zoo-rhino-snort': 0.95, 'zoo-rhino-grunt': 0.7, 'zoo-rhino-bellow': 1.05, 'zoo-rhino-hurt': 0.5, 'zoo-rhino-steps': 0.75, 'zoo-rhino-crash': 1.25, 'zoo-rhino-die': 1.15, 'zoo-python-hiss': 0.6, 'zoo-python-breath': 0.3, 'zoo-python-strike': 0.75, 'zoo-python-coils': 1, 'zoo-python-loose': 0.8, 'zoo-python-die': 0.7, 'zoo-vulture-scream': 0.75, 'zoo-vulture-croak': 0.35, 'zoo-vulture-dive': 0.6, 'zoo-vulture-flap': 0.35, 'zoo-vulture-die': 0.6, 'zoo-penguin-bray': 0.5, 'zoo-penguin-squawk': 0.4, 'zoo-penguin-slide': 0.45, 'zoo-penguin-die': 0.5, 'zoo-maul': 0.55,
@@ -53,7 +61,7 @@ const IMPACT_GAIN: Record<Impact, number> = {
   'anchor-steps': 0.4, 'anchor-glass': 1.1, 'anchor-land': 0.9, 'anchor-cables': 0.8, 'anchor-jaw': 0.9, 'anchor-scream': 1.2, 'anchor-hurt': 0.42, 'anchor-breath': 0.32, 'anchor-whirl': 0.8, 'anchor-swish': 0.7, 'anchor-slam': 1, 'anchor-sonic': 1.15, 'anchor-hook': 0.7, 'anchor-drag': 0.9, 'anchor-van-hit': 1.1, 'anchor-desk-throw': 0.8, 'anchor-desk-land': 1, 'anchor-desk-smash': 1, 'anchor-tower-creak': 0.9, 'anchor-tower-fall': 1.25, 'anchor-light-pop': 0.7, 'anchor-camera-pop': 0.7, 'anchor-camera-on': 0.5, 'anchor-jingle': 0.6, 'anchor-forecast': 0.6, 'anchor-thunder': 1.2, 'anchor-hail': 0.7, 'anchor-heat': 0.7, 'anchor-wire': 0.45, 'anchor-shock': 0.9, 'anchor-power-down': 1, 'anchor-mumble': 0.4, 'anchor-stops': 0.5, 'anchor-tie': 0.4, 'anchor-signoff': 0.9, 'anchor-burst': 1.1, 'anchor-fall': 0.8, 'anchor-gate': 0.8, 'anchor-laugh': 0.6,
   'ratking-patter': 0.6, 'ratking-knot': 0.8, 'ratking-scream': 1.3, 'ratking-breath': 1, 'ratking-hurt': 0.42, 'ratking-snarl': 0.8, 'ratking-roll': 1, 'ratking-wall': 1.15, 'ratking-whip': 0.95, 'ratking-pour': 0.75, 'ratking-walls': 0.7, 'ratking-drips': 0.5, 'ratking-bursts': 1.15, 'ratking-climb': 0.7, 'ratking-rubble': 0.4, 'ratking-lands': 1.3, 'ratking-rip': 0.75, 'ratking-throw': 0.6, 'ratking-splat': 0.6, 'ratking-tail': 0.7, 'ratking-reel': 0.7, 'ratking-snap': 0.95, 'ratking-bite': 0.85, 'ratking-grate': 1.05, 'ratking-flood': 1.05, 'ratking-drain': 0.8, 'ratking-split': 1.05, 'ratking-stream': 0.85, 'ratking-joins': 0.95, 'ratking-swim': 0.6, 'ratking-splash': 0.8, 'ratking-slab': 1.25, 'ratking-slam': 0.95, 'ratking-breach': 1.2, 'ratking-current': 0.55, 'ratking-whirl': 1, 'ratking-grips': 0.85, 'ratking-pulled': 1.15, 'ratking-swirl': 0.85, 'ratking-sinks': 1.2, 'ratking-gone': 1.3, 'ratking-ladder': 0.8, 'player-leap': 0.26, 'player-lands': 0.36, 'player-wade': 0.24, 'player-climb': 0.5,
   'glutton-split': 0.95, 'glutton-lash': 0.6, 'glutton-writhe': 0.24, 'roach-crunch': 0.22, 'roach-pour': 0.42,
-  flesh: 0.34, gore: 0.26, fall: 0.3, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
+  flesh: 0.34, gore: 0.26, fall: 0.3, 'brute-step': TREAD.gain, metal: 0.26, pole: 0.22, wood: 0.34, brick: 0.34, ricochet: 0.16, glass: 0.14,
   swing: 0.12, shove: 0.35, explosion: 0.75,
   gurgle: 0.34, burst: 0.62, sizzle: 0.24, scorch: 0.2, gush: 0.6, tear: 0.42,
   pin: 0.3, bottle: 0.5, whoosh: 0.6, crackle: 0.3, icebreak: 0.55, freeze: 0.4, tumble: 0.3, footing: 0.24, zap: 0.34, arcing: 0.26, electrocute: 0.3,
@@ -261,9 +269,21 @@ export class Street {
   /** The cleavers in the air, to hear them land. */
   private blades = new Map<number, { x: number; z: number }>();
   private stride = 0;
+  /** How much of brutes' steps is still in the ear, and the seconds until another may be heard. */
+  private trod = 0;
+  private quiet = 0;
   private last = { x: 0, z: 0 };
 
   constructor(private readonly ctx: AudioContext, private readonly out: AudioNode, private readonly takes: ReadonlyMap<string, AudioBuffer[]>, private readonly output: () => Output) {}
+
+  /** Heavy feet that came down. Those close by go first, and a crowd does not add up. */
+  treads(steps: readonly Footfall[], dt: number): void {
+    this.trod *= Math.exp(-dt * TREAD.tires); this.quiet -= dt;
+    if (!steps.length || this.quiet > 0) return;
+    const far = (f: Footfall) => Math.hypot(f.x - this.ear.x, f.z - this.ear.z), near = steps.reduce((a, b) => (far(b) < far(a) ? b : a));
+    this.impact('brute-step', near.x - this.ear.x, near.z - this.ear.z, 0, 1.06 - 0.06 * near.heavy, near.heavy ** 0.5 * treadGain(this.trod));
+    this.trod += 1; this.quiet = TREAD.gap;
+  }
 
   /** Call once per frame of play, with what just happened. */
   update(world: World, events: readonly GameEvent[], dt: number): void {
