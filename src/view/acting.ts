@@ -271,7 +271,7 @@ export class ZombieBody {
     };
     const one = (sort: string, n: number) => { const l = movesOf(sort); return l[Math.floor(r(n) * l.length)]; };
     // Matrons walk the way bloaters do.
-    const gait = kind === 'matron' ? 'bloater' : kind === 'tarman' ? 'walker' : kind;
+    const gait = kind === 'matron' ? 'bloater' : kind === 'tarman' || kind === 'cackler' ? 'walker' : kind;
     if (hasMoves && movesOf(gait).length) {
       const walk = one(gait, 10), { travel, seconds } = clip(walk), size = legOf(person) * person.root.scale.y;
       // Too slow a recording is made up for half by quicker steps and half by longer ones.

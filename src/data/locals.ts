@@ -7,10 +7,11 @@ export const LOCALS = {
 export type Local = (typeof LOCALS)[keyof typeof LOCALS][number];
 /** Who walks the streets of a level that names nobody, unless it has a crew of its own. */
 export const EVERYWHERE: readonly Local[] = ['marathoner', 'butcher', 'firefighter', 'footballer', 'hick'];
-/** Others that Brandon made, each in the place of an older one: in the amusement park, under the docks, in the sewers, in the city center, and behind the hot dog cart. */
+/** Others that Brandon made, each in the place of an older one: in the amusement park, under the docks, in the sewers, in the city center, in the mining town, and behind the hot dog cart. */
 export const GUISES = {
   clown: ['clowna', 'clownb', 'clownc', 'clownd'], stilts: ['stiltman'], knives: ['knifer'], strongman: ['strongman'], folded: ['contortionist'],
   diver: ['deepdiver'], balloons: ['balloonman'], docker: ['cargo', 'craneman', 'dockwelder', 'deckhand'], vendor: ['frank'], sewerman: ['pipeman', 'hazmat', 'foreman'], sewerhand: ['electrician', 'trainee'],
+  cackler: ['laugher'],
   citizen: ['tourist', 'clerk', 'cabbie', 'theatergoer'], cityrunner: ['cityjogger', 'dancer'], citybrute: ['builder', 'bouncer'],
 } as const;
 export type Guise = (typeof GUISES)[keyof typeof GUISES][number];

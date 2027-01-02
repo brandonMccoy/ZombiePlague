@@ -1692,7 +1692,7 @@ export class World {
       this.damageZombie(z, ball.damage, headingOf(dx, dz), BOWL_KNOCKBACK, null);
       this.events.push({ type: 'bowled', id: z.id, x: z.x, z: z.z });
       // Nothing stops a body that is about to burst.
-      if (z.riding) { if (z.health > 0) this.unseat(z); } else if (z.health > 0 && reachable(z) && !def.gut && !def.swarms && !(def.bursts && z.state === 'windup')) { z.state = 'down'; z.timer = KNOCKED_DOWN; }
+      if (z.riding) { if (z.health > 0) this.unseat(z); } else if (z.health > 0 && reachable(z) && !def.gut && !def.swarms && !def.haunts && !(def.bursts && z.state === 'windup')) { z.state = 'down'; z.timer = KNOCKED_DOWN; }
     }
   }
 
@@ -1825,7 +1825,7 @@ export class World {
     this.zoo?.blasted(x, z, radius);
     this.docks?.blasted(x, z, radius, damage * power);
     for (const b of [...this.balloons]) if (Math.hypot(b.x - x, b.z - z) < radius) shootBalloons(this, b.x, b.z, 1, 0, 0.1);
-    for (const o of this.zombies) if (o.state === 'idle' && Math.hypot(o.x - x, o.z - z) < THROW.noise) this.alert(o);
+    for (const o of this.zombies) if (o.state === 'idle' && !(ZOMBIES[o.kind] as ZombieDef).haunts && Math.hypot(o.x - x, o.z - z) < THROW.noise) this.alert(o);
   }
 
   /** Patches of one kind that overlap work no harder than one. */
@@ -1967,7 +1967,7 @@ export class World {
     }
     this.events.push({ type: 'shot', weapon: w.id, x: p.x, z: p.z, heading: aim, rays });
     for (const z of this.zombies) {
-      if (z.state === 'idle' && z.penned === undefined && z.kind !== 'python' && z.kind !== 'vulture' && Math.hypot(z.x - p.x, z.z - p.z) < def.noise) this.alert(z);
+      if (z.state === 'idle' && z.penned === undefined && z.kind !== 'python' && z.kind !== 'vulture' && !(ZOMBIES[z.kind] as ZombieDef).haunts && Math.hypot(z.x - p.x, z.z - p.z) < def.noise) this.alert(z);
     }
   }
 
@@ -2647,6 +2647,10 @@ export class World {
         } else if (def.turn && gap < def.reach && off > 0.8) {
           // Behind him, or beside him: he has to turn first.
           z.heading = turnToward(z.heading, headingOf(dx, dz), def.turn * own);
+        } else if (def.haunts && z.wait > 0 && gap < def.charges!.to / 2) {
+          // She drifts off, with her eyes on the player, to come from afar again.
+          z.heading = turnToward(z.heading, headingOf(dx, dz), 5 * own);
+          z.x -= dx / (d || 1) * def.charges!.stalk * own; z.z -= dz / (d || 1) * def.charges!.stalk * own;
         } else if (def.charges && this.mayCharge(z, def.charges, dx, dz, gap)) {
           z.state = 'windup';
           z.charging = true;
@@ -3012,6 +3016,8 @@ export class World {
     if (!hits && !crash && z.timer > 0) return;
     z.state = 'recover';
     z.timer = crash ? stunned : recover;
+    // In the air it takes a while to stop.
+    if (def.haunts && !crash) { z.kx += sin * speed * 0.55; z.kz += cos * speed * 0.55; }
     z.wait = z.timer + wait;
   }
 

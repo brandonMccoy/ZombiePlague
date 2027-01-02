@@ -18,8 +18,8 @@ import { Place, type Output } from './spatial';
 import { WRECK_FALLS } from './wrecks';
 import type { Footfall } from './stalk';
 
-/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/pumper_sounds.py, art/sewer_creature_sounds.py, art/ratking_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
-const files = import.meta.glob<string>(['../assets/sounds/{docks,street,brute,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking,anchor,city,ringmaster,park,rides,zoopark,zoo,polar,captain}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?url&pack', import: 'default', eager: true });
+/** Recordings cut by art/street.py, art/effects.py, art/bloater.py, art/matron.py, art/hound.py, art/beast_sounds.py, art/boss_sounds.py, art/hauler_sounds.py, art/attendant_sounds.py, art/pumper_sounds.py, art/sewer_creature_sounds.py, art/cackler_sounds.py, art/ratking_sounds.py, art/throwables_sounds.py, art/dodge_sounds.py and art/electric_sounds.py. */
+const files = import.meta.glob<string>(['../assets/sounds/{docks,street,brute,effects,bloater,matron,dog,beasts,boss,hauler,attendant,pumper,sewerfolk,ratking,anchor,city,ringmaster,park,rides,zoopark,zoo,polar,captain,cackler}/*.ogg', '../assets/sounds/{throw,player,electric}/*.wav'], { query: '?url&pack', import: 'default', eager: true });
 
 export type Impact =
   | 'docks-bang' | 'docks-doors' | 'docks-hook' | 'docks-load' | 'docks-horn' | 'docks-creak' | 'docks-crate' | 'docks-ready' | 'docks-net' | 'docks-splash' | 'docks-orca-blow' | 'docks-orca-bump' | 'docks-orca-beach' | 'docks-orca-bite' | 'docks-orca-hurt' | 'docks-orca-slide' | 'docks-engine' | 'docks-lap' | 'docks-wake' | 'docks-winch' | 'drowned-moan' | 'drowned-cry' | 'drowned-hurt' | 'drowned-die' | 'drowned-rise' | 'diver-breath' | 'diver-cry' | 'diver-hurt' | 'diver-die' | 'cleaver-throw' | 'cleaver-lands' | 'crab-click' | 'crab-snap' | 'crab-crack' | 'crab-die'
@@ -198,7 +198,12 @@ const DIVER_VOICES: Record<Voice, string> = {
 const CRAB_VOICES: Record<Voice, string> = {
   roam: 'crab-click', chase: 'crab-click', alert: 'crab-snap', pain: 'crab-crack', attack: 'crab-snap', die: 'crab-die',
 };
-const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { drowned: DROWNED_VOICES, diver: DIVER_VOICES, crab: CRAB_VOICES, lion: LION_VOICES, hyena: HYENA_VOICES, chimp: CHIMP_VOICES, rhino: RHINO_VOICES, python: PYTHON_VOICES, vulture: VULTURE_VOICES, penguin: PENGUIN_VOICES, crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES, attendant: ATTENDANT_VOICES, pumper: PUMPER_VOICES, ghoul: GHOUL_VOICES, glutton: GLUTTON_VOICES, rat: RAT_VOICES, roaches: ROACH_VOICES, anchor: ANCHOR_VOICES, polar: BEAR_VOICES, captain: CAPTAIN_VOICES, ringmaster: RING_VOICES, elephant: ELEPHANT_VOICES, mascot: MASCOT_VOICES, ratking: RATKING_VOICES, ratmass: RATKING_VOICES, rattail: RATKING_VOICES };
+const CACKLER_VOICES: Record<Voice, string> = {
+  roam: 'cackler-giggle', chase: 'cackler-giggle', alert: 'cackler-shriek', pain: 'cackler-hurt', attack: 'cackler-giggle', die: 'cackler-die',
+};
+/** Her laugh while she waits: how far it carries, how loud it is, and the least and the most further seconds between two. */
+const CACKLE = { far: 34, loud: 0.34, least: 0.7, more: 2.6 };
+const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { cackler: CACKLER_VOICES, drowned: DROWNED_VOICES, diver: DIVER_VOICES, crab: CRAB_VOICES, lion: LION_VOICES, hyena: HYENA_VOICES, chimp: CHIMP_VOICES, rhino: RHINO_VOICES, python: PYTHON_VOICES, vulture: VULTURE_VOICES, penguin: PENGUIN_VOICES, crawler: CRAWLER_VOICES, dog: DOG_VOICES, gator: GATOR_VOICES, deer: DEER_VOICES, colossus: BOSS_VOICES, attendant: ATTENDANT_VOICES, pumper: PUMPER_VOICES, ghoul: GHOUL_VOICES, glutton: GLUTTON_VOICES, rat: RAT_VOICES, roaches: ROACH_VOICES, anchor: ANCHOR_VOICES, polar: BEAR_VOICES, captain: CAPTAIN_VOICES, ringmaster: RING_VOICES, elephant: ELEPHANT_VOICES, mascot: MASCOT_VOICES, ratking: RATKING_VOICES, ratmass: RATKING_VOICES, rattail: RATKING_VOICES };
 /** How much louder than a zombie's its throats are. Cries of pain come with nearly every shot, so they stay lower. */
 const HUGE: Partial<Record<Voice, number>> = { roam: 2.6, chase: 2.6, alert: 2.6, pain: 1.5 };
 /** Seconds the boss draws breath between two long growls: the least, and up to how much more. */
@@ -305,6 +310,7 @@ export class Street {
           if (z && Math.random() < 0.55) this.voice(z.id, z.kind, 'pain', dx, dz);
           break;
         }
+        case 'zombieCharge': { const z = find(e.id); if (z?.kind === 'cackler') { this.voice(z.id, z.kind, 'alert', z.x - ear.x, z.z - ear.z); this.impact('whoosh', z.x - ear.x, z.z - ear.z, 0.1, 0.8, 0.6); } break; }
         case 'zombieKneels': this.voice(e.id, 'tarman', 'die', e.x - ear.x, e.z - ear.z); this.impact('gore', e.x - ear.x, e.z - ear.z, 0.03, 0.7); this.impact('fall', e.x - ear.x, e.z - ear.z, 0.5, 0.8); break;
         case 'zombieRises': this.impact('gore', e.x - ear.x, e.z - ear.z, 0, 0.6); this.voice(e.id, 'tarman', 'alert', e.x - ear.x, e.z - ear.z); break;
         case 'zombieDied': {
@@ -339,6 +345,8 @@ export class Street {
         case 'zombieAlert':
         case 'zombieSwing': {
           const z = find(e.id);
+          // She falls silent. What comes next is her shriek.
+          if (z?.kind === 'cackler' && (e.type === 'zombieAlert' || z.charging)) { this.hush(z.id); break; }
           if (z && e.type === 'zombieSwing' && (ZOMBIES[z.kind] as ZombieDef).bursts) {
             this.voice(z.id, z.kind, 'attack', z.x - ear.x, z.z - ear.z);
             this.impact('gurgle', z.x - ear.x, z.z - ear.z, 0);
@@ -757,7 +765,7 @@ export class Street {
     }
     if ((this.hoofs -= dt) <= 0) {
       this.hoofs = STRIDE;
-      for (const z of world.zombies.filter((o) => o.state === 'charge' && o.kind !== 'penguin').slice(0, 3)) this.impact(z.kind === 'rhino' ? 'zoo-rhino-steps' : 'hoofs', z.x - ear.x, z.z - ear.z, Math.random() * 0.05);
+      for (const z of world.zombies.filter((o) => o.state === 'charge' && o.kind !== 'penguin' && o.kind !== 'cackler').slice(0, 3)) this.impact(z.kind === 'rhino' ? 'zoo-rhino-steps' : 'hoofs', z.x - ear.x, z.z - ear.z, Math.random() * 0.05);
     }
     if ((this.wading -= dt) <= 0) {
       this.wading = 0.5;
@@ -772,11 +780,28 @@ export class Street {
       const depth = world.depthAt(ear.x, ear.z);
       if (depth > 0.2) { this.stride = WADES.every * (1 + depth * 0.5); this.impact('player-wade', 0, 0, 0, 1.1 - depth * 0.3, 0.6 + depth); }
     }
-    const cry = this.horde.step(dt, world.zombies, ear), z = cry && find(cry.id);
+    this.cackle(world, dt);
+    // She giggles between two swoops, and is quiet before the first.
+    const cry = this.horde.step(dt, world.zombies.filter((z) => z.kind !== 'cackler' || (z.state !== 'idle' && z.wait > 0)), ear), z = cry && find(cry.id);
     if (cry && z) this.voice(z.id, z.kind, cry.voice, z.x - ear.x, z.z - ear.z);
   }
 
+  /** The nearest woman who still waits laughs, again and again. It is heard from farther away than any other voice, and louder with every step toward her. */
+  private cackle(world: World, dt: number): void {
+    const { ear } = this, far = (z: { x: number; z: number }) => Math.hypot(z.x - ear.x, z.z - ear.z);
+    if ((this.cackles -= dt) > 0) return;
+    const z = world.zombies.filter((o) => o.kind === 'cackler' && o.state === 'idle' && far(o) < CACKLE.far).sort((a, b) => far(a) - far(b))[0];
+    if (!z) return;
+    // A voice that fades like all others would be gone before anyone wonders where it comes from.
+    const playing = this.play('cackler-laugh', CACKLE.loud * Math.sqrt(1 + (far(z) / 7) ** 2), 0.97 + Math.random() * 0.06, z.x - ear.x, z.z - ear.z, 0);
+    if (!playing) return;
+    this.voices.set(z.id, playing);
+    playing.source.addEventListener('ended', () => { if (this.voices.get(z.id) === playing) this.voices.delete(z.id); });
+    this.cackles = playing.length + CACKLE.least + Math.random() * CACKLE.more;
+  }
+
   /** What goes on for as long as it does: rolling, rattling through the walls, swimming, dragging the player in. */
+  private cackles = 1;
   private goOn(world: World, dt: number): void {
     const king = world.ratking, going = new Set<string>();
     const keep = (key: string, kind: Impact, at: { x: number; z: number }, louder = 1, speed = 1) => {

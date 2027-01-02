@@ -50,7 +50,7 @@ const DUCK = { from: 0.03, full: 0.16, most: 0.5 };
 const RISE = 1.2, FALL = 6;
 
 /** Bosses and the lion are not here: they have their own music. */
-const WEIGHT: Partial<Record<ZombieId, number>> = { walker: 1, runner: 1.4, brute: 3, bloater: 2, matron: 3, dog: 1.6, gator: 2.5, deer: 2, crawler: 0.5, ghoul: 3, tarman: 3, glutton: 2, rat: 1.2, roaches: 0.8, riot: 2, mascot: 2.5, jumper: 1, vendor: 2.5, courier: 1.6, strongman: 5, stilts: 5, clowncar: 3, clown: 0.7, knives: 2, balloons: 2, double: 3, folded: 1.5, hyena: 1, chimp: 1, rhino: 2.6, python: 1.4, vulture: 0.7, penguin: 0.35, fishmonger: 2.5, drowned: 1.3, diver: 3.5, crab: 0.4 };
+const WEIGHT: Partial<Record<ZombieId, number>> = { walker: 1, runner: 1.4, brute: 3, bloater: 2, matron: 3, dog: 1.6, gator: 2.5, deer: 2, crawler: 0.5, ghoul: 3, tarman: 3, cackler: 3, glutton: 2, rat: 1.2, roaches: 0.8, riot: 2, mascot: 2.5, jumper: 1, vendor: 2.5, courier: 1.6, strongman: 5, stilts: 5, clowncar: 3, clown: 0.7, knives: 2, balloons: 2, double: 3, folded: 1.5, hyena: 1, chimp: 1, rhino: 2.6, python: 1.4, vulture: 0.7, penguin: 0.35, fishmonger: 2.5, drowned: 1.3, diver: 3.5, crab: 0.4 };
 /** Metres at which a zombie counts in full, and no longer at all. */
 const CLOSE = 6, FAR = 22;
 

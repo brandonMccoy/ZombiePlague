@@ -9,7 +9,7 @@ import { CAPTAIN } from './captain';
 import { RATKING, RAT_ATTACKS } from './ratking';
 import { XP } from './upgrades';
 
-export type ZombieId = 'captain' | 'polar' | 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'tarman' | 'glutton' | 'rat' | 'roaches' | 'courier' | 'riot' | 'mascot' | 'jumper' | 'vendor' | 'strongman' | 'clowncar' | 'clown' | 'stilts' | 'knives' | 'balloons' | 'double' | 'folded' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ringmaster' | 'elephant' | 'ringgear' | 'ratking' | 'ratmass' | 'rattail' | 'anchor' | 'newsgear' | 'lion' | 'hyena' | 'chimp' | 'rhino' | 'python' | 'vulture' | 'penguin' | 'fishmonger' | 'drowned' | 'diver' | 'crab';
+export type ZombieId = 'captain' | 'polar' | 'walker' | 'runner' | 'brute' | 'bloater' | 'matron' | 'crawler' | 'dog' | 'gator' | 'deer' | 'ghoul' | 'tarman' | 'cackler' | 'glutton' | 'rat' | 'roaches' | 'courier' | 'riot' | 'mascot' | 'jumper' | 'vendor' | 'strongman' | 'clowncar' | 'clown' | 'stilts' | 'knives' | 'balloons' | 'double' | 'folded' | 'colossus' | 'hauler' | 'attendant' | 'pumper' | 'ringmaster' | 'elephant' | 'ringgear' | 'ratking' | 'ratmass' | 'rattail' | 'anchor' | 'newsgear' | 'lion' | 'hyena' | 'chimp' | 'rhino' | 'python' | 'vulture' | 'penguin' | 'fishmonger' | 'drowned' | 'diver' | 'crab';
 
 /** What comes out of a zombie that goes off, by itself or shot dead. */
 export interface Burst {
@@ -99,6 +99,8 @@ export interface ZombieDef {
   lurks?: Lurk;
   /** Runs the player down from afar. From closer it only stalks, until `reach`. */
   charges?: Charge;
+  /** Floats: nothing knocks it over. It waits for the player to come near or to wound it, whatever noise they make. */
+  haunts?: true;
   /** Sits where it was put, and lashes out with what is in its belly. `windup`, `recover` and `reach` are those of a lash. */
   gut?: Gut;
   /** A swarm on the ground. It runs under everybody's feet and hurts whoever stands in it, this many seconds apart. */
@@ -270,6 +272,13 @@ export const ZOMBIES = {
     name: 'Tar Man', health: 260, tolerance: 60, speed: 1.9, radius: 0.45, damage: 20, reach: 0.6,
     windup: 0.55, recover: 0.8, xp: XP.perZombie.tarman, pushability: 0.35, senseRadius: 18,
     kneels: { seconds: 10, rises: 1.2 },
+  },
+  /** Hangs in the dark and laughs until the player comes near. Then she flies at them, drifts past and comes again. */
+  cackler: {
+    name: 'Laughing Woman', health: 150, tolerance: 45, speed: 4.6, radius: 0.38, damage: 16, reach: 0.6,
+    windup: 0.45, recover: 0.7, xp: XP.perZombie.cackler, pushability: 0.5, senseRadius: 9.5,
+    charges: { from: 0.6, to: 11, stalk: 3.4, windup: 0.8, speed: 11.5, turn: 0.9, past: 4, damage: 24, recover: 0.8, stunned: 1.3, wait: 1.6 },
+    haunts: true, affinity: { fire: 1.5 },
   },
   /** Never gets up. `reach` counts from the edge of its body, so its tentacles come 6 m from its middle. */
   glutton: {
@@ -547,6 +556,7 @@ export const DIRECTOR = {
     deer: { base: 0, perMinute: 0 },
     ghoul: { base: 0, perMinute: 0 },
     tarman: { base: 0, perMinute: 0 },
+    cackler: { base: 0, perMinute: 0 },
     glutton: { base: 0, perMinute: 0 },
     rat: { base: 0, perMinute: 0 },
     roaches: { base: 0, perMinute: 0 },

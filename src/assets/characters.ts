@@ -133,6 +133,9 @@ export function prepareZombies(rng: Rng): void {
 
 const LAMP = new THREE.SphereGeometry(0.02, 8, 6), LIT = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.2, 2.8) });
 
+/** The blank eyes of the laughing woman, from her head joint. They glow faintly, so they are seen in the dark before she is. */
+const EYE = new THREE.SphereGeometry(0.01, 10, 8), BLANK = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.235, 0.225) }), EYES = [new THREE.Vector3(-0.036, 0.113, 0.134), new THREE.Vector3(0.031, 0.113, 0.134)];
+
 /** What the dead of a place wear there. Whoever falls out of a building was at work in it. */
 function localsOf(kind: ZombieId, crew: LevelDef['crew']): string[] {
   const own = ({ jumper: 'jumper', courier: 'courier', riot: 'riotcop', mascot: 'teddy', crawler: 'baby' } as const)[kind as 'jumper'];
@@ -186,6 +189,7 @@ export function makeZombie(kind: ZombieId, rng: Rng, crew?: LevelDef['crew']): Z
     return { root: ghoul.root, material: ghoul.material, ghoul, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
   if (kind === 'tarman' && !(hasPeople && folkReady('tarman'))) return makeZombie('walker', rng, crew);
+  if (kind === 'cackler' && !(hasPeople && folkReady('laugher'))) return makeZombie('walker', rng, crew);
   prepareZombies(rng);
   const dressed = hasPeople ? localsOf(kind, crew) : [], people = dressed.length ? dressed : hasPeople ? looksOf(kind) : [];
   if (people.length) {
@@ -193,6 +197,7 @@ export function makeZombie(kind: ZombieId, rng: Rng, crew?: LevelDef['crew']): Z
     const lamp = person.at['tip.lamp'];
     // Some of the lamps on their hats still burn.
     if (lamp && rng() < 0.7) { const glow = new THREE.Mesh(LAMP, LIT); glow.position.copy(lamp).sub(person.at.head); person.bones.head.add(glow); }
+    if (kind === 'cackler') for (const spot of EYES) { const eye = new THREE.Mesh(EYE, BLANK); eye.name = 'eye'; eye.scale.z = 0.45; eye.position.copy(spot); person.bones.head.add(eye); }
     return { root: person.root, material: person.material, person, torso: none, head: none, armL: none, armR: none, legL: none, legR: none };
   }
   const wear = outfits.get(kind);
