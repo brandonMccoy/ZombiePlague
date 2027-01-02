@@ -1302,7 +1302,6 @@ export class World {
     }
   }
 
-  /** Lets go of a body that was pushed into something. */
   private around: { from: readonly Collider[]; many: number; last?: Collider; at: number; x: number; z: number; list: Collider[] } | null = null;
   /**
    * What somebody can bump into. Most of a level is far from the player, and so from nearly everybody who moves, so for all of them it is
@@ -1323,6 +1322,7 @@ export class World {
     return near.list;
   }
 
+  /** Lets go of a body that was pushed into something. */
   unstick(p: { x: number; z: number }): void { resolveCircle(this.colliders, p, PLAYER.radius); }
 
   /** A drop of what runs out of the lot's boss. */

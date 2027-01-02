@@ -99,7 +99,7 @@ export function sail(way: readonly Leg[], t: number): { x: number; z: number; he
  * The music is recorded to these.
  */
 export const CAPTAIN_SCENE = { rams: 1.25, thrown: 1.45, lands: 2.3, lunges: 3.5, anchor: 4.3, still: 5.4, tight: 6, hand: 6.8, stands: 8.6, frees: 9.6, shuts: 10.4, roars: 11.4, free: 12.5, ends: 12.7 };
-/** Seconds from his last health: he staggers, the last piece tips, he slides to its edge and holds on, three orcas take a piece of him each, the fourth takes the rest. Then the crane gives way. */
 /** Where he hangs on the tipped piece at the end: his chest above the river, his legs in it. */
 export const CAPTAIN_EDGE = { x: -57.2, z: 1.5 };
+/** Seconds from his last health: he staggers, the last piece tips, he slides to its edge and holds on, three orcas take a piece of him each, the fourth takes the rest. Then the crane gives way. */
 export const CAPTAIN_DEATH = { tips: 1.5, slides: 2.3, holds: 4, first: 5.1, second: 6.1, third: 7, takes: 8.1, quiet: 9.2, groans: 10, falls: 10.7, lands: 12, free: 12.8, /** How far the last piece tips, in radians, and how far it stays tipped. */ steep: 0.27, after: 0.035 };

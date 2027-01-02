@@ -108,9 +108,9 @@ const RING = new THREE.RingGeometry(0.66, 0.7, 48).rotateX(-Math.PI / 2), DISC =
 /** Metres the wall of the roof is high, and from its outer side to where somebody lands behind it. */
 const WALL = { high: 1.02, deep: 1.2 };
 
-/** The 3/4 view. Change these to reframe the whole game. */
 /** Metres and degrees for the picture behind the main menu. */
 const PORTRAIT = { distance: 5.2, height: 1.35, eye: 1.25, aside: 1.15, side: 32, sway: 7 };
+/** The 3/4 view. Change these to reframe the whole game. */
 export const CAMERA = { pitch: 54, fov: 34, distance: 22, lookAhead: 2.4 };
 /** How far the camera looks down on the path into the park, in degrees. */
 const PARK_PITCH = 9;
@@ -149,9 +149,9 @@ const FROST = new THREE.Color(0.5, 0.85, 1.35);
 const SOUR = new THREE.Color(0.55, 0.8, 0.12);
 
 interface Spot { x: number; z: number }
-/** Metres above the ground at which the bars of an enemy stand, for those of another height than a walker. */
 /** Whose steps are heard and raise dust, and how heavy they are. A mascot walks on foam. */
 const TREADS: Partial<Record<ZombieId, number>> = { brute: 1, diver: 1, strongman: 1.25 };
+/** Metres above the ground at which the bars of an enemy stand, for those of another height than a walker. */
 const TALL: Partial<Record<ZombieId, number>> = { brute: 2.5, matron: 2.15, crawler: 0.7, dog: 1.15, gator: 0.95, deer: 1.75, ghoul: 2.6, glutton: 2.35, rat: 0.7, roaches: 0.5, strongman: 2.5, stilts: 3.9, clowncar: 1.9, clown: 1.68, lion: 2.1, hyena: 1.75, chimp: 1.7, rhino: 2.6, python: 1.5, vulture: 1.3, penguin: 1.25, crab: 0.6, diver: 2.4 };
 /** How high each low kind is hit. */
 const LOW: Partial<Record<ZombieId, number>> = { crawler: CRAWLER_HEIGHT, dog: DOG_HEIGHT, gator: GATOR_HEIGHT, deer: DEER_HEIGHT, ghoul: GHOUL_HEIGHT, glutton: GLUTTON_HEIGHT, rat: RAT_HEIGHT, roaches: 0.08, crab: CRAB_HEIGHT, ...ZOO_HEIGHT };
@@ -175,10 +175,10 @@ function layDown(root: THREE.Object3D, flat: number, heading: number): void {
   root.position.y += flat * 0.13;
 }
 
-/** Draws a World. It reads the simulation and never changes it. */
 /** One of the dead in the gallery. */
 export interface Exhibited { root: THREE.Object3D; tall: number; pose(dt: number): void; /** Dies, thrown over toward `heading`. */ fall(heading: number, push: number): void; remove(): void }
 
+/** Draws a World. It reads the simulation and never changes it. */
 export class SceneView {
   readonly renderer: THREE.WebGLRenderer;
   /** Share of full resolution to draw at, 1 = sharpest. */
@@ -219,9 +219,9 @@ export class SceneView {
   private readonly wrecks: Wrecks;
   /** Whatever can explode and has not. */
   private readonly barrels = new Map<number, THREE.Object3D>();
-  /** `gone` counts the seconds since it was destroyed. */
   /** They are light enough to run on filthy water. */
   private roaches?: Roaches;
+  /** `gone` counts the seconds since it was destroyed. */
   private readonly nests = new Map<number, { nest: Nest; gone: number }>();
   private readonly bolts: Bolts;
   /** The bridge of a boss, and the boss. */
@@ -476,9 +476,9 @@ export class SceneView {
     this.plants = [...old.filter((p) => p.within(this.scene)), ...joinPlants(this.scene)];
     for (const p of old) if (!this.plants.includes(p)) p.dispose();
   }
-  /** Called for every picture that is taken of the street, when its camera is in place. */
   /** Pictures under way. A mirror takes one of its own in the middle of another, and must leave the lists of that one alone. */
   private within = 0;
+  /** Called for every picture that is taken of the street, when its camera is in place. */
   private gatherFor(camera: THREE.Camera): void {
     const { moon, torch } = this;
     moon.shadow.updateMatrices(moon); torch.shadow.updateMatrices(torch);

@@ -160,9 +160,9 @@ const drinks = (b: PumperPose) => (b.act !== 'drink' || b.dead >= 0 ? 0 : b.phas
 const SIDES = [['L', 1], ['R', -1]] as const;
 /** The middle of a fist seen from its wrist, with the hand hanging down: toward the palm, down, toward the thumb. */
 const PALM = V(0.032, -0.078, 0.012);
-/** How what each hand holds lies in it: slanted from the thumb toward the fingers. */
 /** How far the fingers of Brandon's attendant are closed before anything closes them. The right ones always are. */
 const OPEN = 0.6;
+/** How what each hand holds lies in it: slanted from the thumb toward the fingers. */
 const SLANT = { L: 0.35, R: 0.95 } as const;
 
 class RealPumper implements PumperLook {

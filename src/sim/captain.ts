@@ -146,9 +146,9 @@ export class Captain implements LevelBoss {
   // ---- the deck, and what stands on it
 
   private shapes(): readonly Shape[] { return this.broken ? this.standing.map((i) => PIECES[i]) : DECKS; }
-  /** The nearest spot of the deck. */
   /** Whether there still is deck at a spot. */
   solid(o: Spot): boolean { const q = this.own(o); return this.shapes().some((s) => outside(s, q.x, q.z) <= 0); }
+  /** The nearest spot of the deck. */
   private onDeck(o: Spot, inset: number): Spot {
     const q = this.own(o); let best: Spot = q, least = Infinity;
     for (const s of this.shapes()) { const to = into(s, q.x, q.z, inset), d = apart(to, q); if (d < least) { least = d; best = to; } }

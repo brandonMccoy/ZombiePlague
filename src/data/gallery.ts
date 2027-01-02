@@ -16,9 +16,9 @@ export const BOSSES = {
 export type BossId = keyof typeof BOSSES;
 /** Pieces of a boss, and things that only count as zombies because they can be shot. */
 export const PARTS: readonly ZombieId[] = ['ratmass', 'rattail', 'newsgear', 'ringgear'];
-/** Those that come out of another one, and which. */
 /** Those that no level lists, as something in it lets them out: nests, mirrors, crates, the crowd. By who else walks about there. */
 const HIDDEN: Partial<Record<ZombieId, NonNullable<LevelDef['crew']>>> = { roaches: 'sewer', jumper: 'city', double: 'park', folded: 'park', lion: 'zoo', crab: 'docks', diver: 'docks' };
+/** Those that come out of another one, and which. */
 const BORN: Partial<Record<ZombieId, ZombieId>> = { crawler: 'matron', clown: 'clowncar' };
 
 export const isBoss = (kind: ZombieId): kind is BossId => kind in BOSSES;

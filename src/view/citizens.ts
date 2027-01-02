@@ -61,10 +61,10 @@ export class Litter {
   clear(): void { for (const l of this.list) l.o.removeFromParent(); this.list = []; }
 }
 
-/** What the city's dead ask of the scene. `y` is above the floor. */
 /** How the courier lies on his back: height of his hips, and how far he leans back. */
 const PROPPED = { y: 0.18, back: 1.48 };
 
+/** What the city's dead ask of the scene. `y` is above the floor. */
 export interface CityHooks {
   litter: Litter;
   floor(x: number, z: number): number;

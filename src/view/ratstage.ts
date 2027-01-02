@@ -421,7 +421,6 @@ export class RatStage {
 
   private get eased(): number { return this.watched * this.watched * (3 - 2 * this.watched); }
 
-  /** Metres from the camera to the middle of the picture. */
   /** The pipe or the stretch of wall that something goes into or comes out of. All of them are on the far side, so the view has to go up there with it. */
   private get way(): { x: number; z: number } | null {
     const { ratking: r } = this.world, b = r?.phase === 'fight' ? r.bodies.find((o) => o.act === 'pipe' || o.act === 'drop' || o.wants === 'pipe' || o.wants === 'drop') : undefined;
@@ -431,6 +430,7 @@ export class RatStage {
     const p = DEN.pipes[b.out];
     return { x: r.den.x + p.x * 0.85, z: r.den.z + p.z * 0.85 };
   }
+  /** Metres from the camera to the middle of the picture. */
   distance(usual: number): number {
     const r = this.world.ratking;
     if (!r || this.watched <= 0) return usual;

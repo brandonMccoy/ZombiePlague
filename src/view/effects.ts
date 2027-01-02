@@ -262,7 +262,6 @@ export class Effects {
     this.flash.intensity = this.fire.intensity = 0;
   }
 
-  /** Whatever is added next stands on the ground at this spot. */
   /** The ground gives way: scraps on it fall, and marks on it are gone. */
   hollow(over: Over): void { for (const o of [this.scraps, ...Object.values(this.cases), this.marks]) o.drop(over); }
 
@@ -272,12 +271,13 @@ export class Effects {
     for (const l of this.labels) if (within(from, l.mesh.position.x, l.mesh.position.z)) l.mesh.position.x += dx;
   }
 
+  /** Whatever is added next stands on the ground at this spot. */
   private stand(x: number, z: number): number { const y = this.base(x, z); for (const o of Object.values(this.cases)) o.ground = y; return (this.sprites.ground = this.scraps.ground = y); }
 
-  /** What the mist should glow with. */
   /** Moves the flashes, for a picture of a ramp's other floor. */
   shine(dx: number): void { this.flash.position.x += dx; this.fire.position.x += dx; }
 
+  /** What the mist should glow with. */
   lights(slots: AirLight[]): void {
     [this.flash, this.fire].forEach((l, i) => {
       const s = slots[i];

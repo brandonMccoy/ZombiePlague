@@ -222,7 +222,6 @@ function drawText(text: string, color: string, background?: string): THREE.Canva
 }
 
 let disc: THREE.Texture | undefined;
-/** White circle that fades to nothing at its edge. */
 /** Coloured light falling on whatever is behind it: it brightens what is there and leaves black things black. */
 export function spill(color: number, power = 1): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({
@@ -231,6 +230,7 @@ export function spill(color: number, power = 1): THREE.MeshBasicMaterial {
   });
 }
 
+/** White circle that fades to nothing at its edge. */
 export function softDisc(): THREE.Texture {
   if (disc) return disc;
   const c = document.createElement('canvas');

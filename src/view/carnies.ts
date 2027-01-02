@@ -375,9 +375,9 @@ export class Carny {
     void s;
   }
 
-  /** It died. What it held stays behind. */
   /** Taken out of the world without dying: nothing it carried stays behind. */
   gone(): void { this.bunch?.remove(); this.bunch = undefined; for (const l of this.stilts ?? []) l.pole.removeFromParent(); this.stilts = undefined; }
+  /** It died. What it held stays behind. */
   die(z: { heading: number; push: number }): void {
     const sin = Math.sin(z.heading), cos = Math.cos(z.heading), way = this.root.rotation.y, { litter } = this.hooks;
     if (this.barbell && !this.lying) { const o = this.barbell; this.barbell = undefined; litter.drop(o, sin * 1.2, 1.5, cos * 1.2, [0, way + 0.4, 0], BARBELL.globe, 0.4); }

@@ -314,7 +314,6 @@ const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e3 = new THREE.Eule
 
 const NOISE2 = /* glsl */ `float h2(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float n2(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h2(i), h2(i + vec3(1,0,0)), f.x), mix(h2(i + vec3(0,1,0)), h2(i + vec3(1,1,0)), f.x), f.y), mix(mix(h2(i + vec3(0,0,1)), h2(i + vec3(1,0,1)), f.x), mix(h2(i + vec3(0,1,1)), h2(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
-/** Cold that streams out of him. It has its point at the origin and runs along +z. */
 /** Light round the bare heart. Seen through him, as he hides it from above. */
 function glowMaterial(): THREE.SpriteMaterial {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!, k = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -322,6 +321,7 @@ function glowMaterial(): THREE.SpriteMaterial {
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.SpriteMaterial({ map, color: new THREE.Color(1.6, 1.6, 1.6), depthTest: false, depthWrite: false, transparent: true, fog: false });
 }
+/** Cold that streams out of him. It has its point at the origin and runs along +z. */
 function breathMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,

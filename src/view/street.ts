@@ -203,9 +203,9 @@ const OWN_VOICES: Partial<Record<ZombieId, Record<Voice, string>>> = { drowned: 
 const HUGE: Partial<Record<Voice, number>> = { roam: 2.6, chase: 2.6, alert: 2.6, pain: 1.5 };
 /** Seconds the boss draws breath between two long growls: the least, and up to how much more. */
 const BREATH = { least: 0.9, more: 2.4 };
-/** Seconds after which a sound that goes on is played again over its own end. */
 /** Sounds in which somebody says something. */
 const SPOKEN = /^voice-|^ring-(whisper|opening|speech|shout)$/;
+/** Seconds after which a sound that goes on is played again over its own end. */
 const LOOPS: Partial<Record<Impact, number>> = { 'docks-engine': 4, 'docks-lap': 7, 'docks-wake': 5, 'docks-winch': 3, 'zoo-train': 4.3, 'zoo-hum': 2.6, 'zoo-rustle': 0.85, 'park-stilt': 0.72, carousel: 24, 'ride-swing': 2.7, 'ride-bumpers': 2.1, 'ride-crossing': 1.3, 'ride-wheel-rolls': 2.5, 'ring-hoop-roll': 1.2, 'ring-hat-saw': 0.8, 'ring-fuse': 1, 'ring-elephant-charge': 1.2, 'ring-trunk': 1, 'ring-canvas-burn': 2, 'crowd-murmur': 6, 'city-jet': 1.2, 'city-cart': 1.2, 'anchor-whirl': 0.72, 'anchor-drag': 1, 'anchor-hail': 1.4, 'anchor-heat': 1.4, 'anchor-wire': 1.1, 'anchor-mumble': 3, 'ratking-roll': 1.35, 'ratking-walls': 1.5, 'ratking-swim': 2.2, 'ratking-reel': 1.9, 'ratking-whirl': 2.3, 'ratking-swirl': 2.1 };
 /** What the anchor lets out as he winds up, and as it lands. */
 const ANCHOR_WINDUPS: Partial<Record<AnchorAct, Impact>> = { slam: 'anchor-swish', scream: 'anchor-jaw', desk: 'anchor-hook', smash: 'anchor-swish', forecast: 'anchor-forecast', van: 'anchor-hook', break: 'anchor-laugh', leap: 'anchor-cables', drop: 'anchor-swish', dark: 'anchor-scream' };

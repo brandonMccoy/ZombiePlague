@@ -71,10 +71,10 @@ let found = new Discovery(world.level);
 const map = new MapView();
 map.reset(world, found);
 document.getElementById('version')!.textContent = `v${__VERSION__} beta${__TRIAL__ && `, ${__TRIAL__}`}`;
-// How far along each step is, and about how long it takes, both as measured in Chrome.
 /** A pack is missing, so there is nothing to go on with. */
 const broken = (error: unknown): void => { console.error('The game cannot go on', error); document.getElementById('broken')!.hidden = false; };
 addEventListener('unhandledrejection', (e) => { if (document.body.hasAttribute('data-loading')) broken(e.reason); });
+// How far along each step is, and about how long it takes, both as measured in Chrome.
 await flowTo(0.38, 700);
 const [settle] = await Promise.all([gather(world.level), loadBasics()]);
 settle();
