@@ -10,6 +10,7 @@ import type { Handling } from './pistol';
 import { ACROSS, ASIDE, HOLDS, lettingGo, type Hold, REST, TWIST } from './holds';
 import { armAt, armTo, chestFrame, chestOf, chestTo, head, Jolt, Legs, onChest, spine, type Stance } from './motion';
 import { Grip, seizePerson } from './seizure';
+import { type Gait, gaitOf, stalk, STRIDE } from './stalk';
 
 const legs = new Legs(), q = new THREE.Quaternion(), look = new THREE.Quaternion(), at = new THREE.Vector3(), euler = new THREE.Euler();
 const turn = (out: THREE.Quaternion, x: number, y: number, z: number) => out.setFromEuler(euler.set(x, y, z, 'YXZ'));
@@ -255,6 +256,8 @@ export class ZombieBody {
   private lunge = 0;
   /** The recordings this one moves by, and how much longer than recorded it steps. */
   private readonly takes?: { walk: string; stand: string; blow: string; arms: number; warp: number; stride: number };
+  /** Brutes walk in their own way instead. */
+  private readonly gait?: Gait;
   private striking = 0;
   private blowAt = 0;
 
@@ -272,7 +275,8 @@ export class ZombieBody {
       const walk = one(gait, 10), { travel, seconds } = clip(walk), size = legOf(person) * person.root.scale.y;
       // Too slow a recording is made up for half by quicker steps and half by longer ones.
       const warp = clamp(Math.sqrt((speed * seconds) / (travel * size)), 0.9, kind === 'runner' ? 1.35 : 1.28);
-      this.takes = { walk, stand: one('stand', 11), blow: one(kind === 'brute' ? 'slam' : 'swipe', 12), arms: kind === 'runner' ? 0.25 + r(6) * 0.5 : slow && r(6) > 0.5 ? r(7) * 0.9 : 0, warp, stride: travel * size * warp };
+      this.takes = { walk, stand: one('stand', 11), blow: one(kind === 'brute' ? 'slam' : 'swipe', 12), arms: kind === 'runner' ? 0.25 + r(6) * 0.5 : slow && r(6) > 0.5 ? r(7) * 0.9 : 0, warp, stride: kind === 'brute' ? STRIDE * size : travel * size * warp };
+      if (kind === 'brute') this.gait = gaitOf(r(3), r(6), r(7), r(8));
     }
   }
 
@@ -287,8 +291,7 @@ export class ZombieBody {
     const { person: p, habit: h, mood: m, kind } = this, t = time * h.rush + this.id * 1.7, chase = z.state !== 'idle', bursts = !!def.bursts;
     this.step += moved / takes.stride;
     m.going += (clamp((dt > 0 ? moved / dt : 0) / 0.7, 0, 1) - m.going) * ease(9, dt);
-    main.sample(takes.walk, this.step);
-    main.widen(takes.walk, takes.warp);
+    if (this.gait) stalk(main, p, this.step, this.gait); else { main.sample(takes.walk, this.step); main.widen(takes.walk, takes.warp); }
     if (m.going < 0.99) main.blend(other.sample(takes.stand, t / clip(takes.stand).seconds), 1 - m.going);
     if (takes.arms) { m.raiseL += ((chase ? takes.arms : 0) - m.raiseL) * ease(3, dt); main.blend(other.sample('walker1', this.step), m.raiseL, ARMS); }
 

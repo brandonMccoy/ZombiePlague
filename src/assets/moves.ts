@@ -59,6 +59,7 @@ export class Pose {
     return this;
   }
   read(j: Joint, out: THREE.Quaternion): THREE.Quaternion { return out.fromArray(this.v, 3 + (SLOT[j] ?? 0) * 4); }
+  set(j: Joint, turn: THREE.Quaternion): void { turn.toArray(this.v, 3 + (SLOT[j] ?? 0) * 4); }
   /** Turns a joint a little further, measured from the one it hangs from. */
   add(j: Joint, turn: THREE.Quaternion): void { const n = 3 + (SLOT[j] ?? 0) * 4; q.fromArray(this.v, n).premultiply(turn).toArray(this.v, n); }
 

@@ -134,7 +134,7 @@ Without these files the game still runs, and uses simpler models built in code. 
 
 ## Movement
 
-Walks, runs and blows are recordings of real people, cut into loops and laid on the game's bodies by `tools/moves.mjs`. `src/assets/moves.ts` plays them and `src/view/acting.ts` blends them. Without them, bodies move by the sums in `src/view/motion.ts`. Both sets may be used in a game that is sold, but these credits have to stay with it (they are also on the main menu):
+Walks, runs and blows are recordings of real people, cut into loops and laid on the game's bodies by `tools/moves.mjs`. `src/assets/moves.ts` plays them and `src/view/acting.ts` blends them. Brutes, and those who move like them, walk by `src/view/stalk.ts` instead: nobody recorded was heavy enough. Without them, bodies move by the sums in `src/view/motion.ts`. Both sets may be used in a game that is sold, but these credits have to stay with it (they are also on the main menu):
 
 - [100STYLE](https://zenodo.org/records/8127870) by Ian Mason, Sebastian Starke and Taku Komura, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed for this game.
 - [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, in the BVH version by Bruce Hahne. The recordings themselves may not be resold.
