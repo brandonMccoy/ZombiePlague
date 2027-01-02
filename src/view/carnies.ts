@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BALLOON_COLORS, BARBELL, makeBalloon, makeBarbell, makeKnife, makeShard, makeStilt, makeStirrup, makeString, makeStump } from '../assets/parkgear';
 import type { Person } from '../assets/people';
-import { STILTS, STRONGMAN, type ZombieDef, type ZombieId } from '../data/zombies';
+import { DOUBLE, STILTS, STRONGMAN, type ZombieDef, type ZombieId } from '../data/zombies';
 import { clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import { legTo } from './attendant';
@@ -335,7 +335,7 @@ export class Carny {
     p.material.color.setRGB(0.72, 0.84, 0.95);
   }
   private double(z: Zombie, def: ZombieDef, time: number): void {
-    const { p, root } = this, t = time + z.id, step = z.state === 'surface' ? clamp(1 - z.timer / 0.6, 0, 1) : -1, wind = z.state === 'windup' ? clamp(1 - z.timer / def.windup, 0, 1) : -1, leap = z.state === 'leap' ? clamp(this.since / 0.32, 0, 1) : -1, land = z.state === 'recover' ? clamp(1 - z.timer / def.recover, 0, 1) : -1;
+    const { p, root } = this, t = time + z.id, step = z.state === 'surface' ? clamp(1 - z.timer / DOUBLE.steps, 0, 1) : -1, wind = z.state === 'windup' ? clamp(1 - z.timer / def.windup, 0, 1) : -1, leap = z.state === 'leap' ? clamp(this.since / 0.32, 0, 1) : -1, land = z.state === 'recover' ? clamp(1 - z.timer / def.recover, 0, 1) : -1;
     if (step >= 0) { // One leg over the frame first, then the head, sideways.
       const k = Math.sin(step * Math.PI); spine(p, 0.7 * k, 0.4 * k, 0.3 * k); head(p, -0.3 * k, -0.5 * k, 0.5 * k); mix(p, 'thighL', k, -1.3); mix(p, 'calfL', k, 1.2); for (const [S, m] of SIDES) armAt(p, S, 0.9 + 0.3 * m, 0.6, 0.7, -0.6, 0.6); return;
     }

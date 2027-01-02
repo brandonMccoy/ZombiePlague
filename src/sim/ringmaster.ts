@@ -107,9 +107,6 @@ export class Ringmaster implements LevelBoss {
   get hidden(): boolean { return this.act === 'cannon' || (this.act === 'climb' && this.actPhase === 'recover' && this.t > 0.6) || (this.act === 'box' && this.actPhase === 'hit'); }
   /** For the music: he may come out any moment. */
   get tense(): boolean { return this.alive && this.hidden; }
-  get daze(): boolean { return this.alive && (this.act === 'stunned' || this.act === 'sooty' || this.elephant?.act === 'stunned'); }
-  /** Seconds since he whistled, until the elephant is through the curtain, or -1. */
-  get calls(): number { return this.act !== 'call' ? -1 : this.actTime + (this.actPhase === 'windup' ? 0 : RING_ACTS.call.windup) + (this.actPhase === 'recover' ? RING_ACTS.call.hit : 0); }
   /** Burnt down so far, 1 to 0, or -1 while no fuse burns. */
   get fuse(): number { return this.act === 'cannon' && this.actPhase === 'windup' ? 1 - this.t : -1; }
   /** The boxes stand still, and one of them is his. */

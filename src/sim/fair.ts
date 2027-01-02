@@ -1,7 +1,7 @@
 import { PLAYER } from '../data/player';
 import { AREAS, BUMPERS, CAROUSEL, COASTER, DOLLS, FIGURES, GALLERY, LAP, LATE, SPEAKS, STRIKER, SWINGS, trackAt, trainAt, WELCOME, WHEEL, type LineId } from '../data/park';
 import { within, type LevelDef } from '../data/level';
-import { ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
+import { DOUBLE, ZOMBIES, type ZombieDef, type ZombieId } from '../data/zombies';
 import { propCollider, rayCircle, type BoxCollider, type Collider } from './collision';
 import { clamp, headingOf, rad } from './math';
 import type { World, Zombie } from './world';
@@ -306,7 +306,7 @@ export class Fair {
       o.out = true;
       // Out of the glass where the reflection stood.
       const side = clamp(dx * cos - dz * sin, -0.9, 0.9), z = w.addZombie('double', o.x + sin * 0.6 + cos * side, o.z + cos * 0.6 - sin * side, 'surface');
-      z.timer = 0.6; z.heading = headingOf(dx, dz); z.wait = 0.5;
+      z.timer = DOUBLE.steps; z.heading = headingOf(dx, dz); z.wait = 0.5;
       w.events.push({ type: 'doubleSteps', id: z.id, x: z.x, z: z.z });
     }
   }

@@ -128,8 +128,6 @@ export class Herd {
   }
 
   done(): void { this.texture.needsUpdate = true; }
-  /** Where the mouth of the rat that was placed last is. */
-  mouth(out: THREE.Vector3): THREE.Vector3 { return out.set(0, -0.06, 0.2).applyMatrix4(this.world[RAT_BONES.indexOf('head')]); }
   dispose(): void { for (const m of this.meshes) m.dispose(); for (const m of this.own) m.dispose(); this.shadow.dispose(); this.texture.dispose(); }
 }
 

@@ -56,12 +56,6 @@ export function metresAt(x: number, z: number): number {
   for (const o of table) { const d = Math.hypot(o.x - x, o.z - z); if (d < least) { least = d; best = o.s; } }
   return best;
 }
-/** Metres from a spot to the middle of the track, wherever it lies lower than `below`. */
-export function offTrack(x: number, z: number, below = Infinity): number {
-  let least = Infinity;
-  for (const o of table) if (o.y < below) least = Math.min(least, Math.hypot(o.x - x, o.z - z));
-  return least;
-}
 /** Where the player's way crosses it on the ground, in the order in which they get there. `turn` is the way the rails run: 0 is along z. */
 export const CROSSINGS: readonly { x: number; z: number; z0: number; z1: number }[] = [
   { x: 14, z: -74, z0: -106, z1: -52 }, { x: 76, z: -80, z0: -106, z1: -52 }, { x: 76, z: -164, z0: -170, z1: -157 },

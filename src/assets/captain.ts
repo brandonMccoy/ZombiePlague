@@ -104,7 +104,6 @@ export class CaptainMan {
   }
   /** His anchor, its ring at the origin and the rest of it below. In metres. */
   static anchor(skin: CaptainSkin): THREE.Mesh { const m = new THREE.Mesh(parts.anchor.shape, material(parts.anchor, 'anchor', skin)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m; }
-  static clump(skin: CaptainSkin): THREE.Mesh { const m = new THREE.Mesh(parts.shell.shape, material(parts.shell, 'shell', skin)); m.castShadow = true; return m; }
   /** For everything that knows how to pose a person. */
   get person(): Person { return this as unknown as Person; }
   /** Turns a joint, relative to the one it hangs from. */

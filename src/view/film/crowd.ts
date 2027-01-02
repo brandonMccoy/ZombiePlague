@@ -28,7 +28,6 @@ const START = {} as Record<Act, number>;
 let ROWS = 0;
 for (const [name, k] of Object.entries(SPEC)) { START[name as Act] = ROWS; ROWS += k.frames; }
 const WIDE = JOINTS.length * 3;
-export const secondsOf = (act: Act): number => SPEC[act].seconds;
 
 const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
 const bend = (x: number, y = 0, z = 0) => q.setFromEuler(e.set(x, y, z, 'YXZ'));

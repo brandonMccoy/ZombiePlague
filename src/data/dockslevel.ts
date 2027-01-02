@@ -3,7 +3,7 @@ import { p, shutIn, type LevelDef, type PropPlacement, type Rect } from './level
 import { pier } from './pier';
 import type { PropId } from './props';
 import type { ZombieId } from './zombies';
-import { AREAS, COURSE, RIVER, SHUT, START, WAKE } from './docksgear';
+import { AREAS, COURSE, RIVER, START, WAKE } from './docksgear';
 
 /**
  * The ninth level: the shipping docks on the river that washed the player out of the zoo. From the mud of the bank through the stacks of the container
@@ -125,5 +125,3 @@ export const DOCKS: LevelDef = {
     { x: -14.6, z: -53.6 }, { x: 24.4, z: -52 }, { x: -12, z: -84.6 }, { x: 24, z: -84.8 }, { x: -6, z: -85 }, { x: 12.4, z: -83 }, { x: 28, z: -69 }, { x: 60.6, z: -71 },
   ],
 };
-/** Where the shut containers are, as props of the same size, for whoever plans round them. */
-export const SHUT_SHAPES = SHUT.map((o) => ({ x: o.x, z: o.z, along: Math.abs(Math.round(Math.sin((o.rot * Math.PI) / 180))) === 1 }));

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AGAPE, ARROW, Colossus, CROWN, headAt, NECKS, REST, SNOUT, type BossBone, type HeadModel, type Shard } from '../assets/boss';
-import { ACTS, BOSS, DEATH, HEADS, type HeadAct, type HeadId, type HeadPhase } from '../data/boss';
+import { BOSS, DEATH, HEADS, type HeadAct, type HeadId, type HeadPhase } from '../data/boss';
 import { clamp, lerp } from '../sim/math';
 import { smooth } from './limb';
 import { Grip, shake, surge } from './seizure';
@@ -377,5 +377,3 @@ export const calm = (x = 0, z = 0): BossPose => ({
   x, z, speed: 0, charging: false, gait: 0, dead: -1,
   heads: Object.fromEntries(HEADS.map((id, i) => [id, { act: 'rest', phase: 'windup', t: 0, aim: { x: x + 16, z: z + (i - 1) * 5.6 }, frozen: false, electric: false, burning: false, hurt: 0, dead: false }])) as unknown as BossPose['heads'],
 });
-/** Seconds of a phase, for pictures. */
-export const phaseSeconds = (act: Exclude<HeadAct, 'rest'>, phase: HeadPhase): number => ACTS[act][phase];

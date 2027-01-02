@@ -1,7 +1,6 @@
 /** Where everything of the gas station at the end of level 4 stands, in metres from the middle of the store front: +x right, +z toward the camera. */
 export interface Point { x: number; z: number }
 
-export const DOORWAY = { x0: -1.3, x1: 1.3 };
 /** The pump that still works, and the wreck. Each stands on an island of concrete, across and deep. */
 export const PUMP: Point = { x: 6, z: 6.5 }, WRECK: Point = { x: -7, z: 6.5 }, ISLAND = { w: 2.6, d: 1.1, h: 0.15 };
 export const MANHOLE: Point = { x: 9.2, z: 6.9 };

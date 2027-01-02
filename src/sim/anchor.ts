@@ -126,8 +126,6 @@ export class Anchor implements LevelBoss {
   get onAir(): boolean { return this.phase === 'fight' && this.spot.mends <= 0 && this.y < OUT_OF_REACH && this.commercial < 0 && apart(this, this.spot) < SPOTLIGHT.radius; }
   /** What the damage he takes is multiplied by. */
   get takes(): number { return this.act === 'stunned' ? TOWER.takes : this.onAir ? SPOTLIGHT.takes : 1; }
-  /** An attack that can be seen coming. */
-  get warning(): boolean { return this.phase === 'fight' && this.actPhase === 'windup' && this.act !== 'move' && this.act !== 'break'; }
   /** What a cable of his is hooked to. */
   get pull(): (Spot & { y: number; kind: 'desk' | 'van' | 'tower' }) | null {
     const { desk } = this, van = this.vans[this.vanAt];

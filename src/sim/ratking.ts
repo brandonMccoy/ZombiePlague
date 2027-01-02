@@ -119,7 +119,6 @@ export class RatKing implements LevelBoss {
   get holds(): boolean { return this.phase === 'enter' && this.time < RAT_SCENE.whole; }
   /** Out of sight, and about to strike. */
   get hidden(): boolean { return this.alive && this.bodies.some((b) => ((b.act === 'pipe' || b.act === 'drop') && b.phase === 'hit') || (b.act === 'dive' && b.wants === 'smash')); }
-  get warning(): boolean { return this.phase === 'fight' && this.bodies.some((b) => b.phase === 'windup' && b.act !== 'move' && b.act !== 'drag'); }
   /** Whoever has the player on its tail. */
   get holder(): RatBody | null { return this.bodies.find((b) => b.tail?.held) ?? null; }
   /** The way out hangs there. */

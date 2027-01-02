@@ -535,7 +535,6 @@ class RealHauler implements HaulerLook {
 
   // ---- where things are on him
 
-  spouts(): THREE.Vector3[] { return this.man.holes.map((h) => V().copy(h.at).sub(this.man.at[h.bone]).applyMatrix4(this.man.bones[h.bone].matrixWorld)); }
   crown(): THREE.Vector3 { const v = this.man.bones.head.getWorldPosition(V()); v.y += 0.3 * S; return v; }
   foot(side: 'L' | 'R'): THREE.Vector3 { return this.man.bones[`foot${side}`].getWorldPosition(V()).setY(0); }
   hand(): THREE.Vector3 { return this.man.bones.handR.getWorldPosition(V()); }
