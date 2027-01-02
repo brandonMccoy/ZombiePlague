@@ -5,7 +5,8 @@ an anchor chain round him, a ship's foghorn on his shoulder and harpoons still i
     PART=body|net|anchor|shell blender --background --python art/captain.py
 
 `net` hangs over the body on the same bones, and is torn off at the end. `shell` is one clump of barnacles, growing along +y. `anchor` is in metres, its ring at the origin and the rest below.
-The steps after that are those of dog.py. Writes src/assets/models/captain_<part>/.
+The steps after that are those of dog.py. Writes src/assets/models/captain_<part>/. The game now uses what
+art/tripo_captain.py makes, which writes the same folders and takes only the net from here.
 """
 import math, os, sys, threading
 from concurrent.futures import ThreadPoolExecutor
