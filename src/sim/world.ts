@@ -866,16 +866,26 @@ export class World {
   /** Something of his own that hurts a boss. */
   harmBoss(z: Zombie, damage: number, elemental: Elemental): void { this.damageZombie(z, damage, z.heading, 0, null, elemental); }
 
+  /** An arena shuts behind the player. Whoever was still to come stays away, and a new try starts from here. */
+  private closeArena(gate: BoxCollider, type: 'plazaShuts' | 'ringShuts' | 'rinkShuts' | 'roofShuts' | 'stationShuts' | 'denShuts'): void {
+    this.sealed = 0;
+    this.gates.way = gate;
+    this.asleep = [];
+    if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
+    this.events.push({ type });
+  }
+  /** Its boss is there: nothing of what lay about is left, and a new try starts from here. */
+  private startFight(): void {
+    this.puddles = []; this.patches = []; this.thrown = [];
+    this.events.push({ type: 'checkpoint', again: true });
+  }
+
   /** The plaza of the network: its way in shuts behind the player, and the anchor looks up from his desk. */
   private runPlaza(at: Plaza, dt: number): void {
     const { player: p } = this, { lot, exit } = at;
     if (this.sealed < 0) {
       if (p.dead || !within(lot, p.x, p.z) || p.z > at.way.z - 1.9) return;
-      this.sealed = 0;
-      this.gates.way = this.shutAcross(at.way);
-      this.asleep = [];
-      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
-      this.events.push({ type: 'plazaShuts' });
+      this.closeArena(this.shutAcross(at.way), 'plazaShuts');
       return;
     }
     if (!this.anchor) {
@@ -883,8 +893,7 @@ export class World {
       if (!this.zombies.some((z) => within(lot, z.x, z.z))) this.sealed += dt;
       if (!p.dead && this.sealed > ANCHOR_SCENE.waits) {
         this.anchor = new Anchor(this, at);
-        this.puddles = []; this.patches = []; this.thrown = [];
-        this.events.push({ type: 'checkpoint', again: true });
+        this.startFight();
       }
     }
     const boss = this.anchor;
@@ -907,11 +916,7 @@ export class World {
     const { player: p } = this, off = (o: { x: number; z: number }) => Math.hypot(o.x - at.x, o.z - at.z);
     if (this.sealed < 0) {
       if (p.dead || off(p) > BIGTOP.radius - 3) return;
-      this.sealed = 0;
-      this.gates.way = this.shutAcross({ z: at.z + BIGTOP.radius + 0.3, x0: at.x - BIGTOP.way, x1: at.x + BIGTOP.way });
-      this.asleep = [];
-      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
-      this.events.push({ type: 'ringShuts' });
+      this.closeArena(this.shutAcross({ z: at.z + BIGTOP.radius + 0.3, x0: at.x - BIGTOP.way, x1: at.x + BIGTOP.way }), 'ringShuts');
       return;
     }
     if (!this.ringmaster) {
@@ -920,8 +925,7 @@ export class World {
       if (!p.dead && this.sealed > RING_SCENE.waits) {
         this.ringmaster = new Ringmaster(this, at);
         this.zombies = this.zombies.filter((z) => z === this.ringmaster!.zombie);
-        this.puddles = []; this.patches = []; this.thrown = [];
-        this.events.push({ type: 'checkpoint', again: true });
+        this.startFight();
       }
     }
     const boss = this.ringmaster;
@@ -937,11 +941,7 @@ export class World {
     const { player: p } = this;
     if (this.sealed < 0) {
       if (p.dead || p.x < at.way.x + 2.5 || !within(at.lot, p.x, p.z)) return;
-      this.sealed = 0;
-      this.gates.way = this.shut(at.way);
-      this.asleep = [];
-      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
-      this.events.push({ type: 'rinkShuts' });
+      this.closeArena(this.shut(at.way), 'rinkShuts');
     }
     if (!this.bear) {
       // Those who got in as well are dealt with first. The others stay outside.
@@ -949,8 +949,7 @@ export class World {
       if (!p.dead && this.sealed > BEAR_SCENE.waits) {
         this.bear = new Polar(this, at);
         this.zombies = this.zombies.filter((z) => z === this.bear!.zombie);
-        this.puddles = []; this.patches = []; this.thrown = [];
-        this.events.push({ type: 'checkpoint', again: true });
+        this.startFight();
       }
     }
     const { bear } = this;
@@ -1019,11 +1018,7 @@ export class World {
     const { player: p } = this, inside = (z: Zombie) => within(roof.lot, z.x, z.z);
     if (this.sealed < 0) {
       if (p.dead || !within(roof.lot, p.x, p.z) || p.x < roof.way.x + 2.4) return;
-      this.sealed = 0;
-      this.gates.way = this.shut(roof.way);
-      this.asleep = [];
-      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
-      this.events.push({ type: 'roofShuts' });
+      this.closeArena(this.shut(roof.way), 'roofShuts');
       return;
     }
     if (!this.attendant) {
@@ -1031,8 +1026,7 @@ export class World {
       if (!this.zombies.some(inside)) this.sealed += dt;
       if (p.dead || this.sealed <= ATTENDANT_SCENE.waits) return;
       this.attendant = new Attendant(this, roof);
-      this.puddles = []; this.patches = []; this.thrown = [];
-      this.events.push({ type: 'checkpoint', again: true });
+      this.startFight();
     }
     // They are left behind as soon as nobody looks that way.
     if (this.attendant.time < 5) this.zombies = this.zombies.filter((z) => z === this.attendant!.zombie || inside(z) || Math.hypot(z.x - p.x, z.z - p.z) < 14 && this.attendant!.time < 2.5);
@@ -1051,11 +1045,7 @@ export class World {
     const { player: p } = this, { lot } = at, inside = (z: Zombie) => within(lot, z.x, z.z);
     if (this.sealed < 0) {
       if (p.dead || !within(lot, p.x, p.z) || p.x < at.way.x + 1.9) return;
-      this.sealed = 0;
-      this.gates.way = this.shut(at.way);
-      this.asleep = [];
-      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
-      this.events.push({ type: 'stationShuts' });
+      this.closeArena(this.shut(at.way), 'stationShuts');
       return;
     }
     if (!this.pumper) {
@@ -1063,8 +1053,7 @@ export class World {
       if (!this.zombies.some(inside)) this.sealed += dt;
       if (p.dead || this.sealed <= PUMPER_SCENE.waits) return;
       this.pumper = new Pumper(this, at);
-      this.puddles = []; this.patches = []; this.thrown = [];
-      this.events.push({ type: 'checkpoint', again: true });
+      this.startFight();
     }
     const boss = this.pumper;
     if (boss.time < 5) this.zombies = this.zombies.filter((z) => z === boss.zombie || Math.hypot(z.x - p.x, z.z - p.z) < 14 && boss.time < 2);
@@ -1117,11 +1106,7 @@ export class World {
     const { player: p } = this, away = (o: { x: number; z: number }) => Math.hypot(o.x - den.x, o.z - den.z);
     if (this.sealed < 0) {
       if (p.dead || p.x < den.way.x + 1.9 || away(p) > DEN.radius) return;
-      this.sealed = 0;
-      this.gates.way = this.shut(den.way);
-      this.asleep = [];
-      if (!this.reachedBoss) { this.reachedBoss = true; this.events.push({ type: 'checkpoint', again: false }); }
-      this.events.push({ type: 'denShuts' });
+      this.closeArena(this.shut(den.way), 'denShuts');
       return;
     }
     if (!this.ratking) {
@@ -1129,8 +1114,7 @@ export class World {
       if (!this.zombies.some((z) => away(z) < DEN.radius)) this.sealed += dt;
       if (p.dead || this.sealed <= RAT_SCENE.waits) return;
       this.ratking = new RatKing(this, den);
-      this.puddles = []; this.patches = []; this.thrown = [];
-      this.events.push({ type: 'checkpoint', again: true });
+      this.startFight();
     }
     const boss = this.ratking;
     if (boss.time < 5) this.zombies = this.zombies.filter((z) => z === boss.main.zombie || Math.hypot(z.x - p.x, z.z - p.z) < 14 && boss.time < 2);
