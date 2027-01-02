@@ -152,6 +152,45 @@ WHO = {
     # He sat against a tree for too long.
     'ranger': dict(src='ranger', tall=1.86, hips=(0, 0.01, 0.490), spine=(0, 0.015, 0.552), chest=(0, 0.015, 0.629), neck=(0, 0.005, 0.82), head=(0, -0.01, 0.855), top=(0, -0.01, 1.0),
          clav=(.02, 0.795), arm=(0.12, 0.77), fore=(0.175, 0.66), hand=(0.255, 0.545), grip=(0.275, 0.5), tip=(0.298, 0.455), thigh=(0.06, 0.465), calf=(0.11, 0.3), foot=(0.145, 0.07), toe=(0.175, -0.08, 0.015), chin=(-0.035, 0.82), skull=.055),
+    # The dead of Mercy Gap. He dug himself out with his bare hands.
+    'coalminer': dict(src='coalminer', tall=1.86, hips=(0, 0.01, 0.48), spine=(0, 0.015, 0.545), chest=(0, 0.015, 0.628), neck=(0, 0.005, 0.83), head=(0, -0.01, 0.87), top=(0, -0.01, 1.0),
+         clav=(.02, 0.815), arm=(0.1, 0.795), fore=(0.178, 0.64), hand=(0.244, 0.562), grip=(0.27, 0.5), tip=(0.3, 0.455), thigh=(0.066, 0.465), calf=(0.12, 0.3), foot=(0.153, 0.075), toe=(0.18, -0.08, 0.015), chin=(-0.045, 0.84)),
+    # Half of his skull is an open hollow.
+    'burgercook': dict(src='burgercook', tall=1.86, hips=(0, 0.01, 0.47), spine=(0, 0.015, 0.538), chest=(0, 0.015, 0.622), neck=(0, 0.005, 0.82), head=(0, -0.01, 0.86), top=(0, -0.01, 1.0),
+         clav=(.02, 0.805), arm=(0.145, 0.785), fore=(0.21, 0.675), hand=(0.28, 0.57), grip=(0.3, 0.51), tip=(0.32, 0.465), thigh=(0.075, 0.46), calf=(0.125, 0.29), foot=(0.16, 0.065), toe=(0.19, -0.08, 0.015), chin=(-0.045, 0.825), skirt=(.385, .500)),
+    # A dart board of holes, and a knife in her back.
+    'barfly': dict(src='barfly', tall=1.7, hips=(0, 0.01, 0.505), spine=(0, 0.015, 0.568), chest=(0, 0.015, 0.648), neck=(0, 0.005, 0.835), head=(0, -0.01, 0.875), top=(0, -0.01, 1.0),
+         clav=(.02, 0.815), arm=(0.09, 0.795), fore=(0.18, 0.66), hand=(0.243, 0.55), grip=(0.272, 0.5), tip=(0.287, 0.455), thigh=(0.058, 0.485), calf=(0.1, 0.306), foot=(0.13, 0.065), toe=(0.165, -0.08, 0.015), chin=(-0.045, 0.85)),
+    # He came out to see what the noise was.
+    'bathrobe': dict(src='bathrobe', tall=1.74, hips=(0, 0.01, 0.495), spine=(0, 0.015, 0.56), chest=(0, 0.015, 0.642), neck=(0, 0.005, 0.845), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
+         clav=(.02, 0.82), arm=(0.095, 0.79), fore=(0.18, 0.66), hand=(0.242, 0.578), grip=(0.272, 0.512), tip=(0.3, 0.468), thigh=(0.06, 0.475), calf=(0.09, 0.295), foot=(0.118, 0.06), toe=(0.155, -0.08, 0.015), chin=(-0.045, 0.855), skirt=(.306, .500)),
+    # Runners of Mercy Gap. The clerk of the liquor store had a shotgun: one sees daylight through his waist.
+    'robber': dict(src='robber', tall=1.78, hips=(0, 0.01, 0.485), spine=(0, 0.015, 0.55), chest=(0, 0.015, 0.635), neck=(0, 0.005, 0.845), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
+         clav=(.02, 0.82), arm=(0.09, 0.79), fore=(0.175, 0.655), hand=(0.22, 0.58), grip=(0.235, 0.52), tip=(0.252, 0.48), thigh=(0.058, 0.47), calf=(0.112, 0.285), foot=(0.15, 0.065), toe=(0.175, -0.08, 0.015), chin=(-0.045, 0.86)),
+    # Every hole in her is as round as a ball.
+    'softballer': dict(src='softballer', tall=1.68, hips=(0, 0.01, 0.52), spine=(0, 0.015, 0.582), chest=(0, 0.015, 0.66), neck=(0, 0.005, 0.85), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
+         clav=(.02, 0.82), arm=(0.085, 0.8), fore=(0.157, 0.675), hand=(0.217, 0.57), grip=(0.242, 0.52), tip=(0.268, 0.485), thigh=(0.052, 0.5), calf=(0.1, 0.31), foot=(0.135, 0.075), toe=(0.16, -0.08, 0.015), chin=(-0.045, 0.862)),
+    # Runners of the woods. He fell out of the helicopter that lies in the field.
+    'crewman': dict(src='crewman', tall=1.82, hips=(0, 0.01, 0.505), spine=(0, 0.015, 0.57), chest=(0, 0.015, 0.65), neck=(0, 0.005, 0.845), head=(0, -0.01, 0.88), top=(0, -0.01, 1.0),
+         clav=(.02, 0.82), arm=(0.105, 0.8), fore=(0.186, 0.66), hand=(0.244, 0.56), grip=(0.264, 0.512), tip=(0.281, 0.48), thigh=(0.06, 0.485), calf=(0.112, 0.315), foot=(0.13, 0.068), toe=(0.17, -0.08, 0.015), chin=(-0.045, 0.852)),
+    # She went in to put the fire out.
+    'smokejumper': dict(src='smokejumper', tall=1.74, hips=(0, 0.01, 0.515), spine=(0, 0.015, 0.578), chest=(0, 0.015, 0.655), neck=(0, 0.005, 0.84), head=(0, -0.01, 0.88), top=(0, -0.01, 1.0),
+         clav=(.02, 0.818), arm=(0.083, 0.795), fore=(0.152, 0.655), hand=(0.214, 0.553), grip=(0.234, 0.505), tip=(0.252, 0.468), thigh=(0.052, 0.495), calf=(0.1, 0.305), foot=(0.13, 0.07), toe=(0.155, -0.08, 0.015), chin=(-0.045, 0.85)),
+    # Walkers of the sewers. The rats left him the bones of two fingers.
+    'pipeman': dict(src='pipeman', tall=1.88, hips=(0, 0.01, 0.47), spine=(0, 0.015, 0.538), chest=(0, 0.015, 0.622), neck=(0, 0.005, 0.83), head=(0, -0.01, 0.87), top=(0, -0.01, 1.0),
+         clav=(.02, 0.805), arm=(0.11, 0.785), fore=(0.195, 0.66), hand=(0.275, 0.553), grip=(0.298, 0.505), tip=(0.315, 0.46), thigh=(0.07, 0.455), calf=(0.12, 0.29), foot=(0.15, 0.06), toe=(0.18, -0.08, 0.015), chin=(-0.045, 0.835)),
+    # His hood lies on his back.
+    'hazmat': dict(src='hazmat', tall=1.8, hips=(0, 0.01, 0.495), spine=(0, 0.015, 0.56), chest=(0, 0.015, 0.642), neck=(0, 0.005, 0.85), head=(0, -0.01, 0.89), top=(0, -0.01, 1.0),
+         clav=(.02, 0.815), arm=(0.113, 0.79), fore=(0.195, 0.67), hand=(0.245, 0.585), grip=(0.27, 0.53), tip=(0.288, 0.485), thigh=(0.065, 0.475), calf=(0.11, 0.29), foot=(0.145, 0.06), toe=(0.175, -0.08, 0.015), chin=(-0.045, 0.856)),
+    # Cockroaches nest in his neck.
+    'foreman': dict(src='foreman', tall=1.82, hips=(0, 0.01, 0.475), spine=(0, 0.015, 0.542), chest=(0, 0.015, 0.627), neck=(0, 0.005, 0.835), head=(0, -0.01, 0.875), top=(0, -0.01, 1.0),
+         clav=(.02, 0.815), arm=(0.105, 0.79), fore=(0.186, 0.645), hand=(0.252, 0.537), grip=(0.275, 0.48), tip=(0.293, 0.42), thigh=(0.065, 0.46), calf=(0.11, 0.29), foot=(0.14, 0.06), toe=(0.175, -0.08, 0.015), chin=(-0.045, 0.84)),
+    # Runners of the sewers. He found the live wire.
+    'electrician': dict(src='electrician', tall=1.82, hips=(0, 0.01, 0.49), spine=(0, 0.015, 0.556), chest=(0, 0.015, 0.64), neck=(0, 0.005, 0.845), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
+         clav=(.02, 0.82), arm=(0.105, 0.8), fore=(0.183, 0.677), hand=(0.255, 0.553), grip=(0.283, 0.52), tip=(0.305, 0.485), thigh=(0.06, 0.475), calf=(0.115, 0.29), foot=(0.15, 0.06), toe=(0.18, -0.08, 0.015), chin=(-0.045, 0.852)),
+    # An alligator took its share of his side on his first day.
+    'trainee': dict(src='trainee', tall=1.74, hips=(0, 0.01, 0.495), spine=(0, 0.015, 0.56), chest=(0, 0.015, 0.642), neck=(0, 0.005, 0.845), head=(0, -0.01, 0.885), top=(0, -0.01, 1.0),
+         clav=(.02, 0.82), arm=(0.098, 0.8), fore=(0.168, 0.685), hand=(0.24, 0.578), grip=(0.262, 0.537), tip=(0.278, 0.5), thigh=(0.06, 0.48), calf=(0.115, 0.3), foot=(0.143, 0.06), toe=(0.17, -0.08, 0.015), chin=(-0.045, 0.852)),
     # The matron of every level that has any.
     'mother': dict(src='matron', tall=1.84, hips=(0, .055, .335), spine=(0, .06, .41), chest=(0, .055, .50), neck=(0, .035, .685), head=(0, .01, .725), top=(0, .0, .84),
                    clav=(.03, .675), arm=(.150, .672), fore=(.268, .628), hand=(.390, .615), grip=(.431, .600), tip=(.480, .572), thigh=(.085, .305), calf=(.138, .200), foot=(.150, .062), toe=(.165, -.085, .02), belly=(.300, .360)),

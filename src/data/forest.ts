@@ -67,7 +67,7 @@ export const FOREST: LevelDef = {
   boss: { name: 'The Colossus', x: THRESHOLD, z: MIDDLE },
   // What bursts leaves ground that would shut a trail this narrow.
   without: ['bloater', 'matron'],
-  locals: [...EVERYWHERE, 'camper', 'hiker', 'hunter', 'ranger'],
+  locals: [...EVERYWHERE, 'camper', 'hiker', 'hunter', 'ranger', 'crewman', 'smokejumper'],
   sends: { deer: 4, dog: 1 },
   headStart: 90,
   wake: 30,

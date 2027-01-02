@@ -6,7 +6,7 @@ import { clamp, lerp } from '../sim/math';
 import type { Zombie } from '../sim/world';
 import { legTo } from './attendant';
 import type { Litter } from './citizens';
-import { armAt, armTo, chestOf, head, spine } from './motion';
+import { armAt, armTo, chestFrame, chestOf, head, spine } from './motion';
 
 /** How the dead of the amusement park move, on top of what every zombie does, and the things they lift, throw, walk on and sell. */
 const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
@@ -69,6 +69,11 @@ class Bunch {
 
 /** Metres his soles are above the ground. */
 const HIGH = 2.05;
+
+/** How the strongman holds his barbell, like a lifter after a clean: across the front of his shoulders above his chest, hands beside them with the palms up, elbows ahead. In metres. */
+const RACK: Readonly<Record<'y' | 'z' | 'wide' | 'hand', number>> = { y: 1.75, z: 0.24, wide: 0.5, hand: -4.0 };
+/** From his wrist to the bar in his fist, with the arm hanging. */
+const PALM = new THREE.Vector3(0, -0.12, -0.035);
 
 export class Carny {
   private readonly kind: ZombieId;
@@ -155,21 +160,21 @@ export class Carny {
     if (z.state === 'windup') this.b = z.charging ? 1 : 0; else if (z.state !== 'recover') this.b = 0;
     if (fetch > 0.42 && this.lying) { this.lying = false; const o = this.barbell!; o.removeFromParent(); o.scale.setScalar(1 / s); root.add(o); }
     if (z.barbell === 'held' && this.lying) { this.lying = false; const o = this.barbell!; o.removeFromParent(); o.scale.setScalar(1 / s); root.add(o); }
-    // Where the bar is, how the back bends, how deep he squats, how the bar is turned about y and rolled.
-    const jolt = Math.sin(this.rolled * 3.6) * 0.02, breath = Math.sin(time * 1.6 + z.id) * 0.012;
-    let to = { x: 0, y: 1.67 + breath + jolt, z: -0.13, turn: 0, roll: Math.sin(this.rolled * 1.8) * 0.05, back: 0.12, twist: 0, low: 0.02, nod: -0.1 }, quick = 10;
-    if (fetch >= 0) {
-      const d = over(fetch, 0, 0.36), u = over(fetch, 0.48, 1); quick = 60;
-      to = { x: 0, y: lerp(lerp(1.0, 0.28, d), 1.67, u), z: lerp(0.55, -0.13, over(fetch, 0.7, 1)), turn: 0, roll: Math.sin(fetch * 31) * 0.05 * (1 - u), back: lerp(1.15 * d, 0.02, u), twist: 0, low: 0.36 * d * (1 - u), nod: 0.4 * d * (1 - u) - 0.2 };
+    // Where the bar is, how the back bends, how deep he squats, how the bar is turned about y and rolled, how the hands are turned, and how much the bar rests on him.
+    const { y: up, z: out } = RACK, breath = Math.sin(time * 1.6 + z.id) * 0.02;
+    let to = { x: 0, y: up, z: out, turn: 0, roll: Math.sin(this.rolled * 1.8) * 0.03, back: -0.04 + breath, twist: 0, low: 0.02, nod: -0.02, hand: RACK.hand, rest: 1 }, quick = 10;
+    if (fetch >= 0) { // Up along his shins and his belly, then the elbows whip round under it and it lands on his shoulders.
+      const d = over(fetch, 0, 0.36), u = over(fetch, 0.48, 0.9), c = over(fetch, 0.8, 1); quick = 60;
+      to = { x: 0, y: lerp(lerp(1.0, 0.28, d), up, u), z: lerp(lerp(0.55, 0.40, u), out, c), turn: 0, roll: Math.sin(fetch * 31) * 0.05 * (1 - u), back: lerp(1.22 * d, -0.04, u), twist: 0, low: 0.50 * d * (1 - u) + 0.07 * Math.sin(c * Math.PI), nod: 0.4 * d * (1 - u) - 0.1, hand: lerp(-0.5, RACK.hand, over(fetch, 0.66, 1)), rest: over(fetch, 0.9, 1) };
     } else if (wind >= 0 && z.charging) {
-      const u = over(wind, 0, 0.5), b = over(wind, 0.45, 1); quick = 60; // Up from his shoulders, and far back behind his head.
-      to = { x: 0, y: lerp(1.67, 2.22, u) - b * 0.16, z: lerp(-0.13, 0.0, u) - b * 0.52, turn: 0, roll: Math.sin(time * 23) * 0.025 * u, back: -0.12 * u - 0.42 * b, twist: 0, low: 0.10 * b, nod: -0.1 + 0.25 * b };
+      const u = over(wind, 0, 0.5), b = over(wind, 0.45, 1); quick = 60; // Pressed up past his face, and far back over his head.
+      to = { x: 0, y: lerp(up, 2.46, u) - b * 0.04, z: lerp(out, 0.16, u) - b * 0.46, turn: 0, roll: Math.sin(time * 23) * 0.025 * u, back: -0.06 * u - 0.30 * b, twist: 0, low: 0.10 * b, nod: 0.15 * b, hand: lerp(RACK.hand, -2.9, u) - 0.3 * b, rest: 1 - over(wind, 0, 0.12) };
     } else if (wind >= 0) {
       const u = over(wind, 0, 0.55), d = over(wind, 0.82, 1) ** 2; quick = 80;
-      to = { x: 0, y: lerp(lerp(1.67, 2.38, u), 0.30, d), z: lerp(lerp(-0.13, -0.12, u), 1.0, d), turn: 0, roll: 0, back: lerp(-0.30 * u, 1.05, d), twist: 0, low: 0.24 * d, nod: -0.2 };
+      to = { x: 0, y: lerp(lerp(up, 2.46, u), 0.27, d), z: lerp(lerp(out, 0.02, u), 0.58, Math.sqrt(d)), turn: 0, roll: 0, back: lerp(-0.18 * u, 1.3, d), twist: 0, low: 0.52 * d, nod: -0.1, hand: lerp(lerp(RACK.hand, -2.9, u), -0.9, d), rest: 1 - over(wind, 0, 0.12) };
     } else if (after >= 0) {
-      const u = over(after, 0.35, 1), shake = Math.exp(-this.since * 7) * Math.sin(this.since * 60) * 0.03; quick = 60;
-      to = { x: 0, y: lerp(0.27, 1.67, u) + shake, z: lerp(1.0, -0.13, over(after, 0.65, 1)), turn: 0, roll: 0, back: lerp(1.05, 0.05, u), twist: 0, low: 0.24 * (1 - u), nod: -0.3 };
+      const u = over(after, 0.35, 0.92), c = over(after, 0.78, 1), shake = Math.exp(-this.since * 7) * Math.sin(this.since * 60) * 0.03; quick = 60;
+      to = { x: 0, y: lerp(0.27, up, u) + shake, z: lerp(lerp(0.58, 0.42, u), out, c), turn: 0, roll: 0, back: lerp(1.3, -0.04, u), twist: 0, low: 0.52 * (1 - u), nod: -0.3 * (1 - u), hand: lerp(-0.9, RACK.hand, over(after, 0.62, 1)), rest: over(after, 0.9, 1) };
     }
     const h = this.hand, e = 1 - Math.exp(-quick * dt);
     for (const k of Object.keys(to) as (keyof typeof to)[]) h[k] += (to[k] - h[k]) * e;
@@ -178,15 +183,19 @@ export class Carny {
       if (h.low > 0.03) for (const [S, m] of SIDES) { hipsTurn.identity(); foot.set(p.at[`foot${S}`].x * 1.5, p.at[`foot${S}`].y, 0.02 + (m > 0 ? 0.05 : -0.05)); p.turn('hips', hipsTurn); legTo(p as never, S, hipsTurn, foot, m * 0.45, 0, m * 0.35, 0); }
       spine(p, h.back, h.twist, 0); head(p, h.nod - h.back * 0.6, Math.sin(time * 1.1 + z.id) * 0.12 * (wind < 0 ? 1 : 0), 0);
       root.updateMatrixWorld(true); chestOf(p);
-      const held = this.barbell && !this.lying, y = h.y, wide = lerp(0.52, BARBELL.grip, clamp(Math.abs(h.y - 1.67) * 2.5, 0, 1));
-      if (held) { this.barbell!.position.set(h.x, y, h.z).divideScalar(s); this.barbell!.rotation.set(0, h.turn, h.roll); }
-      for (const [S, m] of SIDES) this.arm(S, 1, (m * wide + h.x) / s, (y - 0.03 + m * h.roll * wide) / s, (h.z - 0.02) / s, y > 1.5 ? [m * 0.9, -0.9, 0.15] : [m * 0.9, 0.1, -0.7], y > 1.9 ? [-2.6, 0, 0] : y > 1.4 ? [-2.7, 0, 0] : [-0.5, 0, 0], 1.55);
+      // On his shoulders it goes wherever his chest goes.
+      v1.set(0, up / s, out / s).sub(p.at.chest).applyMatrix4(chestFrame(inv)).multiplyScalar(s); e1.setFromRotationMatrix(inv); const turn = h.turn + e1.y * h.rest, roll = h.roll + e1.z * h.rest;
+      const held = this.barbell && !this.lying, x = lerp(h.x, v1.x, h.rest), y = lerp(h.y, v1.y, h.rest), far = lerp(h.z, v1.z, h.rest), rack = clamp(1 - Math.abs(y - up) * 2.5, 0, 1), wide = lerp(BARBELL.grip + 0.08, RACK.wide, rack);
+      if (held) { this.barbell!.position.set(x, y, far).divideScalar(s); this.barbell!.rotation.set(0, turn, roll); }
+      // The bar lies in the palms, a hand's length from the wrists.
+      v2.copy(PALM).applyEuler(e1.set(h.hand, 0, 0));
+      for (const [S, m] of SIDES) this.arm(S, 1, (m * wide + x) / s, (y - v2.y + m * roll * wide) / s, (far - v2.z - m * turn * wide) / s, y > 1.2 ? [m * lerp(0.9, 0.15, rack), lerp(-0.5, -0.45, rack), lerp(0.4, 1, rack)] : [m * 0.9, 0.1, -0.7], [h.hand, 0, 0], 1.55);
     } else if (threw >= 0) { // Everything he had went into it. He nearly goes along.
       const k = 1 - threw; spine(p, 0.75 * k, 0, 0); head(p, -0.6 * k, 0, 0); p.bones.hips.position.y -= 0.12 * k;
       for (const [S] of SIDES) armAt(p, S, lerp(0.5, 1.75, k), 0.18, 0.12 + 0.3 * threw, 0.4 * k, 0.1);
     }
   }
-  private readonly hand = { x: 0, y: 1.67, z: -0.13, turn: 0, roll: 0, back: 0.12, twist: 0, low: 0.02, nod: -0.1 };
+  private readonly hand = { x: 0, y: RACK.y, z: RACK.z, turn: 0, roll: 0, back: -0.04, twist: 0, low: 0.02, nod: -0.02, hand: RACK.hand, rest: 1 };
 
   // ---- the clowns
 

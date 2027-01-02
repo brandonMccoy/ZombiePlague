@@ -60,7 +60,7 @@ export function needsOf(level: LevelDef): Needs {
   bring(kinds.has('bloater') || !level.without?.includes('bloater'), [], [], ['gasbag']);
   bring(kinds.has('matron') || !level.without?.includes('matron'), [], [], ['mother', 'baby']);
   bring(kinds.has('tarman'), [], [], ['tarman']);
-  bring(level.crew === 'sewer', [], ['sewerfolk'], ['crew']);
+  bring(level.crew === 'sewer', [], ['sewerfolk'], [...GUISES.sewerman, ...GUISES.sewerhand]);
   bring(level.crew === 'city' && !level.without?.includes('dog'), ['policedog']);
   bring(level.crew === 'city', ['ads', 'news', 'cart'], ['city'], ['citizens', 'jumper', 'courier', 'riotcop', 'teddy', ...GUISES.vendor]);
   bring(level.crew === 'park', ['things'], ['park', 'rides'], ['park', ...(['clown', 'stilts', 'knives', 'strongman', 'folded', 'balloons'] as const).flatMap((k) => GUISES[k])]);

@@ -1,4 +1,5 @@
 import { p, shutIn, type LevelDef, type PropPlacement, type Rect, type Road } from './level';
+import { EVERYWHERE } from './locals';
 import type { PropId } from './props';
 import { station } from './pumper';
 import { town } from './town';
@@ -96,6 +97,7 @@ const pack = (zombie: ZombieId, ...at: [x: number, z: number][]) => at.map(([x, 
 export const MERCY_GAP: LevelDef = {
   goal: { reach: { x0: GAS + 1.5, z0: STRIP - 6, x1: GAS + 14, z1: STRIP + 6 }, name: 'the gas station', gate: { x: GAS, z0: STRIP - 5.4, z1: STRIP + 5.4, sign: 'GAS', east: true } },
   station: STATION,
+  locals: [...EVERYWHERE, 'coalminer', 'burgercook', 'barfly', 'bathrobe', 'robber', 'softballer'],
   // Bloaters stand only where there is room to walk round their acid, so the street sends none. Alligators and deer stay in their woods.
   without: ['bloater', 'gator', 'deer'],
   sends: { dog: 1, runner: 1 },
