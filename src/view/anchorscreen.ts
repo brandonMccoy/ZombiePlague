@@ -113,7 +113,7 @@ export class AnchorScreen {
   /** Two of them, one for his own hair spray and one for something the city no longer needs. */
   private ad(t: number, word: (s: string, x: number, y: number, size: number, color: string, align?: CanvasTextAlign) => void): void {
     const { g } = this;
-    if (t > ANCHOR_ACTS.break.hit * 0.55 ) { drawAd(g, 'perfume', 0, 0, W, H, t); return; }
+    if (t > ANCHOR_ACTS.break.hit * 0.55) { drawAd(g, 'perfume', 0, 0, W, H, t); return; }
     const b = g.createLinearGradient(0, 0, W, H); b.addColorStop(0, '#ff7ab8'); b.addColorStop(1, '#ffd23c');
     g.fillStyle = b; g.fillRect(0, 0, W, H);
     g.save(); g.translate(170, H / 2); g.globalAlpha = 0.25; g.fillStyle = '#fff';

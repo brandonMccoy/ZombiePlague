@@ -405,37 +405,3 @@ export class PlainElephant implements ElephantLook {
   saddle(): THREE.Vector3 { return this.spot(0, ELEPHANT.saddle - 0.6, -0.2); }
   foot(i: number): THREE.Vector3 { const [x, z] = [[0.75, 1.1], [-0.75, 1.1], [0.75, -1.7], [-0.75, -1.7]][i]; return this.spot(x, 0, z); }
 }
-
-/** The big top in boxes, until src/assets/bigtop.ts is there. */
-export function plainBigTop(): BigTopModel {
-  const group = new THREE.Group(), { radius, curb, way, curtain, stands, main, box, cannon: gun } = BIGTOP, k = new Kit(), seats = new Kit();
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(radius + 2, 64).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8a6a42 })); floor.position.y = 0.03; floor.receiveShadow = true; group.add(floor);
-  for (let i = 0; i < 56; i++) {
-    const a = (i / 56) * Math.PI * 2, sin = Math.sin(a), cos = Math.cos(a);
-    if (Math.abs(sin) * radius < (cos > 0 ? way : curtain) && Math.abs(cos) > 0.5) continue;
-    k.box(1.62, curb[0], curb[1], sin * (radius + curb[1] / 2), curb[0] / 2, cos * (radius + curb[1] / 2), i % 2 ? 0x8a1a1c : 0xc8b88a, { ry: a });
-    if (cos > 0.45) continue;
-    for (let row = 0; row < 5; row++) { const d = stands.from + 1 + row * 1.8, y = 0.6 + row * 0.9; k.box(d * 0.115, 0.2, 1.7, sin * d, y, cos * d, 0x4a3626, { ry: a }); for (const s of [-0.5, 0.5]) seats.box(0.5, 0.9, 0.4, sin * d + cos * s, y + 0.55, cos * d - sin * s, [0x4a5a48, 0x5a4a52, 0x3e4a5a][(i + row) % 3], { ry: a }); }
-  }
-  k.box(main.r * 2, 14, main.r * 2, main.x, 7, main.z, 0xb8a27a);
-  const crowd = seats.build(); group.add(k.build(), crowd);
-  const gate = new Kit().box(way * 2, 1.4, 0.2, 0, 0.7, 0, 0x8a1a1c).build(), drape = [1, -1].map((s) => { const m = new Kit().box(curtain, 5, 0.2, 0, 2.5, 0, 0x6a1020).build(); m.position.set((s * curtain) / 2, 0, -radius - 1); return m; }); gate.position.z = radius + 0.3; group.add(gate, ...drape);
-  const bulbs = new THREE.Group(), bulb = new THREE.MeshBasicMaterial({ color: 0xffd890 }); for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; if (Math.cos(a) > 0.45) continue; const m = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), bulb); m.position.set(Math.sin(a) * 15.6, 0.95, Math.cos(a) * 15.6); bulbs.add(m); } group.add(bulbs);
-  const poles = BIGTOP.poles.map(() => { const g = new THREE.Group(); g.add(new Kit().box(BIGTOP.pole * 2, 11, BIGTOP.pole * 2, 0, 5.5, 0, 0xa03028).build()); return g; });
-  const canvases = BIGTOP.poles.map(() => { const g = new THREE.Group(), kit = new Kit(); for (let i = 0; i < 9; i++) kit.box(1.1, 0.14 + (i % 3) * 0.1, 2 * Math.sqrt(Math.max(1, CANVAS.radius ** 2 - (i - 4) ** 2 * 1.1)), (i - 4) * 1.04, 0.1, 0, i % 2 ? 0x5a1814 : 0x6e6450, { rz: (i % 2 ? 1 : -1) * 0.12 }); g.add(kit.build()); return g; });
-  const carriage = new THREE.Group(), barrel = new THREE.Group(), muzzle = new THREE.Object3D(), fuseFoot = new THREE.Object3D(), fuseTip = new THREE.Object3D(), tube = new Kit().box(1.1, 1.1, 3.2, 0, 0, 0.6, 0x243a7a).box(1.2, 1.2, 0.2, 0, 0, 2.1, 0xd0a840).build();
-  barrel.add(tube, muzzle, fuseFoot, fuseTip); barrel.position.y = gun.pivot; muzzle.position.z = gun.muzzle; fuseFoot.position.set(0, 0.6, -0.9); fuseTip.position.set(0, 1.1, -1);
-  carriage.add(new Kit().box(1.5, 0.3, 2.4, 0, 0.6, 0, 0x8a1a1c).box(0.2, 1.1, 1.1, 0.85, 0.55, 0, 0xc8a040).box(0.2, 1.1, 1.1, -0.85, 0.55, 0, 0xc8a040).build(), barrel);
-  const boxes = BIGTOP.boxes.map(() => {
-    const g = new THREE.Group(), shell = new Kit().box(box[0], box[1], 0.1, 0, box[1] / 2, -box[2] / 2, 0x3a1a5a).box(0.1, box[1], box[2], box[0] / 2, box[1] / 2, 0, 0x3a1a5a).box(0.1, box[1], box[2], -box[0] / 2, box[1] / 2, 0, 0x3a1a5a).box(box[0] + 0.2, 0.2, box[2] + 0.2, 0, box[1], 0, 0xd0a840).build(), door = new THREE.Group();
-    door.add(new Kit().box(box[0], box[1] - 0.1, 0.1, box[0] / 2, box[1] / 2, 0, 0x5a2a8a).box(0.5, 0.5, 0.04, box[0] / 2, 1.7, 0.06, 0xf0c848, { rz: 0.785 }).build()); door.position.set(-box[0] / 2, 0, box[2] / 2); g.add(shell, door);
-    return { group: g, doors: (n: number) => { door.rotation.y = -n * 1.9; }, burst: (n: number) => { door.visible = n <= 0; shell.scale.y = n > 0 ? 0.35 : 1; } };
-  });
-  return {
-    group, poles, canvases, boxes,
-    setWay: (n) => { gate.visible = n > 0; gate.position.y = (n - 1) * 1.4; }, setCurtain: (n) => drape.forEach((d, i) => { d.scale.x = 1 - n * 0.8; d.position.x = (i ? -1 : 1) * (curtain - (curtain / 2) * (1 - n * 0.8)); }),
-    crowd: (t, mood, hush = 0) => { crowd.position.y = Math.abs(Math.sin(t * (4 + Math.abs(mood) * 7))) * 0.25 * Math.abs(mood) * (1 - hush); }, lights: (n) => bulb.color.setHex(0xffd890).multiplyScalar(0.05 + n * 1.7),
-    cannon: { group: carriage, barrel, muzzle, fuseFoot, fuseTip, kick: (n) => { tube.position.z = -n * 0.6; }, soot: (n) => { tube.scale.setScalar(1 + n * 0.001); } },
-    hoop: () => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.TorusGeometry(RING_ATTACKS.hoops.radius - 0.06, 0.07, 8, 40), new THREE.MeshBasicMaterial({ color: 0xff9a3a })); m.name = 'wheel'; m.position.y = RING_ATTACKS.hoops.radius; g.add(m); return g; },
-  };
-}
